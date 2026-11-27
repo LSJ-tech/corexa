@@ -1,0 +1,92 @@
+import {
+  dateAFecha,
+  hoyEnChile,
+  type FiltrosMorosos,
+  type ListaMorosos,
+  type Moroso,
+  type UltimoRecordatorio,
+} from '@corexa/shared';
+import type { ClienteTx } from '../../lib/db/index.js';
+
+export const MOROSOS_POR_PAGINA = 50;
+
+interface FilaMoroso {
+  id: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string | null;
+  planId: string;
+  planNombre: string;
+  planPrecio: number;
+  vencimiento: Date;
+  diasAtraso: number;
+  aceptaWhatsapp: boolean;
+  avisoTipo: UltimoRecordatorio['tipo'] | null;
+  avisoEstado: UltimoRecordatorio['estado'] | null;
+  avisoCanal: UltimoRecordatorio['canal'];
+  avisoFechaObjetivo: Date | null;
+  avisoEnviadoEn: Date | null;
+  total: bigint;
+}
+
+function ultimoRecordatorio(fila: FilaMoroso): UltimoRecordatorio | null {
+  const { avisoTipo: tipo, avisoEstado: estado, avisoFechaObjetivo: objetivo } = fila;
+  if (tipo === null || estado === null || objetivo === null) return null;
+  const fecha = fila.avisoEnviadoEn ? hoyEnChile(fila.avisoEnviadoEn) : dateAFecha(objetivo);
+  return { fecha, canal: fila.avisoCanal, estado, tipo };
+}
+
+function aMoroso(fila: FilaMoroso): Moroso {
+  return {
+    id: fila.id,
+    nombre: fila.nombre,
+    apellido: fila.apellido,
+    telefono: fila.telefono,
+    email: fila.email,
+    plan: { id: fila.planId, nombre: fila.planNombre },
+    vencimiento: dateAFecha(fila.vencimiento),
+    diasAtraso: fila.diasAtraso,
+    renovacionPendiente: fila.planPrecio,
+    aceptaWhatsapp: fila.aceptaWhatsapp,
+    ultimoRecordatorio: ultimoRecordatorio(fila),
+  };
+}
+
+/**
+ * Socios activos en estado moroso (vista v_estado_socios), los más atrasados primero, con
+ * el último aviso de cada uno (de cualquier membresía, tipo y estado). Corre dentro de la
+ * transacción con contexto: RLS deja ver solo lo del gimnasio.
+ */
+export async function listarMorosos(tx: ClienteTx, filtros: FiltrosMorosos): Promise<ListaMorosos> {
+  const desplazamiento = (filtros.pagina - 1) * MOROSOS_POR_PAGINA;
+  const filas = await tx.$queryRaw<FilaMoroso[]>`
+    SELECT s.id::text AS "id", s.nombre, s.apellido, s.telefono, s.email,
+           p.id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio",
+           v.vencimiento, -v.dias_para_vencer AS "diasAtraso",
+           s.acepta_whatsapp AS "aceptaWhatsapp",
+           u.tipo::text AS "avisoTipo", u.estado::text AS "avisoEstado",
+           u.canal::text AS "avisoCanal", u.fecha_objetivo AS "avisoFechaObjetivo",
+           u.enviado_en AS "avisoEnviadoEn", count(*) OVER () AS "total"
+    FROM v_estado_socios v
+    JOIN socios s ON s.id = v.socio_id
+    JOIN planes p ON p.id = v.plan_id
+    LEFT JOIN LATERAL (
+      SELECT r.tipo, r.estado, r.canal, r.fecha_objetivo, r.enviado_en
+      FROM membresias m
+      JOIN recordatorios r ON r.gimnasio_id = m.gimnasio_id AND r.membresia_id = m.id
+      WHERE m.socio_id = s.id
+      ORDER BY r.creado_en DESC, r.id DESC
+      LIMIT 1
+    ) u ON true
+    WHERE v.socio_activo AND v.estado_cobranza = 'moroso'
+    ORDER BY v.dias_para_vencer, lower(s.apellido), lower(s.nombre), s.id
+    LIMIT ${MOROSOS_POR_PAGINA} OFFSET ${desplazamiento}`;
+
+  return {
+    morosos: filas.map(aMoroso),
+    total: Number(filas[0]?.total ?? 0),
+    pagina: filtros.pagina,
+    porPagina: MOROSOS_POR_PAGINA,
+  };
+}

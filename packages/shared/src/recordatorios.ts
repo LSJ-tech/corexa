@@ -6,6 +6,15 @@ import { diferenciaEnDias, ZONA_HORARIA_CHILE, type FechaISO } from './fechas.js
 export const TIPOS_AVISO = ['preventivo', 'vencido', 'moroso', 'pago_recibido'] as const;
 export type TipoAviso = (typeof TIPOS_AVISO)[number];
 
+export const CANALES_AVISO = ['whatsapp', 'correo'] as const;
+export const ESTADOS_RECORDATORIO = [
+  'pendiente',
+  'enviando',
+  'enviado',
+  'fallido',
+  'omitido',
+] as const;
+
 export const MAX_AVISOS_MOROSO = 3;
 export const DIAS_ENTRE_AVISOS_MOROSO = 7;
 

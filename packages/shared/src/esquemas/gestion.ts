@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ROLES } from '../permisos.js';
+import { CANALES_AVISO, ESTADOS_RECORDATORIO, TIPOS_AVISO } from '../recordatorios.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
 
@@ -217,6 +218,57 @@ export const esquemaResumenDashboard = z.object({
   }),
 });
 
+// --- Morosos ----------------------------------------------------------------
+
+export const esquemaFiltrosMorosos = z.strictObject({
+  pagina: z.coerce.number().int().min(1).default(1),
+});
+
+export const esquemaUltimoRecordatorio = z.object({
+  /** Día en Chile en que salió o, si no salió, en que debía salir. */
+  fecha: z.string(),
+  canal: z.enum(CANALES_AVISO).nullable(),
+  estado: z.enum(ESTADOS_RECORDATORIO),
+  tipo: z.enum(TIPOS_AVISO),
+});
+
+export const esquemaMoroso = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  apellido: z.string(),
+  telefono: z.string(),
+  email: z.string().nullable(),
+  plan: z.object({ id: z.string(), nombre: z.string() }),
+  vencimiento: z.string(),
+  diasAtraso: z.number(),
+  /** Precio vigente del plan, como referencia: no es una deuda acumulada. */
+  renovacionPendiente: z.number(),
+  aceptaWhatsapp: z.boolean(),
+  ultimoRecordatorio: esquemaUltimoRecordatorio.nullable(),
+});
+
+export const esquemaListaMorosos = z.object({
+  morosos: z.array(esquemaMoroso),
+  total: z.number(),
+  pagina: z.number(),
+  porPagina: z.number(),
+});
+
+// --- Configuración del gimnasio (admin) -------------------------------------
+
+const diasEntre = (minimo: number, maximo: number) => {
+  const error = `Ingresa un número entero de días entre ${minimo} y ${maximo}.`;
+  return z.number({ error }).int({ error }).min(minimo, { error }).max(maximo, { error });
+};
+
+/** Los mismos rangos que exigen los CHECK de la tabla gimnasios. */
+export const esquemaConfiguracionEntrada = z.strictObject({
+  diasAviso: diasEntre(1, 15),
+  diasGracia: diasEntre(0, 30),
+});
+
+export const esquemaConfiguracion = z.object({ diasAviso: z.number(), diasGracia: z.number() });
+
 export type DatosCrearGimnasio = z.infer<typeof esquemaCrearGimnasio>;
 export type Gimnasio = z.infer<typeof esquemaGimnasio>;
 export type GimnasioCreado = z.infer<typeof esquemaGimnasioCreado>;
@@ -233,3 +285,9 @@ export type SocioResumen = z.infer<typeof esquemaSocioResumen>;
 export type ListaSocios = z.infer<typeof esquemaListaSocios>;
 export type SocioDetalle = z.infer<typeof esquemaSocioDetalle>;
 export type ResumenDashboard = z.infer<typeof esquemaResumenDashboard>;
+export type FiltrosMorosos = z.infer<typeof esquemaFiltrosMorosos>;
+export type UltimoRecordatorio = z.infer<typeof esquemaUltimoRecordatorio>;
+export type Moroso = z.infer<typeof esquemaMoroso>;
+export type ListaMorosos = z.infer<typeof esquemaListaMorosos>;
+export type DatosConfiguracion = z.infer<typeof esquemaConfiguracionEntrada>;
+export type Configuracion = z.infer<typeof esquemaConfiguracion>;

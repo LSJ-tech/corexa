@@ -8,9 +8,11 @@ import { crearServicioRecuperacion } from './modules/auth/recuperacion.js';
 import { rutasRecuperacion } from './modules/auth/rutas-recuperacion.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
+import { rutasConfiguracion } from './modules/configuracion/rutas.js';
 import { rutasGimnasios } from './modules/gimnasios/rutas.js';
 import { rutasImportaciones } from './modules/importaciones/rutas.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
+import { rutasMorosos } from './modules/morosos/rutas.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
 import { rutasPlanes } from './modules/planes/rutas.js';
 import { rutasDashboard, rutasSocios } from './modules/socios/rutas.js';
@@ -97,6 +99,8 @@ export async function construirApp({
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(rutasSocios(prisma), { prefix: '/v1/socios' });
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
+  await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
+  await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
   await app.register(rutasPagos(prisma, canales, segundoPlano), { prefix: '/v1' });
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
 
