@@ -142,6 +142,50 @@ describe('seed de desarrollo', () => {
     expect(huella(despues)).toEqual(huella(antes));
   }, 120_000);
 
+  it('se puede volver a sembrar después de registrar pagos e importaciones', async () => {
+    const gimnasioIds = GIMNASIOS.map((g) => g.id);
+    for (const gimnasio of GIMNASIOS) {
+      const membresia = await migrador.prisma.membresia.findFirstOrThrow({
+        where: { gimnasioId: gimnasio.id, estado: 'activa' },
+      });
+      await migrador.prisma.pago.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          membresiaId: membresia.id,
+          monto: 25_000,
+          medio: 'efectivo',
+          fechaPago: membresia.inicio,
+          registradoPorId: gimnasio.staff.id,
+          vencimientoAnterior: membresia.inicio,
+          vencimientoNuevo: membresia.vencimiento,
+          anulado: true,
+          motivoAnulacion: 'Pago de prueba',
+          anuladoPorId: gimnasio.admin.id,
+          anuladoEn: new Date(),
+        },
+      });
+      await migrador.prisma.importacion.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          archivo: 'socios.xlsx',
+          filasOk: 1,
+          filasError: 0,
+          filasOmitidas: 0,
+          detalleErrores: [],
+          creadoPorId: gimnasio.admin.id,
+        },
+      });
+    }
+
+    await expect(sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY })).resolves.toEqual(
+      primerResumen,
+    );
+
+    const deLosGimnasios = { where: { gimnasioId: { in: gimnasioIds } } };
+    await expect(migrador.prisma.pago.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.importacion.count(deLosGimnasios)).resolves.toBe(0);
+  }, 120_000);
+
   it('los datos del seed quedan aislados por gimnasio (RLS)', async () => {
     const [cosmos, norte] = GIMNASIOS;
     if (!cosmos || !norte) throw new Error('Faltan gimnasios en el seed.');

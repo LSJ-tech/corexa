@@ -88,6 +88,9 @@ async function borrarSeedAnterior(tx: ClienteTx): Promise<void> {
   });
   await tx.sesion.deleteMany({ where: { usuarioId: { in: usuarioIds } } });
   await tx.tokenRecuperacion.deleteMany({ where: { usuarioId: { in: usuarioIds } } });
+  // Pagos e importaciones apuntan a membresías y usuarios: van antes que ellos.
+  await tx.pago.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
+  await tx.importacion.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.membresia.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.socio.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.plan.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
