@@ -10,8 +10,8 @@
  * Requiere DATABASE_ADMIN_URL (un rol con permiso para crear roles y bases).
  */
 import pg from 'pg';
+import { asegurarRol, asegurarRolesDeAplicacion, ROL_GRUPO } from './lib/roles.js';
 
-const ROL_GRUPO = 'corexa_aplicacion';
 const NOMBRE_VALIDO = /^[a-z_][a-z0-9_]{0,62}$/;
 
 interface Conexion {
@@ -41,23 +41,6 @@ function leerConexion(variable: string, obligatoria: boolean): Conexion | null {
   }
   if (!conexion.clave) throw new Error(`${variable} debe incluir una clave.`);
   return conexion;
-}
-
-async function existeRol(cliente: pg.Client, rol: string): Promise<boolean> {
-  const resultado = await cliente.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [rol]);
-  return resultado.rowCount === 1;
-}
-
-async function asegurarRol(
-  cliente: pg.Client,
-  rol: string,
-  atributos: string,
-  clave: string | null,
-): Promise<void> {
-  const nombre = cliente.escapeIdentifier(rol);
-  const conClave = clave === null ? '' : ` PASSWORD ${cliente.escapeLiteral(clave)}`;
-  const verbo = (await existeRol(cliente, rol)) ? 'ALTER' : 'CREATE';
-  await cliente.query(`${verbo} ROLE ${nombre} WITH ${atributos}${conClave}`);
 }
 
 async function asegurarBase(cliente: pg.Client, base: string, duenio: string): Promise<void> {
@@ -102,21 +85,7 @@ async function main(): Promise<void> {
   const cliente = new pg.Client({ connectionString: admin });
   await cliente.connect();
   try {
-    await asegurarRol(
-      cliente,
-      ROL_GRUPO,
-      'NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
-      null,
-    );
-    await asegurarRol(
-      cliente,
-      app.usuario,
-      'LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION',
-      app.clave,
-    );
-    await cliente.query(
-      `GRANT ${cliente.escapeIdentifier(ROL_GRUPO)} TO ${cliente.escapeIdentifier(app.usuario)}`,
-    );
+    await asegurarRolesDeAplicacion(cliente, app.usuario, app.clave);
     await asegurarRol(
       cliente,
       migrador.usuario,

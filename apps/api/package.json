@@ -8,6 +8,7 @@
     "generate": "prisma generate",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
+    "start:render": "tsx scripts/render/preparar-roles.ts && prisma migrate deploy && tsx scripts/render/superadmin-inicial.ts && NODE_ENV=production node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
