@@ -505,4 +505,4 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Probar la importación con el Excel real de Cosmos, porque puede chocar con los límites: fila 20.000, columna 100 y 10 MB descomprimidos (valen para todas las hojas y para rangos con formato), y celdas de hasta 1.000 caracteres (solo en las filas que se leen, las de la primera hoja).
   - Idempotencia real en el registro de pagos (el aviso de pago con la misma fecha cubre el reenvío, pero dos llamadas confirmadas crean dos pagos).
   - Trigger en la base que impida revertir una anulación (hoy lo impide solo la API).
-- **Próximos pasos:** revisión del Sprint 2 por el usuario. No iniciar el Sprint 3 (recordatorios automáticos) sin su aprobación. En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.
+- **Próximos pasos:** aprobar el diseño del Sprint 3 e implementarlo. No iniciar el Sprint 4 sin aprobación del usuario. En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.
