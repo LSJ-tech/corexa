@@ -1,6 +1,5 @@
 import {
   ACCIONES_AUDITORIA,
-  dateAFecha,
   esquemaCrearSocio,
   esquemaEditarSocio,
   esquemaFiltrosSocios,
@@ -10,66 +9,19 @@ import {
   esquemaSocioDetalle,
   fechaADate,
   sumarDias,
-  type SocioDetalle,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import {
-  enContexto,
-  esViolacionDeUnicidad,
-  type ClienteBD,
-  type ClienteTx,
-} from '../../lib/db/index.js';
+import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado, prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
-import { contarPorEstado, listarSocios, resumenDeSocio } from './consultas.js';
+import { contarPorEstado, listarSocios } from './consultas.js';
+import { detalleDeSocio, detalleExistente } from './detalle.js';
 
 const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
-
-async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
-  const [socio, resumen] = await Promise.all([
-    tx.socio.findUnique({
-      where: { id },
-      include: {
-        membresias: { where: { estado: { not: 'terminada' } }, include: { plan: true }, take: 1 },
-      },
-    }),
-    resumenDeSocio(tx, id),
-  ]);
-  if (socio === null || resumen === null) return null;
-  const membresia = socio.membresias[0];
-  return {
-    ...resumen,
-    fechaNacimiento: socio.fechaNacimiento === null ? null : dateAFecha(socio.fechaNacimiento),
-    aceptaWhatsapp: socio.aceptaWhatsapp,
-    aceptaWhatsappEn: socio.aceptaWhatsappEn?.toISOString() ?? null,
-    aceptaCorreo: socio.aceptaCorreo,
-    aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
-    membresia:
-      membresia === undefined
-        ? null
-        : {
-            id: membresia.id,
-            inicio: dateAFecha(membresia.inicio),
-            vencimiento: dateAFecha(membresia.vencimiento),
-            estado: membresia.estado,
-            plan: {
-              id: membresia.plan.id,
-              nombre: membresia.plan.nombre,
-              precio: membresia.plan.precio,
-            },
-          },
-  };
-}
-
-async function detalleExistente(tx: ClienteTx, id: string): Promise<SocioDetalle> {
-  const socio = await detalleDeSocio(tx, id);
-  if (socio === null) throw noEncontrado('No encontramos ese socio.');
-  return socio;
-}
 
 /** Fecha del consentimiento: se conserva si sigue vigente, se fija si es nuevo y se borra si se retira. */
 function fechaConsentimiento(

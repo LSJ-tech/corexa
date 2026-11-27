@@ -1,0 +1,48 @@
+import { dateAFecha, type SocioDetalle } from '@corexa/shared';
+import type { ClienteTx } from '../../lib/db/index.js';
+import { noEncontrado } from '../../lib/errores.js';
+import { resumenDeSocio } from './consultas.js';
+
+/** Ficha completa de un socio, o null si no está en el gimnasio del contexto. */
+export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
+  const [socio, resumen] = await Promise.all([
+    tx.socio.findUnique({
+      where: { id },
+      include: {
+        membresias: { where: { estado: { not: 'terminada' } }, include: { plan: true }, take: 1 },
+      },
+    }),
+    resumenDeSocio(tx, id),
+  ]);
+  if (socio === null || resumen === null) return null;
+  const membresia = socio.membresias[0];
+  return {
+    ...resumen,
+    fechaNacimiento: socio.fechaNacimiento === null ? null : dateAFecha(socio.fechaNacimiento),
+    aceptaWhatsapp: socio.aceptaWhatsapp,
+    aceptaWhatsappEn: socio.aceptaWhatsappEn?.toISOString() ?? null,
+    aceptaCorreo: socio.aceptaCorreo,
+    aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
+    membresia:
+      membresia === undefined
+        ? null
+        : {
+            id: membresia.id,
+            inicio: dateAFecha(membresia.inicio),
+            vencimiento: dateAFecha(membresia.vencimiento),
+            estado: membresia.estado,
+            plan: {
+              id: membresia.plan.id,
+              nombre: membresia.plan.nombre,
+              precio: membresia.plan.precio,
+            },
+          },
+  };
+}
+
+/** Como detalleDeSocio, pero responde 404 si no está. */
+export async function detalleExistente(tx: ClienteTx, id: string): Promise<SocioDetalle> {
+  const socio = await detalleDeSocio(tx, id);
+  if (socio === null) throw noEncontrado('No encontramos ese socio.');
+  return socio;
+}

@@ -1,0 +1,211 @@
+import {
+  ACCIONES_AUDITORIA,
+  calcularNuevoVencimiento,
+  dateAFecha,
+  fechaADate,
+  formatearFecha,
+  hoyEnChile,
+  validarFechaPago,
+  type DatosRegistrarPago,
+  type HistorialPagos,
+  type Pago,
+} from '@corexa/shared';
+import type { ClienteTx } from '../../lib/db/index.js';
+import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
+import { registrarAuditoria } from '../auditoria/registrar.js';
+
+/**
+ * Pagos y anulaciones (políticas del Sprint 2, secciones 3 y 4). Cada operación corre
+ * dentro de una sola transacción con contexto y parte bloqueando la membresía
+ * (FOR UPDATE): dos operaciones simultáneas sobre la misma membresía se ejecutan una
+ * después de la otra, y la segunda ve lo que dejó la primera.
+ */
+
+const incluirRegistrador = { registradoPor: { select: { id: true, nombre: true } } } as const;
+
+type FilaPago = NonNullable<Awaited<ReturnType<typeof buscarPago>>>;
+
+function buscarPago(tx: ClienteTx, id: string) {
+  return tx.pago.findUnique({ where: { id }, include: incluirRegistrador });
+}
+
+function aPago(fila: FilaPago): Pago {
+  return {
+    id: fila.id,
+    monto: fila.monto,
+    medio: fila.medio,
+    fechaPago: dateAFecha(fila.fechaPago),
+    referencia: fila.referencia,
+    vencimientoAnterior: dateAFecha(fila.vencimientoAnterior),
+    vencimientoNuevo: dateAFecha(fila.vencimientoNuevo),
+    anulado: fila.anulado,
+    motivoAnulacion: fila.motivoAnulacion,
+    anuladoEn: fila.anuladoEn?.toISOString() ?? null,
+    registradoPor: fila.registradoPor,
+    creadoEn: fila.creadoEn.toISOString(),
+  };
+}
+
+/** El último pago válido de la membresía: el de mayor id (uuidv7) que no esté anulado. */
+function ultimoPagoValido(tx: ClienteTx, membresiaId: string) {
+  return tx.pago.findFirst({
+    where: { membresiaId, anulado: false },
+    orderBy: { id: 'desc' },
+    select: { id: true, fechaPago: true },
+  });
+}
+
+interface MembresiaBloqueada {
+  id: string;
+  socioId: string;
+  planId: string;
+  vencimiento: Date;
+}
+
+export async function registrarPago(
+  tx: ClienteTx,
+  p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
+): Promise<Pago> {
+  // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
+  const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
+    SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento
+    FROM membresias
+    WHERE socio_id = ${p.socioId}::uuid AND estado <> 'terminada'
+    FOR UPDATE`;
+  if (membresia === undefined) {
+    const socio = await tx.socio.findUnique({ where: { id: p.socioId }, select: { id: true } });
+    if (socio === null) throw noEncontrado('No encontramos ese socio.');
+    throw conflicto('Este socio no tiene un plan vigente al que sumar el pago');
+  }
+
+  const ultimo = await ultimoPagoValido(tx, membresia.id);
+  const { fechaPago, monto, medio, referencia } = p.datos;
+  const mensaje = validarFechaPago({
+    fechaPago,
+    hoy: hoyEnChile(),
+    ultimoPago: ultimo === null ? null : dateAFecha(ultimo.fechaPago),
+  });
+  if (mensaje !== null) throw errorDeValidacion([{ campo: 'fechaPago', mensaje }]);
+
+  const plan = await tx.plan.findUniqueOrThrow({
+    where: { id: membresia.planId },
+    select: { duracionDias: true },
+  });
+  const anterior = dateAFecha(membresia.vencimiento);
+  const nuevo = calcularNuevoVencimiento({
+    vencimiento: anterior,
+    fechaPago,
+    duracionDias: plan.duracionDias,
+  });
+
+  const pago = await tx.pago.create({
+    data: {
+      gimnasioId: p.gimnasioId,
+      membresiaId: membresia.id,
+      monto,
+      medio,
+      referencia,
+      fechaPago: fechaADate(fechaPago),
+      registradoPorId: p.usuarioId,
+      vencimientoAnterior: membresia.vencimiento,
+      vencimientoNuevo: fechaADate(nuevo),
+    },
+    include: incluirRegistrador,
+  });
+  await tx.membresia.update({
+    where: { id: membresia.id },
+    data: { vencimiento: fechaADate(nuevo) },
+  });
+  await registrarAuditoria(tx, {
+    gimnasioId: p.gimnasioId,
+    usuarioId: p.usuarioId,
+    accion: ACCIONES_AUDITORIA.PAGO_REGISTRAR,
+    entidad: 'pago',
+    entidadId: pago.id,
+    datos: {
+      socioId: membresia.socioId,
+      membresiaId: membresia.id,
+      monto,
+      medio,
+      fechaPago,
+      vencimiento: { antes: anterior, despues: nuevo },
+    },
+  });
+  return aPago(pago);
+}
+
+/** Anula el último pago válido de la membresía y le devuelve el vencimiento que tenía. */
+export async function anularPago(
+  tx: ClienteTx,
+  p: { pagoId: string; usuarioId: string; gimnasioId: string; motivo: string },
+): Promise<{ pago: Pago; socioId: string }> {
+  // La membresía de un pago nunca cambia, así que se puede bloquear a partir de él.
+  const [membresia] = await tx.$queryRaw<Omit<MembresiaBloqueada, 'planId'>[]>`
+    SELECT id::text AS "id", socio_id::text AS "socioId", vencimiento
+    FROM membresias
+    WHERE id = (SELECT membresia_id FROM pagos WHERE id = ${p.pagoId}::uuid)
+    FOR UPDATE`;
+  // El pago se lee después del bloqueo: si otra anulación ganó, aquí ya se ve anulado.
+  const pago = membresia === undefined ? null : await buscarPago(tx, p.pagoId);
+  if (membresia === undefined || pago === null) throw noEncontrado('No encontramos ese pago.');
+  // La base no impide volver a escribir un pago anulado: lo impide este control.
+  if (pago.anulado) throw conflicto('Este pago ya está anulado');
+
+  const ultimo = await ultimoPagoValido(tx, membresia.id);
+  if (ultimo !== null && ultimo.id !== pago.id) {
+    const fecha = formatearFecha(dateAFecha(ultimo.fechaPago));
+    throw conflicto(`Primero anula el pago del ${fecha}, que es posterior`);
+  }
+  const actual = dateAFecha(membresia.vencimiento);
+  if (actual !== dateAFecha(pago.vencimientoNuevo)) {
+    throw conflicto('El vencimiento cambió después de este pago; no se puede anular');
+  }
+
+  // Solo las cuatro columnas de anulación: el rol de la aplicación no puede tocar otras.
+  const anulado = await tx.pago.update({
+    where: { id: pago.id },
+    data: {
+      anulado: true,
+      motivoAnulacion: p.motivo,
+      anuladoPorId: p.usuarioId,
+      anuladoEn: new Date(),
+    },
+    include: incluirRegistrador,
+  });
+  await tx.membresia.update({
+    where: { id: membresia.id },
+    data: { vencimiento: pago.vencimientoAnterior },
+  });
+  await registrarAuditoria(tx, {
+    gimnasioId: p.gimnasioId,
+    usuarioId: p.usuarioId,
+    accion: ACCIONES_AUDITORIA.PAGO_ANULAR,
+    entidad: 'pago',
+    entidadId: pago.id,
+    datos: {
+      socioId: membresia.socioId,
+      membresiaId: membresia.id,
+      monto: pago.monto,
+      motivo: p.motivo,
+      anulado: { antes: false, despues: true },
+      vencimiento: { antes: actual, despues: dateAFecha(pago.vencimientoAnterior) },
+    },
+  });
+  return { pago: aPago(anulado), socioId: membresia.socioId };
+}
+
+/** Pagos de un socio, del más nuevo al más antiguo. */
+export async function historialDeSocio(tx: ClienteTx, socioId: string): Promise<HistorialPagos> {
+  const socio = await tx.socio.findUnique({ where: { id: socioId }, select: { id: true } });
+  if (socio === null) throw noEncontrado('No encontramos ese socio.');
+  const filas = await tx.pago.findMany({
+    where: { membresia: { socioId } },
+    include: incluirRegistrador,
+    orderBy: { id: 'desc' },
+  });
+  return {
+    pagos: filas.map(aPago),
+    // El válido más nuevo es, por definición, el último de su membresía.
+    idAnulable: filas.find((fila) => !fila.anulado)?.id ?? null,
+  };
+}
