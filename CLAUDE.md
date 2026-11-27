@@ -523,6 +523,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Publicada el 2026-11-27: Blueprint `corexa-demo` en el workspace "Corexa" de Render. Hosts: `corexa-admin.onrender.com` y `corexa-api-v1wv.onrender.com` (el nombre `corexa-api` ya estaba tomado). CNAME DNS only en Cloudflare: `corexa` y `api.corexa`. El usuario de Render Postgres **sí tiene CREATEROLE**: el arranque creó `corexa_app` y la API atiende con él. Verificado: HTTPS en ambos dominios, preflight CORS con credenciales y login con respuesta genérica.
   - Pendiente de verificar en la demo: qué `req.ip` ve la API detrás del proxy de Render y Cloudflare (`TRUST_PROXY=1`). Si fuera la IP del proxy, el límite de login por IP sería compartido.
   - `pnpm dev`: la API usa `node --watch --import tsx`, porque en Windows `tsx watch` se colgaba con Prisma 7 al leer stdin.
+- **SonarCloud (2026-11-27):** se resolvieron los 53 avisos de calidad (30fc42c) sin cambiar comportamiento. Convención: los recorridos que deben ir de a uno usan `enSerie` (`apps/api/src/lib/serie.ts`), no `await` dentro de un ciclo. Los avisos se pueden leer con el secreto `SONAR_TOKEN` de GitHub Actions desde una rama temporal.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.
