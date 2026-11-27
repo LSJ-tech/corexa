@@ -446,6 +446,25 @@ describe('archivos que se rechazan', () => {
   });
 });
 
+describe('lecturas simultáneas', () => {
+  it('atiende una y responde 429 en español a la otra', async () => {
+    const g = await nuevoGimnasio();
+    const archivo = await excel(...Array.from({ length: 2000 }, () => fila(g.plan.nombre)));
+
+    const respuestas = await Promise.all([
+      vistaPrevia(g.tokenAdmin, { archivo }),
+      vistaPrevia(g.tokenAdmin, { archivo }),
+    ]);
+
+    expect(respuestas.map((r) => r.statusCode).sort((a, b) => a - b)).toEqual([200, 429]);
+    const ocupada = respuestas.find((r) => r.statusCode === 429);
+    expect(ocupada && errorDe(ocupada)).toEqual({
+      codigo: CODIGOS_ERROR.DEMASIADAS_SOLICITUDES,
+      mensaje: 'Hay otra importación en curso, intenta en un momento.',
+    });
+  });
+});
+
 describe('permisos y aislamiento', () => {
   it('staff no puede ver la plantilla, revisar ni importar', async () => {
     const g = await nuevoGimnasio();

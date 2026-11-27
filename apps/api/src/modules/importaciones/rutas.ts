@@ -21,7 +21,7 @@ import { contextoDe, identidadDe, type Identidad } from '../../plugins/autentica
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { ErrorLecturaExcel, leerExcel, plantillaExcel } from './excel.js';
+import { ErrorLecturaExcel, ErrorLecturaOcupada, leerExcel, plantillaExcel } from './excel.js';
 import { MAX_BYTES_IMPORTACION, problemaDeTamano, validarImportacion } from './validar.js';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -34,6 +34,17 @@ const LARGO_NOMBRE_ARCHIVO = 255;
 
 const solicitudInvalida = (mensaje: string, estado = 400) =>
   new ErrorApp(estado, CODIGOS_ERROR.SOLICITUD_INVALIDA, mensaje);
+
+/** Traduce una falla de lectura a la respuesta, dejando su causa en el log. */
+function errorDeLectura(request: FastifyRequest, error: ErrorLecturaExcel): ErrorApp {
+  if (error instanceof ErrorLecturaOcupada) {
+    return new ErrorApp(429, CODIGOS_ERROR.DEMASIADAS_SOLICITUDES, error.message);
+  }
+  if (error.cause !== undefined) {
+    request.log.warn({ causa: error.cause }, 'no se pudo leer la planilla');
+  }
+  return solicitudInvalida(error.message);
+}
 
 /** Recibe el archivo del campo `archivo`, dentro del límite de tamaño. */
 async function recibirArchivo(request: FastifyRequest) {
@@ -63,7 +74,7 @@ async function leerPlanilla(request: FastifyRequest) {
   try {
     filas = await leerExcel(contenido);
   } catch (error) {
-    if (error instanceof ErrorLecturaExcel) throw solicitudInvalida(error.message);
+    if (error instanceof ErrorLecturaExcel) throw errorDeLectura(request, error);
     throw error;
   }
   const problema = problemaDeTamano(filas);

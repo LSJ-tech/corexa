@@ -77,9 +77,17 @@ export function armarZip(entradas: EntradaZip[]): Buffer {
 const ESPACIO = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const RELACIONES = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-/** Libro mínimo cuya única hoja tiene el XML de filas indicado. */
-export function excelConHoja(sheetData: string): Buffer {
+/**
+ * Libro mínimo cuya única hoja tiene el XML de filas indicado. `compartidos` arma la
+ * tabla de textos compartidos, que las celdas `t="s"` referencian por posición.
+ */
+export function excelConHoja(sheetData: string, compartidos: string[] = []): Buffer {
+  const textos = compartidos.map((texto) => `<si><t>${texto}</t></si>`).join('');
   return armarZip([
+    {
+      nombre: 'xl/sharedStrings.xml',
+      contenido: `<sst xmlns="${ESPACIO}">${textos}</sst>`,
+    },
     {
       nombre: 'xl/workbook.xml',
       contenido: `<workbook xmlns="${ESPACIO}" xmlns:r="${RELACIONES}"><sheets><sheet name="Hoja" sheetId="1" r:id="rId1"/></sheets></workbook>`,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ErrorLecturaExcel,
+  ErrorLecturaOcupada,
   leerExcel,
   plantillaExcel,
 } from '../../src/modules/importaciones/excel.js';
@@ -79,6 +80,65 @@ describe('leer un Excel', () => {
   it('lee una hoja con más filas que el máximo importable (el aviso lo da la validación)', async () => {
     const filas = Array.from({ length: 2500 }, (_, i) => ['socio', i]);
     expect(await leerExcel(await armarExcel(filas))).toHaveLength(2500);
+  });
+});
+
+/** Una columna de celdas que apuntan todas al mismo texto compartido. */
+const referencias = (cantidad: number) =>
+  Array.from(
+    { length: cantidad },
+    (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="s"><v>0</v></c></row>`,
+  ).join('');
+
+describe('textos que se multiplican al salir del hilo', () => {
+  it.each([
+    ['un texto largo referenciado por muchas celdas', 100_000, 50],
+    ['un texto de más de 1.000 caracteres', 1001, 1],
+    ['demasiado texto en total, aunque cada celda sea corta', 1000, 2001],
+  ])('rechaza %s', async (_caso, largo, veces) => {
+    const buffer = excelConHoja(referencias(veces), ['a'.repeat(largo)]);
+    await expect(leerExcel(buffer)).rejects.toThrow(/demasiado contenido/);
+  });
+
+  it('lee una planilla completa de 2.000 filas por 9 columnas', async () => {
+    const filas = Array.from({ length: 2001 }, () =>
+      ENCABEZADOS.map(() => 'socia.importada@example.com'),
+    );
+    expect(await leerExcel(await armarExcel(filas))).toHaveLength(2001);
+  });
+});
+
+describe('una lectura a la vez', () => {
+  it('rechaza la segunda mientras la primera no termina, y después vuelve a leer', async () => {
+    const buffer = await plantillaExcel();
+    const [primera, segunda] = await Promise.allSettled([leerExcel(buffer), leerExcel(buffer)]);
+    expect(primera.status).toBe('fulfilled');
+    if (segunda.status !== 'rejected') throw new Error('La segunda lectura debió rechazarse.');
+    expect(segunda.reason).toBeInstanceOf(ErrorLecturaOcupada);
+    await expect(leerExcel(buffer)).resolves.toEqual([ENCABEZADOS]);
+  });
+
+  it('queda libre después de un error', async () => {
+    await expect(leerExcel(Buffer.from('no es un excel'))).rejects.toThrow(ErrorLecturaExcel);
+    await expect(leerExcel(await plantillaExcel())).resolves.toEqual([ENCABEZADOS]);
+  });
+});
+
+describe('fallas del hilo lector', () => {
+  it('avisa que tardó demasiado, distinto de demasiado contenido', async () => {
+    const lectura = leerExcel(await plantillaExcel(), { tiempoMaximoMs: 1 });
+    await expect(lectura).rejects.toThrow(/tardó demasiado/);
+  });
+
+  it('guarda la causa para el log, sin el contenido de las celdas', async () => {
+    const hoja = '<row r="1"><c r="A1" t="s"><v>99</v></c></row>';
+    const error: unknown = await leerExcel(excelConHoja(hoja, ['Ana Secreta'])).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ErrorLecturaExcel);
+    const causa = (error as ErrorLecturaExcel).cause;
+    expect(causa).toMatchObject({ origen: 'lector' });
+    expect(JSON.stringify(causa)).not.toContain('Secreta');
   });
 });
 
