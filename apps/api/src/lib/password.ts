@@ -1,15 +1,15 @@
+import { LARGO_MAXIMO_PASSWORD, LARGO_MINIMO_PASSWORD } from '@corexa/shared';
 import { argon2id, hash, needsRehash, verify } from 'argon2';
 
 /**
  * Contraseñas con Argon2id. Parámetros mínimos recomendados por OWASP: 19 MiB de
  * memoria, 2 iteraciones y 1 hilo. Si se suben, `necesitaRehash` avisa al iniciar
- * sesión para volver a hashear con los nuevos.
+ * sesión para volver a hashear con los nuevos. El largo máximo (de packages/shared)
+ * evita que contraseñas enormes se usen para cargar el servidor.
  */
 const PARAMETROS = { type: argon2id, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
-export const LARGO_MINIMO_PASSWORD = 10;
-/** El máximo evita que contraseñas enormes se usen para cargar el servidor. */
-export const LARGO_MAXIMO_PASSWORD = 128;
+export { LARGO_MAXIMO_PASSWORD, LARGO_MINIMO_PASSWORD };
 
 export async function hashearPassword(password: string): Promise<string> {
   if (password.length < LARGO_MINIMO_PASSWORD || password.length > LARGO_MAXIMO_PASSWORD) {

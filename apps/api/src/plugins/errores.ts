@@ -6,6 +6,7 @@ import {
 } from '@corexa/shared';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { ErrorApp } from '../lib/errores.js';
+import { ErrorValidacion } from './zod.js';
 
 const MENSAJE_INTERNO = 'Ocurrió un error inesperado. Intenta nuevamente en unos minutos.';
 
@@ -48,9 +49,10 @@ export function registrarManejoErrores(app: FastifyInstance): void {
     }
 
     if (error.validation) {
+      const detalles = error instanceof ErrorValidacion ? error.detalles : undefined;
       return reply
         .status(400)
-        .send(cuerpo(CODIGOS_ERROR.VALIDACION, 'Revisa los datos ingresados.'));
+        .send(cuerpo(CODIGOS_ERROR.VALIDACION, 'Revisa los datos ingresados.', detalles));
     }
 
     const estado = error.statusCode ?? 500;

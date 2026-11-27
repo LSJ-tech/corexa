@@ -110,6 +110,36 @@ Dentro de una transacción ejecuta `set_config('app.gimnasio_id', ..., true)`. E
 
 Las políticas, los permisos y las restricciones que Prisma no modela (CHECK y el índice único parcial de membresías) están en SQL en [prisma/migrations](apps/api/prisma/migrations). Los tests de [tests/integracion/seguridad](apps/api/tests/integracion/seguridad) prueban el aislamiento contra PostgreSQL real.
 
+## Autenticación
+
+| Método | Ruta                        | Acceso                                        | Qué hace                                                               |
+| ------ | --------------------------- | --------------------------------------------- | ---------------------------------------------------------------------- |
+| GET    | `/salud`                    | Pública                                       | La API responde                                                        |
+| GET    | `/salud/lista`              | Pública                                       | La API y la base de datos responden                                    |
+| POST   | `/v1/auth/login`            | Pública (10 intentos cada 15 min por IP)      | Entrega el access token y deja el refresh token en una cookie HttpOnly |
+| POST   | `/v1/auth/refresh`          | Cookie + `Origin` permitido                   | Rota el refresh token y entrega un access token nuevo                  |
+| POST   | `/v1/auth/logout`           | Cookie + `Origin` permitido                   | Cierra la sesión (responde 204 aunque no haya sesión)                  |
+| POST   | `/v1/auth/cambiar-password` | Con sesión, aunque la contraseña sea temporal | Cambia la contraseña y cierra las sesiones de otros dispositivos       |
+| GET    | `/v1/auth/yo`               | Con sesión, aunque la contraseña sea temporal | Datos del usuario y de su gimnasio                                     |
+
+- **Access token:** JWT HS256 de 15 minutos. Contiene solo los ids de usuario, gimnasio y familia de sesión, y el rol. El panel lo guarda en memoria, nunca en `localStorage`, y lo envía en `Authorization: Bearer`.
+- **Refresh token:** valor aleatorio de 256 bits. En la base se guarda solo su SHA-256. Viaja en la cookie `corexa_rt` (`__Secure-corexa_rt` en producción): HttpOnly, SameSite=Strict, ruta `/v1/auth`. Se rota en cada uso. Si se vuelve a usar un token ya rotado (posible robo), se revocan todas las sesiones de esa familia y queda en la auditoría.
+- **En cada request** se verifica en la base que el usuario, el gimnasio y la sesión sigan activos. Cerrar sesión o desactivar a alguien corta el acceso de inmediato.
+- **Toda ruta es protegida por defecto.** Las públicas se marcan con `config: { publica: true }`. Los permisos por rol salen de [packages/shared/src/permisos.ts](packages/shared/src/permisos.ts), la tabla de la sección 7 del CLAUDE.md, y se exigen con `requierePermiso(...)`.
+- **Contraseñas:** Argon2id, de 10 a 128 caracteres. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos y queda en la auditoría. El mensaje de error es siempre el mismo, para no revelar si una cuenta existe.
+- **Contraseña temporal:** con `debeCambiarPassword`, solo se puede usar `/yo`, `/cambiar-password` y `/logout`. Las demás rutas responden 403 `CAMBIO_PASSWORD_REQUERIDO`.
+- **Al arrancar,** la API verifica que su rol de base de datos no pueda saltarse RLS. Si puede, no arranca.
+
+Prueba rápida con `curl`, con la API en `pnpm dev` y el seed cargado:
+
+```bash
+curl -s -c cookies.txt -H 'content-type: application/json' \
+  -d '{"email":"admin.cosmos@example.com","password":"TU_SEED_PASSWORD"}' \
+  http://127.0.0.1:4000/v1/auth/login
+curl -s -H "authorization: Bearer ACCESS_TOKEN" http://127.0.0.1:4000/v1/auth/yo
+curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST http://127.0.0.1:4000/v1/auth/refresh
+```
+
 ## Variables de entorno
 
 Todas están documentadas en [.env.example](.env.example). La API las valida al iniciar: si falta una obligatoria o tiene un valor inválido, muestra cuál es y no arranca.

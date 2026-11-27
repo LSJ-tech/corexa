@@ -1,29 +1,82 @@
 import { describe, expect, it } from 'vitest';
 import { cargarConfig, ErrorConfiguracion } from '../../src/config/env.js';
+import { CONFIG_MINIMA } from '../apoyo/config.js';
 
 describe('cargarConfig', () => {
-  it('usa valores por defecto seguros cuando no hay variables', () => {
-    expect(cargarConfig({})).toEqual({
+  it('exige la base de datos y el secreto del JWT, y nombra lo que falta', () => {
+    expect(() => cargarConfig({})).toThrow(ErrorConfiguracion);
+    expect(() => cargarConfig({})).toThrow(/DATABASE_URL/);
+    expect(() => cargarConfig({})).toThrow(/JWT_ACCESS_SECRET/);
+  });
+
+  it('usa valores por defecto seguros para el resto', () => {
+    expect(cargarConfig({ ...CONFIG_MINIMA, CORS_ORIGINS: undefined })).toMatchObject({
       NODE_ENV: 'development',
       HOST: '127.0.0.1',
       PORT: 4000,
       LOG_LEVEL: 'info',
+      ACCESS_TOKEN_TTL: 900,
+      REFRESH_TOKEN_TTL: 604_800,
+      CORS_ORIGINS: ['http://localhost:3000'],
+      TRUST_PROXY: 0,
     });
   });
 
   it('convierte PORT a número', () => {
-    expect(cargarConfig({ PORT: '8080' }).PORT).toBe(8080);
+    expect(cargarConfig({ ...CONFIG_MINIMA, PORT: '8080' }).PORT).toBe(8080);
   });
 
   it.each([['0'], ['70000'], ['abc'], ['']])(
     'rechaza PORT=%j con un mensaje que nombra la variable',
     (valor) => {
-      expect(() => cargarConfig({ PORT: valor })).toThrow(ErrorConfiguracion);
-      expect(() => cargarConfig({ PORT: valor })).toThrow(/PORT/);
+      expect(() => cargarConfig({ ...CONFIG_MINIMA, PORT: valor })).toThrow(/PORT/);
     },
   );
 
   it('rechaza un NODE_ENV desconocido', () => {
-    expect(() => cargarConfig({ NODE_ENV: 'produccion' })).toThrow(/NODE_ENV/);
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'produccion' })).toThrow(/NODE_ENV/);
+  });
+
+  it('rechaza un secreto de JWT corto', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, JWT_ACCESS_SECRET: 'corto' })).toThrow(
+      /JWT_ACCESS_SECRET/,
+    );
+  });
+
+  it('rechaza una DATABASE_URL que no es de PostgreSQL', () => {
+    expect(() =>
+      cargarConfig({ ...CONFIG_MINIMA, DATABASE_URL: 'mysql://u:c@localhost/base' }),
+    ).toThrow(/DATABASE_URL/);
+  });
+
+  it('lee varios orígenes CORS separados por coma', () => {
+    expect(
+      cargarConfig({
+        ...CONFIG_MINIMA,
+        CORS_ORIGINS: 'https://app.example.com, https://otro.example.com',
+      }).CORS_ORIGINS,
+    ).toEqual(['https://app.example.com', 'https://otro.example.com']);
+  });
+
+  it.each([['https://app.example.com/'], ['https://app.example.com/panel'], ['no-es-url']])(
+    'rechaza el origen %j',
+    (origen) => {
+      expect(() => cargarConfig({ ...CONFIG_MINIMA, CORS_ORIGINS: origen })).toThrow(
+        /CORS_ORIGINS/,
+      );
+    },
+  );
+
+  it('en producción exige orígenes https', () => {
+    expect(() =>
+      cargarConfig({
+        ...CONFIG_MINIMA,
+        NODE_ENV: 'production',
+        CORS_ORIGINS: 'http://app.example.com',
+      }),
+    ).toThrow(/https/);
+    expect(cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production' }).CORS_ORIGINS).toEqual([
+      'https://panel.example.com',
+    ]);
   });
 });

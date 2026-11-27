@@ -1,27 +1,66 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config/env.js';
+import type { ClienteBD } from './lib/db/index.js';
 import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
-import { rutasSalud } from './modules/salud/rutas.js';
+import { rutasAuth } from './modules/auth/rutas.js';
+import { crearServicioAuth } from './modules/auth/servicio.js';
+import { rutasSaludBasica, rutasSaludLista } from './modules/salud/rutas.js';
+import { registrarAutenticacion } from './plugins/autenticacion.js';
 import { registrarManejoErrores } from './plugins/errores.js';
+import { registrarSeguridad } from './plugins/seguridad.js';
+import { configurarZod } from './plugins/zod.js';
 
-export interface OpcionesApp {
+export interface OpcionesAppBase {
   config: Config;
   destinoLogs?: DestinoLogs;
 }
 
-/** Arma la aplicación sin abrir el puerto (los tests la usan con `inject`). */
-export async function construirApp({ config, destinoLogs }: OpcionesApp): Promise<FastifyInstance> {
+export interface OpcionesApp extends OpcionesAppBase {
+  prisma: ClienteBD;
+}
+
+/**
+ * Capa HTTP sin base de datos: logger, validación con Zod, errores, seguridad HTTP y
+ * /salud. Los tests unitarios la usan directamente.
+ */
+export async function construirAppBase({
+  config,
+  destinoLogs,
+}: OpcionesAppBase): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opcionesLogger(config, destinoLogs),
     // El id de cada request lo genera el servidor; no se confía en el que mande el cliente.
     genReqId: () => randomUUID(),
     requestIdHeader: false,
     bodyLimit: 100 * 1024,
+    // Solo los primeros TRUST_PROXY saltos pueden fijar la IP real (X-Forwarded-For);
+    // con 0 no se confía en ninguno y la IP es la de la conexión.
+    trustProxy: (_direccion: string, salto: number) => salto < config.TRUST_PROXY,
   });
 
+  configurarZod(app);
   registrarManejoErrores(app);
-  await app.register(rutasSalud);
+  await registrarSeguridad(app, config);
+  rutasSaludBasica(app);
+
+  return app;
+}
+
+/** Aplicación completa: la capa base más autenticación, sesiones y salud con base de datos. */
+export async function construirApp({ prisma, ...opciones }: OpcionesApp): Promise<FastifyInstance> {
+  const app = await construirAppBase(opciones);
+  await registrarAutenticacion(app, opciones.config, prisma);
+
+  const servicioAuth = crearServicioAuth({
+    prisma,
+    config: opciones.config,
+    firmarAcceso: (claims) => Promise.resolve(app.jwt.sign(claims)),
+    log: app.log,
+  });
+
+  rutasSaludLista(app, prisma);
+  await app.register(rutasAuth(servicioAuth, opciones.config), { prefix: '/v1/auth' });
 
   return app;
 }

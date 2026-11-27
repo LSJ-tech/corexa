@@ -406,13 +406,15 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 
 > Sección mantenida por Claude Code al cerrar cada etapa o sprint.
 
-- **Sprint en curso:** 1A, plan aprobado el 2026-11-26.
+- **Sprint 1A: terminado el 2026-11-27.** Todos los criterios de aceptación se cumplen (ver etapas). Al cerrarlo, el usuario autorizó seguir con el Sprint 1B sin esperar la aprobación de la propuesta visual: las decisiones visuales y de negocio del 1B quedan registradas como provisorias.
   - Etapa 0 (documentación): terminada.
   - Etapa 1 (monorepo e infraestructura): terminada. Formato, lint, typecheck, tests y build pasan en local y en el CI de GitHub; `docker compose up -d` levanta PostgreSQL 18.7 sano en 127.0.0.1:5433.
   - Etapa 2 (utilidades compartidas): terminada. RUT, teléfono, moneda y fechas en `packages/shared`, con esquemas Zod de campos comunes y 128 tests.
   - Etapa 3 (base de datos y RLS): terminada. Prisma 7.10.1 con 8 tablas, 3 migraciones, roles, RLS en todas las tablas, permisos mínimos y `enContexto`. 41 tests de integración contra PostgreSQL real (invariantes, aislamiento y concurrencia). Se comprobó que detectan fallas: con el RLS de `socios` desactivado fallan 13.
   - Etapa 4 (seed): terminada. `pnpm db:seed` crea 2 gimnasios ficticios, 1 superadmin, admin y staff por gimnasio, 3 planes y 20 socios por gimnasio con todos los estados de cobranza y sus bordes. Es reproducible y se autoverifica. 8 tests de integración (49 en total).
-- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo.
+  - Etapa 5 (autenticación): terminada. Login, refresh con rotación y detección de reutilización, logout, cambio de contraseña obligatorio, bloqueo por cuenta, límites por IP, plugins de autenticación y permisos, CORS, helmet y verificación del rol al arrancar. 27 tests de integración; con dos protecciones saboteadas a propósito, los tests fallan.
+  - Etapa 6 (tests de seguridad): terminada. Rutas de prueba con los plugins reales: el gimnasio sale del token (body, query y URL no pueden cambiarlo) y los permisos por rol se respetan. 9 tests. En total: 184 unitarios y 85 de integración contra PostgreSQL real.
+- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo; autenticación (`apps/api/src/modules/auth`, `apps/api/src/plugins`).
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
   - Docker Desktop para desarrollo; el contenedor de PostgreSQL usa el puerto 5433 (el 5432 lo ocupa un PostgreSQL local).
@@ -452,6 +454,13 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - El seed usa el rol de migraciones, identificadores fijos y una semilla fija para los nombres y RUT. Borra y recrea solo sus propios datos. El superadmin se actualiza en vez de borrarse, y sus sesiones anteriores se revocan.
   - Segundo gimnasio: "Gimnasio Demo Norte" (5 días de aviso, 3 de gracia). El staff de Cosmos queda con contraseña temporal, para probar el cambio obligatorio.
   - Protecciones del seed: se niega con `NODE_ENV=production` y contra hosts no locales (salvo `SEED_PERMITIR_HOST_REMOTO=si`), y exige `SEED_PASSWORD` de al menos 12 caracteres.
+- **Decisiones de las etapas 5 y 6 (2026-11-27):**
+  - JWT con `@fastify/jwt` (HS256 fijo, emisor `corexa-api`, audiencia `corexa-admin`); claims `sub`, `gid`, `rol`, `fam`.
+  - Solo la reutilización de un token revocado por **rotación** dispara la alarma (revocar la familia y auditar). Un token de una sesión cerrada (logout, cambio de contraseña, desactivación) solo responde 401, para no generar alertas falsas.
+  - Accesos sin contexto concentrados en `src/lib/db/sin-contexto.ts` (las dos funciones SECURITY DEFINER).
+  - Validación y serialización con Zod en Fastify: las respuestas pasan por su esquema, así que nunca sale un campo que no esté declarado.
+  - App en dos capas: `construirAppBase` (sin base de datos, para tests unitarios) y `construirApp`.
+  - Límites por IP: 300/min general; login 10 cada 15 min; refresh 60/min; cambio de contraseña 10 cada 15 min. En memoria (una instancia).
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - `v_estado_socios` (Sprint 1B) debe crearse con `security_invoker = true` para que respete RLS.

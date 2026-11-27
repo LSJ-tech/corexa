@@ -1,27 +1,44 @@
 import { configurarValidacion } from '@corexa/shared';
 import { construirApp } from './app.js';
 import { cargarConfig, ErrorConfiguracion, type Config } from './config/env.js';
+import { conectarBD, ErrorRolInseguro, verificarRolSeguro } from './lib/db/index.js';
 
 configurarValidacion();
+
+function detener(mensaje: string): never {
+  console.error(mensaje);
+  process.exit(1);
+}
 
 function leerConfig(): Config {
   try {
     return cargarConfig();
   } catch (error) {
-    if (error instanceof ErrorConfiguracion) {
-      console.error(error.message);
-      process.exit(1);
-    }
+    if (error instanceof ErrorConfiguracion) detener(error.message);
     throw error;
   }
 }
 
 const config = leerConfig();
-const app = await construirApp({ config });
+const bd = conectarBD({ url: config.DATABASE_URL });
+
+// Antes de atender nada: la conexión de la aplicación no puede poder saltarse RLS.
+try {
+  await verificarRolSeguro(bd.prisma);
+} catch (error) {
+  await bd.cerrar();
+  if (error instanceof ErrorRolInseguro) detener(error.message);
+  detener(
+    `No se pudo conectar a la base de datos: ${error instanceof Error ? error.message : String(error)}`,
+  );
+}
+
+const app = await construirApp({ config, prisma: bd.prisma });
 
 async function cerrar(senal: NodeJS.Signals): Promise<void> {
   app.log.info({ senal }, 'cerrando el servidor');
   await app.close();
+  await bd.cerrar();
   process.exit(0);
 }
 

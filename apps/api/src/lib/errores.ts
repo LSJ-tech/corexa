@@ -1,4 +1,4 @@
-import type { CodigoError, DetalleCampo } from '@corexa/shared';
+import { CODIGOS_ERROR, type CodigoError, type DetalleCampo } from '@corexa/shared';
 
 /**
  * Error esperado de la aplicación: el manejador central lo responde tal cual.
@@ -15,4 +15,18 @@ export class ErrorApp extends Error {
   ) {
     super(mensaje);
   }
+}
+
+export function noAutenticado(
+  mensaje = 'Tu sesión no es válida o expiró. Vuelve a iniciar sesión.',
+): ErrorApp {
+  return new ErrorApp(401, CODIGOS_ERROR.NO_AUTENTICADO, mensaje);
+}
+
+export function prohibido(mensaje = 'No tienes permiso para hacer esto.'): ErrorApp {
+  return new ErrorApp(403, CODIGOS_ERROR.PROHIBIDO, mensaje);
+}
+
+export function errorDeValidacion(detalles: DetalleCampo[]): ErrorApp {
+  return new ErrorApp(400, CODIGOS_ERROR.VALIDACION, 'Revisa los datos ingresados.', detalles);
 }

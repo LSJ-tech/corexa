@@ -1,0 +1,31 @@
+/**
+ * Roles y permisos (CLAUDE.md, sección 7). Es la única definición: el backend la usa
+ * para autorizar y el frontend solo para mostrar u ocultar opciones (el frontend no es
+ * un control de seguridad).
+ *
+ * El superadmin no aparece en los permisos de un gimnasio: su acceso a los datos de un
+ * gimnasio ("Auditado" en la tabla) pasa por rutas propias que fijan el gimnasio de
+ * forma explícita y quedan auditadas (Sprint 1B). No es una excepción general.
+ */
+export const ROLES = ['superadmin', 'admin', 'staff'] as const;
+export type Rol = (typeof ROLES)[number];
+
+export const PERMISOS = {
+  'gimnasios.gestionar': ['superadmin'],
+  'usuarios.gestionar': ['admin'],
+  'socios.gestionar': ['admin', 'staff'],
+  'planes.ver': ['admin', 'staff'],
+  'planes.gestionar': ['admin'],
+  'membresias.gestionar': ['admin', 'staff'],
+  'pagos.registrar': ['admin', 'staff'],
+  'pagos.anular': ['admin'],
+  'importaciones.ejecutar': ['admin'],
+  'reportes.ver': ['admin'],
+  'configuracion.gestionar': ['admin'],
+} as const satisfies Record<string, readonly Rol[]>;
+
+export type Permiso = keyof typeof PERMISOS;
+
+export function tienePermiso(rol: Rol, permiso: Permiso): boolean {
+  return (PERMISOS[permiso] as readonly Rol[]).includes(rol);
+}

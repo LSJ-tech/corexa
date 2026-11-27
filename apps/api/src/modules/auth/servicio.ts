@@ -1,0 +1,342 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  ACCIONES_AUDITORIA,
+  type DatosCambioPassword,
+  type DatosLogin,
+  type UsuarioSesion,
+} from '@corexa/shared';
+import type { FastifyBaseLogger } from 'fastify';
+import type { Config } from '../../config/env.js';
+import {
+  buscarCredenciales,
+  buscarSesionPorHash,
+  enContexto,
+  type ClienteBD,
+  type ClienteTx,
+  type ContextoBD,
+  type Credenciales,
+} from '../../lib/db/index.js';
+import { errorDeValidacion, noAutenticado } from '../../lib/errores.js';
+import { hashearPassword, necesitaRehash, verificarPassword } from '../../lib/password.js';
+import { contextoDe, type ClaimsAcceso, type Identidad } from '../../plugins/autenticacion.js';
+import { registrarAuditoria } from '../auditoria/registrar.js';
+import { generarRefreshToken, hashDeToken } from './sesion-http.js';
+
+/** Tras 5 contraseñas incorrectas seguidas, la cuenta se bloquea 15 minutos. */
+export const MAX_INTENTOS_FALLIDOS = 5;
+export const MINUTOS_DE_BLOQUEO = 15;
+
+/** Mismo mensaje para todo fallo de login: no revela si la cuenta existe, está bloqueada o inactiva. */
+const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.';
+
+export interface Dispositivo {
+  ip: string;
+  userAgent: string | undefined;
+}
+
+export interface SesionIniciada {
+  accessToken: string;
+  expiraEn: string;
+  refreshToken: string;
+  usuario: UsuarioSesion;
+}
+
+export interface DependenciasAuth {
+  prisma: ClienteBD;
+  config: Config;
+  firmarAcceso: (claims: ClaimsAcceso) => Promise<string>;
+  log: FastifyBaseLogger;
+  ahora?: () => Date;
+}
+
+/** La rotación encontró la sesión ya revocada: otra solicitud usó el mismo token. */
+class CarreraDeRefresh extends Error {}
+
+function contextoDeCredenciales(c: { id: string; gimnasioId: string | null }): ContextoBD {
+  return { usuarioId: c.id, gimnasioId: c.gimnasioId };
+}
+
+async function usuarioDeSesion(tx: ClienteTx, usuarioId: string): Promise<UsuarioSesion> {
+  const usuario = await tx.usuario.findUniqueOrThrow({
+    where: { id: usuarioId },
+    select: {
+      id: true,
+      nombre: true,
+      email: true,
+      rol: true,
+      debeCambiarPassword: true,
+      gimnasio: { select: { id: true, nombre: true } },
+    },
+  });
+  return usuario;
+}
+
+export function crearServicioAuth({
+  prisma,
+  config,
+  firmarAcceso,
+  log,
+  ahora = () => new Date(),
+}: DependenciasAuth) {
+  // Hash de una contraseña aleatoria: se verifica contra él cuando el correo no existe
+  // o la cuenta está bloqueada, para que el tiempo de respuesta sea el mismo.
+  let hashFicticio: Promise<string> | undefined;
+  const obtenerHashFicticio = () =>
+    (hashFicticio ??= hashearPassword(randomBytes(24).toString('base64url')));
+
+  const enSegundos = (segundos: number) => new Date(ahora().getTime() + segundos * 1000);
+
+  async function emitirAcceso(usuario: UsuarioSesion, familiaId: string) {
+    const accessToken = await firmarAcceso({
+      sub: usuario.id,
+      gid: usuario.gimnasio?.id ?? null,
+      rol: usuario.rol,
+      fam: familiaId,
+    });
+    return { accessToken, expiraEn: enSegundos(config.ACCESS_TOKEN_TTL).toISOString() };
+  }
+
+  async function revocarFamilia(
+    tx: ClienteTx,
+    familiaId: string,
+    motivo: 'logout' | 'reuso' | 'desactivacion',
+  ): Promise<void> {
+    await tx.sesion.updateMany({
+      where: { familiaId, revocadaEn: null },
+      data: { revocadaEn: ahora(), motivoRevocacion: motivo },
+    });
+  }
+
+  async function registrarIntentoFallido(credenciales: Credenciales, ip: string): Promise<void> {
+    await enContexto(prisma, contextoDeCredenciales(credenciales), async (tx) => {
+      const { intentosFallidos } = await tx.usuario.update({
+        where: { id: credenciales.id },
+        data: { intentosFallidos: { increment: 1 } },
+        select: { intentosFallidos: true },
+      });
+      if (intentosFallidos < MAX_INTENTOS_FALLIDOS) return;
+
+      const bloqueadoHasta = new Date(ahora().getTime() + MINUTOS_DE_BLOQUEO * 60_000);
+      await tx.usuario.update({
+        where: { id: credenciales.id },
+        data: { intentosFallidos: 0, bloqueadoHasta },
+      });
+      await registrarAuditoria(tx, {
+        gimnasioId: credenciales.gimnasioId,
+        usuarioId: credenciales.id,
+        accion: ACCIONES_AUDITORIA.LOGIN_FALLIDO_REPETIDO,
+        entidad: 'usuario',
+        entidadId: credenciales.id,
+        datos: {
+          intentos: MAX_INTENTOS_FALLIDOS,
+          bloqueadoHasta: bloqueadoHasta.toISOString(),
+          ip,
+        },
+      });
+      log.warn({ usuarioId: credenciales.id }, 'cuenta bloqueada por intentos fallidos repetidos');
+    });
+  }
+
+  async function crearSesion(
+    tx: ClienteTx,
+    usuarioId: string,
+    familiaId: string,
+    dispositivo: Dispositivo,
+  ) {
+    const refreshToken = generarRefreshToken();
+    const sesion = await tx.sesion.create({
+      data: {
+        usuarioId,
+        familiaId,
+        refreshTokenHash: hashDeToken(refreshToken),
+        expiraEn: enSegundos(config.REFRESH_TOKEN_TTL),
+        ip: dispositivo.ip.slice(0, 45),
+        userAgent: dispositivo.userAgent?.slice(0, 512) ?? null,
+      },
+      select: { id: true },
+    });
+    return { refreshToken, sesionId: sesion.id };
+  }
+
+  /** Revoca toda la familia ante la reutilización de un refresh token y lo audita. */
+  async function tratarReuso(
+    sesion: { usuarioId: string; gimnasioId: string | null; familiaId: string },
+    ip: string,
+  ): Promise<never> {
+    await enContexto(
+      prisma,
+      { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId },
+      async (tx) => {
+        await revocarFamilia(tx, sesion.familiaId, 'reuso');
+        await registrarAuditoria(tx, {
+          gimnasioId: sesion.gimnasioId,
+          usuarioId: sesion.usuarioId,
+          accion: ACCIONES_AUDITORIA.REUSO_REFRESH,
+          entidad: 'sesion',
+          entidadId: sesion.familiaId,
+          datos: { ip },
+        });
+      },
+    );
+    log.warn({ usuarioId: sesion.usuarioId }, 'reutilización de refresh token: familia revocada');
+    throw noAutenticado();
+  }
+
+  return {
+    async iniciarSesion(datos: DatosLogin, dispositivo: Dispositivo): Promise<SesionIniciada> {
+      const credenciales = await buscarCredenciales(prisma, datos.email);
+
+      const bloqueadoHasta = credenciales?.bloqueadoHasta ?? null;
+      const bloqueada = bloqueadoHasta !== null && bloqueadoHasta > ahora();
+      if (credenciales === null || bloqueada) {
+        await verificarPassword(await obtenerHashFicticio(), datos.password);
+        throw noAutenticado(MENSAJE_CREDENCIALES);
+      }
+
+      if (!(await verificarPassword(credenciales.passwordHash, datos.password))) {
+        await registrarIntentoFallido(credenciales, dispositivo.ip);
+        throw noAutenticado(MENSAJE_CREDENCIALES);
+      }
+      if (!credenciales.activo || credenciales.gimnasioActivo === false) {
+        throw noAutenticado(MENSAJE_CREDENCIALES);
+      }
+
+      const nuevoHash = necesitaRehash(credenciales.passwordHash)
+        ? await hashearPassword(datos.password)
+        : null;
+      const familiaId = randomUUID();
+
+      const { refreshToken, usuario } = await enContexto(
+        prisma,
+        contextoDeCredenciales(credenciales),
+        async (tx) => {
+          await tx.usuario.update({
+            where: { id: credenciales.id },
+            data: {
+              intentosFallidos: 0,
+              bloqueadoHasta: null,
+              ultimoLogin: ahora(),
+              ...(nuevoHash === null ? {} : { passwordHash: nuevoHash }),
+            },
+          });
+          const nueva = await crearSesion(tx, credenciales.id, familiaId, dispositivo);
+          return {
+            refreshToken: nueva.refreshToken,
+            usuario: await usuarioDeSesion(tx, credenciales.id),
+          };
+        },
+      );
+
+      return { ...(await emitirAcceso(usuario, familiaId)), refreshToken, usuario };
+    },
+
+    async renovarSesion(refreshToken: string, dispositivo: Dispositivo): Promise<SesionIniciada> {
+      const sesion = await buscarSesionPorHash(prisma, hashDeToken(refreshToken));
+      if (sesion === null) throw noAutenticado();
+
+      if (sesion.revocadaEn !== null) {
+        // Un token ya rotado que vuelve a aparecer es una posible copia robada. Uno de una
+        // sesión cerrada (logout, cambio de contraseña, desactivación) solo deja de servir.
+        if (sesion.motivoRevocacion === 'rotacion') return tratarReuso(sesion, dispositivo.ip);
+        throw noAutenticado();
+      }
+      if (sesion.expiraEn <= ahora()) throw noAutenticado();
+
+      const contexto = { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId };
+      if (!sesion.usuarioActivo || sesion.gimnasioActivo === false) {
+        await enContexto(prisma, contexto, (tx) =>
+          revocarFamilia(tx, sesion.familiaId, 'desactivacion'),
+        );
+        throw noAutenticado();
+      }
+
+      let rotada: { refreshToken: string; usuario: UsuarioSesion };
+      try {
+        rotada = await enContexto(prisma, contexto, async (tx) => {
+          const nueva = await crearSesion(tx, sesion.usuarioId, sesion.familiaId, dispositivo);
+          // Solo una solicitud puede rotar la sesión: la condición revocadaEn = null lo garantiza.
+          const { count } = await tx.sesion.updateMany({
+            where: { id: sesion.id, revocadaEn: null },
+            data: {
+              revocadaEn: ahora(),
+              motivoRevocacion: 'rotacion',
+              reemplazadaPorId: nueva.sesionId,
+            },
+          });
+          if (count === 0) throw new CarreraDeRefresh();
+          return {
+            refreshToken: nueva.refreshToken,
+            usuario: await usuarioDeSesion(tx, sesion.usuarioId),
+          };
+        });
+      } catch (error) {
+        if (error instanceof CarreraDeRefresh) return tratarReuso(sesion, dispositivo.ip);
+        throw error;
+      }
+
+      return {
+        ...(await emitirAcceso(rotada.usuario, sesion.familiaId)),
+        refreshToken: rotada.refreshToken,
+        usuario: rotada.usuario,
+      };
+    },
+
+    async cerrarSesion(refreshToken: string | undefined): Promise<void> {
+      if (refreshToken === undefined) return;
+      const sesion = await buscarSesionPorHash(prisma, hashDeToken(refreshToken));
+      if (sesion === null || sesion.revocadaEn !== null) return;
+      await enContexto(
+        prisma,
+        { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId },
+        (tx) => revocarFamilia(tx, sesion.familiaId, 'logout'),
+      );
+    },
+
+    async cambiarPassword(identidad: Identidad, datos: DatosCambioPassword): Promise<void> {
+      const contexto = contextoDe(identidad);
+      const { passwordHash } = await enContexto(prisma, contexto, (tx) =>
+        tx.usuario.findUniqueOrThrow({
+          where: { id: identidad.usuarioId },
+          select: { passwordHash: true },
+        }),
+      );
+      if (!(await verificarPassword(passwordHash, datos.passwordActual))) {
+        throw errorDeValidacion([
+          { campo: 'passwordActual', mensaje: 'La contraseña actual no es correcta.' },
+        ]);
+      }
+      const nuevoHash = await hashearPassword(datos.passwordNueva);
+
+      await enContexto(prisma, contexto, async (tx) => {
+        await tx.usuario.update({
+          where: { id: identidad.usuarioId },
+          data: { passwordHash: nuevoHash, debeCambiarPassword: false },
+        });
+        // Las demás sesiones (otros dispositivos) se cierran; la actual sigue.
+        await tx.sesion.updateMany({
+          where: {
+            usuarioId: identidad.usuarioId,
+            familiaId: { not: identidad.familiaId },
+            revocadaEn: null,
+          },
+          data: { revocadaEn: ahora(), motivoRevocacion: 'cambio_password' },
+        });
+        await registrarAuditoria(tx, {
+          gimnasioId: identidad.gimnasioId,
+          usuarioId: identidad.usuarioId,
+          accion: ACCIONES_AUDITORIA.CAMBIO_PASSWORD,
+          entidad: 'usuario',
+          entidadId: identidad.usuarioId,
+        });
+      });
+    },
+
+    async obtenerUsuario(identidad: Identidad): Promise<UsuarioSesion> {
+      return enContexto(prisma, contextoDe(identidad), (tx) =>
+        usuarioDeSesion(tx, identidad.usuarioId),
+      );
+    },
+  };
+}
+
+export type ServicioAuth = ReturnType<typeof crearServicioAuth>;

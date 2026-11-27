@@ -1,17 +1,18 @@
 import { CODIGOS_ERROR } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
-import { construirApp } from '../../src/app.js';
+import { construirAppBase } from '../../src/app.js';
 import { cargarConfig } from '../../src/config/env.js';
 import { ErrorApp } from '../../src/lib/errores.js';
+import { CONFIG_MINIMA } from '../apoyo/config.js';
 
 let app: FastifyInstance | undefined;
 const lineasLog: string[] = [];
 
 async function crearApp(nodeEnv: 'test' | 'production' = 'test'): Promise<FastifyInstance> {
   lineasLog.length = 0;
-  app = await construirApp({
-    config: cargarConfig({ NODE_ENV: nodeEnv, LOG_LEVEL: 'info' }),
+  app = await construirAppBase({
+    config: cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: nodeEnv, LOG_LEVEL: 'info' }),
     destinoLogs: { write: (linea) => lineasLog.push(linea) },
   });
   return app;
