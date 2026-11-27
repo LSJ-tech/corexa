@@ -50,6 +50,8 @@ Fecha: 2026-11-27. Estado: **aprobada por el usuario el 2026-11-27** (exigida po
 - Al confirmar, la API vuelve a leer y validar el archivo. Todas las filas válidas se guardan en
   **una sola transacción**: si algo falla al guardar (por ejemplo, alguien creó ese RUT mientras tanto),
   no se guarda nada y se avisa.
+- Si lo que se importaría ya no coincide con la vista previa (cambian las cantidades de filas válidas,
+  con error o existentes), no se guarda nada y se pide revisar el archivo de nuevo.
 - Por cada socio se crea su membresía: plan del Excel, vencimiento del Excel e inicio = vencimiento
   menos la duración del plan. **No se crean pagos**: el historial de pagos parte desde la plataforma.
 - Se registra la importación (archivo, filas importadas, filas con error y el detalle de errores) y su

@@ -473,7 +473,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Los E2E no resetean `corexa_test`: aplican migraciones y el seed, que es idempotente.
 - **Sprint 2: terminado el 2026-11-27.** Política de importación, reglas de pago y estrategia de anulación aprobadas por el usuario: `docs/superpowers/specs/2026-11-27-sprint-2-politicas.md`. Plan en `docs/superpowers/plans/2026-11-27-sprint-2.md`. Falta la aprobación del usuario para el Sprint 3.
   - Entregado: importación de socios desde Excel (plantilla, vista previa, confirmación, solo admin), tablas `pagos` e `importaciones` con RLS, registro, historial y anulación de pagos, listado de socios ampliado y WhatsApp manual en la ficha.
-  - Verificado en local: lint, typecheck, build, 278 tests unitarios, 180 de integración (migraciones desde cero), 6 E2E (escritorio y celular) y `db:drift` sin diferencias. El CI de GitHub se confirma al hacer push.
+  - Verificado en local: lint, typecheck, build, 280 tests unitarios, 186 de integración (migraciones desde cero), 6 E2E (escritorio y celular) y `db:drift` sin diferencias. El CI de GitHub se confirma al hacer push.
   - No probado: un Excel real del gimnasio, 2.000 filas en el navegador y un lector de pantalla real.
   - Corregido al cerrar: el seed no borraba `pagos` ni `importaciones`, así que `pnpm db:seed` fallaba después de un pago o una importación en un gimnasio del seed.
 - **Decisiones del Sprint 2:**
