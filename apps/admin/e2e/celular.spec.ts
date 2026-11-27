@@ -7,7 +7,7 @@ test('en el celular: abrir el menú, ir a socios y ver los morosos', async ({ pa
   await page.getByRole('button', { name: 'Abrir menú' }).click();
   await page
     .getByRole('navigation', { name: 'Principal' })
-    .getByRole('link', { name: 'Socios' })
+    .getByRole('link', { name: 'Socios', exact: true })
     .click();
   await expect(page.getByRole('heading', { name: 'Socios' })).toBeVisible();
 

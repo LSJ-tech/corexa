@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
+import { BotonWhatsapp } from '@/components/boton-whatsapp';
 import { FormularioSocio } from '@/components/formulario-socio';
 import { DialogoAnularPago } from '@/components/pagos/dialogo-anular-pago';
 import {
@@ -212,6 +213,9 @@ export default function DetalleSocio() {
                 <p className="mt-4 text-sm text-text-muted">
                   La renovación pendiente es el precio vigente del plan, como referencia.
                 </p>
+                {usuario !== null && usuario.gimnasio !== null && (
+                  <BotonWhatsapp socio={socio} gimnasio={usuario.gimnasio.nombre} />
+                )}
               </Tarjeta>
               <Tarjeta>
                 <dl className="grid gap-4">

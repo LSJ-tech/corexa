@@ -22,6 +22,14 @@ export class ErrorApi extends Error {
   }
 }
 
+/**
+ * La API pudo haber guardado el cambio aunque aquí se vea un error: sin conexión, error
+ * del servidor o una respuesta que no se pudo leer.
+ */
+export function resultadoIncierto(causa: unknown): boolean {
+  return !(causa instanceof ErrorApi) || causa.estado === 0 || causa.estado >= 500;
+}
+
 // El access token vive solo en memoria (nunca en localStorage). El refresh token está en
 // una cookie HttpOnly que JavaScript no puede leer.
 let tokenAcceso: string | null = null;
@@ -104,22 +112,27 @@ export function renovarSesion(): Promise<RespuestaSesion | null> {
 
 interface OpcionesPedido<T> {
   metodo?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+  /** Se envía como JSON; un FormData (archivos) va tal cual. */
   cuerpo?: unknown;
   /** Esquema de packages/shared para validar la respuesta. */
   esquema?: z.ZodType<T>;
 }
 
-/** Llama a la API con el access token; si expiró, renueva la sesión una vez y reintenta. */
-export async function pedir<T>(ruta: string, opciones: OpcionesPedido<T> = {}): Promise<T> {
-  const hacer = () =>
-    solicitar(ruta, {
-      method: opciones.metodo ?? 'GET',
-      headers: {
-        ...(opciones.cuerpo === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(tokenAcceso === null ? {} : { authorization: `Bearer ${tokenAcceso}` }),
-      },
-      ...(opciones.cuerpo === undefined ? {} : { body: JSON.stringify(opciones.cuerpo) }),
-    });
+/** Pedido con el access token; si expiró, renueva la sesión una vez y reintenta. */
+async function conSesion(ruta: string, metodo: string, cuerpo?: unknown): Promise<Response> {
+  const hacer = () => {
+    const headers: Record<string, string> = {};
+    let body: BodyInit | null = null;
+    if (cuerpo instanceof FormData) {
+      // Sin content-type: el navegador pone el multipart con su separador.
+      body = cuerpo;
+    } else if (cuerpo !== undefined) {
+      headers['content-type'] = 'application/json';
+      body = JSON.stringify(cuerpo);
+    }
+    if (tokenAcceso !== null) headers.authorization = `Bearer ${tokenAcceso}`;
+    return solicitar(ruta, { method: metodo, headers, body });
+  };
 
   let respuesta = await hacer();
   if (respuesta.status === 401 && tokenAcceso !== null) {
@@ -130,9 +143,21 @@ export async function pedir<T>(ruta: string, opciones: OpcionesPedido<T> = {}): 
     respuesta = await hacer();
   }
   if (!respuesta.ok) throw await errorDeRespuesta(respuesta);
+  return respuesta;
+}
+
+/** Llama a la API y devuelve su respuesta JSON. */
+export async function pedir<T>(ruta: string, opciones: OpcionesPedido<T> = {}): Promise<T> {
+  const respuesta = await conSesion(ruta, opciones.metodo ?? 'GET', opciones.cuerpo);
   if (respuesta.status === 204) return undefined as T;
   const datos: unknown = await respuesta.json();
   return opciones.esquema ? opciones.esquema.parse(datos) : (datos as T);
+}
+
+/** Descarga un archivo protegido: un enlace simple no lleva el access token. */
+export async function descargar(ruta: string): Promise<Blob> {
+  const respuesta = await conSesion(ruta, 'GET');
+  return respuesta.blob();
 }
 
 export async function iniciarSesionEnApi(

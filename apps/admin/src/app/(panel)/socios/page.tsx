@@ -3,9 +3,11 @@
 import {
   esquemaListaSocios,
   formatearFecha,
+  formatearPesos,
   formatearRut,
   formatearTelefono,
   type FechaISO,
+  type SocioResumen,
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -23,6 +25,26 @@ function textoDias(dias: number | null): string {
   if (dias === 0) return 'Vence hoy';
   if (dias > 0) return `Vence en ${dias} ${dias === 1 ? 'día' : 'días'}`;
   return `Vencido hace ${-dias} ${dias === -1 ? 'día' : 'días'}`;
+}
+
+/** Estado de cobranza, membresía no activa y renovación pendiente (precio vigente del plan). */
+function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
+  const { estadoCobranza, estadoMembresia, plan } = socio;
+  const porRenovar =
+    estadoCobranza === 'por_vencer' || estadoCobranza === 'vencido' || estadoCobranza === 'moroso';
+  return (
+    <span className="flex flex-col items-start gap-1 sm:items-end sm:text-right">
+      <EtiquetaEstado estado={socio.activo ? estadoCobranza : 'inactivo'} />
+      {estadoMembresia !== null && estadoMembresia !== 'activa' && (
+        <span className="text-sm text-text-strong">Membresía {estadoMembresia}</span>
+      )}
+      {porRenovar && plan !== null && (
+        <span className="cifras text-sm font-semibold text-text-titulo">
+          Renovación pendiente: {formatearPesos(plan.precio)}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function ListaSocios() {
@@ -147,7 +169,7 @@ function ListaSocios() {
               <li key={socio.id}>
                 <Link
                   href={`/socios/${socio.id}`}
-                  className="grid gap-2 rounded-tarjeta bg-white p-4 shadow-tarjeta hover:shadow-flotante sm:grid-cols-[1.4fr_0.9fr_1.4fr_7.5rem] sm:items-center"
+                  className="grid gap-2 rounded-tarjeta bg-white p-4 shadow-tarjeta hover:shadow-flotante sm:grid-cols-[1.4fr_0.9fr_1.2fr_1fr] sm:items-center"
                 >
                   <span className="flex flex-col">
                     <span className="font-semibold text-text-titulo">
@@ -171,9 +193,7 @@ function ListaSocios() {
                       </span>
                     )}
                   </span>
-                  <span className="justify-self-start sm:justify-self-end">
-                    <EtiquetaEstado estado={socio.activo ? socio.estadoCobranza : 'inactivo'} />
-                  </span>
+                  <EstadoSocio socio={socio} />
                 </Link>
               </li>
             ))}

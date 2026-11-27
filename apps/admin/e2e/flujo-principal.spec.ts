@@ -27,7 +27,7 @@ test('el admin entra, crea un plan, registra un socio y lo encuentra por RUT', a
   // Registrar socio con ese plan
   await page
     .getByRole('navigation', { name: 'Principal' })
-    .getByRole('link', { name: 'Socios' })
+    .getByRole('link', { name: 'Socios', exact: true })
     .click();
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
   await page.getByLabel('RUT').fill(rut);

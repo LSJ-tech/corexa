@@ -38,7 +38,12 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   }
 
   const items = MENU.filter((item) => item.visible(usuario.rol));
-  const activo = (destino: string) => (destino === '/' ? ruta === '/' : ruta.startsWith(destino));
+  // Gana la ruta más específica: en /socios/importar no se marca también "Socios".
+  const [rutaActiva] = items
+    .map((item) => item.ruta)
+    .filter((destino) => ruta === destino || (destino !== '/' && ruta.startsWith(`${destino}/`)))
+    .sort((a, b) => b.length - a.length);
+  const activo = (destino: string) => destino === rutaActiva;
 
   const menu = (
     <nav aria-label="Principal" className="flex flex-col gap-1">

@@ -25,21 +25,13 @@ import { Boton } from '@/components/ui/boton';
 import { Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario, ErrorCarga } from '@/components/ui/estados';
-import { ErrorApi, pedir } from '@/lib/api';
+import { pedir, resultadoIncierto } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
 /** Respuesta de registrar y de anular un pago. */
 export const respuestaPago = z.object({ pago: esquemaPago, socio: esquemaSocioDetalle });
 export type RespuestaPago = z.infer<typeof respuestaPago>;
-
-/**
- * La API pudo haber guardado el cambio aunque aquí se vea un error: sin conexión, error
- * del servidor o una respuesta que no se pudo leer.
- */
-export function resultadoIncierto(causa: unknown): boolean {
-  return !(causa instanceof ErrorApi) || causa.estado === 0 || causa.estado >= 500;
-}
 
 type Membresia = NonNullable<SocioDetalle['membresia']>;
 

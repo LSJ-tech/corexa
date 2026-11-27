@@ -8,16 +8,12 @@ import {
   type Pago,
 } from '@corexa/shared';
 import { useRef, useState, type SubmitEvent } from 'react';
-import {
-  respuestaPago,
-  resultadoIncierto,
-  type RespuestaPago,
-} from '@/components/pagos/dialogo-registrar-pago';
+import { respuestaPago, type RespuestaPago } from '@/components/pagos/dialogo-registrar-pago';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario } from '@/components/ui/estados';
-import { pedir } from '@/lib/api';
+import { pedir, resultadoIncierto } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 
 interface PropsFormularioAnulacion {
