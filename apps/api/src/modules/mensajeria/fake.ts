@@ -1,5 +1,6 @@
 import type {
-  CanalMensajeria,
+  CanalCorreo,
+  CorreoSimple,
   EnvioFallido,
   MensajeSaliente,
   NombreCanal,
@@ -9,8 +10,10 @@ import type {
 type Fallo = Omit<EnvioFallido, 'ok'>;
 
 /** Canal simulado: no envía nada. Guarda los envíos en memoria y permite programar fallos. */
-export class CanalFake implements CanalMensajeria {
+export class CanalFake implements CanalCorreo {
   readonly enviados: MensajeSaliente[] = [];
+  /** Correos sin plantilla. */
+  readonly correos: CorreoSimple[] = [];
   private readonly fallos: Fallo[] = [];
 
   constructor(readonly canal: NombreCanal) {}
@@ -21,12 +24,20 @@ export class CanalFake implements CanalMensajeria {
   }
 
   enviar(mensaje: MensajeSaliente): Promise<ResultadoEnvio> {
+    return this.registrar(this.enviados, mensaje);
+  }
+
+  enviarCorreo(correo: CorreoSimple): Promise<ResultadoEnvio> {
+    return this.registrar(this.correos, correo);
+  }
+
+  private registrar<T>(destino: T[], envio: T): Promise<ResultadoEnvio> {
     const fallo = this.fallos.shift();
     if (fallo) return Promise.resolve({ ok: false, ...fallo });
-    this.enviados.push(mensaje);
+    destino.push(envio);
     return Promise.resolve({
       ok: true,
-      proveedorId: `fake-${this.canal}-${this.enviados.length}`,
+      proveedorId: `fake-${this.canal}-${this.enviados.length + this.correos.length}`,
     });
   }
 }

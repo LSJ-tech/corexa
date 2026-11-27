@@ -1,5 +1,5 @@
 import { ErrorConfiguracion, type Config } from '../../config/env.js';
-import type { CanalMensajeria } from './canal.js';
+import type { CanalCorreo, CanalMensajeria } from './canal.js';
 import { CanalFake } from './fake.js';
 import { ResendCorreo } from './resend.js';
 import { WhatsAppCloudApi } from './whatsapp.js';
@@ -7,7 +7,7 @@ import { WhatsAppCloudApi } from './whatsapp.js';
 export interface Canales {
   /** null si WhatsApp está apagado. */
   whatsapp: CanalMensajeria | null;
-  correo: CanalMensajeria;
+  correo: CanalCorreo;
   /**
    * Protección de CORREO_SOLO_A. Quien envía debe consultarla antes de usar `correo` y,
    * si la dirección no está permitida, dejar el aviso como omitido.
@@ -20,7 +20,7 @@ function exigir(valor: string | undefined, variable: string): string {
   return valor;
 }
 
-function canalCorreo(config: Config): CanalMensajeria {
+function canalCorreo(config: Config): CanalCorreo {
   if (config.CORREO_MODO === 'fake') return new CanalFake('correo');
   return new ResendCorreo({
     apiKey: exigir(config.RESEND_API_KEY, 'RESEND_API_KEY'),

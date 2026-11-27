@@ -3,10 +3,14 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config/env.js';
 import type { ClienteBD } from './lib/db/index.js';
 import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
+import { crearSegundoPlano, type SegundoPlano } from './lib/segundo-plano.js';
+import { crearServicioRecuperacion } from './modules/auth/recuperacion.js';
+import { rutasRecuperacion } from './modules/auth/rutas-recuperacion.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
 import { rutasGimnasios } from './modules/gimnasios/rutas.js';
 import { rutasImportaciones } from './modules/importaciones/rutas.js';
+import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
 import { rutasPlanes } from './modules/planes/rutas.js';
 import { rutasDashboard, rutasSocios } from './modules/socios/rutas.js';
@@ -24,6 +28,9 @@ export interface OpcionesAppBase {
 
 export interface OpcionesApp extends OpcionesAppBase {
   prisma: ClienteBD;
+  /** Por defecto, los que indica la configuración. Los tests pasan canales simulados. */
+  canales?: Canales;
+  segundoPlano?: SegundoPlano;
 }
 
 /**
@@ -54,8 +61,16 @@ export async function construirAppBase({
 }
 
 /** Aplicación completa: la capa base más autenticación, sesiones y salud con base de datos. */
-export async function construirApp({ prisma, ...opciones }: OpcionesApp): Promise<FastifyInstance> {
+export async function construirApp({
+  prisma,
+  canales: canalesDados,
+  segundoPlano = crearSegundoPlano(),
+  ...opciones
+}: OpcionesApp): Promise<FastifyInstance> {
+  const canales = canalesDados ?? crearCanales(opciones.config);
   const app = await construirAppBase(opciones);
+  // Al cerrar, se termina lo que quedó enviándose antes de soltar la base.
+  app.addHook('onClose', () => segundoPlano.esperar());
   await registrarAutenticacion(app, opciones.config, prisma);
 
   const servicioAuth = crearServicioAuth({
@@ -65,14 +80,24 @@ export async function construirApp({ prisma, ...opciones }: OpcionesApp): Promis
     log: app.log,
   });
 
+  const servicioRecuperacion = crearServicioRecuperacion({
+    prisma,
+    config: opciones.config,
+    canales,
+    log: app.log,
+  });
+
   rutasSaludLista(app, prisma);
   await app.register(rutasAuth(servicioAuth, opciones.config), { prefix: '/v1/auth' });
+  await app.register(rutasRecuperacion(servicioRecuperacion, segundoPlano), {
+    prefix: '/v1/auth',
+  });
   await app.register(rutasGimnasios(prisma), { prefix: '/v1/gimnasios' });
   await app.register(rutasUsuarios(prisma), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(rutasSocios(prisma), { prefix: '/v1/socios' });
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
-  await app.register(rutasPagos(prisma), { prefix: '/v1' });
+  await app.register(rutasPagos(prisma, canales, segundoPlano), { prefix: '/v1' });
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
 
   return app;

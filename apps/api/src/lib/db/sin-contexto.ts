@@ -1,9 +1,10 @@
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { ClienteTx } from './transaccion.js';
 
 /**
- * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login y el
- * refresh, que ocurren antes de saber quién es el usuario, y la tarea de recordatorios,
- * que no tiene usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
+ * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
+ * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
+ * tarea de recordatorios, que no tiene usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
  * necesario. Cualquier otra consulta va por `enContexto`.
  */
 
@@ -68,4 +69,36 @@ export interface GimnasioActivo {
 export async function gimnasiosParaJob(prisma: PrismaClient): Promise<GimnasioActivo[]> {
   return prisma.$queryRaw<GimnasioActivo[]>`
     SELECT id::text AS "id", nombre::text AS "nombre" FROM gimnasios_para_job()`;
+}
+
+/** Crea el enlace de una cuenta activa e invalida los anteriores; false si no corresponde. */
+export async function crearTokenRecuperacion(
+  prisma: PrismaClient,
+  email: string,
+  tokenHash: string,
+): Promise<boolean> {
+  const [fila] = await prisma.$queryRaw<{ creado: boolean }[]>`
+    SELECT recuperacion_crear_token(${email}, ${tokenHash}) AS "creado"`;
+  return fila?.creado === true;
+}
+
+/** Dueño de un token que todavía sirve, o null. */
+export async function buscarTokenRecuperacion(
+  prisma: PrismaClient,
+  tokenHash: string,
+): Promise<{ usuarioId: string; gimnasioId: string | null } | null> {
+  const filas = await prisma.$queryRaw<{ usuarioId: string; gimnasioId: string | null }[]>`
+    SELECT usuario_id::text AS "usuarioId", gimnasio_id::text AS "gimnasioId"
+    FROM recuperacion_buscar_token(${tokenHash})`;
+  return filas[0] ?? null;
+}
+
+/** Marca el token como usado, dentro de la transacción con el contexto de su dueño. */
+export async function consumirTokenRecuperacion(
+  tx: ClienteTx,
+  tokenHash: string,
+): Promise<boolean> {
+  const [fila] = await tx.$queryRaw<{ consumido: boolean }[]>`
+    SELECT recuperacion_consumir_token(${tokenHash}) AS "consumido"`;
+  return fila?.consumido === true;
 }

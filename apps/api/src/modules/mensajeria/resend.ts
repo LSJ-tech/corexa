@@ -4,7 +4,8 @@ import {
   esExito,
   propiedad,
   publicarJson,
-  type CanalMensajeria,
+  type CanalCorreo,
+  type CorreoSimple,
   type MensajeSaliente,
   type ResultadoEnvio,
 } from './canal.js';
@@ -17,7 +18,7 @@ const EN_CURSO = 'concurrent_idempotent_requests';
  * Correo por la API HTTP de Resend (Render bloquea SMTP). La cabecera Idempotency-Key
  * hace seguro repetir un envío cuyo resultado se perdió.
  */
-export class ResendCorreo implements CanalMensajeria {
+export class ResendCorreo implements CanalCorreo {
   readonly canal = 'correo';
 
   constructor(
@@ -36,17 +37,25 @@ export class ResendCorreo implements CanalMensajeria {
     } catch {
       return { ok: false, error: 'Variables de la plantilla incompletas', reintentable: false };
     }
+    return this.enviarCorreo({
+      destino: mensaje.destino,
+      asunto: asuntoPlantilla(mensaje.plantilla),
+      texto,
+      claveIdempotencia: mensaje.claveIdempotencia,
+    });
+  }
 
+  async enviarCorreo(correo: CorreoSimple): Promise<ResultadoEnvio> {
     const respuesta = await publicarJson({
       fetch: this.opciones.fetch ?? fetch,
       url: URL_RESEND,
       token: this.opciones.apiKey,
-      cabeceras: { 'idempotency-key': mensaje.claveIdempotencia },
+      cabeceras: { 'idempotency-key': correo.claveIdempotencia },
       cuerpo: {
         from: this.opciones.remitente,
-        to: [mensaje.destino],
-        subject: asuntoPlantilla(mensaje.plantilla),
-        text: texto,
+        to: [correo.destino],
+        subject: correo.asunto,
+        text: correo.texto,
       },
       esperaMs: this.opciones.esperaMs,
     });

@@ -7,6 +7,7 @@ import {
   type Config,
 } from './config/env.js';
 import { conectarBD, ErrorRolInseguro, verificarRolSeguro } from './lib/db/index.js';
+import { crearCanales } from './modules/mensajeria/fabrica.js';
 
 configurarValidacion();
 
@@ -40,7 +41,7 @@ try {
   );
 }
 
-const app = await construirApp({ config, prisma: bd.prisma });
+const app = await construirApp({ config, prisma: bd.prisma, canales: crearCanales(config) });
 
 async function cerrar(senal: NodeJS.Signals): Promise<void> {
   app.log.info({ senal }, 'cerrando el servidor');

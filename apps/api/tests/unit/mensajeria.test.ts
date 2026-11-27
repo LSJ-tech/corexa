@@ -287,6 +287,37 @@ describe('WhatsAppCloudApi', () => {
   });
 });
 
+describe('correo transaccional (sin plantilla)', () => {
+  const simple = {
+    destino: 'camila@example.com',
+    asunto: 'Restablece tu contraseña',
+    texto: 'Abre https://panel.example.com/restablecer#token=abc',
+    claveIdempotencia: 'recuperacion:1',
+  };
+
+  it('el canal simulado lo guarda y respeta los fallos programados', async () => {
+    const canal = new CanalFake('correo');
+    canal.programarFallo({ error: 'caído', reintentable: true });
+    expect(await canal.enviarCorreo(simple)).toMatchObject({ ok: false });
+    expect(await canal.enviarCorreo(simple)).toMatchObject({ ok: true });
+    expect(canal.correos).toEqual([simple]);
+    expect(canal.enviados).toEqual([]);
+  });
+
+  it('Resend recibe el asunto y el texto tal cual', async () => {
+    const falso = responde(200, { id: 're_1' });
+    expect(await resend(falso).enviarCorreo(simple)).toEqual({ ok: true, proveedorId: 're_1' });
+    const { cuerpo, cabeceras } = peticion(falso);
+    expect(cabeceras.get('idempotency-key')).toBe('recuperacion:1');
+    expect(cuerpo).toEqual({
+      from: 'COREXA Gym <avisos@example.com>',
+      to: ['camila@example.com'],
+      subject: simple.asunto,
+      text: simple.texto,
+    });
+  });
+});
+
 describe('crearCanales', () => {
   const PRODUCCION = { ...CONFIG_MINIMA, NODE_ENV: 'production' };
 

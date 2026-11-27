@@ -42,3 +42,16 @@ export function conflicto(mensaje: string): ErrorApp {
 export function pagoRepetido(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.PAGO_REPETIDO, mensaje);
 }
+
+export function demasiadasSolicitudes(): ErrorApp {
+  return new ErrorApp(
+    429,
+    CODIGOS_ERROR.DEMASIADAS_SOLICITUDES,
+    'Demasiados intentos. Espera un momento y vuelve a intentarlo.',
+  );
+}
+
+/** Uno solo para token inexistente, vencido, usado o de una cuenta inactiva. */
+export function enlaceNoValido(): ErrorApp {
+  return new ErrorApp(400, CODIGOS_ERROR.SOLICITUD_INVALIDA, 'El enlace no es válido o ya venció');
+}

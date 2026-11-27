@@ -30,6 +30,19 @@ export interface CanalMensajeria {
   enviar(mensaje: MensajeSaliente): Promise<ResultadoEnvio>;
 }
 
+/** Correo del sistema (por ejemplo, la recuperación de contraseña), sin plantilla. */
+export interface CorreoSimple {
+  destino: string;
+  asunto: string;
+  texto: string;
+  claveIdempotencia: string;
+}
+
+export interface CanalCorreo extends CanalMensajeria {
+  /** Como `enviar`: las fallas del proveedor vuelven en el resultado. */
+  enviarCorreo(correo: CorreoSimple): Promise<ResultadoEnvio>;
+}
+
 export const ESPERA_MAXIMA_MS = 10_000;
 
 export type RespuestaProveedor =

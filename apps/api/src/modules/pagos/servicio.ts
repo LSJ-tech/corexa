@@ -14,6 +14,7 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado, pagoRepetido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { clavePagoRecibido } from '../recordatorios/generar.js';
 
 /**
  * Pagos y anulaciones (políticas del Sprint 2, secciones 3 y 4). Cada operación corre
@@ -66,7 +67,7 @@ interface MembresiaBloqueada {
 export async function registrarPago(
   tx: ClienteTx,
   p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
-): Promise<Pago> {
+): Promise<{ pago: Pago; avisoId: string }> {
   // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
   const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
     SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento
@@ -135,6 +136,20 @@ export async function registrarPago(
     where: { id: membresia.id },
     data: { vencimiento: fechaADate(nuevo) },
   });
+  // El aviso nace `pendiente` junto con el pago; se envía después de confirmar. Si no
+  // alcanza a salir, lo toma la tarea programada.
+  const aviso = await tx.recordatorio.create({
+    data: {
+      gimnasioId: p.gimnasioId,
+      membresiaId: membresia.id,
+      tipo: 'pago_recibido',
+      numero: 1,
+      fechaObjetivo: fechaADate(hoyEnChile()),
+      cicloVencimiento: fechaADate(nuevo),
+      claveIdempotencia: clavePagoRecibido(pago.id),
+    },
+    select: { id: true },
+  });
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,
@@ -152,7 +167,7 @@ export async function registrarPago(
       ...(repetido === null ? {} : { confirmadoComoRepetido: true }),
     },
   });
-  return aPago(pago);
+  return { pago: aPago(pago), avisoId: aviso.id };
 }
 
 /** Anula el último pago válido de la membresía y le devuelve el vencimiento que tenía. */

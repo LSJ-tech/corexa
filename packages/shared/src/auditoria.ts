@@ -6,6 +6,7 @@ export const ACCIONES_AUDITORIA = {
   LOGIN_FALLIDO_REPETIDO: 'auth.login_fallido_repetido',
   REUSO_REFRESH: 'auth.reuso_refresh',
   CAMBIO_PASSWORD: 'usuario.cambio_password',
+  RESTABLECER_PASSWORD: 'usuario.restablecer_password',
   GIMNASIO_CREAR: 'gimnasio.crear',
   GIMNASIO_CAMBIAR_ESTADO: 'gimnasio.cambiar_estado',
   USUARIO_CREAR: 'usuario.crear',

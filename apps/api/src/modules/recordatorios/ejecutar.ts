@@ -1,5 +1,6 @@
 import { enVentanaDeEnvio } from '@corexa/shared';
 import { gimnasiosParaJob, type ClienteBD, type LiberarBloqueo } from '../../lib/db/index.js';
+import { tipoDeError } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import {
   enviarRecordatorio,
@@ -46,13 +47,6 @@ export interface OpcionesJob {
   /** Bloqueo contra ejecuciones simultáneas; null si ya lo tiene otra. */
   bloquear: () => Promise<LiberarBloqueo | null>;
   registrar?: Registrar;
-}
-
-/** Solo el tipo del error: su mensaje podría incluir datos. */
-function tipoDeError(error: unknown): string {
-  if (!(error instanceof Error)) return 'desconocido';
-  const codigo = 'code' in error && typeof error.code === 'string' ? ` ${error.code}` : '';
-  return `${error.name}${codigo}`;
 }
 
 type Contexto = OpcionesJob & { reloj: Reloj };

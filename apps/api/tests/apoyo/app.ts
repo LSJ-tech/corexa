@@ -1,10 +1,12 @@
 import { createHmac } from 'node:crypto';
 import type { FastifyInstance, LightMyRequestResponse as RespuestaInject } from 'fastify';
 import { construirApp } from '../../src/app.js';
+import { crearSegundoPlano } from '../../src/lib/segundo-plano.js';
 import { cargarConfig, type Config } from '../../src/config/env.js';
 import { hashearPassword } from '../../src/lib/password.js';
 import { AUDIENCIA_TOKEN, EMISOR_TOKEN } from '../../src/plugins/autenticacion.js';
 import { conectarComoApp } from './bd.js';
+import { canalesFake, type CanalesFake } from './canales.js';
 import { CONFIG_MINIMA, ORIGEN_PANEL } from './config.js';
 import { crearGimnasio, crearUsuario } from './fabricas.js';
 
@@ -15,6 +17,10 @@ export interface AppDePrueba {
   app: FastifyInstance;
   config: Config;
   lineasLog: string[];
+  /** Canales simulados que usa la aplicación: aquí queda lo "enviado". */
+  canales: CanalesFake;
+  /** Espera lo que la aplicación dejó haciendo después de responder. */
+  esperarSegundoPlano(): Promise<void>;
   cerrar(): Promise<void>;
 }
 
@@ -33,9 +39,13 @@ export async function crearAppDePrueba(
     DATABASE_URL: process.env.TEST_DATABASE_URL,
   });
   const lineasLog: string[] = [];
+  const canales = canalesFake();
+  const segundoPlano = crearSegundoPlano();
   const app = await construirApp({
     config,
     prisma: bd.prisma,
+    canales,
+    segundoPlano,
     destinoLogs: { write: (linea) => lineasLog.push(linea) },
   });
   antesDeIniciar?.(app);
@@ -44,6 +54,8 @@ export async function crearAppDePrueba(
     app,
     config,
     lineasLog,
+    canales,
+    esperarSegundoPlano: () => segundoPlano.esperar(),
     async cerrar() {
       await app.close();
       await bd.cerrar();
