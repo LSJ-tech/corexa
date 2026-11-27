@@ -70,7 +70,10 @@ export function esExito(estado: number): boolean {
   return estado >= 200 && estado < 300;
 }
 
-/** Límite de envíos o caída del proveedor: se puede repetir sin cambiar nada. */
+/**
+ * Límite de envíos o caída del proveedor. Repetir solo es seguro si el proveedor admite
+ * clave de idempotencia (Resend).
+ */
 export function esEstadoTransitorio(estado: number): boolean {
   return estado === 429 || estado >= 500;
 }

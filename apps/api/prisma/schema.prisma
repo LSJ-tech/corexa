@@ -50,6 +50,42 @@ enum MotivoRevocacion {
   @@map("motivo_revocacion")
 }
 
+enum TipoAviso {
+  preventivo
+  vencido
+  moroso
+  pago_recibido
+
+  @@map("tipo_aviso")
+}
+
+enum CanalAviso {
+  whatsapp
+  correo
+
+  @@map("canal_aviso")
+}
+
+enum EstadoRecordatorio {
+  pendiente
+  enviando
+  enviado
+  fallido
+  omitido
+
+  @@map("estado_recordatorio")
+}
+
+enum EstadoEjecucion {
+  en_curso
+  completada
+  fallida
+  fuera_de_ventana
+  bloqueada
+
+  @@map("estado_ejecucion")
+}
+
 model Gimnasio {
   id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   nombre        String   @db.VarChar(120)
@@ -68,6 +104,7 @@ model Gimnasio {
   pagos         Pago[]
   importaciones Importacion[]
   auditoria     Auditoria[]
+  recordatorios Recordatorio[]
 
   @@map("gimnasios")
 }
@@ -204,6 +241,7 @@ model Membresia {
   plan      Plan     @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   creadoPor Usuario  @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   pagos     Pago[]
+  recordatorios Recordatorio[]
 
   @@unique([gimnasioId, id])
   @@index([gimnasioId, vencimiento])
@@ -275,4 +313,48 @@ model Importacion {
 
   @@index([gimnasioId, creadoEn])
   @@map("importaciones")
+}
+
+/// Un aviso por clave de idempotencia. La aplicación solo actualiza el resultado del envío
+/// (permisos por columna). `reintentable` indica si un fallido se puede repetir.
+model Recordatorio {
+  id                 String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId         String             @map("gimnasio_id") @db.Uuid
+  membresiaId        String             @map("membresia_id") @db.Uuid
+  tipo               TipoAviso
+  canal              CanalAviso?
+  fechaObjetivo      DateTime           @map("fecha_objetivo") @db.Date
+  cicloVencimiento   DateTime           @map("ciclo_vencimiento") @db.Date
+  numero             Int                @db.SmallInt
+  estado             EstadoRecordatorio @default(pendiente)
+  motivoOmision      String?            @map("motivo_omision") @db.VarChar(80)
+  intentos           Int                @default(0) @db.SmallInt
+  reintentable       Boolean            @default(false)
+  error              String?            @db.VarChar(300)
+  proveedorMensajeId String?            @map("proveedor_mensaje_id") @db.VarChar(200)
+  claveIdempotencia  String             @unique @map("clave_idempotencia") @db.VarChar(120)
+  enviadoEn          DateTime?          @map("enviado_en") @db.Timestamptz(6)
+  creadoEn           DateTime           @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn      DateTime           @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio  Gimnasio  @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresia Membresia @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, membresiaId, cicloVencimiento])
+  @@index([gimnasioId, estado])
+  @@map("recordatorios")
+}
+
+/// Trazabilidad de la tarea programada. De la plataforma: no tiene gimnasio ni datos personales.
+model EjecucionJob {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  nombre      String          @db.VarChar(60)
+  iniciadoEn  DateTime        @map("iniciado_en") @db.Timestamptz(6)
+  terminadoEn DateTime?       @map("terminado_en") @db.Timestamptz(6)
+  estado      EstadoEjecucion @default(en_curso)
+  resumen     Json            @default("{}")
+  creadoEn    DateTime        @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  @@index([nombre, iniciadoEn])
+  @@map("ejecuciones_job")
 }

@@ -2,9 +2,9 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 
 /**
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login y el
- * refresh, que ocurren antes de saber quién es el usuario. Usan las funciones
- * SECURITY DEFINER de la migración `funciones_auth`, que buscan por un dato exacto y
- * devuelven solo lo necesario. Cualquier otra consulta va por `enContexto`.
+ * refresh, que ocurren antes de saber quién es el usuario, y la tarea de recordatorios,
+ * que no tiene usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
+ * necesario. Cualquier otra consulta va por `enContexto`.
  */
 
 export interface Credenciales {
@@ -57,4 +57,15 @@ export async function buscarSesionPorHash(
            gimnasio_activo AS "gimnasioActivo"
     FROM auth_sesion_por_hash(${hashRefresh})`;
   return filas[0] ?? null;
+}
+
+export interface GimnasioActivo {
+  id: string;
+  nombre: string;
+}
+
+/** Los gimnasios que recorre la tarea de recordatorios (solo id y nombre). */
+export async function gimnasiosParaJob(prisma: PrismaClient): Promise<GimnasioActivo[]> {
+  return prisma.$queryRaw<GimnasioActivo[]>`
+    SELECT id::text AS "id", nombre::text AS "nombre" FROM gimnasios_para_job()`;
 }

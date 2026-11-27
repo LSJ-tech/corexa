@@ -4,11 +4,18 @@
  */
 import type { ConexionBD } from './conexion.js';
 
-export { conectarBD, type ConexionBD, type OpcionesConexion } from './conexion.js';
+export {
+  conectarBD,
+  type ConexionBD,
+  type LiberarBloqueo,
+  type OpcionesConexion,
+} from './conexion.js';
 export {
   buscarCredenciales,
   buscarSesionPorHash,
+  gimnasiosParaJob,
   type Credenciales,
+  type GimnasioActivo,
   type SesionGuardada,
 } from './sin-contexto.js';
 export { enContexto, type ClienteTx, type ContextoBD } from './transaccion.js';

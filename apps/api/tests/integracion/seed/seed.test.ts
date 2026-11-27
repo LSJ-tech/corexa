@@ -6,6 +6,7 @@ import {
   diferenciaEnDias,
   esCelular,
   esRutValido,
+  hoyEnChile,
   normalizarTelefono,
   parsearFechaISO,
   type FechaISO,
@@ -15,7 +16,9 @@ import { GIMNASIOS, SUPERADMIN } from '../../../prisma/seed/datos.js';
 import { sembrar, type ResumenGimnasio } from '../../../prisma/seed/sembrar.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { verificarPassword } from '../../../src/lib/password.js';
+import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
+import { canalesFake } from '../../apoyo/canales.js';
 
 const HOY = parsearFechaISO('2026-11-26') as FechaISO;
 const PASSWORD = 'clave-de-prueba-del-seed';
@@ -195,6 +198,65 @@ describe('seed de desarrollo', () => {
     expect(socios).toHaveLength(20);
     expect(socios.every((s) => s.gimnasioId === cosmos.id)).toBe(true);
   });
+
+  it('el job en modo fake genera exactamente los avisos esperados y no los repite', async () => {
+    const hoy = hoyEnChile();
+    await sembrar(migrador.prisma, { password: PASSWORD, hoy });
+    // El job recorre todos los gimnasios activos: aquí solo interesan los del seed.
+    const ids = GIMNASIOS.map((g) => g.id);
+    await migrador.prisma.gimnasio.updateMany({
+      where: { id: { notIn: ids } },
+      data: { activo: false },
+    });
+    const canales = canalesFake();
+    // 15:00 UTC son las 11:00 o las 12:00 en Chile, dentro de la ventana.
+    const ejecutar = () =>
+      ejecutarRecordatorios({
+        prisma: app.prisma,
+        canales,
+        ahora: new Date(`${hoy}T15:00:00Z`),
+        bloquear: () => app.intentarBloqueo('prueba:seed'),
+      });
+
+    const primera = await ejecutar();
+
+    // Por gimnasio: 4 por vencer, 3 vencidos y 4 morosos (uno sin consentimiento).
+    expect(primera.estado).toBe('completada');
+    expect(primera.resumen).toMatchObject({
+      generados: 22,
+      enviados: 20,
+      omitidos: 2,
+      fallidos: 0,
+      errores: 0,
+    });
+    for (const gimnasio of GIMNASIOS) {
+      const filas = await migrador.prisma.recordatorio.findMany({
+        where: { gimnasioId: gimnasio.id },
+      });
+      const conteo: Record<string, number> = {};
+      for (const fila of filas) {
+        const clave = `${fila.tipo} ${fila.estado}`;
+        conteo[clave] = (conteo[clave] ?? 0) + 1;
+      }
+      expect(conteo).toEqual({
+        'preventivo enviado': 4,
+        'vencido enviado': 3,
+        'moroso enviado': 3,
+        'moroso omitido': 1,
+      });
+    }
+
+    const segunda = await ejecutar();
+    expect(segunda.resumen).toMatchObject({ generados: 0, enviados: 0, omitidos: 0 });
+    expect(canales.whatsapp.enviados).toHaveLength(20);
+    expect(canales.correo.enviados).toHaveLength(0);
+
+    // El seed borra también los recordatorios: se puede volver a sembrar.
+    await sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY });
+    await expect(
+      migrador.prisma.recordatorio.count({ where: { gimnasioId: { in: ids } } }),
+    ).resolves.toBe(0);
+  }, 120_000);
 
   it('se niega a correr con NODE_ENV=production', () => {
     let salida = '';

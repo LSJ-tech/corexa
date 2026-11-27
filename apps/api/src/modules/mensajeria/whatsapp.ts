@@ -1,6 +1,5 @@
 import { textoPlantilla } from '@corexa/shared';
 import {
-  esEstadoTransitorio,
   esExito,
   propiedad,
   publicarJson,
@@ -13,7 +12,8 @@ const IDIOMA_PLANTILLAS = 'es';
 
 /**
  * WhatsApp Cloud API oficial, solo con plantillas aprobadas en Meta. No tiene clave de
- * idempotencia: si no se sabe si el mensaje salió (red o plazo), no se reintenta.
+ * idempotencia: si no se sabe si el mensaje salió (red, plazo o error 5xx), no se
+ * reintenta. Solo el límite de envíos (429) asegura que no salió.
  */
 export class WhatsAppCloudApi implements CanalMensajeria {
   readonly canal = 'whatsapp';
@@ -79,7 +79,7 @@ export class WhatsAppCloudApi implements CanalMensajeria {
     return {
       ok: false,
       error: `WhatsApp respondió ${estado}${detalle}`,
-      reintentable: esEstadoTransitorio(estado),
+      reintentable: estado === 429,
     };
   }
 }

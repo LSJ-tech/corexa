@@ -226,7 +226,9 @@ describe('WhatsAppCloudApi', () => {
     [400, false],
     [401, false],
     [429, true],
-    [503, true],
+    // Sin clave de idempotencia, ante un 5xx no se sabe si el mensaje salió: no se repite.
+    [500, false],
+    [503, false],
   ])('un %i queda como reintentable=%s, sin el detalle de Meta', async (estado, reintentable) => {
     const falso = responde(estado, {
       error: { code: 132001, message: `detalle con ${TOKEN} y +56912345678` },

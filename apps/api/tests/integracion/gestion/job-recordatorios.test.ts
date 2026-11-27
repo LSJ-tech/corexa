@@ -1,0 +1,673 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { fechaADate, parsearFechaISO, sumarDias, type FechaISO } from '@corexa/shared';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enContexto } from '../../../src/lib/db/index.js';
+import type { CanalMensajeria, ResultadoEnvio } from '../../../src/modules/mensajeria/canal.js';
+import type { Canales } from '../../../src/modules/mensajeria/fabrica.js';
+import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
+import { enviarRecordatorio } from '../../../src/modules/recordatorios/enviar.js';
+import { clavePagoRecibido, generarAvisos } from '../../../src/modules/recordatorios/generar.js';
+import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
+import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
+import { crearGimnasioCompleto, crearSocio, type GimnasioCompleto } from '../../apoyo/fabricas.js';
+
+/**
+ * Job de recordatorios contra PostgreSQL real y canales simulados. El job recorre todos
+ * los gimnasios activos, así que cada prueba deja activo solo el suyo.
+ */
+const app = conectarComoApp();
+const migrador = conectarComoMigrador();
+
+const HOY = parsearFechaISO('2026-12-10') as FechaISO;
+const HORA = 60;
+
+/** Mediodía en Chile (horario de verano, UTC−3) del día HOY + dias, más `minutos`. */
+function instante(dias = 0, minutos = 0): Date {
+  return new Date(Date.parse(`${sumarDias(HOY, dias)}T15:00:00Z`) + minutos * 60_000);
+}
+
+let g: GimnasioCompleto;
+let canales: CanalesFake;
+
+beforeEach(async () => {
+  await migrador.prisma.gimnasio.updateMany({ data: { activo: false } });
+  g = await crearGimnasioCompleto(migrador.prisma);
+  // La membresía de la fábrica no genera avisos: cada prueba crea las suyas.
+  await migrador.prisma.membresia.update({
+    where: { id: g.membresia.id },
+    data: { estado: 'terminada' },
+  });
+  canales = canalesFake();
+});
+
+afterAll(async () => {
+  await app.cerrar();
+  await migrador.cerrar();
+});
+
+interface Caso {
+  /** Días entre HOY y el vencimiento (negativo: ya venció). */
+  dias: number;
+  whatsapp?: boolean;
+  correo?: boolean;
+  socioActivo?: boolean;
+  estado?: 'activa' | 'congelada' | 'terminada';
+}
+
+async function crearCaso(caso: Caso) {
+  const socio = await crearSocio(migrador.prisma, g.gimnasio.id);
+  const email = `socia.${socio.id}@example.com`;
+  const whatsapp = caso.whatsapp ?? true;
+  const correo = caso.correo ?? false;
+  await migrador.prisma.socio.update({
+    where: { id: socio.id },
+    data: {
+      aceptaWhatsapp: whatsapp,
+      aceptaWhatsappEn: whatsapp ? new Date() : null,
+      aceptaCorreo: correo,
+      aceptaCorreoEn: correo ? new Date() : null,
+      email,
+      telefono: '+56912345678',
+      activo: caso.socioActivo ?? true,
+    },
+  });
+  const vencimiento = sumarDias(HOY, caso.dias);
+  const membresia = await migrador.prisma.membresia.create({
+    data: {
+      gimnasioId: g.gimnasio.id,
+      socioId: socio.id,
+      planId: g.plan.id,
+      creadoPorId: g.admin.id,
+      inicio: fechaADate(sumarDias(vencimiento, -30)),
+      vencimiento: fechaADate(vencimiento),
+      estado: caso.estado ?? 'activa',
+    },
+  });
+  return { socio, email, membresia, vencimiento };
+}
+
+function ejecutar(ahora: Date = instante(), usar: Canales = canales) {
+  return ejecutarRecordatorios({
+    prisma: app.prisma,
+    canales: usar,
+    ahora,
+    bloquear: () => app.intentarBloqueo('prueba:job'),
+  });
+}
+
+/** Sin bloqueo: así se comprueba que la reserva de cada fila basta para no duplicar. */
+function ejecutarSinBloqueo(ahora: Date, usar: Canales) {
+  return ejecutarRecordatorios({
+    prisma: app.prisma,
+    canales: usar,
+    ahora,
+    bloquear: () => Promise.resolve(() => Promise.resolve()),
+  });
+}
+
+function filas() {
+  return migrador.prisma.recordatorio.findMany({
+    where: { gimnasioId: g.gimnasio.id },
+    orderBy: [{ claveIdempotencia: 'asc' }],
+  });
+}
+
+async function unicaFila() {
+  const todas = await filas();
+  expect(todas).toHaveLength(1);
+  const [fila] = todas;
+  if (!fila) throw new Error('No hay recordatorio.');
+  return fila;
+}
+
+const enviados = () => canales.whatsapp.enviados.length + canales.correo.enviados.length;
+
+describe('qué se envía', () => {
+  it('preventivo: una sola vez por ciclo, con la plantilla y las variables correctas', async () => {
+    const { membresia, vencimiento } = await crearCaso({ dias: 3 });
+
+    await ejecutar();
+    await ejecutar(instante(1));
+    await ejecutar(instante(3));
+
+    expect(canales.whatsapp.enviados).toEqual([
+      {
+        destino: '+56912345678',
+        plantilla: 'aviso_vencimiento',
+        variables: ['Socia', g.gimnasio.nombre, '13-12-2026'],
+        claveIdempotencia: `${membresia.id}:preventivo:${vencimiento}:1`,
+      },
+    ]);
+    expect(await unicaFila()).toMatchObject({
+      tipo: 'preventivo',
+      canal: 'whatsapp',
+      estado: 'enviado',
+      intentos: 1,
+      numero: 1,
+      cicloVencimiento: fechaADate(vencimiento),
+      fechaObjetivo: fechaADate(HOY),
+      proveedorMensajeId: 'fake-whatsapp-1',
+      enviadoEn: instante(),
+    });
+  });
+
+  it('vencido: al día siguiente del vencimiento y una sola vez', async () => {
+    await crearCaso({ dias: -1 });
+
+    await ejecutar();
+    await ejecutar(instante(1));
+
+    expect(canales.whatsapp.enviados.map((m) => m.plantilla)).toEqual(['plan_vencido']);
+  });
+
+  it('moroso: cada 7 días, máximo 3 por ciclo, y un pago reinicia el ciclo', async () => {
+    const { membresia } = await crearCaso({ dias: -6 });
+    const totales: number[] = [];
+    for (const dia of [0, 6, 7, 13, 14, 21, 40]) {
+      await ejecutar(instante(dia));
+      totales.push(enviados());
+    }
+    expect(totales).toEqual([1, 1, 2, 2, 3, 3, 3]);
+    expect((await filas()).map((f) => f.numero)).toEqual([1, 2, 3]);
+
+    // El pago extiende el vencimiento: ciclo nuevo, contadores en cero.
+    await migrador.prisma.membresia.update({
+      where: { id: membresia.id },
+      data: { vencimiento: fechaADate(sumarDias(HOY, 44)) },
+    });
+    await ejecutar(instante(50));
+    expect(canales.whatsapp.enviados.at(-1)?.claveIdempotencia).toBe(
+      `${membresia.id}:moroso:${sumarDias(HOY, 44)}:1`,
+    );
+  });
+
+  it('no avisa a membresías congeladas o terminadas, socios inactivos ni gimnasios inactivos', async () => {
+    await crearCaso({ dias: -1, estado: 'congelada' });
+    await crearCaso({ dias: -1, estado: 'terminada' });
+    await crearCaso({ dias: -1, socioActivo: false });
+
+    const resultado = await ejecutar();
+
+    expect(resultado.resumen.generados).toBe(0);
+    expect(await filas()).toEqual([]);
+
+    await crearCaso({ dias: -1 });
+    await migrador.prisma.gimnasio.update({
+      where: { id: g.gimnasio.id },
+      data: { activo: false },
+    });
+    await ejecutar();
+    expect(enviados()).toBe(0);
+  });
+});
+
+describe('canal y consentimiento', () => {
+  it('sin WhatsApp autorizado usa el correo', async () => {
+    const { email } = await crearCaso({ dias: -1, whatsapp: false, correo: true });
+    await ejecutar();
+    expect(canales.correo.enviados.map((m) => m.destino)).toEqual([email]);
+    expect(canales.whatsapp.enviados).toEqual([]);
+  });
+
+  const omisiones: [string, Omit<Caso, 'dias'>, Partial<Canales>, string][] = [
+    ['sin consentimientos', { whatsapp: false }, {}, 'sin canal autorizado'],
+    ['solo WhatsApp y está apagado', {}, { whatsapp: null }, 'WhatsApp no configurado'],
+    [
+      'correo fuera de la lista de prueba (CORREO_SOLO_A)',
+      { whatsapp: false, correo: true },
+      { correoPermitido: () => false },
+      'fuera de la lista de prueba',
+    ],
+  ];
+
+  it.each(omisiones)('%s: queda omitido', async (_nombre, caso, cambios, motivo) => {
+    await crearCaso({ dias: -1, ...caso });
+
+    await ejecutar(instante(), { ...canales, ...cambios });
+
+    expect(await unicaFila()).toMatchObject({
+      estado: 'omitido',
+      motivoOmision: motivo,
+      canal: null,
+      intentos: 0,
+      enviadoEn: null,
+    });
+    expect(enviados()).toBe(0);
+  });
+
+  it('un omitido sigue omitido aunque después se dé el consentimiento', async () => {
+    const { socio } = await crearCaso({ dias: -6, whatsapp: false });
+    await ejecutar();
+    await migrador.prisma.socio.update({
+      where: { id: socio.id },
+      data: { aceptaWhatsapp: true, aceptaWhatsappEn: new Date() },
+    });
+
+    await ejecutar(instante(1));
+    await ejecutar(instante(8));
+
+    expect(await unicaFila()).toMatchObject({ estado: 'omitido' });
+    expect(enviados()).toBe(0);
+  });
+
+  it('con WhatsApp apagado usa el correo autorizado', async () => {
+    await crearCaso({ dias: -1, correo: true });
+    await ejecutar(instante(), { ...canales, whatsapp: null });
+    expect(canales.correo.enviados).toHaveLength(1);
+  });
+
+  it('si WhatsApp falla y acepta correo, se envía por correo', async () => {
+    await crearCaso({ dias: -1, correo: true });
+    canales.whatsapp.programarFallo({ error: 'número sin WhatsApp', reintentable: false });
+
+    const resultado = await ejecutar();
+
+    expect(resultado.resumen).toMatchObject({ enviados: 1, fallidos: 0 });
+    expect(canales.correo.enviados).toHaveLength(1);
+    expect(await unicaFila()).toMatchObject({
+      estado: 'enviado',
+      canal: 'correo',
+      intentos: 1,
+      error: null,
+    });
+  });
+
+  it('si WhatsApp falla y no acepta correo, no usa el correo', async () => {
+    await crearCaso({ dias: -1, correo: false });
+    canales.whatsapp.programarFallo({ error: 'número sin WhatsApp', reintentable: false });
+
+    await ejecutar();
+    await ejecutar(instante(0, 5 * HORA));
+
+    expect(enviados()).toBe(0);
+    expect(await unicaFila()).toMatchObject({
+      estado: 'fallido',
+      canal: 'whatsapp',
+      error: 'número sin WhatsApp',
+      reintentable: false,
+      intentos: 1,
+    });
+  });
+
+  it('al reintentar el correo no vuelve a usar el WhatsApp que ya falló', async () => {
+    await crearCaso({ dias: -1, correo: true });
+    canales.whatsapp.programarFallo({ error: 'sin respuesta', reintentable: false });
+    canales.correo.programarFallo({ error: 'correo caído', reintentable: true });
+    await ejecutar();
+    const whatsapp = vi.spyOn(canales.whatsapp, 'enviar');
+
+    await ejecutar(instante(0, HORA));
+
+    expect(whatsapp).not.toHaveBeenCalled();
+    expect(canales.correo.enviados).toHaveLength(1);
+  });
+
+  it('un canal que lanza un error queda fallido, sin reintento ni datos del destinatario', async () => {
+    await crearCaso({ dias: -1 });
+    const roto: CanalMensajeria = {
+      canal: 'whatsapp',
+      enviar: () => Promise.reject(new Error('falló para +56912345678')),
+    };
+
+    await ejecutar(instante(), { ...canales, whatsapp: roto });
+
+    expect(await unicaFila()).toMatchObject({
+      estado: 'fallido',
+      error: 'Error inesperado al enviar',
+      reintentable: false,
+    });
+  });
+});
+
+describe('reintentos', () => {
+  const caido = { error: 'proveedor caído', reintentable: true };
+
+  it('espera 1 h y luego 4 h, con máximo 3 intentos', async () => {
+    await crearCaso({ dias: -1 });
+    canales.whatsapp.programarFallo(caido, 10);
+    const enviar = vi.spyOn(canales.whatsapp, 'enviar');
+    const llamadas: number[] = [];
+    for (const minutos of [0, 30, HORA, 3 * HORA, 5 * HORA, 9 * HORA]) {
+      await ejecutar(instante(0, minutos));
+      llamadas.push(enviar.mock.calls.length);
+    }
+
+    expect(llamadas).toEqual([1, 1, 2, 2, 3, 3]);
+    expect(await unicaFila()).toMatchObject({
+      estado: 'fallido',
+      intentos: 3,
+      reintentable: false,
+    });
+    // El reintento usa la misma clave: no es un aviso nuevo.
+    expect(new Set(enviar.mock.calls.map(([m]) => m.claveIdempotencia)).size).toBe(1);
+  });
+
+  it('un reintento exitoso queda enviado y no cuenta como aviso nuevo', async () => {
+    await crearCaso({ dias: -6 });
+    canales.whatsapp.programarFallo(caido);
+    await ejecutar();
+    await ejecutar(instante(0, HORA));
+
+    expect(await unicaFila()).toMatchObject({ estado: 'enviado', intentos: 2, numero: 1 });
+  });
+
+  it('no reintenta pasadas 24 horas (Resend ya olvidó la clave)', async () => {
+    await crearCaso({ dias: -1 });
+    canales.whatsapp.programarFallo(caido);
+    await ejecutar();
+
+    await ejecutar(instante(1));
+
+    expect(enviados()).toBe(0);
+    expect(await unicaFila()).toMatchObject({ estado: 'fallido', intentos: 1 });
+  });
+
+  it('no reintenta si el ciclo ya no está vigente', async () => {
+    const { membresia } = await crearCaso({ dias: -1 });
+    canales.whatsapp.programarFallo(caido);
+    await ejecutar();
+    await migrador.prisma.membresia.update({
+      where: { id: membresia.id },
+      data: { vencimiento: fechaADate(sumarDias(HOY, 29)) },
+    });
+
+    await ejecutar(instante(0, HORA));
+
+    expect(enviados()).toBe(0);
+    expect(await unicaFila()).toMatchObject({
+      estado: 'fallido',
+      intentos: 1,
+      reintentable: false,
+      error: 'proveedor caído',
+    });
+  });
+
+  it('un moroso que falla para siempre no genera filas ni envíos nuevos', async () => {
+    await crearCaso({ dias: -6 });
+    canales.whatsapp.programarFallo({ error: 'número inválido', reintentable: false });
+    const enviar = vi.spyOn(canales.whatsapp, 'enviar');
+    for (const dia of [0, 1, 7, 14, 30]) await ejecutar(instante(dia));
+
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(await unicaFila()).toMatchObject({ estado: 'fallido', numero: 1 });
+  });
+});
+
+describe('sin duplicados', () => {
+  it('con el bloqueo tomado, registra la ejecución y no envía', async () => {
+    await crearCaso({ dias: -1 });
+    const liberar = await app.intentarBloqueo('prueba:job');
+    expect(liberar).not.toBeNull();
+    try {
+      const resultado = await ejecutar();
+      expect(resultado.estado).toBe('bloqueada');
+      expect(enviados()).toBe(0);
+      expect(await filas()).toEqual([]);
+    } finally {
+      await liberar?.();
+    }
+    // Liberado, la siguiente ejecución sí corre.
+    await expect(ejecutar()).resolves.toMatchObject({ estado: 'completada' });
+    expect(enviados()).toBe(1);
+  });
+
+  it('dos ejecuciones a la vez no envían dos veces', async () => {
+    for (let i = 0; i < 5; i += 1) await crearCaso({ dias: -1 });
+
+    const resultados = await Promise.all([ejecutar(), ejecutar()]);
+
+    expect(resultados.map((r) => r.estado)).toContain('completada');
+    expect(enviados()).toBe(5);
+  });
+
+  it('aun sin bloqueo, cada fila la envía una sola de las dos ejecuciones', async () => {
+    for (let i = 0; i < 8; i += 1) await crearCaso({ dias: -1 });
+
+    await Promise.all([
+      ejecutarSinBloqueo(instante(), canales),
+      ejecutarSinBloqueo(instante(), canales),
+    ]);
+
+    const claves = canales.whatsapp.enviados.map((m) => m.claveIdempotencia);
+    expect(claves).toHaveLength(8);
+    expect(new Set(claves).size).toBe(8);
+  });
+
+  it('dos envíos simultáneos de la misma fila: solo uno llama al proveedor', async () => {
+    await crearCaso({ dias: -1 });
+    await generarAvisos(app.prisma, g.gimnasio.id, instante());
+    const { id } = await unicaFila();
+    const deps = { prisma: app.prisma, canales, ahora: instante() };
+    const fila = { gimnasioId: g.gimnasio.id, id };
+
+    const resultados = await Promise.all([
+      enviarRecordatorio(deps, fila),
+      enviarRecordatorio(deps, fila),
+      enviarRecordatorio(deps, fila),
+    ]);
+
+    expect(resultados.sort()).toEqual(['enviado', 'sin_cambios', 'sin_cambios']);
+    expect(enviados()).toBe(1);
+  });
+
+  it('si muere a mitad, no repite los enviados ni el que quedó en duda', async () => {
+    for (let i = 0; i < 3; i += 1) await crearCaso({ dias: -1 });
+    const llamadas: string[] = [];
+    const entregados: string[] = [];
+    // El segundo envío nunca vuelve: el proceso "muere" esperando la respuesta.
+    const colgado: CanalMensajeria = {
+      canal: 'whatsapp',
+      enviar: (mensaje) => {
+        llamadas.push(mensaje.claveIdempotencia);
+        if (llamadas.length === 2) return new Promise<ResultadoEnvio>(() => undefined);
+        entregados.push(mensaje.claveIdempotencia);
+        return Promise.resolve({ ok: true, proveedorId: 'ok' });
+      },
+    };
+    const usar = { ...canales, whatsapp: colgado };
+    void ejecutarSinBloqueo(instante(), usar);
+    await vi.waitFor(
+      () => {
+        expect(llamadas).toHaveLength(2);
+      },
+      { timeout: 10_000 },
+    );
+
+    // Antes de 30 minutos la fila en duda sigue "enviando"; la pendiente se envía.
+    const segunda = await ejecutar(instante(0, 10), usar);
+    expect(segunda.resumen).toMatchObject({ enviados: 1, inciertos: 0 });
+    expect((await filas()).filter((f) => f.estado === 'enviando')).toHaveLength(1);
+
+    const tercera = await ejecutar(instante(0, 31), usar);
+    expect(tercera.resumen).toMatchObject({ enviados: 0, inciertos: 1 });
+    await ejecutar(instante(0, 6 * HORA), usar);
+
+    expect(llamadas).toHaveLength(3);
+    expect(new Set(llamadas).size).toBe(3);
+    expect(entregados).toHaveLength(2);
+    expect((await filas()).filter((f) => f.estado === 'fallido')).toMatchObject([
+      { error: 'resultado incierto', reintentable: false, intentos: 1 },
+    ]);
+  });
+
+  it('revalida antes de enviar: un pago entre la selección y el envío no avisa deuda', async () => {
+    const { membresia } = await crearCaso({ dias: -1 });
+    await generarAvisos(app.prisma, g.gimnasio.id, instante());
+    await migrador.prisma.membresia.update({
+      where: { id: membresia.id },
+      data: { vencimiento: fechaADate(sumarDias(HOY, 30)) },
+    });
+    const { id } = await unicaFila();
+
+    await expect(
+      enviarRecordatorio(
+        { prisma: app.prisma, canales, ahora: instante() },
+        { gimnasioId: g.gimnasio.id, id },
+      ),
+    ).resolves.toBe('omitido');
+
+    expect(enviados()).toBe(0);
+    expect(await unicaFila()).toMatchObject({
+      estado: 'omitido',
+      motivoOmision: 'ya no corresponde',
+      intentos: 0,
+    });
+  });
+
+  it.each([
+    ['el ciclo cambió, aunque el socio siga vencido', -1, -2, 0],
+    ['el aviso ya no es el que toca (preventivo de un plan ya vencido)', 0, 0, 1],
+  ])('no envía si %s', async (_caso, dias, nuevoVencimiento, diasDespues) => {
+    const { membresia } = await crearCaso({ dias });
+    await generarAvisos(app.prisma, g.gimnasio.id, instante());
+    await migrador.prisma.membresia.update({
+      where: { id: membresia.id },
+      data: { vencimiento: fechaADate(sumarDias(HOY, nuevoVencimiento)) },
+    });
+    const { id } = await unicaFila();
+
+    await expect(
+      enviarRecordatorio(
+        { prisma: app.prisma, canales, ahora: instante(diasDespues) },
+        { gimnasioId: g.gimnasio.id, id },
+      ),
+    ).resolves.toBe('omitido');
+    expect(enviados()).toBe(0);
+  });
+});
+
+describe('ventana y registro de ejecuciones', () => {
+  function ultimaEjecucion() {
+    return migrador.prisma.ejecucionJob.findFirstOrThrow({ orderBy: { id: 'desc' } });
+  }
+
+  it.each([
+    ['verano, 08:59', '2026-12-10T11:59:00Z'],
+    ['verano, 21:00', '2026-12-11T00:00:00Z'],
+    ['invierno, 08:59', '2026-07-10T12:59:00Z'],
+  ])('fuera de la ventana (%s) no envía y registra la ejecución', async (_caso, iso) => {
+    await crearCaso({ dias: -1 });
+
+    const resultado = await ejecutar(new Date(iso));
+
+    expect(resultado.estado).toBe('fuera_de_ventana');
+    expect(enviados()).toBe(0);
+    expect(await filas()).toEqual([]);
+    const ejecucion = await ultimaEjecucion();
+    expect(ejecucion).toMatchObject({ nombre: 'recordatorios', estado: 'fuera_de_ventana' });
+    expect(ejecucion.terminadoEn).not.toBeNull();
+  });
+
+  it('deja un resumen en ejecuciones_job y registros sin datos personales', async () => {
+    const { socio, email } = await crearCaso({ dias: -1, correo: true });
+    const lineas: string[] = [];
+
+    await ejecutarRecordatorios({
+      prisma: app.prisma,
+      canales,
+      ahora: instante(),
+      bloquear: () => app.intentarBloqueo('prueba:job'),
+      registrar: (evento) => lineas.push(JSON.stringify(evento)),
+    });
+
+    expect(await ultimaEjecucion()).toMatchObject({
+      estado: 'completada',
+      resumen: { gimnasios: 1, generados: 1, enviados: 1, fallidos: 0, omitidos: 0, errores: 0 },
+    });
+    const registros = lineas.join('\n');
+    expect(registros).toContain('enviado');
+    for (const dato of [socio.nombre, socio.apellido, socio.rut, email, '+56912345678']) {
+      expect(registros).not.toContain(dato);
+    }
+  });
+
+  it('el script en modo fake corre y no envía nada real', () => {
+    const salida = execFileSync(
+      process.execPath,
+      ['--import', 'tsx', 'src/jobs/recordatorios.ts'],
+      {
+        cwd: fileURLToPath(new URL('../../..', import.meta.url)),
+        env: {
+          ...process.env,
+          NODE_ENV: 'test',
+          DATABASE_URL: process.env.TEST_DATABASE_URL,
+          JWT_ACCESS_SECRET: 'secreto-de-prueba-con-al-menos-32-caracteres',
+          CORREO_MODO: 'fake',
+          WHATSAPP_MODO: 'fake',
+        },
+      },
+    ).toString();
+    expect(salida).toContain('"evento":"job_terminado"');
+    expect(salida).toContain('"correo":"fake"');
+  });
+});
+
+describe('pago_recibido', () => {
+  async function crearAvisoDePago(anulado = false) {
+    const { membresia, vencimiento } = await crearCaso({ dias: 30 });
+    const pago = await migrador.prisma.pago.create({
+      data: {
+        gimnasioId: g.gimnasio.id,
+        membresiaId: membresia.id,
+        monto: 25_000,
+        medio: 'efectivo',
+        fechaPago: fechaADate(HOY),
+        registradoPorId: g.admin.id,
+        vencimientoAnterior: fechaADate(HOY),
+        vencimientoNuevo: fechaADate(vencimiento),
+        ...(anulado
+          ? { anulado, anuladoEn: new Date(), anuladoPorId: g.admin.id, motivoAnulacion: 'Error' }
+          : {}),
+      },
+    });
+    // Así lo insertará el registro de pagos: pendiente y con el contexto del usuario.
+    await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      tx.recordatorio.create({
+        data: {
+          gimnasioId: g.gimnasio.id,
+          membresiaId: membresia.id,
+          tipo: 'pago_recibido',
+          fechaObjetivo: fechaADate(HOY),
+          cicloVencimiento: fechaADate(vencimiento),
+          numero: 1,
+          claveIdempotencia: clavePagoRecibido(pago.id),
+          creadoEn: instante(),
+          actualizadoEn: instante(),
+        },
+      }),
+    );
+    return { pago };
+  }
+
+  it('el job envía los pendientes una sola vez', async () => {
+    const { pago } = await crearAvisoDePago();
+
+    await ejecutar();
+    await ejecutar(instante(0, 5 * HORA));
+
+    expect(canales.whatsapp.enviados).toEqual([
+      {
+        destino: '+56912345678',
+        plantilla: 'pago_recibido',
+        variables: ['Socia', '$25.000', '09-01-2027'],
+        claveIdempotencia: `pago:${pago.id}`,
+      },
+    ]);
+  });
+
+  it('reintenta el que falló de forma reintentable', async () => {
+    await crearAvisoDePago();
+    canales.whatsapp.programarFallo({ error: 'límite de envíos', reintentable: true });
+    await ejecutar();
+    await ejecutar(instante(0, HORA));
+    expect(await unicaFila()).toMatchObject({ estado: 'enviado', intentos: 2 });
+  });
+
+  it('de un pago anulado no avisa', async () => {
+    await crearAvisoDePago(true);
+    await ejecutar();
+    expect(enviados()).toBe(0);
+    expect(await unicaFila()).toMatchObject({ estado: 'omitido', motivoOmision: 'pago anulado' });
+  });
+});

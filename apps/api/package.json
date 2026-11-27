@@ -8,6 +8,7 @@
     "generate": "prisma generate",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
+    "job:recordatorios": "node --env-file-if-exists=../../.env --import tsx src/jobs/recordatorios.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
