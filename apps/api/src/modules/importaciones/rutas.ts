@@ -2,12 +2,14 @@ import multipart from '@fastify/multipart';
 import {
   ACCIONES_AUDITORIA,
   CODIGOS_ERROR,
+  esquemaConfirmarImportacion,
   esquemaImportacionRealizada,
   esquemaVistaPreviaImportacion,
   fechaADate,
   parsearFechaISO,
   sumarDias,
   type DatosFilaImportacion,
+  type VistaPreviaImportacion,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
@@ -29,6 +31,8 @@ const MENSAJE_ADJUNTA = 'Adjunta un solo archivo Excel (.xlsx).';
 const MENSAJE_MUY_GRANDE = 'El archivo es demasiado grande. El máximo es 2 MB.';
 const MENSAJE_RUT_CREADO =
   'Mientras revisabas, alguien registró uno de estos socios. Vuelve a cargar el archivo';
+const MENSAJE_REVISION_CAMBIO =
+  'La revisión cambió; vuelve a revisar el archivo. No se guardó nada.';
 /** Largo de la columna `importaciones.archivo`. */
 const LARGO_NOMBRE_ARCHIVO = 255;
 
@@ -106,7 +110,18 @@ async function revisar(tx: ClienteTx, filas: unknown[][]) {
   };
 }
 
-/** Crea los socios y sus membresías. No crea pagos: el historial parte en la plataforma. */
+type Resumen = VistaPreviaImportacion['resumen'];
+
+const resumenDe = (revision: Awaited<ReturnType<typeof revisar>>): Resumen => ({
+  validas: revision.validas.length,
+  errores: revision.conError.length,
+  existentes: revision.existentes.length,
+});
+
+/**
+ * Crea los socios y sus membresías, y devuelve los ids de los socios. No crea pagos:
+ * el historial parte en la plataforma.
+ */
 async function crearSocios(
   tx: ClienteTx,
   datos: {
@@ -115,7 +130,7 @@ async function crearSocios(
     filas: DatosFilaImportacion[];
     duraciones: Map<string, number>;
   },
-): Promise<void> {
+): Promise<string[]> {
   const { gimnasioId, usuarioId, filas, duraciones } = datos;
   const ahora = new Date();
   const creados = await tx.socio.createManyAndReturn({
@@ -153,6 +168,7 @@ async function crearSocios(
       };
     }),
   });
+  return creados.map((socio) => socio.id);
 }
 
 /** Todo en una transacción: socios, membresías, registro de la importación y auditoría. */
@@ -160,19 +176,29 @@ function guardarImportacion(
   prisma: ClienteBD,
   identidad: Identidad & { gimnasioId: string },
   { archivo, filas }: { archivo: string; filas: unknown[][] },
+  mostrado: Resumen,
 ) {
   const { gimnasioId, usuarioId } = identidad;
   return enContexto(prisma, contextoDe(identidad), async (tx) => {
     // Se vuelve a validar: la vista previa pudo quedar desactualizada.
     const revision = await revisar(tx, filas);
     if (revision.errorArchivo !== null) throw solicitudInvalida(revision.errorArchivo);
+    // No se guarda algo distinto de lo que se confirmó.
+    const actual = resumenDe(revision);
+    if (
+      actual.validas !== mostrado.validas ||
+      actual.errores !== mostrado.errores ||
+      actual.existentes !== mostrado.existentes
+    ) {
+      throw conflicto(MENSAJE_REVISION_CAMBIO);
+    }
     if (revision.validas.length === 0) {
       throw solicitudInvalida(
         'No hay socios para importar: todas las filas tienen errores o ya existen.',
       );
     }
 
-    await crearSocios(tx, {
+    const socios = await crearSocios(tx, {
       gimnasioId,
       usuarioId,
       filas: revision.validas,
@@ -201,7 +227,8 @@ function guardarImportacion(
       accion: ACCIONES_AUDITORIA.IMPORTACION_EJECUTAR,
       entidad: 'importacion',
       entidadId: registro.id,
-      datos: { archivo, ...conteos },
+      // Los socios creados van solo por id: la auditoría no guarda datos personales.
+      datos: { archivo, ...conteos, socios },
     });
     return conteos;
   });
@@ -240,11 +267,7 @@ export function rutasImportaciones(prisma: ClienteBD) {
         return {
           archivo,
           errorArchivo: revision.errorArchivo,
-          resumen: {
-            validas: revision.validas.length,
-            errores: revision.conError.length,
-            existentes: revision.existentes.length,
-          },
+          resumen: resumenDe(revision),
           filas: revision.filas,
         };
       },
@@ -252,14 +275,25 @@ export function rutasImportaciones(prisma: ClienteBD) {
 
     app.post(
       '/',
-      { preHandler: permiso, schema: { response: { 201: esquemaImportacionRealizada } } },
+      {
+        preHandler: permiso,
+        schema: {
+          querystring: esquemaConfirmarImportacion,
+          response: { 201: esquemaImportacionRealizada },
+        },
+      },
       async (request, reply) => {
         const identidad = identidadDe(request);
         const gimnasioId = identidad.gimnasioId;
         if (gimnasioId === null) throw prohibido();
         const planilla = await leerPlanilla(request);
         try {
-          const conteos = await guardarImportacion(prisma, { ...identidad, gimnasioId }, planilla);
+          const conteos = await guardarImportacion(
+            prisma,
+            { ...identidad, gimnasioId },
+            planilla,
+            request.query,
+          );
           return await reply.status(201).send(conteos);
         } catch (error) {
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_RUT_CREADO);

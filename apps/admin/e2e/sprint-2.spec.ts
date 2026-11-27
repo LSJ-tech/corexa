@@ -98,9 +98,14 @@ test('el admin importa socios desde Excel, registra un pago y lo anula', async (
   });
 
   await test.step('confirmar y encontrar los socios', async () => {
+    // Al confirmar viajan los conteos mostrados, para que la API no guarde otra cosa.
+    const confirmacion = page.waitForRequest(
+      /\/v1\/importaciones\?validas=2&errores=1&existentes=0$/,
+    );
     await page
       .getByRole('button', { name: 'Importar 2 socios (1 fila con error no se importará)' })
       .click();
+    await confirmacion;
     await expect(page.getByRole('heading', { name: 'Se importaron 2 socios' })).toBeFocused();
 
     await page.getByRole('main').getByRole('link', { name: 'Ver socios' }).click();

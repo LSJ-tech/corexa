@@ -204,9 +204,15 @@ function ImportarSocios() {
     }
   }
 
-  /** Envía el archivo elegido. La API lo vuelve a leer y validar también al confirmar. */
+  /**
+   * Envía el archivo elegido. Al confirmar, la API lo vuelve a leer y validar, y no guarda
+   * nada si el resultado ya no coincide con los conteos de la vista previa.
+   */
   async function enviar(tipo: Envio) {
     if (enCurso.current || archivo === null) return;
+    // Solo se confirma lo que se está mostrando.
+    const mostrado = tipo === 'importar' ? vista?.resumen : undefined;
+    if (tipo === 'importar' && mostrado === undefined) return;
     enCurso.current = true;
     setEnviando(tipo);
     setError(null);
@@ -214,7 +220,7 @@ function ImportarSocios() {
     const cuerpo = new FormData();
     cuerpo.append('archivo', archivo);
     try {
-      if (tipo === 'revisar') {
+      if (mostrado === undefined) {
         setVista(null);
         setVista(
           await pedir('/v1/importaciones/vista-previa', {
@@ -224,8 +230,13 @@ function ImportarSocios() {
           }),
         );
       } else {
+        const conteos = new URLSearchParams({
+          validas: String(mostrado.validas),
+          errores: String(mostrado.errores),
+          existentes: String(mostrado.existentes),
+        });
         setResultado(
-          await pedir('/v1/importaciones', {
+          await pedir(`/v1/importaciones?${conteos.toString()}`, {
             metodo: 'POST',
             cuerpo,
             esquema: esquemaImportacionRealizada,

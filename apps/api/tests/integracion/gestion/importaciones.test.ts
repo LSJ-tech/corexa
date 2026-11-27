@@ -98,7 +98,24 @@ async function subir(
 
 const vistaPrevia = (token: string, envio: Envio) =>
   subir('/v1/importaciones/vista-previa', token, envio);
-const importar = (token: string, envio: Envio) => subir('/v1/importaciones', token, envio);
+
+/** Conteos que el panel mostró en la vista previa y que envía al confirmar. */
+type Revision = VistaPreviaImportacion['resumen'];
+
+const revision = (validas: number, errores = 0, existentes = 0): Revision => ({
+  validas,
+  errores,
+  existentes,
+});
+
+const urlConfirmar = ({ validas, errores, existentes }: Revision) =>
+  `/v1/importaciones?validas=${validas}&errores=${errores}&existentes=${existentes}`;
+
+const importar = (token: string, envio: Envio, vista: Revision = revision(1)) =>
+  subir(urlConfirmar(vista), token, envio);
+
+const MENSAJE_REVISION_CAMBIO =
+  'La revisión cambió; vuelve a revisar el archivo. No se guardó nada.';
 
 type Respuesta = Awaited<ReturnType<typeof subir>>;
 const errorDe = (respuesta: Respuesta) =>
@@ -180,7 +197,7 @@ describe('vista previa', () => {
       filas: [],
     });
 
-    const confirmacion = await importar(g.tokenAdmin, { archivo });
+    const confirmacion = await importar(g.tokenAdmin, { archivo }, revision(0));
     expect(confirmacion.statusCode).toBe(400);
     expect(errorDe(confirmacion).mensaje).toBe('Falta la columna "RUT".');
   });
@@ -204,7 +221,11 @@ describe('confirmar la importación', () => {
       fila(g.plan.nombre, { 'Fecha de vencimiento': '15-03-2020' }),
     );
 
-    const respuesta = await importar(g.tokenAdmin, { archivo, nombre: nombreLargo });
+    const respuesta = await importar(
+      g.tokenAdmin,
+      { archivo, nombre: nombreLargo },
+      revision(2, 1, 1),
+    );
 
     expect(respuesta.statusCode).toBe(201);
     expect(respuesta.json<ImportacionRealizada>()).toEqual({
@@ -276,11 +297,20 @@ describe('confirmar la importación', () => {
       entidadId: registro?.id,
       datos: { importados: 2, conError: 1, omitidos: 1 },
     });
+    // La auditoría nombra a los socios creados solo por su id, sin datos personales.
+    const datos = auditoria[0]?.datos as { socios: string[] };
+    const idsCreados = socios.filter((s) => s.id !== existente.id).map((s) => s.id);
+    expect([...datos.socios].sort()).toEqual(idsCreados.sort());
+    expect(JSON.stringify(datos)).not.toContain(rut);
   });
 
   it('sin ninguna fila válida responde 400 y no registra nada', async () => {
     const g = await nuevoGimnasio();
-    const respuesta = await importar(g.tokenAdmin, { archivo: await excel(fila('Otro plan')) });
+    const respuesta = await importar(
+      g.tokenAdmin,
+      { archivo: await excel(fila('Otro plan')) },
+      revision(0, 1),
+    );
     expect(respuesta.statusCode).toBe(400);
     expect(errorDe(respuesta).mensaje).toContain('No hay socios para importar');
     expect(await importacionesDe(g.id)).toHaveLength(0);
@@ -292,7 +322,7 @@ describe('confirmar la importación', () => {
     while (ruts.size < 2000) ruts.add(rutFicticio());
     const archivo = await excel(...[...ruts].map((rut) => fila(g.plan.nombre, { RUT: rut })));
 
-    const respuesta = await importar(g.tokenAdmin, { archivo });
+    const respuesta = await importar(g.tokenAdmin, { archivo }, revision(2000));
 
     expect(respuesta.statusCode).toBe(201);
     expect(respuesta.json()).toEqual({ importados: 2000, conError: 0, omitidos: 0 });
@@ -326,7 +356,7 @@ describe('confirmar la importación', () => {
       { timeout: 20_000 },
     );
     await insertado;
-    const pedido = importar(g.tokenAdmin, { archivo });
+    const pedido = importar(g.tokenAdmin, { archivo }, revision(2));
     try {
       await esperarBloqueo();
     } finally {
@@ -357,6 +387,82 @@ async function esperarBloqueo(): Promise<void> {
   throw new Error('La importación no llegó a esperar el bloqueo.');
 }
 
+describe('la revisión cambió entre la vista previa y la confirmación', () => {
+  /** Revisa el archivo, aplica el cambio y confirma con los conteos que se mostraron. */
+  async function confirmarTrasCambio(
+    token: string,
+    archivo: Buffer,
+    cambio: () => Promise<unknown>,
+  ) {
+    const vista = (await vistaPrevia(token, { archivo })).json<VistaPreviaImportacion>();
+    await cambio();
+    return importar(token, { archivo }, vista.resumen);
+  }
+
+  async function esperarRechazo(respuesta: Respuesta, gimnasioId: string) {
+    expect(respuesta.statusCode).toBe(409);
+    expect(errorDe(respuesta)).toEqual({
+      codigo: CODIGOS_ERROR.CONFLICTO,
+      mensaje: MENSAJE_REVISION_CAMBIO,
+    });
+    expect(await migrador.prisma.membresia.count({ where: { gimnasioId } })).toBe(0);
+    expect(await importacionesDe(gimnasioId)).toHaveLength(0);
+    expect(
+      await migrador.prisma.auditoria.count({
+        where: { gimnasioId, accion: ACCIONES_AUDITORIA.IMPORTACION_EJECUTAR },
+      }),
+    ).toBe(0);
+  }
+
+  it('si entretanto se creó uno de esos socios, responde 409 y no guarda nada', async () => {
+    const g = await nuevoGimnasio();
+    const disputado = rutFicticio();
+    const archivo = await excel(fila(g.plan.nombre), fila(g.plan.nombre, { RUT: disputado }));
+
+    const respuesta = await confirmarTrasCambio(g.tokenAdmin, archivo, () =>
+      migrador.prisma.socio.create({
+        data: {
+          gimnasioId: g.id,
+          rut: disputado,
+          nombre: 'Otra',
+          apellido: 'Persona',
+          telefono: '+56912345678',
+        },
+      }),
+    );
+
+    await esperarRechazo(respuesta, g.id);
+    expect((await sociosDe(g.id)).map((s) => s.rut)).toEqual([disputado]);
+  });
+
+  it('si entretanto se desactivó el plan, responde 409 y no guarda nada', async () => {
+    const g = await nuevoGimnasio();
+    const archivo = await excel(fila(g.plan.nombre));
+
+    const respuesta = await confirmarTrasCambio(g.tokenAdmin, archivo, () =>
+      migrador.prisma.plan.update({ where: { id: g.plan.id }, data: { activo: false } }),
+    );
+
+    await esperarRechazo(respuesta, g.id);
+    expect(await sociosDe(g.id)).toHaveLength(0);
+  });
+
+  it.each([
+    ['sin conteos', ''],
+    ['sin uno de ellos', '?validas=1&errores=0'],
+    ['con uno vacío', '?validas=1&errores=&existentes=0'],
+    ['con uno negativo', '?validas=1&errores=-1&existentes=0'],
+    ['con un parámetro de más', '?validas=1&errores=0&existentes=0&gimnasioId=1'],
+  ])('responde 400 a una confirmación %s', async (_caso, consulta) => {
+    const g = await nuevoGimnasio();
+    const respuesta = await subir(`/v1/importaciones${consulta}`, g.tokenAdmin, {
+      archivo: await excel(fila(g.plan.nombre)),
+    });
+    expect(respuesta.statusCode).toBe(400);
+    expect(await sociosDe(g.id)).toHaveLength(0);
+  });
+});
+
 describe('archivos que se rechazan', () => {
   let token: string;
   let plan: string;
@@ -367,7 +473,7 @@ describe('archivos que se rechazan', () => {
     plan = g.plan.nombre;
   });
 
-  it.each(['/v1/importaciones/vista-previa', '/v1/importaciones'])(
+  it.each(['/v1/importaciones/vista-previa', urlConfirmar(revision(1))])(
     '%s responde 413 en español a un archivo de 2,1 MB',
     async (url) => {
       const archivo = Buffer.alloc(Math.ceil(2.1 * 1024 * 1024), 'a');
@@ -437,7 +543,7 @@ describe('archivos que se rechazan', () => {
   ])('responde 400 a una solicitud %s', async (_caso, tipo, cuerpo) => {
     const respuesta = await prueba.app.inject({
       method: 'POST',
-      url: '/v1/importaciones',
+      url: urlConfirmar(revision(1)),
       headers: { ...conToken(token), 'content-type': tipo },
       payload: cuerpo,
     });

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Respuestas de la importación de socios desde Excel (Sprint 2). La entrada es un
+ * Esquemas de la importación de socios desde Excel (Sprint 2). La entrada es un
  * archivo (multipart), que la API lee y valida; el panel solo muestra el resultado.
  */
 
@@ -34,6 +34,21 @@ export const esquemaVistaPreviaImportacion = z.object({
   errorArchivo: z.string().nullable(),
   resumen: z.object({ validas: z.number(), errores: z.number(), existentes: z.number() }),
   filas: z.array(esquemaFilaRevisada),
+});
+
+const conteo = z
+  .string()
+  .regex(/^\d{1,4}$/, { error: 'Vuelve a revisar el archivo antes de importar.' })
+  .transform(Number);
+
+/**
+ * Consulta al confirmar: los conteos que se mostraron en la vista previa. Si al volver
+ * a validar no coinciden, no se guarda nada. Van en la URL porque el cuerpo es el archivo.
+ */
+export const esquemaConfirmarImportacion = z.strictObject({
+  validas: conteo,
+  errores: conteo,
+  existentes: conteo,
 });
 
 export const esquemaImportacionRealizada = z.object({
