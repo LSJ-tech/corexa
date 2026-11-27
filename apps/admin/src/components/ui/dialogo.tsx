@@ -6,11 +6,19 @@ interface PropsDialogo {
   abierto: boolean;
   titulo: string;
   alCerrar: () => void;
+  /** Mientras hay un envío en curso el diálogo no se puede cerrar. */
+  bloqueado?: boolean;
   children: ReactNode;
 }
 
 /** Diálogo modal nativo (<dialog>): atrapa el foco y se cierra con Escape. */
-export function Dialogo({ abierto, titulo, alCerrar, children }: Readonly<PropsDialogo>) {
+export function Dialogo({
+  abierto,
+  titulo,
+  alCerrar,
+  bloqueado = false,
+  children,
+}: Readonly<PropsDialogo>) {
   const referencia = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -23,7 +31,14 @@ export function Dialogo({ abierto, titulo, alCerrar, children }: Readonly<PropsD
   return (
     <dialog
       ref={referencia}
-      onClose={alCerrar}
+      onCancel={(evento) => {
+        if (bloqueado) evento.preventDefault();
+      }}
+      onClose={() => {
+        // El navegador puede cerrarlo igual (segundo Escape): se vuelve a abrir.
+        if (abierto && bloqueado) referencia.current?.showModal();
+        else alCerrar();
+      }}
       aria-labelledby="titulo-dialogo"
       className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-tarjeta bg-white p-0 shadow-flotante backdrop:bg-brand-deep/50"
     >

@@ -1,18 +1,28 @@
 'use client';
 
 import {
+  esquemaHistorialPagos,
   esquemaSocioDetalle,
   formatearFecha,
   formatearPesos,
   formatearRut,
   formatearTelefono,
+  tienePermiso,
   type FechaISO,
+  type Pago,
+  type SocioDetalle,
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { FormularioSocio } from '@/components/formulario-socio';
+import { DialogoAnularPago } from '@/components/pagos/dialogo-anular-pago';
+import {
+  DialogoRegistrarPago,
+  type RespuestaPago,
+} from '@/components/pagos/dialogo-registrar-pago';
+import { HistorialDePagos } from '@/components/pagos/historial-pagos';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -20,6 +30,7 @@ import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { EncabezadoPagina, Tarjeta } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
+import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
 
 const respuesta = z.object({ socio: esquemaSocioDetalle });
@@ -49,7 +60,32 @@ export default function DetalleSocio() {
     () => pedir(`/v1/socios/${id}`, { esquema: respuesta }),
     `socio-${id}`,
   );
-  const socio = datos?.socio;
+  const historial = useConsulta(
+    () => pedir(`/v1/socios/${id}/pagos`, { esquema: esquemaHistorialPagos }),
+    `pagos-${id}`,
+  );
+  const { usuario } = useSesion();
+  // Registrar y anular devuelven la ficha al día: se usa sin volver a cargar la página,
+  // para no perder el foco ni mostrar el esqueleto.
+  const [actualizado, setActualizado] = useState<SocioDetalle | null>(null);
+  const socio = actualizado?.id === id ? actualizado : datos?.socio;
+  const [registrando, setRegistrando] = useState(false);
+  const [porAnular, setPorAnular] = useState<Pago | null>(null);
+  const [anulaciones, setAnulaciones] = useState(0);
+  const tituloHistorial = useRef<HTMLHeadingElement>(null);
+  const puedeRegistrar = usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar');
+  const puedeAnular = usuario !== null && tienePermiso(usuario.rol, 'pagos.anular');
+
+  // El botón "Anular" desaparece al anular: el foco pasa al historial. Este efecto corre
+  // después de que el diálogo (un hijo) ya se cerró.
+  useEffect(() => {
+    if (anulaciones > 0) tituloHistorial.current?.focus();
+  }, [anulaciones]);
+
+  function aplicarPago(respuesta: RespuestaPago) {
+    setActualizado(respuesta.socio);
+    historial.recargar();
+  }
 
   useEffect(() => {
     if (socio !== undefined) document.title = `${socio.nombre} ${socio.apellido} · COREXA Gym`;
@@ -60,6 +96,7 @@ export default function DetalleSocio() {
     avisar('Cambios guardados.');
     setEditando(false);
     setPendienteDesactivar(null);
+    setActualizado(null);
     recargar();
   }
 
@@ -87,14 +124,25 @@ export default function DetalleSocio() {
             titulo={`${socio.nombre} ${socio.apellido}`}
             acciones={
               !editando && (
-                <Boton
-                  variante="secundario"
-                  onClick={() => {
-                    setEditando(true);
-                  }}
-                >
-                  Editar datos
-                </Boton>
+                <>
+                  {puedeRegistrar && socio.membresia !== null && (
+                    <Boton
+                      onClick={() => {
+                        setRegistrando(true);
+                      }}
+                    >
+                      Registrar pago
+                    </Boton>
+                  )}
+                  <Boton
+                    variante="secundario"
+                    onClick={() => {
+                      setEditando(true);
+                    }}
+                  >
+                    Editar datos
+                  </Boton>
+                </>
               )
             }
           />
@@ -143,8 +191,7 @@ export default function DetalleSocio() {
                   </dl>
                 )}
                 <p className="mt-4 text-sm text-text-muted">
-                  La renovación pendiente es el precio vigente del plan, como referencia. El
-                  registro de pagos llega en el siguiente sprint.
+                  La renovación pendiente es el precio vigente del plan, como referencia.
                 </p>
               </Tarjeta>
               <Tarjeta>
@@ -171,6 +218,44 @@ export default function DetalleSocio() {
               </Tarjeta>
             </div>
           )}
+
+          {!editando && puedeRegistrar && (
+            <HistorialDePagos
+              datos={historial.datos}
+              error={historial.error}
+              cargando={historial.cargando}
+              reintentar={historial.recargar}
+              puedeAnular={puedeAnular}
+              alAnular={setPorAnular}
+              refTitulo={tituloHistorial}
+            />
+          )}
+
+          <DialogoRegistrarPago
+            abierto={registrando}
+            socio={socio}
+            alCerrar={() => {
+              setRegistrando(false);
+            }}
+            alRegistrar={(respuesta) => {
+              setRegistrando(false);
+              aplicarPago(respuesta);
+              const vence = formatearFecha(respuesta.pago.vencimientoNuevo as FechaISO);
+              avisar(`Pago registrado. Nuevo vencimiento: ${vence}.`);
+            }}
+          />
+          <DialogoAnularPago
+            pago={porAnular}
+            alCerrar={() => {
+              setPorAnular(null);
+            }}
+            alAnular={(respuesta) => {
+              setPorAnular(null);
+              aplicarPago(respuesta);
+              setAnulaciones((n) => n + 1);
+              avisar('Pago anulado.');
+            }}
+          />
 
           <Dialogo
             abierto={pendienteDesactivar !== null}
