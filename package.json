@@ -13,6 +13,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:integracion": "turbo run test:integracion",
+    "test:e2e": "pnpm --filter @corexa/admin test:e2e",
     "generate": "turbo run generate",
     "db:preparar": "pnpm --filter @corexa/api db:preparar",
     "db:migrate": "pnpm --filter @corexa/api db:migrate",

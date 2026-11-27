@@ -1,13 +1,93 @@
-import type { Metadata } from 'next';
+'use client';
 
-export const metadata: Metadata = { title: 'Iniciar sesión' };
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type SubmitEvent } from 'react';
+import { MarcaCorexa } from '@/components/marca';
+import { Boton } from '@/components/ui/boton';
+import { Entrada } from '@/components/ui/campo';
+import { AlertaFormulario } from '@/components/ui/estados';
+import { ErrorApi } from '@/lib/api';
+import { rutaInicial } from '@/lib/navegacion';
+import { useSesion } from '@/lib/sesion';
 
-/** Pantalla vacía a propósito: el formulario se construye en el Sprint 1B. */
 export default function Login() {
+  const { estado, usuario, iniciarSesion } = useSesion();
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    document.title = 'Iniciar sesión · COREXA Gym';
+  }, []);
+
+  useEffect(() => {
+    if (estado === 'autenticado' && usuario !== null) router.replace(rutaInicial(usuario));
+  }, [estado, usuario, router]);
+
+  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setError(null);
+    setEnviando(true);
+    try {
+      const usuarioSesion = await iniciarSesion(email, password);
+      router.replace(rutaInicial(usuarioSesion));
+    } catch (causa) {
+      setError(
+        causa instanceof ErrorApi
+          ? causa.message
+          : 'Ocurrió un error inesperado. Intenta nuevamente.',
+      );
+      setEnviando(false);
+    }
+  }
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-2xl font-semibold">Iniciar sesión</h1>
-      <p>El acceso al panel todavía no está disponible.</p>
+    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 text-center">
+          <p className="text-4xl">
+            <MarcaCorexa />
+          </p>
+          <p className="mt-2 text-sm text-text-strong">Manage smarter. Grow further.</p>
+        </div>
+        <form
+          onSubmit={(e) => void enviar(e)}
+          className="flex flex-col gap-4 rounded-tarjeta bg-white p-6 shadow-tarjeta"
+          noValidate
+        >
+          <h1 className="text-xl font-bold">Iniciar sesión</h1>
+          <AlertaFormulario mensaje={error} />
+          <Entrada
+            etiqueta="Correo"
+            type="email"
+            autoComplete="username"
+            inputMode="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+            }}
+          />
+          <Entrada
+            etiqueta="Contraseña"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+            }}
+          />
+          <Boton type="submit" cargando={enviando} anchoCompleto>
+            Entrar
+          </Boton>
+        </form>
+        <p className="mt-6 text-center text-sm text-text-strong">
+          COREXA Gym · Gestión para gimnasios
+        </p>
+      </div>
     </main>
   );
 }

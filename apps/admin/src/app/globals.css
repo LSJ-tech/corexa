@@ -1,2 +1,75 @@
-/* Los design tokens de COREXA se definen en el Sprint 1B (packages/ui). */
 @import 'tailwindcss';
+
+/*
+ * Design tokens de COREXA Gym: único lugar con colores, tipografías, radios y sombras
+ * (docs/marca.md). Las pantallas usan estas clases (bg-brand-deep, text-estado-moroso…)
+ * y los componentes de src/components/ui; nada de colores sueltos.
+ *
+ * Contraste verificado (WCAG AA, texto ≥ 4,5:1):
+ * - Estados de cobranza (texto sobre su fondo): al día 4,57 · por vencer 6,38 ·
+ *   vencido 4,52 · moroso 5,30 · congelado/inactivo 6,15.
+ * - text-muted solo sobre blanco (4,76); sobre surface usar text-strong (9,45).
+ * - brand-accent nunca como texto sobre blanco.
+ */
+@theme {
+  --font-sans: var(--fuente-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--fuente-manrope), var(--fuente-inter), ui-sans-serif, sans-serif;
+
+  --color-brand-deep: #101828;
+  --color-brand-primary: #2563eb;
+  --color-brand-primary-hover: #1d4ed8;
+  --color-brand-accent: #06b6d4;
+  --color-surface: #f1f5f9;
+  --color-borde: #e2e8f0;
+  --color-text-strong: #334155;
+  --color-text-muted: #64748b;
+  --color-text-titulo: #101828;
+  --color-menu-atenuado: #cbd5e1;
+
+  /* Colores semánticos de cobranza: siempre acompañados de texto o ícono. */
+  --color-estado-al-dia: #15803d;
+  --color-estado-al-dia-fondo: #dcfce7;
+  --color-estado-por-vencer: #854d0e;
+  --color-estado-por-vencer-fondo: #fef9c3;
+  --color-estado-vencido: #c2410c;
+  --color-estado-vencido-fondo: #ffedd5;
+  --color-estado-moroso: #b91c1c;
+  --color-estado-moroso-fondo: #fee2e2;
+  --color-estado-neutro: #475569;
+  --color-estado-neutro-fondo: #e2e8f0;
+
+  --color-error: #b91c1c;
+  --color-exito: #15803d;
+
+  --radius-control: 0.5rem;
+  --radius-tarjeta: 0.75rem;
+  --shadow-tarjeta: 0 1px 2px 0 rgb(16 24 40 / 0.06), 0 1px 3px 0 rgb(16 24 40 / 0.08);
+  --shadow-flotante: 0 12px 24px -6px rgb(16 24 40 / 0.18);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-surface);
+    color: var(--color-text-strong);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    color: var(--color-text-titulo);
+  }
+
+  /* Foco visible con el color primario en todo elemento interactivo. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+  }
+
+  /* Cifras tabulares para dinero y fechas en tablas. */
+  .cifras {
+    font-variant-numeric: tabular-nums;
+  }
+}

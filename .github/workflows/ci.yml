@@ -68,3 +68,8 @@ jobs:
       - run: pnpm test
       - run: pnpm test:integracion
       - run: pnpm build
+
+      - name: Tests E2E (Playwright, Chromium)
+        run: |
+          pnpm --filter @corexa/admin exec playwright install --with-deps chromium
+          pnpm test:e2e

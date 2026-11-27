@@ -9,3 +9,5 @@ apps/api/src/generated/
 # La especificación se mantiene tal como fue aprobada.
 CLAUDE.md
 docs/
+apps/admin/test-results/
+apps/admin/playwright-report/

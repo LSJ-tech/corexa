@@ -30,3 +30,7 @@ apps/socios/expo-env.d.ts
 *.log
 .DS_Store
 Thumbs.db
+
+# Resultados de Playwright
+apps/admin/test-results/
+apps/admin/playwright-report/
