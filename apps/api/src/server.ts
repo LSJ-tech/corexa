@@ -1,6 +1,11 @@
 import { configurarValidacion } from '@corexa/shared';
 import { construirApp } from './app.js';
-import { cargarConfig, ErrorConfiguracion, type Config } from './config/env.js';
+import {
+  cargarConfig,
+  ErrorConfiguracion,
+  limpiarSecretosDeArranque,
+  type Config,
+} from './config/env.js';
 import { conectarBD, ErrorRolInseguro, verificarRolSeguro } from './lib/db/index.js';
 
 configurarValidacion();
@@ -20,6 +25,8 @@ function leerConfig(): Config {
 }
 
 const config = leerConfig();
+// La URL del dueño de la base y las claves de arranque no deben quedar al alcance del servidor.
+limpiarSecretosDeArranque();
 const bd = conectarBD({ url: config.DATABASE_URL });
 
 // Antes de atender nada: la conexión de la aplicación no puede poder saltarse RLS.

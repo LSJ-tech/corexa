@@ -80,6 +80,23 @@ export function urlAplicacionDesde(env: NodeJS.ProcessEnv): string | undefined {
   return url.toString();
 }
 
+/** Variables que solo sirven para arrancar (rol dueño y primera cuenta), nunca para atender. */
+export const SECRETOS_DE_ARRANQUE = [
+  'DATABASE_MIGRATION_URL',
+  'DATABASE_APP_PASSWORD',
+  'SUPERADMIN_EMAIL',
+  'SUPERADMIN_PASSWORD_INICIAL',
+  'SUPERADMIN_NOMBRE',
+] as const;
+
+/**
+ * Se llama apenas se lee la configuración: así una fuga de `process.env` (un log, un error
+ * serializado) no entrega la credencial del dueño de la base, que puede saltarse RLS.
+ */
+export function limpiarSecretosDeArranque(env: NodeJS.ProcessEnv = process.env): void {
+  for (const variable of SECRETOS_DE_ARRANQUE) Reflect.deleteProperty(env, variable);
+}
+
 export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const resultado = esquemaEnv.safeParse({
     ...env,

@@ -2,8 +2,8 @@
 #
 # - Base vacía: al arrancar, la API prepara sus roles, migra y crea el superadmin inicial si falta.
 # - Ningún secreto en este archivo: los genera Render (generateValue) o se piden al crear (sync: false).
-# - NODE_ENV=production solo en el comando de arranque, para que la instalación traiga las
-#   dependencias de desarrollo que necesita el build (TypeScript, Prisma CLI, tsx).
+# - NODE_ENV=production solo al lanzar el servidor (arrancar.sh), para que la instalación traiga
+#   las dependencias de desarrollo que necesitan el build y el arranque (TypeScript, Prisma CLI, tsx).
 
 databases:
   - name: corexa-demo-db
@@ -21,7 +21,8 @@ services:
     plan: free
     region: virginia
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
-    startCommand: pnpm --filter @corexa/api render:preparar && cd apps/api && NODE_ENV=production node dist/server.js
+    # Roles, migraciones, superadmin inicial y servidor: ver apps/api/scripts/render/arrancar.sh.
+    startCommand: bash apps/api/scripts/render/arrancar.sh
     healthCheckPath: /salud
     autoDeployTrigger: checksPass
     domains:
@@ -64,7 +65,7 @@ services:
     plan: free
     region: virginia
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/admin
-    startCommand: pnpm --filter @corexa/admin exec next start --port $PORT --hostname 0.0.0.0
+    startCommand: cd apps/admin && exec node_modules/.bin/next start --port $PORT --hostname 0.0.0.0
     healthCheckPath: /login
     autoDeployTrigger: checksPass
     domains:

@@ -196,12 +196,12 @@ La demo vive en `https://corexa.devquad.cl` (panel) y `https://api.corexa.devqua
 2. Crear en Cloudflare (zona `devquad.cl`, modo DNS only) dos CNAME: `corexa` hacia el host `onrender.com` de `corexa-admin`, y `api.corexa` hacia el de `corexa-api`. Render emite los certificados.
 3. Entrar en `https://corexa.devquad.cl` con ese correo y la contraseña de `SUPERADMIN_PASSWORD_INICIAL` (Render → `corexa-api` → Environment). La ERP obliga a cambiarla. Después, desde el panel: crear cada gimnasio con su administrador; el administrador crea planes, socios y staff.
 
-**Qué pasa en cada arranque de la API** (`pnpm --filter @corexa/api render:preparar`, y después el servidor con `NODE_ENV=production`):
+**Qué pasa en cada arranque de la API** ([apps/api/scripts/render/arrancar.sh](apps/api/scripts/render/arrancar.sh)):
 
 1. Con el usuario dueño que crea Render (`DATABASE_MIGRATION_URL`), se crean o actualizan el grupo `corexa_aplicacion` y el rol `corexa_app`, sujeto a RLS, con la clave `DATABASE_APP_PASSWORD`. Si ese usuario no tiene `CREATEROLE`, o si `corexa_app` ya existe con privilegios peligrosos, el arranque se detiene.
 2. `prisma migrate deploy`.
 3. Si no hay ningún superadmin, se crea uno con `SUPERADMIN_EMAIL` y `SUPERADMIN_PASSWORD_INICIAL`, con cambio de contraseña obligatorio. Si ya existe, no se toca.
-4. La API se conecta como `corexa_app`: si falta `DATABASE_URL`, la arma desde la URL de migraciones. Igual que en local, se niega a arrancar si su rol puede saltarse RLS.
+4. El servidor reemplaza al script (`exec`, con `NODE_ENV=production`) y se conecta como `corexa_app`: si falta `DATABASE_URL`, la arma desde la URL de migraciones. Apenas lee la configuración, borra de su entorno la URL del dueño y las claves de arranque. Igual que en local, se niega a arrancar si su rol puede saltarse RLS.
 
 **Despliegues siguientes:** automáticos con cada push a `main`, solo cuando el CI queda en verde (`autoDeployTrigger: checksPass`). La API se vuelve a desplegar solo con cambios en `apps/api` o `packages`, y el panel solo con cambios en `apps/admin` o `packages`.
 
@@ -209,7 +209,7 @@ La demo vive en `https://corexa.devquad.cl` (panel) y `https://api.corexa.devqua
 
 - La base se borra 30 días después de creada (más 14 de gracia para pasarla a pago) y no tiene respaldos. Para recrearla, se vuelve a aplicar el Blueprint y se parte de cero.
 - Los servicios se duermen tras 15 minutos sin tráfico y tardan cerca de un minuto en despertar. Cada arranque repite los pasos de arriba, que son idempotentes.
-- No hay paso previo al despliegue, así que el proceso de la API tiene en su entorno la URL del usuario dueño. En producción eso se mueve a un `preDeployCommand` (plan de pago).
+- No hay paso previo al despliegue, así que roles y migraciones corren en el mismo contenedor que el servidor. El servidor borra la URL del dueño de su `process.env` al arrancar, pero eso no protege ante una ejecución remota de código. En producción, la preparación se mueve a un `preDeployCommand` (plan de pago).
 - La base no acepta conexiones desde internet (`ipAllowList: []`).
 
 ## Decisiones técnicas de esta etapa

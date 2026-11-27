@@ -107,8 +107,10 @@ prueba el build del panel con la URL pública.
 
 ## Riesgos conocidos de la demo
 
-- El proceso de la API tiene en su entorno la URL del rol dueño (para migrar al arrancar). En el plan
-  gratis no hay alternativa sin pago; en producción conviene moverlo a un paso previo de despliegue.
+- Roles y migraciones corren en el mismo contenedor que el servidor (el plan gratis no tiene paso
+  previo). El servidor borra de su `process.env` la URL del dueño y las claves de arranque apenas lee
+  la configuración (corrección de la revisión final); eso no protege ante una ejecución remota de
+  código. En producción conviene moverlo a un paso previo de despliegue.
 - La contraseña inicial del superadmin queda en el entorno de Render. Solo sirve hasta el primer
   ingreso, que obliga a cambiarla.
 - La base no acepta conexiones externas (`ipAllowList: []`): solo la alcanzan los servicios de Render.

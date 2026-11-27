@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cargarConfig, ErrorConfiguracion } from '../../src/config/env.js';
+import {
+  cargarConfig,
+  ErrorConfiguracion,
+  limpiarSecretosDeArranque,
+} from '../../src/config/env.js';
 import { CONFIG_MINIMA } from '../apoyo/config.js';
 
 describe('cargarConfig', () => {
@@ -112,5 +116,21 @@ describe('DATABASE_URL derivada (Render)', () => {
     expect(() =>
       cargarConfig({ JWT_ACCESS_SECRET: RENDER.JWT_ACCESS_SECRET, DATABASE_APP_PASSWORD: 'clave' }),
     ).toThrow(/DATABASE_URL/);
+  });
+});
+
+describe('limpiarSecretosDeArranque', () => {
+  it('borra del entorno la URL del dueño y las claves de arranque, y deja lo demás', () => {
+    const entorno: NodeJS.ProcessEnv = {
+      DATABASE_MIGRATION_URL: 'postgresql://duenio:secreto@db.interno:5432/corexa',
+      DATABASE_APP_PASSWORD: 'clave',
+      SUPERADMIN_EMAIL: 'admin@example.com',
+      SUPERADMIN_PASSWORD_INICIAL: 'clave-inicial',
+      SUPERADMIN_NOMBRE: 'Superadmin',
+      DATABASE_URL: CONFIG_MINIMA.DATABASE_URL,
+      JWT_ACCESS_SECRET: CONFIG_MINIMA.JWT_ACCESS_SECRET,
+    };
+    limpiarSecretosDeArranque(entorno);
+    expect(Object.keys(entorno).sort()).toEqual(['DATABASE_URL', 'JWT_ACCESS_SECRET']);
   });
 });
