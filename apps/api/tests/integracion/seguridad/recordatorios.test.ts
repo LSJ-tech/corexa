@@ -132,7 +132,15 @@ describe('recordatorios: permisos y restricciones', () => {
     ).rejects.toSatisfy(esViolacionDeUnicidad);
   });
 
+  it('moroso admite números mayores que 3 (los fallidos no consumen el máximo)', async () => {
+    await expect(
+      comoA((tx) => tx.recordatorio.create({ data: { ...datos(a), tipo: 'moroso', numero: 7 } })),
+    ).resolves.toMatchObject({ numero: 7 });
+  });
+
   it.each([
+    ['número 0', { tipo: 'moroso' as const, numero: 0 }],
+    ['número 4 fuera de moroso', { numero: 4 }],
     ['más de 3 intentos', { intentos: 4 }],
     ['omitido sin motivo', { estado: 'omitido' as const }],
     ['enviado sin canal ni fecha', { estado: 'enviado' as const }],

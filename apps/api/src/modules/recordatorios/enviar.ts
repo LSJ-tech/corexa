@@ -16,7 +16,7 @@ import type {
   ResultadoEnvio,
 } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
-import { contextoDeSistema, pagoDeLaClave } from './generar.js';
+import { contextoDeSistema, ERROR_INCIERTO, limiteDeReintento, pagoDeLaClave } from './generar.js';
 
 /**
  * Envío de una fila de `recordatorios`: reservar (tomarla), enviar y registrar. Lo usan la
@@ -24,19 +24,17 @@ import { contextoDeSistema, pagoDeLaClave } from './generar.js';
  * - Nunca se llama al proveedor sin haber tomado la fila con un UPDATE atómico.
  * - La llamada va fuera de la transacción; si el proceso muere ahí, la fila queda
  *   `enviando`, pasa a "resultado incierto" y no se reintenta.
+ * - Antes de pasar al canal de respaldo se vuelve a revisar (pudo haber un pago).
  * - No decide la ventana horaria: eso le corresponde a quien llama.
+ *
+ * Con el cron de 11:00 a 15:00 UTC y el plazo de 23 h, en la práctica hay un solo
+ * reintento: el tercero casi nunca alcanza a correr. Se acepta, antes que duplicar.
  */
 
 export const MAX_INTENTOS = 3;
 const MINUTO_MS = 60_000;
 /** Espera antes del segundo y del tercer intento (1 h y 4 h), con holgura para el cron. */
 const ESPERA_MIN = [55, 235] as const;
-/**
- * Resend recuerda la clave de idempotencia unas 24 horas: pasado ese plazo, repetir un envío
- * de resultado dudoso podría duplicarlo. Se cuenta desde que se creó el aviso, que nunca es
- * posterior al primer intento.
- */
-const PLAZO_REINTENTO_MIN = 23 * 60;
 const PLAZO_ENVIANDO_MIN = 30;
 
 const PLANTILLA_DE: Record<TipoAviso, NombrePlantilla> = {
@@ -56,11 +54,24 @@ export type MotivoOmision =
 /** `sin_cambios`: la fila no estaba para enviar (otro la tomó, ya terminó o aún no toca). */
 export type ResultadoRecordatorio = 'enviado' | 'fallido' | 'omitido' | 'sin_cambios';
 
+export type Reloj = () => Date;
+
+/** `inicio` más el tiempo que va pasando desde que se pide el reloj. */
+export function relojDesde(inicio: Date): Reloj {
+  const desde = Date.now();
+  return () => new Date(inicio.getTime() + (Date.now() - desde));
+}
+
 export interface DependenciasEnvio {
   prisma: ClienteBD;
   canales: Canales;
   ahora: Date;
+  /** Hora real durante el envío; por defecto, `ahora` más lo que vaya pasando. */
+  reloj?: Reloj;
 }
+
+/** Las dependencias con el reloj ya resuelto. */
+type Envio = Omit<DependenciasEnvio, 'ahora' | 'reloj'> & { reloj: Reloj };
 
 interface Destinatario {
   canal: NombreCanal;
@@ -98,7 +109,7 @@ async function tomar(tx: ClienteTx, id: string, ahora: Date): Promise<boolean> {
         estado = 'pendiente'
         OR (
           estado = 'fallido' AND reintentable
-          AND creado_en > ${haceMinutos(ahora, PLAZO_REINTENTO_MIN)}::timestamptz
+          AND creado_en > ${limiteDeReintento(ahora).toISOString()}::timestamptz
           AND actualizado_en <= CASE WHEN intentos = 1
                 THEN ${haceMinutos(ahora, segunda)}::timestamptz
                 ELSE ${haceMinutos(ahora, tercera)}::timestamptz END
@@ -212,11 +223,12 @@ async function descartar(
 
 /** En una sola transacción: toma la fila, revalida, elige canal y lo deja anotado. */
 async function preparar(
-  deps: DependenciasEnvio,
+  envio: Envio,
   gimnasioId: string,
   id: string,
 ): Promise<Tomada | ResultadoRecordatorio> {
-  const { prisma, canales, ahora } = deps;
+  const { prisma, canales } = envio;
+  const ahora = envio.reloj();
   return enContexto(prisma, contextoDeSistema(gimnasioId), async (tx) => {
     if (!(await tomar(tx, id, ahora))) return 'sin_cambios';
     const fila = await leerFila(tx, id);
@@ -260,22 +272,46 @@ async function llamar(
 
 /** Anota en la fila tomada. Solo mientras siga siendo de este intento. */
 async function anotar(
-  deps: DependenciasEnvio,
+  tx: ClienteTx,
   tomada: Tomada,
+  ahora: Date,
   data: Parameters<ClienteTx['recordatorio']['updateMany']>[0]['data'],
 ): Promise<void> {
-  await enContexto(deps.prisma, contextoDeSistema(tomada.gimnasioId), (tx) =>
-    tx.recordatorio.updateMany({
-      where: { id: tomada.id, intentos: tomada.intentos },
-      data: { ...data, actualizadoEn: deps.ahora },
-    }),
-  );
+  await tx.recordatorio.updateMany({
+    where: { id: tomada.id, intentos: tomada.intentos },
+    data: { ...data, actualizadoEn: ahora },
+  });
+}
+
+/**
+ * Antes del canal de respaldo: el aviso todavía tiene que corresponder (pudo registrarse un
+ * pago) y el canal seguir autorizado. Si es así, lo deja anotado antes de llamar, por si el
+ * proceso muere.
+ */
+async function pasarARespaldo(
+  envio: Envio,
+  tomada: Tomada,
+  respaldo: Destinatario,
+): Promise<boolean> {
+  const ahora = envio.reloj();
+  return enContexto(envio.prisma, contextoDeSistema(tomada.gimnasioId), async (tx) => {
+    const fila = await leerFila(tx, tomada.id);
+    const datos = await prepararVariables(tx, fila, ahora);
+    if ('motivo' in datos) return false;
+    const destinos = elegirDestinos(fila.membresia.socio, envio.canales, true);
+    const autorizado =
+      typeof destinos !== 'string' &&
+      destinos.some((d) => d.canal === respaldo.canal && d.destino === respaldo.destino);
+    if (!autorizado) return false;
+    await anotar(tx, tomada, ahora, { canal: respaldo.canal });
+    return true;
+  });
 }
 
 /** Envía por el canal preferido y, si falla, por el respaldo autorizado. */
-async function despachar(deps: DependenciasEnvio, tomada: Tomada): Promise<'enviado' | 'fallido'> {
+async function despachar(envio: Envio, tomada: Tomada): Promise<'enviado' | 'fallido'> {
   const enviarPor = ({ canal, destino }: Destinatario) =>
-    llamar(deps.canales[canal], {
+    llamar(envio.canales[canal], {
       destino,
       plantilla: tomada.plantilla,
       variables: tomada.variables,
@@ -286,30 +322,28 @@ async function despachar(deps: DependenciasEnvio, tomada: Tomada): Promise<'envi
   let usado = principal;
   let resultado = await enviarPor(principal);
   for (const respaldo of respaldos) {
-    if (resultado.ok) break;
-    // Antes de llamar: si el proceso muere ahora, queda registrado por dónde iba.
-    await anotar(deps, tomada, { canal: respaldo.canal });
+    if (resultado.ok || !(await pasarARespaldo(envio, tomada, respaldo))) break;
     usado = respaldo;
     resultado = await enviarPor(respaldo);
   }
 
-  if (resultado.ok) {
-    await anotar(deps, tomada, {
-      estado: 'enviado',
-      canal: usado.canal,
-      proveedorMensajeId: resultado.proveedorId.slice(0, 200),
-      error: null,
-      enviadoEn: deps.ahora,
-    });
-    return 'enviado';
-  }
-  await anotar(deps, tomada, {
-    estado: 'fallido',
-    canal: usado.canal,
-    error: resultado.error.slice(0, 300),
-    reintentable: resultado.reintentable && tomada.intentos < MAX_INTENTOS,
-  });
-  return 'fallido';
+  const ahora = envio.reloj();
+  const data = resultado.ok
+    ? {
+        estado: 'enviado' as const,
+        proveedorMensajeId: resultado.proveedorId.slice(0, 200),
+        error: null,
+        enviadoEn: ahora,
+      }
+    : {
+        estado: 'fallido' as const,
+        error: resultado.error.slice(0, 300),
+        reintentable: resultado.reintentable && tomada.intentos < MAX_INTENTOS,
+      };
+  await enContexto(envio.prisma, contextoDeSistema(tomada.gimnasioId), (tx) =>
+    anotar(tx, tomada, ahora, { ...data, canal: usado.canal }),
+  );
+  return data.estado;
 }
 
 /** Procesa una fila: tomar → enviar → registrar. No lanza por fallas del proveedor. */
@@ -317,8 +351,10 @@ export async function enviarRecordatorio(
   deps: DependenciasEnvio,
   fila: { gimnasioId: string; id: string },
 ): Promise<ResultadoRecordatorio> {
-  const preparado = await preparar(deps, fila.gimnasioId, fila.id);
-  return typeof preparado === 'string' ? preparado : despachar(deps, preparado);
+  const { prisma, canales, ahora, reloj = relojDesde(ahora) } = deps;
+  const envio = { prisma, canales, reloj };
+  const preparado = await preparar(envio, fila.gimnasioId, fila.id);
+  return typeof preparado === 'string' ? preparado : despachar(envio, preparado);
 }
 
 /**
@@ -330,13 +366,12 @@ export async function filasPorEnviar(
   gimnasioId: string,
   ahora: Date,
 ): Promise<{ gimnasioId: string; id: string }[]> {
-  const desde = new Date(ahora.getTime() - PLAZO_REINTENTO_MIN * MINUTO_MS);
   return enContexto(prisma, contextoDeSistema(gimnasioId), (tx) =>
     tx.recordatorio.findMany({
       where: {
         OR: [
           { estado: 'pendiente' },
-          { estado: 'fallido', reintentable: true, creadoEn: { gt: desde } },
+          { estado: 'fallido', reintentable: true, creadoEn: { gt: limiteDeReintento(ahora) } },
         ],
       },
       select: { id: true, gimnasioId: true },
@@ -360,11 +395,29 @@ export async function marcarInciertos(
       where: { estado: 'enviando', actualizadoEn: { lt: limite } },
       data: {
         estado: 'fallido',
-        error: 'resultado incierto',
+        error: ERROR_INCIERTO,
         reintentable: false,
         actualizadoEn: ahora,
       },
     }),
   );
   return count;
+}
+
+/** Los fallidos que ya pasaron el plazo dejan de ser reintentables. */
+export async function vencerReintentos(
+  prisma: ClienteBD,
+  gimnasioId: string,
+  ahora: Date,
+): Promise<void> {
+  await enContexto(prisma, contextoDeSistema(gimnasioId), (tx) =>
+    tx.recordatorio.updateMany({
+      where: {
+        estado: 'fallido',
+        reintentable: true,
+        creadoEn: { lte: limiteDeReintento(ahora) },
+      },
+      data: { reintentable: false, actualizadoEn: ahora },
+    }),
+  );
 }

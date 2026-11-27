@@ -3,7 +3,8 @@
  *
  * - A mano: `pnpm --filter @corexa/api job:recordatorios`.
  * - Compilada: `node dist/jobs/recordatorios.js`, cada hora de 11:00 a 15:00 UTC
- *   (`0 11-15 * * *`). Solo envía entre las 09:00 y las 20:59 de Chile.
+ *   (`0 11-15 * * *`). Solo envía entre las 09:00 y las 20:59 de Chile. Con ese horario, en
+ *   la práctica un envío fallido tiene un solo reintento (se acepta).
  *
  * Usa las mismas variables que la API. Con `CORREO_MODO` y `WHATSAPP_MODO` en `fake` (el
  * valor por defecto fuera de producción) no sale ningún mensaje real. Termina con código 1

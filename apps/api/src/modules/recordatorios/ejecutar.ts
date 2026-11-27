@@ -1,7 +1,14 @@
 import { enVentanaDeEnvio } from '@corexa/shared';
 import { gimnasiosParaJob, type ClienteBD, type LiberarBloqueo } from '../../lib/db/index.js';
 import type { Canales } from '../mensajeria/fabrica.js';
-import { enviarRecordatorio, filasPorEnviar, marcarInciertos } from './enviar.js';
+import {
+  enviarRecordatorio,
+  filasPorEnviar,
+  marcarInciertos,
+  relojDesde,
+  vencerReintentos,
+  type Reloj,
+} from './enviar.js';
 import { generarAvisos } from './generar.js';
 
 /** Una ejecución de la tarea de recordatorios (CLAUDE.md §12). */
@@ -32,7 +39,10 @@ export type Registrar = (evento: { evento: string } & Record<string, unknown>) =
 export interface OpcionesJob {
   prisma: ClienteBD;
   canales: Canales;
+  /** Instante en que parte la ejecución. */
   ahora: Date;
+  /** Hora real durante la ejecución; por defecto, `ahora` más lo que va pasando. */
+  reloj?: Reloj;
   /** Bloqueo contra ejecuciones simultáneas; null si ya lo tiene otra. */
   bloquear: () => Promise<LiberarBloqueo | null>;
   registrar?: Registrar;
@@ -45,18 +55,25 @@ function tipoDeError(error: unknown): string {
   return `${error.name}${codigo}`;
 }
 
+type Contexto = OpcionesJob & { reloj: Reloj };
+
 async function procesarGimnasio(
-  opciones: OpcionesJob,
+  contexto: Contexto,
   gimnasioId: string,
   resumen: ResumenJob,
 ): Promise<void> {
-  const { prisma, canales, ahora, registrar } = opciones;
+  const { prisma, canales, reloj, registrar } = contexto;
+  const ahora = reloj();
   resumen.inciertos += await marcarInciertos(prisma, gimnasioId, ahora);
+  await vencerReintentos(prisma, gimnasioId, ahora);
   resumen.generados += await generarAvisos(prisma, gimnasioId, ahora);
 
   for (const fila of await filasPorEnviar(prisma, gimnasioId, ahora)) {
+    // La ventana se mira en cada aviso: lo que no alcance a salir queda pendiente.
+    const momento = reloj();
+    if (!enVentanaDeEnvio(momento)) return;
     try {
-      const resultado = await enviarRecordatorio({ prisma, canales, ahora }, fila);
+      const resultado = await enviarRecordatorio({ prisma, canales, ahora: momento, reloj }, fila);
       if (resultado === 'sin_cambios') continue;
       resumen[`${resultado}s`] += 1;
       registrar?.({ evento: 'recordatorio', gimnasioId, recordatorioId: fila.id, resultado });
@@ -73,15 +90,19 @@ async function procesarGimnasio(
   }
 }
 
-async function recorrer(opciones: OpcionesJob, resumen: ResumenJob): Promise<void> {
-  const gimnasios = await gimnasiosParaJob(opciones.prisma);
+async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> {
+  const gimnasios = await gimnasiosParaJob(contexto.prisma);
   resumen.gimnasios = gimnasios.length;
   for (const { id } of gimnasios) {
+    if (!enVentanaDeEnvio(contexto.reloj())) {
+      contexto.registrar?.({ evento: 'ventana_cerrada' });
+      return;
+    }
     try {
-      await procesarGimnasio(opciones, id, resumen);
+      await procesarGimnasio(contexto, id, resumen);
     } catch (error) {
       resumen.errores += 1;
-      opciones.registrar?.({
+      contexto.registrar?.({
         evento: 'error_gimnasio',
         gimnasioId: id,
         error: tipoDeError(error),
@@ -95,7 +116,7 @@ async function recorrer(opciones: OpcionesJob, resumen: ResumenJob): Promise<voi
  * gimnasios activos. Repetirla no duplica envíos.
  */
 export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<ResultadoJob> {
-  const { prisma, ahora, registrar } = opciones;
+  const { prisma, ahora, registrar, reloj = relojDesde(ahora) } = opciones;
   const resumen: ResumenJob = {
     gimnasios: 0,
     generados: 0,
@@ -105,7 +126,6 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     inciertos: 0,
     errores: 0,
   };
-  const inicio = Date.now();
   const { id } = await prisma.ejecucionJob.create({
     data: { nombre: NOMBRE_JOB, iniciadoEn: ahora },
     select: { id: true },
@@ -116,8 +136,7 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
       data: {
         estado,
         resumen: { ...resumen },
-        // La duración real sobre el instante de la ejecución (que los tests inyectan).
-        terminadoEn: new Date(ahora.getTime() + (Date.now() - inicio)),
+        terminadoEn: reloj(),
       },
     });
     registrar?.({ evento: 'job_terminado', ejecucionId: id, estado, ...resumen });
@@ -127,9 +146,9 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
   const liberar = await opciones.bloquear();
   if (liberar === null) return cerrar('bloqueada');
   try {
-    if (!enVentanaDeEnvio(ahora)) return await cerrar('fuera_de_ventana');
+    if (!enVentanaDeEnvio(reloj())) return await cerrar('fuera_de_ventana');
     try {
-      await recorrer(opciones, resumen);
+      await recorrer({ ...opciones, reloj }, resumen);
     } catch (error) {
       resumen.errores += 1;
       registrar?.({ evento: 'error_job', error: tipoDeError(error) });
