@@ -31,6 +31,15 @@ enum EstadoMembresia {
   @@map("estado_membresia")
 }
 
+enum MedioPago {
+  efectivo
+  transferencia
+  tarjeta
+  link
+
+  @@map("medio_pago")
+}
+
 enum MotivoRevocacion {
   logout
   rotacion
@@ -52,11 +61,13 @@ model Gimnasio {
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
-  usuarios   Usuario[]
-  planes     Plan[]
-  socios     Socio[]
-  membresias Membresia[]
-  auditoria  Auditoria[]
+  usuarios      Usuario[]
+  planes        Plan[]
+  socios        Socio[]
+  membresias    Membresia[]
+  pagos         Pago[]
+  importaciones Importacion[]
+  auditoria     Auditoria[]
 
   @@map("gimnasios")
 }
@@ -81,6 +92,9 @@ model Usuario {
   sesiones           Sesion[]
   tokensRecuperacion TokenRecuperacion[]
   membresiasCreadas  Membresia[]
+  pagosRegistrados   Pago[]        @relation("PagoRegistradoPor")
+  pagosAnulados      Pago[]        @relation("PagoAnuladoPor")
+  importaciones      Importacion[]
   auditoria          Auditoria[]
 
   @@index([gimnasioId])
@@ -189,6 +203,7 @@ model Membresia {
   socio     Socio    @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   plan      Plan     @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   creadoPor Usuario  @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  pagos     Pago[]
 
   @@unique([gimnasioId, id])
   @@index([gimnasioId, vencimiento])
@@ -213,4 +228,51 @@ model Auditoria {
   @@index([gimnasioId, creadoEn(sort: Desc)])
   @@index([entidad, entidadId])
   @@map("auditoria")
+}
+
+/// Un pago renueva la membresía: guarda el vencimiento antes y después. No se borra ni se
+/// edita; solo se anula (con motivo, usuario y fecha, exigidos por un CHECK).
+model Pago {
+  id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId          String    @map("gimnasio_id") @db.Uuid
+  membresiaId         String    @map("membresia_id") @db.Uuid
+  monto               Int
+  medio               MedioPago
+  fechaPago           DateTime  @map("fecha_pago") @db.Date
+  referencia          String?   @db.VarChar(120)
+  registradoPorId     String    @map("registrado_por") @db.Uuid
+  vencimientoAnterior DateTime  @map("vencimiento_anterior") @db.Date
+  vencimientoNuevo    DateTime  @map("vencimiento_nuevo") @db.Date
+  anulado             Boolean   @default(false)
+  motivoAnulacion     String?   @map("motivo_anulacion") @db.VarChar(300)
+  anuladoPorId        String?   @map("anulado_por") @db.Uuid
+  anuladoEn           DateTime? @map("anulado_en") @db.Timestamptz(6)
+  creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  gimnasio      Gimnasio  @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresia     Membresia @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  registradoPor Usuario   @relation("PagoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  anuladoPor    Usuario?  @relation("PagoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, membresiaId, id])
+  @@map("pagos")
+}
+
+/// Registro de cada importación de socios. filas_omitidas cuenta los socios que ya existían.
+model Importacion {
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId     String   @map("gimnasio_id") @db.Uuid
+  archivo        String   @db.VarChar(255)
+  filasOk        Int      @map("filas_ok")
+  filasError     Int      @map("filas_error")
+  filasOmitidas  Int      @map("filas_omitidas")
+  detalleErrores Json     @map("detalle_errores")
+  creadoPorId    String   @map("creado_por") @db.Uuid
+  creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  gimnasio  Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor Usuario  @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, creadoEn])
+  @@map("importaciones")
 }

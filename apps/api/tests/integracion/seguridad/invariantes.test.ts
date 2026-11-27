@@ -77,7 +77,7 @@ describe('estructura de seguridad', () => {
       WHERE c.table_schema = 'public' AND c.column_name = 'gimnasio_id'`;
 
     expect(tablas.map((t) => t.tabla).sort()).toEqual(
-      ['auditoria', 'membresias', 'planes', 'socios', 'usuarios'].sort(),
+      ['auditoria', 'importaciones', 'membresias', 'pagos', 'planes', 'socios', 'usuarios'].sort(),
     );
     for (const tabla of tablas) {
       expect(tabla, `${tabla.tabla} sin USING`).toMatchObject({ con_using: true });
@@ -104,7 +104,7 @@ describe('estructura de seguridad', () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND a.attname = 'gimnasio_id' AND NOT a.attisdropped`;
-    expect(columnas.length).toBe(5);
+    expect(columnas.length).toBe(7);
     expect(columnas.filter((c) => c.puede).map((c) => c.tabla)).toEqual([]);
   });
 
