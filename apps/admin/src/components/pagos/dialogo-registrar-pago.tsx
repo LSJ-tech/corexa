@@ -2,6 +2,7 @@
 
 import {
   calcularNuevoVencimiento,
+  CODIGOS_ERROR,
   DIAS_MAXIMOS_PAGO_ATRASADO,
   esquemaPago,
   esquemaPlan,
@@ -18,14 +19,14 @@ import {
   type FechaISO,
   type SocioDetalle,
 } from '@corexa/shared';
-import { useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { TEXTO_MEDIO } from '@/components/pagos/historial-pagos';
 import { Boton } from '@/components/ui/boton';
 import { Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario, ErrorCarga } from '@/components/ui/estados';
-import { pedir, resultadoIncierto } from '@/lib/api';
+import { ErrorApi, pedir, resultadoIncierto } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
@@ -34,6 +35,33 @@ export const respuestaPago = z.object({ pago: esquemaPago, socio: esquemaSocioDe
 export type RespuestaPago = z.infer<typeof respuestaPago>;
 
 type Membresia = NonNullable<SocioDetalle['membresia']>;
+
+/** Ya hay un pago con esa fecha: solo se registra si la persona lo pide expresamente. */
+function AvisoPagoRepetido({
+  mensaje,
+  enviando,
+  alConfirmar,
+}: Readonly<{ mensaje: string; enviando: boolean; alConfirmar: () => void }>) {
+  const referencia = useRef<HTMLDivElement>(null);
+  // El foco va al aviso, no al botón: un Enter de más no debe confirmar.
+  useEffect(() => {
+    referencia.current?.focus();
+  }, []);
+  return (
+    <div
+      ref={referencia}
+      tabIndex={-1}
+      role="alert"
+      className="flex flex-col items-start gap-2 rounded-control bg-estado-por-vencer-fondo p-3 text-sm text-estado-por-vencer"
+    >
+      <p className="font-bold">Posible pago repetido</p>
+      <p className="font-medium">{mensaje}</p>
+      <Boton variante="secundario" cargando={enviando} onClick={alConfirmar}>
+        Registrar de todos modos
+      </Boton>
+    </div>
+  );
+}
 
 interface PropsFormularioPago {
   socioId: string;
@@ -61,8 +89,18 @@ function FormularioPago({
   const [referencia, setReferencia] = useState('');
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
-  // La API no es idempotente: un doble envío registraría dos pagos.
+  const [avisoRepetido, setAvisoRepetido] = useState<string | null>(null);
+  // La API no es idempotente: un doble envío confirmado registraría dos pagos.
   const enCurso = useRef(false);
+  // Cuenta los cambios de datos, para no ofrecer confirmar algo distinto de lo enviado.
+  const edicion = useRef(0);
+
+  /** Cambiar un dato del pago anula la confirmación pendiente. */
+  function cambiar(fijar: (valor: string) => void, valor: string) {
+    edicion.current += 1;
+    setAvisoRepetido(null);
+    fijar(valor);
+  }
 
   // La duración del plan no viene en la ficha; la lista incluye también los planes inactivos.
   const planes = useConsulta(
@@ -79,8 +117,7 @@ function FormularioPago({
       ? formatearFecha(calcularNuevoVencimiento({ vencimiento, fechaPago: fecha, duracionDias }))
       : '—';
 
-  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
-    evento.preventDefault();
+  async function registrar(confirmarPagoRepetido: boolean) {
     // Sin la duración no se ve el nuevo vencimiento: no se confirma a ciegas.
     if (enCurso.current || duracionDias === undefined) return;
     setGeneral(null);
@@ -89,6 +126,7 @@ function FormularioPago({
       medio,
       fechaPago,
       referencia: referencia.trim() === '' ? null : referencia,
+      confirmarPagoRepetido,
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -107,6 +145,7 @@ function FormularioPago({
     setErrores({});
     enCurso.current = true;
     alCambiarEnvio(true);
+    const edicionEnviada = edicion.current;
     try {
       const respuesta = await pedir(`/v1/socios/${socioId}/pagos`, {
         metodo: 'POST',
@@ -116,22 +155,41 @@ function FormularioPago({
       alCambiarEnvio(false);
       alRegistrar(respuesta);
     } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
-      setErrores(campos);
-      setGeneral(
-        resultadoIncierto(causa)
-          ? 'No pudimos confirmar si el pago quedó registrado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
-          : mensaje,
-      );
+      // No es un resultado incierto: la API avisa que no registró nada.
+      if (causa instanceof ErrorApi && causa.codigo === CODIGOS_ERROR.PAGO_REPETIDO) {
+        setAvisoRepetido(edicion.current === edicionEnviada ? causa.message : null);
+      } else {
+        const { campos, general: mensaje } = erroresDeApi(causa);
+        setAvisoRepetido(null);
+        setErrores(campos);
+        setGeneral(
+          resultadoIncierto(causa)
+            ? 'No pudimos confirmar si el pago quedó registrado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
+            : mensaje,
+        );
+      }
       alFallar();
       enCurso.current = false;
       alCambiarEnvio(false);
     }
   }
 
+  function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    void registrar(false);
+  }
+
   return (
-    <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={enviar} className="flex flex-col gap-4" noValidate>
       <AlertaFormulario mensaje={general} />
+      {/* Arriba y con su propio botón: un doble clic en "Confirmar pago" no lo alcanza. */}
+      {avisoRepetido !== null && (
+        <AvisoPagoRepetido
+          mensaje={avisoRepetido}
+          enviando={enviando}
+          alConfirmar={() => void registrar(true)}
+        />
+      )}
       <div className="rounded-control bg-surface p-3 text-sm text-text-strong">
         <p className="font-semibold text-text-titulo">{membresia.plan.nombre}</p>
         <p className="cifras">Vencimiento actual: {formatearFecha(vencimiento)}</p>
@@ -145,7 +203,7 @@ function FormularioPago({
           value={monto}
           error={errores.monto}
           onChange={(e) => {
-            setMonto(e.target.value);
+            cambiar(setMonto, e.target.value);
           }}
         />
         <Selector
@@ -153,7 +211,7 @@ function FormularioPago({
           value={medio}
           error={errores.medio}
           onChange={(e) => {
-            setMedio(e.target.value);
+            cambiar(setMedio, e.target.value);
           }}
         >
           {MEDIOS_PAGO.map((opcion) => (
@@ -170,7 +228,7 @@ function FormularioPago({
           value={fechaPago}
           error={errores.fechaPago}
           onChange={(e) => {
-            setFechaPago(e.target.value);
+            cambiar(setFechaPago, e.target.value);
           }}
         />
         <Entrada
@@ -180,7 +238,7 @@ function FormularioPago({
           value={referencia}
           error={errores.referencia}
           onChange={(e) => {
-            setReferencia(e.target.value);
+            cambiar(setReferencia, e.target.value);
           }}
         />
       </div>
@@ -194,7 +252,11 @@ function FormularioPago({
         <Boton variante="secundario" disabled={enviando} onClick={alCancelar}>
           Cancelar
         </Boton>
-        <Boton type="submit" cargando={enviando} disabled={duracionDias === undefined}>
+        <Boton
+          type="submit"
+          cargando={enviando && avisoRepetido === null}
+          disabled={duracionDias === undefined || avisoRepetido !== null}
+        >
           Confirmar pago
         </Boton>
       </div>

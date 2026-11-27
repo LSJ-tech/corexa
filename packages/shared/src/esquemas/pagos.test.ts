@@ -16,3 +16,16 @@ describe('esquemaRegistrarPago: referencia', () => {
     expect(esquemaRegistrarPago.parse({ ...base, ...cambios }).referencia).toBeNull();
   });
 });
+
+describe('esquemaRegistrarPago: confirmarPagoRepetido', () => {
+  it('es false si no viene', () => {
+    expect(esquemaRegistrarPago.parse(base).confirmarPagoRepetido).toBe(false);
+  });
+
+  it('acepta true y rechaza lo que no sea un booleano', () => {
+    const confirmado = { ...base, confirmarPagoRepetido: true };
+    expect(esquemaRegistrarPago.parse(confirmado).confirmarPagoRepetido).toBe(true);
+    const texto = { ...base, confirmarPagoRepetido: 'true' };
+    expect(esquemaRegistrarPago.safeParse(texto).success).toBe(false);
+  });
+});

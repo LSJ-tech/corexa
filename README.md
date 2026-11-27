@@ -223,7 +223,9 @@ Admin y staff registran pagos desde la ficha del socio. Todo pago es completo (n
 
 **Anulación** (solo admin, con motivo de 5 a 300 caracteres): se anula únicamente el **último pago válido** de la membresía, y el vencimiento vuelve al anterior. Si el vencimiento cambió después de ese pago, se rechaza. El pago nunca se borra ni se "des-anula". Registro y anulación ocurren en una transacción, con auditoría.
 
-La API **no es idempotente** al registrar pagos: dos llamadas crean dos pagos. El panel impide el doble envío y, si no pudo confirmar el resultado, pide revisar el historial antes de reintentar.
+**Aviso de pago con la misma fecha:** si el socio ya tiene un pago no anulado con la misma fecha de pago (en cualquiera de sus membresías, aunque cambien el monto o el medio), la API responde 409 (`PAGO_REPETIDO`) y no registra nada. El panel muestra el aviso y el botón **Registrar de todos modos**, que reenvía con `confirmarPagoRepetido: true`; cambiar el monto, la fecha, el medio o la referencia anula la confirmación. La auditoría anota los pagos confirmados así (`confirmadoComoRepetido`). La revisión ocurre con la membresía bloqueada: de dos envíos iguales y simultáneos, uno se registra y el otro recibe el aviso.
+
+La API **no es idempotente** al registrar pagos: dos llamadas **confirmadas** crean dos pagos. El panel impide el doble envío y, si no pudo confirmar el resultado, pide revisar el historial antes de reintentar.
 
 Ejemplos de anulación en [la política aprobada](docs/superpowers/specs/2026-11-27-sprint-2-politicas.md).
 

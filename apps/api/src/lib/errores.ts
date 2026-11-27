@@ -38,3 +38,7 @@ export function noEncontrado(mensaje = 'No encontramos lo que buscas.'): ErrorAp
 export function conflicto(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.CONFLICTO, mensaje);
 }
+
+export function pagoRepetido(mensaje: string): ErrorApp {
+  return new ErrorApp(409, CODIGOS_ERROR.PAGO_REPETIDO, mensaje);
+}

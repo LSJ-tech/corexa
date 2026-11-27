@@ -4,6 +4,7 @@ import {
   dateAFecha,
   fechaADate,
   formatearFecha,
+  formatearPesos,
   hoyEnChile,
   validarFechaPago,
   type DatosRegistrarPago,
@@ -11,7 +12,7 @@ import {
   type Pago,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
-import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
+import { conflicto, errorDeValidacion, noEncontrado, pagoRepetido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 
 /**
@@ -79,13 +80,31 @@ export async function registrarPago(
   }
 
   const ultimo = await ultimoPagoValido(tx, membresia.id);
-  const { fechaPago, monto, medio, referencia } = p.datos;
+  const { fechaPago, monto, medio, referencia, confirmarPagoRepetido } = p.datos;
   const mensaje = validarFechaPago({
     fechaPago,
     hoy: hoyEnChile(),
     ultimoPago: ultimo === null ? null : dateAFecha(ultimo.fechaPago),
   });
   if (mensaje !== null) throw errorDeValidacion([{ campo: 'fechaPago', mensaje }]);
+
+  // Aviso de posible doble registro: cuenta cualquier membresía del socio. Va después del
+  // bloqueo, así que de dos envíos iguales y simultáneos el segundo ya ve al primero.
+  const repetido = await tx.pago.findFirst({
+    where: {
+      membresia: { socioId: membresia.socioId },
+      fechaPago: fechaADate(fechaPago),
+      anulado: false,
+    },
+    orderBy: { id: 'desc' },
+    select: { monto: true },
+  });
+  if (repetido !== null && !confirmarPagoRepetido) {
+    throw pagoRepetido(
+      `Ya hay un pago de ${formatearPesos(repetido.monto)} con fecha ${formatearFecha(fechaPago)}. ` +
+        'Si es otro pago distinto, confirma para registrarlo.',
+    );
+  }
 
   const plan = await tx.plan.findUniqueOrThrow({
     where: { id: membresia.planId },
@@ -129,6 +148,8 @@ export async function registrarPago(
       medio,
       fechaPago,
       vencimiento: { antes: anterior, despues: nuevo },
+      // Solo cuando de verdad había otro pago con esa fecha.
+      ...(repetido === null ? {} : { confirmadoComoRepetido: true }),
     },
   });
   return aPago(pago);

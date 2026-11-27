@@ -65,6 +65,11 @@ Fecha: 2026-11-27. Estado: **aprobada por el usuario el 2026-11-27** (exigida po
   (`fecha_pago ≤ vencimiento`), el nuevo vencimiento es el anterior más la duración. Si no, es la
   fecha del pago más la duración.
 - Medio de pago: efectivo, transferencia, tarjeta o link; referencia opcional.
+- **Aviso de pago con la misma fecha** (aprobado por el usuario el 2026-11-27): si el socio ya tiene
+  un pago no anulado con la misma fecha de pago, en cualquiera de sus membresías, no se registra nada
+  y se avisa: "Ya hay un pago de $25.000 con fecha 05-12-2026. Si es otro pago distinto, confirma
+  para registrarlo." (monto del pago existente). Quien registra puede confirmar y registrarlo igual;
+  la auditoría lo anota.
 
 ## 4. Estrategia de anulación de pagos
 

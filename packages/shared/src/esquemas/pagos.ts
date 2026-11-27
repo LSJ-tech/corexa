@@ -16,6 +16,8 @@ export const esquemaRegistrarPago = z.strictObject({
     .transform((texto) => (texto === '' ? null : texto))
     .nullable()
     .default(null),
+  /** Registrar aunque el socio ya tenga un pago válido con la misma fecha. */
+  confirmarPagoRepetido: z.boolean().default(false),
 });
 
 export const esquemaAnularPago = z.strictObject({

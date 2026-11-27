@@ -164,6 +164,37 @@ test('el admin importa socios desde Excel, registra un pago y lo anula', async (
     expect(envios).toBe(1);
   });
 
+  await test.step('avisar si ya hay un pago con la misma fecha', async () => {
+    const aviso = `Ya hay un pago de $25.000 con fecha ${formatearFecha(hoy)}.`;
+    await page.getByRole('button', { name: 'Registrar pago' }).click();
+    const dialogo = page.getByRole('dialog', { name: 'Registrar pago' });
+    const confirmar = dialogo.getByRole('button', { name: 'Confirmar pago' });
+    const deTodosModos = dialogo.getByRole('button', { name: 'Registrar de todos modos' });
+
+    await confirmar.click();
+    await expect(dialogo.getByRole('alert')).toContainText(aviso);
+    await expect(deTodosModos).toBeVisible();
+    await expect(confirmar).toBeDisabled();
+
+    // Cambiar un dato anula la confirmación.
+    await dialogo.getByLabel('Referencia (opcional)').fill('Segundo pago');
+    await expect(deTodosModos).toBeHidden();
+    await expect(dialogo.getByRole('alert')).toBeHidden();
+
+    await confirmar.click();
+    await deTodosModos.click();
+    await expect(dialogo).toBeHidden();
+    await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(sumarDias(hoy, 60)));
+
+    // Se anula este segundo pago para seguir con el primero.
+    await page.getByRole('button', { name: /^Anular el pago/ }).click();
+    const anulacion = page.getByRole('dialog', { name: '¿Anular este pago?' });
+    await anulacion.getByLabel('Motivo de la anulación').fill('Era un pago repetido');
+    await anulacion.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(anulacion).toBeHidden();
+    await expect(dato(page, 'Vencimiento')).toHaveText(vencimientoNuevo);
+  });
+
   await test.step('anular el pago y recuperar el vencimiento anterior', async () => {
     await page.getByRole('button', { name: /^Anular el pago/ }).click();
     const dialogo = page.getByRole('dialog', { name: '¿Anular este pago?' });

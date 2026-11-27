@@ -10,6 +10,8 @@ export const CODIGOS_ERROR = {
   PROHIBIDO: 'PROHIBIDO',
   NO_ENCONTRADO: 'NO_ENCONTRADO',
   CONFLICTO: 'CONFLICTO',
+  /** Ya hay un pago con esa fecha: se puede registrar confirmándolo. */
+  PAGO_REPETIDO: 'PAGO_REPETIDO',
   DEMASIADAS_SOLICITUDES: 'DEMASIADAS_SOLICITUDES',
   ERROR_INTERNO: 'ERROR_INTERNO',
 } as const;

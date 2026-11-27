@@ -4,6 +4,7 @@ import {
   dateAFecha,
   fechaADate,
   formatearFecha,
+  formatearPesos,
   hoyEnChile,
   sumarDias,
   type FechaISO,
@@ -64,6 +65,9 @@ async function gimnasioConSesiones() {
 const hoy = hoyEnChile();
 /** El día de hoy más (o menos) `dias`. */
 const dia = (dias: number): FechaISO => sumarDias(hoy, dias);
+
+/** Registra aunque el socio ya tenga un pago con la misma fecha. */
+const REPETIDO = { confirmarPagoRepetido: true };
 
 /** Socio con una membresía que vence en `dias` días (negativo: ya venció). */
 async function socioQueVenceEn(dias: number, gimnasio: Gimnasio = g) {
@@ -204,7 +208,8 @@ describe('registrar un pago', () => {
     const { enCurso } = await migrador.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT 1 FROM membresias WHERE id = ${membresiaId}::uuid FOR UPDATE`;
-        const solicitudes = Promise.all([pagar(socioId), pagar(socioId)]);
+        // Las dos van confirmadas: tienen la misma fecha y no se sabe cuál llega segunda.
+        const solicitudes = Promise.all([pagar(socioId, REPETIDO), pagar(socioId, REPETIDO)]);
         await new Promise((listo) => setTimeout(listo, 500));
         // Envuelta en un objeto: devolver la promesa haría esperar antes de soltar el bloqueo.
         return { enCurso: solicitudes };
@@ -280,13 +285,101 @@ describe('registrar un pago', () => {
   });
 });
 
+describe('aviso de pago con la misma fecha', () => {
+  const avisoDe = (monto: number) =>
+    `Ya hay un pago de ${formatearPesos(monto)} con fecha ${formatearFecha(hoy)}. ` +
+    'Si es otro pago distinto, confirma para registrarlo.';
+
+  const auditoriaDe = (pagoId: string) =>
+    migrador.prisma.auditoria.findFirstOrThrow({
+      where: { accion: ACCIONES_AUDITORIA.PAGO_REGISTRAR, entidadId: pagoId },
+    });
+
+  it('responde 409 con el pago existente y no registra nada', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    await pagoCreado(socioId);
+
+    for (const extra of [{}, { confirmarPagoRepetido: false }]) {
+      // Otro monto y otro medio: basta con que coincida la fecha.
+      const respuesta = await pagar(socioId, { monto: 20_000, medio: 'tarjeta', ...extra });
+      expect(respuesta.statusCode).toBe(409);
+      expect(respuesta.json()).toMatchObject({
+        error: { codigo: CODIGOS_ERROR.PAGO_REPETIDO, mensaje: avisoDe(25_000) },
+      });
+    }
+    expect(await migrador.prisma.pago.count({ where: { membresiaId } })).toBe(1);
+    expect(await vencimientoDe(membresiaId)).toBe(dia(40));
+  });
+
+  it('confirmado se registra, y la auditoría lo anota', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    const { pago: primero } = await pagoCreado(socioId);
+    const { pago: segundo } = await pagoCreado(socioId, REPETIDO);
+
+    expect(await vencimientoDe(membresiaId)).toBe(dia(70));
+    expect((await auditoriaDe(segundo.id)).datos).toMatchObject({ confirmadoComoRepetido: true });
+    expect((await auditoriaDe(primero.id)).datos).not.toHaveProperty('confirmadoComoRepetido');
+  });
+
+  it('confirmar sin que haya otro pago no deja la anotación', async () => {
+    const { socioId } = await socioQueVenceEn(10);
+    const { pago } = await pagoCreado(socioId, REPETIDO);
+    expect((await auditoriaDe(pago.id)).datos).not.toHaveProperty('confirmadoComoRepetido');
+  });
+
+  it('un pago anulado no cuenta', async () => {
+    const { socioId } = await socioQueVenceEn(10);
+    const { pago } = await pagoCreado(socioId);
+    expect((await anular(pago.id)).statusCode).toBe(200);
+    expect((await pagar(socioId)).statusCode).toBe(201);
+  });
+
+  it('cuenta los pagos de una membresía anterior del mismo socio', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    await pagoCreado(socioId);
+    await migrador.prisma.membresia.update({
+      where: { id: membresiaId },
+      data: { estado: 'terminada' },
+    });
+    const nueva = await crearMembresia(migrador.prisma, {
+      gimnasioId: g.gimnasio.id,
+      socioId,
+      planId: g.plan.id,
+      creadoPorId: g.admin.id,
+    });
+
+    const respuesta = await pagar(socioId);
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe(avisoDe(25_000));
+    expect(await migrador.prisma.pago.count({ where: { membresiaId: nueva.id } })).toBe(0);
+  });
+
+  it('dos envíos iguales a la vez: un pago y un aviso', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    // Se retiene la membresía mientras llegan las dos solicitudes, para que compitan sí o sí.
+    const { enCurso } = await migrador.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM membresias WHERE id = ${membresiaId}::uuid FOR UPDATE`;
+        const solicitudes = Promise.all([pagar(socioId), pagar(socioId)]);
+        await new Promise((listo) => setTimeout(listo, 500));
+        return { enCurso: solicitudes };
+      },
+      { timeout: 10_000 },
+    );
+
+    expect((await enCurso).map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(await migrador.prisma.pago.count({ where: { membresiaId } })).toBe(1);
+    expect(await vencimientoDe(membresiaId)).toBe(dia(40));
+  });
+});
+
 describe('historial de pagos', () => {
   it('lista del más nuevo al más antiguo y marca el único anulable', async () => {
     const { socioId } = await socioQueVenceEn(10);
     expect(await historial(socioId)).toEqual({ pagos: [], idAnulable: null });
 
     const { pago: primero } = await pagoCreado(socioId);
-    const { pago: segundo } = await pagoCreado(socioId);
+    const { pago: segundo } = await pagoCreado(socioId, REPETIDO);
     const antes = await historial(socioId);
     expect(antes.pagos.map((p) => p.id)).toEqual([segundo.id, primero.id]);
     expect(antes.idAnulable).toBe(segundo.id);
