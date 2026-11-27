@@ -408,7 +408,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 
 - **Sprint en curso:** 1A, plan aprobado el 2026-11-26.
   - Etapa 0 (documentación): terminada.
-  - Etapa 1 (monorepo e infraestructura): implementada. Formato, lint, typecheck, tests y build pasan en local y en el CI de GitHub. Falta verificar `docker compose up` (Docker Desktop no está instalado aún).
+  - Etapa 1 (monorepo e infraestructura): terminada. Formato, lint, typecheck, tests y build pasan en local y en el CI de GitHub; `docker compose up -d` levanta PostgreSQL 18.7 sano en 127.0.0.1:5433.
   - Etapa 2 (utilidades compartidas): terminada. RUT, teléfono, moneda y fechas en `packages/shared`, con esquemas Zod de campos comunes y 128 tests.
 - **Módulos terminados:** utilidades compartidas (`packages/shared`).
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
