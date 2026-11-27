@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto';
+import { calcularDigitoVerificador, fechaADate, hoyEnChile, sumarDias } from '@corexa/shared';
+import type { ConexionBD } from '../../src/lib/db/index.js';
+
+/**
+ * Fábricas de datos ficticios para los tests de integración. Se usan con la conexión
+ * del migrador (sin RLS) para preparar escenarios; las verificaciones se hacen con la
+ * conexión de la aplicación.
+ */
+type ClientePrisma = ConexionBD['prisma'];
+
+let contador = 0;
+function siguiente(): number {
+  contador += 1;
+  return contador;
+}
+
+/** RUT con dígito verificador válido en el rango 40.000.000–49.999.999, poco probable para personas. */
+export function rutFicticio(): string {
+  const cuerpo = String(40_000_000 + Math.floor(Math.random() * 10_000_000));
+  return `${cuerpo}-${calcularDigitoVerificador(cuerpo)}`;
+}
+
+export function crearGimnasio(prisma: ClientePrisma, nombre = `Gimnasio de prueba ${siguiente()}`) {
+  return prisma.gimnasio.create({ data: { nombre, telefono: '+56221234567' } });
+}
+
+export function crearUsuario(
+  prisma: ClientePrisma,
+  datos: { gimnasioId: string | null; rol: 'superadmin' | 'admin' | 'staff' },
+) {
+  return prisma.usuario.create({
+    data: {
+      gimnasioId: datos.gimnasioId,
+      rol: datos.rol,
+      email: `prueba-${randomUUID()}@example.com`,
+      nombre: 'Usuario de prueba',
+      passwordHash: 'sin-uso-en-esta-etapa',
+      debeCambiarPassword: false,
+    },
+  });
+}
+
+export function crearPlan(prisma: ClientePrisma, gimnasioId: string) {
+  return prisma.plan.create({
+    data: { gimnasioId, nombre: `Plan ${siguiente()}`, precio: 25_000, duracionDias: 30 },
+  });
+}
+
+export function crearSocio(prisma: ClientePrisma, gimnasioId: string) {
+  return prisma.socio.create({
+    data: {
+      gimnasioId,
+      rut: rutFicticio(),
+      nombre: 'Socia',
+      apellido: `De Prueba ${siguiente()}`,
+      telefono: '+56912345678',
+    },
+  });
+}
+
+export function crearMembresia(
+  prisma: ClientePrisma,
+  datos: {
+    gimnasioId: string;
+    socioId: string;
+    planId: string;
+    creadoPorId: string;
+    estado?: 'activa' | 'congelada' | 'terminada';
+  },
+) {
+  const inicio = hoyEnChile();
+  return prisma.membresia.create({
+    data: {
+      gimnasioId: datos.gimnasioId,
+      socioId: datos.socioId,
+      planId: datos.planId,
+      creadoPorId: datos.creadoPorId,
+      inicio: fechaADate(inicio),
+      vencimiento: fechaADate(sumarDias(inicio, 30)),
+      estado: datos.estado ?? 'activa',
+    },
+  });
+}
+
+/** Un gimnasio con su admin, un plan, un socio y una membresía activa. */
+export async function crearGimnasioCompleto(prisma: ClientePrisma) {
+  const gimnasio = await crearGimnasio(prisma);
+  const admin = await crearUsuario(prisma, { gimnasioId: gimnasio.id, rol: 'admin' });
+  const plan = await crearPlan(prisma, gimnasio.id);
+  const socio = await crearSocio(prisma, gimnasio.id);
+  const membresia = await crearMembresia(prisma, {
+    gimnasioId: gimnasio.id,
+    socioId: socio.id,
+    planId: plan.id,
+    creadoPorId: admin.id,
+  });
+  return { gimnasio, admin, plan, socio, membresia };
+}
+
+export type GimnasioCompleto = Awaited<ReturnType<typeof crearGimnasioCompleto>>;

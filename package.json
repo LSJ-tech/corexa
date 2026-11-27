@@ -12,6 +12,12 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:integracion": "turbo run test:integracion",
+    "generate": "turbo run generate",
+    "db:preparar": "pnpm --filter @corexa/api db:preparar",
+    "db:migrate": "pnpm --filter @corexa/api db:migrate",
+    "db:reset": "pnpm --filter @corexa/api db:reset",
+    "db:drift": "pnpm --filter @corexa/api db:drift",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

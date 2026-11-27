@@ -5,22 +5,34 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
+    "generate": "prisma generate",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integracion": "vitest run --config vitest.integracion.config.ts",
+    "db:preparar": "tsx --env-file-if-exists=../../.env scripts/preparar-bd.ts",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:reset": "prisma migrate reset --force",
+    "db:drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code"
   },
   "dependencies": {
     "@corexa/shared": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "fastify": "5.12.8",
+    "pg": "8.23.1",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@corexa/config-eslint": "workspace:*",
     "@corexa/config-typescript": "workspace:*",
     "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
     "eslint": "catalog:",
+    "prisma": "7.10.1",
     "tsx": "4.23.15",
     "typescript": "catalog:",
     "vitest": "catalog:"

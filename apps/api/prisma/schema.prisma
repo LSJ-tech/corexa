@@ -1,0 +1,216 @@
+// Modelo de datos de COREXA Gym (Sprint 1A).
+//
+// Lo que Prisma no modela se agrega en SQL dentro de las migraciones y está documentado ahí:
+// restricciones CHECK, el índice único parcial de membresías, las políticas RLS y los
+// permisos de cada rol. Las tablas y columnas van en snake_case; el código usa camelCase.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RolUsuario {
+  superadmin
+  admin
+  staff
+
+  @@map("rol_usuario")
+}
+
+enum EstadoMembresia {
+  activa
+  congelada
+  terminada
+
+  @@map("estado_membresia")
+}
+
+enum MotivoRevocacion {
+  logout
+  rotacion
+  reuso
+  cambio_password
+  desactivacion
+
+  @@map("motivo_revocacion")
+}
+
+model Gimnasio {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  nombre        String   @db.VarChar(120)
+  rut           String?  @db.VarChar(10)
+  telefono      String   @db.VarChar(16)
+  diasAviso     Int      @default(3) @map("dias_aviso") @db.SmallInt
+  diasGracia    Int      @default(5) @map("dias_gracia") @db.SmallInt
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  usuarios   Usuario[]
+  planes     Plan[]
+  socios     Socio[]
+  membresias Membresia[]
+  auditoria  Auditoria[]
+
+  @@map("gimnasios")
+}
+
+/// gimnasio_id es nulo solo para el superadmin (lo exige un CHECK).
+model Usuario {
+  id                  String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId          String?    @map("gimnasio_id") @db.Uuid
+  email               String     @unique @db.VarChar(254)
+  passwordHash        String     @map("password_hash")
+  nombre              String     @db.VarChar(120)
+  rol                 RolUsuario
+  activo              Boolean    @default(true)
+  debeCambiarPassword Boolean    @default(true) @map("debe_cambiar_password")
+  ultimoLogin         DateTime?  @map("ultimo_login") @db.Timestamptz(6)
+  intentosFallidos    Int        @default(0) @map("intentos_fallidos") @db.SmallInt
+  bloqueadoHasta      DateTime?  @map("bloqueado_hasta") @db.Timestamptz(6)
+  creadoEn            DateTime   @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn       DateTime   @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio           Gimnasio?           @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sesiones           Sesion[]
+  tokensRecuperacion TokenRecuperacion[]
+  membresiasCreadas  Membresia[]
+  auditoria          Auditoria[]
+
+  @@index([gimnasioId])
+  @@map("usuarios")
+}
+
+/// Una familia agrupa todas las rotaciones de un mismo inicio de sesión.
+model Sesion {
+  id               String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  usuarioId        String            @map("usuario_id") @db.Uuid
+  familiaId        String            @map("familia_id") @db.Uuid
+  /// SHA-256 en hexadecimal del refresh token; el token nunca se guarda.
+  refreshTokenHash String            @unique @map("refresh_token_hash") @db.Char(64)
+  expiraEn         DateTime          @map("expira_en") @db.Timestamptz(6)
+  revocadaEn       DateTime?         @map("revocada_en") @db.Timestamptz(6)
+  motivoRevocacion MotivoRevocacion? @map("motivo_revocacion")
+  reemplazadaPorId String?           @unique @map("reemplazada_por") @db.Uuid
+  ip               String?           @db.VarChar(45)
+  userAgent        String?           @map("user_agent") @db.VarChar(512)
+  creadoEn         DateTime          @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  usuario        Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reemplazadaPor Sesion? @relation("RotacionSesion", fields: [reemplazadaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reemplazaA     Sesion? @relation("RotacionSesion")
+
+  @@index([usuarioId])
+  @@index([familiaId])
+  @@map("sesiones")
+}
+
+model TokenRecuperacion {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  /// SHA-256 en hexadecimal del token; el token nunca se guarda.
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiraEn  DateTime  @map("expira_en") @db.Timestamptz(6)
+  usadoEn   DateTime? @map("usado_en") @db.Timestamptz(6)
+  creadoEn  DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([usuarioId])
+  @@map("tokens_recuperacion")
+}
+
+/// Precio en pesos enteros. Nombre único por gimnasio.
+model Plan {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String   @map("gimnasio_id") @db.Uuid
+  nombre        String   @db.VarChar(80)
+  precio        Int
+  duracionDias  Int      @map("duracion_dias")
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio   Gimnasio    @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresias Membresia[]
+
+  @@unique([gimnasioId, id])
+  @@unique([gimnasioId, nombre])
+  @@map("planes")
+}
+
+/// RUT normalizado ("12345678-5") y teléfono en E.164 ("+56912345678").
+model Socio {
+  id               String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId       String    @map("gimnasio_id") @db.Uuid
+  rut              String    @db.VarChar(10)
+  nombre           String    @db.VarChar(80)
+  apellido         String    @db.VarChar(80)
+  telefono         String    @db.VarChar(16)
+  email            String?   @db.VarChar(254)
+  fechaNacimiento  DateTime? @map("fecha_nacimiento") @db.Date
+  aceptaWhatsapp   Boolean   @default(false) @map("acepta_whatsapp")
+  aceptaWhatsappEn DateTime? @map("acepta_whatsapp_en") @db.Timestamptz(6)
+  aceptaCorreo     Boolean   @default(false) @map("acepta_correo")
+  aceptaCorreoEn   DateTime? @map("acepta_correo_en") @db.Timestamptz(6)
+  activo           Boolean   @default(true)
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn    DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio   Gimnasio    @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresias Membresia[]
+
+  @@unique([gimnasioId, rut])
+  @@unique([gimnasioId, id])
+  @@map("socios")
+}
+
+/// Socio y plan deben ser del mismo gimnasio que la membresía (claves foráneas compuestas).
+/// Máximo una membresía no terminada por socio (índice único parcial, en SQL).
+model Membresia {
+  id            String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String          @map("gimnasio_id") @db.Uuid
+  socioId       String          @map("socio_id") @db.Uuid
+  planId        String          @map("plan_id") @db.Uuid
+  inicio        DateTime        @db.Date
+  vencimiento   DateTime        @db.Date
+  estado        EstadoMembresia @default(activa)
+  creadoPorId   String          @map("creado_por") @db.Uuid
+  creadoEn      DateTime        @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn DateTime        @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio  Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  socio     Socio    @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan      Plan     @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor Usuario  @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([gimnasioId, id])
+  @@index([gimnasioId, vencimiento])
+  @@index([socioId])
+  @@map("membresias")
+}
+
+/// Inmutable: la aplicación solo puede insertar y leer (permisos en SQL).
+model Auditoria {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId String?  @map("gimnasio_id") @db.Uuid
+  usuarioId  String?  @map("usuario_id") @db.Uuid
+  accion     String   @db.VarChar(80)
+  entidad    String   @db.VarChar(40)
+  entidadId  String?  @map("entidad_id") @db.Uuid
+  datos      Json     @default("{}")
+  creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  gimnasio Gimnasio? @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  usuario  Usuario?  @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, creadoEn(sort: Desc)])
+  @@index([entidad, entidadId])
+  @@map("auditoria")
+}

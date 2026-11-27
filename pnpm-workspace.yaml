@@ -4,7 +4,9 @@ packages:
 
 # Paquetes autorizados a ejecutar scripts al instalarse (pnpm bloquea el resto).
 allowBuilds:
+  '@prisma/engines': true
   esbuild: true
+  prisma: true
 
 # Versiones únicas para todo el monorepo (se referencian con "catalog:").
 catalog:

@@ -16,10 +16,32 @@ jobs:
     name: Formato, lint, tipos, tests y build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+
     env:
       TURBO_TELEMETRY_DISABLED: 1
       NEXT_TELEMETRY_DISABLED: 1
       EXPO_NO_TELEMETRY: 1
+      # Claves desechables: la base del CI vive solo mientras dura este job.
+      DATABASE_ADMIN_URL: postgresql://postgres:postgres-ci@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://corexa_app:app-ci@127.0.0.1:5432/corexa
+      DATABASE_MIGRATION_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa
+      TEST_DATABASE_URL: postgresql://corexa_app:app-ci@127.0.0.1:5432/corexa_test
+      TEST_DATABASE_MIGRATION_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa_test
+      SHADOW_DATABASE_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa_shadow
+
     steps:
       # Acciones fijadas por SHA de commit (la etiqueta va en el comentario).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,7 +53,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+
+      - name: Base de datos (roles, migraciones desde cero y sin diferencias con el esquema)
+        run: |
+          pnpm db:preparar
+          pnpm db:migrate
+          pnpm db:drift
+
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:integracion
       - run: pnpm build

@@ -410,7 +410,8 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Etapa 0 (documentación): terminada.
   - Etapa 1 (monorepo e infraestructura): terminada. Formato, lint, typecheck, tests y build pasan en local y en el CI de GitHub; `docker compose up -d` levanta PostgreSQL 18.7 sano en 127.0.0.1:5433.
   - Etapa 2 (utilidades compartidas): terminada. RUT, teléfono, moneda y fechas en `packages/shared`, con esquemas Zod de campos comunes y 128 tests.
-- **Módulos terminados:** utilidades compartidas (`packages/shared`).
+  - Etapa 3 (base de datos y RLS): terminada. Prisma 7.10.1 con 8 tablas, 3 migraciones, roles, RLS en todas las tablas, permisos mínimos y `enContexto`. 41 tests de integración contra PostgreSQL real (invariantes, aislamiento y concurrencia). Se comprobó que detectan fallas: con el RLS de `socios` desactivado fallan 13.
+- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`).
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
   - Docker Desktop para desarrollo; el contenedor de PostgreSQL usa el puerto 5433 (el 5432 lo ocupa un PostgreSQL local).
@@ -435,6 +436,15 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - RUT: se aceptan puntos, espacios, un solo guion justo antes del dígito verificador y ceros a la izquierda; se guarda como `12345678-5`.
   - Montos: enteros entre 0 y 2.147.483.647 (lo que cabe en un `integer` de PostgreSQL). Al leer un monto escrito, el punto solo separa miles y no se aceptan decimales.
   - Formato de miles propio, sin `Intl`, para que backend y navegador muestren exactamente lo mismo.
+- **Decisiones de la etapa 3 (2026-11-26):**
+  - `pnpm db:preparar` (script en Node, repetible) crea los roles y las bases `corexa`, `corexa_test` y `corexa_shadow`. Reemplaza el `roles.sql` del plan, porque funciona igual en Docker, en el CI y en Render.
+  - Índice único parcial de membresías y restricciones CHECK en SQL dentro de la migración, sin la función en vista previa `partialIndexes`; `prisma migrate diff` confirma que Prisma no intenta borrarlos (CI: `pnpm db:drift`).
+  - Claves foráneas con `ON UPDATE RESTRICT` (Prisma pone `CASCADE` por defecto) para que nada cambie de gimnasio en cascada.
+  - Políticas `FOR ALL` con USING y WITH CHECK; los permisos (GRANT) se conceden solo para lo que se usa hoy y cada sprint agrega los suyos. En el 1A la app no puede insertar usuarios ni modificar gimnasios.
+  - Migración aparte `uso_del_esquema` que concede `USAGE` sobre `public`: `prisma migrate reset` recrea el esquema sin ese permiso.
+  - WhatsApp solo con celular (`+569…`), exigido por un CHECK en `socios`.
+  - Se movieron a la etapa 5 (autenticación), donde se usan y se prueban: las funciones `SECURITY DEFINER` de login y refresh, conectar la API a la base y llamar a `verificarRolSeguro` al arrancar, y `/salud/lista`.
+  - Prisma 7 bloquea `migrate reset` cuando lo ejecuta un agente de IA. El usuario autorizó resetear `corexa_test` al correr los tests de integración en la sesión del 2026-11-26. Turbo deja pasar las variables de detección para no desactivar esa protección. El reset se niega a correr si la base no tiene "test" en el nombre.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - `v_estado_socios` (Sprint 1B) debe crearse con `security_invoker = true` para que respete RLS.

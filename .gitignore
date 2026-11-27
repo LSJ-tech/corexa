@@ -10,6 +10,9 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 
+# Cliente de Prisma generado (se crea con `pnpm generate`)
+apps/api/src/generated/
+
 # Expo (código nativo generado con prebuild y tipos generados al arrancar)
 apps/socios/ios/
 apps/socios/android/

@@ -14,13 +14,13 @@ ERP SaaS para gimnasios pequeños y medianos en Chile: socios, membresías, pago
 
 Monorepo con pnpm workspaces y Turborepo:
 
-| Paquete             | Qué es                                                             |
-| ------------------- | ------------------------------------------------------------------ |
-| `apps/api`          | API REST con Fastify, Zod y (desde la etapa 3) Prisma + PostgreSQL |
-| `apps/admin`        | Panel de administración con Next.js (App Router) y Tailwind CSS    |
-| `apps/socios`       | App de socios con Expo (solo esqueleto, fuera del MVP)             |
-| `packages/shared`   | Tipos, esquemas Zod y utilidades comunes a backend y frontend      |
-| `packages/config-*` | Configuración compartida de TypeScript y ESLint                    |
+| Paquete             | Qué es                                                          |
+| ------------------- | --------------------------------------------------------------- |
+| `apps/api`          | API REST con Fastify, Zod, Prisma 7 y PostgreSQL 18 con RLS     |
+| `apps/admin`        | Panel de administración con Next.js (App Router) y Tailwind CSS |
+| `apps/socios`       | App de socios con Expo (solo esqueleto, fuera del MVP)          |
+| `packages/shared`   | Tipos, esquemas Zod y utilidades comunes a backend y frontend   |
+| `packages/config-*` | Configuración compartida de TypeScript y ESLint                 |
 
 ## Requisitos
 
@@ -33,22 +33,64 @@ Monorepo con pnpm workspaces y Turborepo:
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env        # completa POSTGRES_SUPERUSER_PASSWORD con una clave propia
+cp .env.example .env        # reemplaza todas las claves de ejemplo por claves propias
 docker compose up -d        # PostgreSQL 18 en 127.0.0.1:5433
+pnpm db:preparar            # crea los roles y las bases (corexa, corexa_test, corexa_shadow)
+pnpm db:migrate             # aplica las migraciones con el rol de migraciones
 ```
+
+En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPERUSER_PASSWORD`, y las claves de las URL de test deben coincidir con las de desarrollo (son los mismos roles).
 
 ## Comandos
 
-| Comando             | Qué hace                                                      |
-| ------------------- | ------------------------------------------------------------- |
-| `pnpm dev`          | API en http://127.0.0.1:4000 y panel en http://localhost:3000 |
-| `pnpm build`        | Compila todos los paquetes                                    |
-| `pnpm test`         | Tests unitarios                                               |
-| `pnpm lint`         | ESLint (falla con cualquier advertencia)                      |
-| `pnpm typecheck`    | Chequeo de tipos de TypeScript                                |
-| `pnpm format:check` | Revisa el formato con Prettier (`pnpm format` lo corrige)     |
+| Comando                 | Qué hace                                                                    |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `pnpm dev`              | API en http://127.0.0.1:4000 y panel en http://localhost:3000               |
+| `pnpm build`            | Compila todos los paquetes                                                  |
+| `pnpm test`             | Tests unitarios                                                             |
+| `pnpm test:integracion` | Tests contra PostgreSQL real (borra y recrea `corexa_test`)                 |
+| `pnpm lint`             | ESLint (falla con cualquier advertencia)                                    |
+| `pnpm typecheck`        | Chequeo de tipos de TypeScript                                              |
+| `pnpm format:check`     | Revisa el formato con Prettier (`pnpm format` lo corrige)                   |
+| `pnpm generate`         | Genera el cliente de Prisma (lo hacen solos build, lint, typecheck y tests) |
+| `pnpm db:preparar`      | Crea o actualiza los roles y las bases de datos                             |
+| `pnpm db:migrate`       | Aplica las migraciones pendientes                                           |
+| `pnpm db:reset`         | Borra la base de desarrollo y la recrea desde cero                          |
+| `pnpm db:drift`         | Verifica que las migraciones coincidan con el esquema de Prisma             |
 
 La API expone `GET /salud` para verificar que está viva.
+
+## Base de datos y aislamiento entre gimnasios
+
+Cada gimnasio solo puede acceder a sus datos. Hay dos barreras:
+
+1. **La aplicación** filtra siempre por el gimnasio del usuario autenticado, que sale del token y nunca de lo que envía el cliente.
+2. **PostgreSQL con RLS (Row Level Security)**, que filtra aunque la aplicación olvide el filtro.
+
+### Roles
+
+| Rol                 | Quién lo usa            | Qué puede                                                                           |
+| ------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `corexa_migrador`   | Migraciones y seed      | Dueño de las tablas. Nunca lo usa la API.                                           |
+| `corexa_app`        | La API (`DATABASE_URL`) | Miembro de `corexa_aplicacion`. Sujeto a RLS, sin `BYPASSRLS`, no es dueño de nada. |
+| `corexa_aplicacion` | Grupo sin login         | Recibe los permisos que conceden las migraciones.                                   |
+
+La aplicación no tiene permiso para borrar filas de negocio (la baja es lógica), ni para cambiar el `gimnasio_id` de ningún registro, ni para modificar la auditoría. La API verifica al arrancar que su rol no pueda saltarse RLS ([verificar-rol.ts](apps/api/src/lib/db/verificar-rol.ts)).
+
+### Contexto por transacción
+
+Toda consulta de negocio pasa por `enContexto` ([transaccion.ts](apps/api/src/lib/db/transaccion.ts)):
+
+```ts
+await enContexto(prisma, { usuarioId, gimnasioId }, async (tx) => {
+  // aquí RLS solo deja ver y escribir datos de `gimnasioId`
+  return tx.socio.findMany();
+});
+```
+
+Dentro de una transacción ejecuta `set_config('app.gimnasio_id', ..., true)`. El `true` hace que la variable dure solo esa transacción: al terminar, la conexión vuelve limpia al pool y la siguiente consulta no hereda el gimnasio anterior. Sin contexto, RLS no deja ver nada. Una regla de ESLint impide importar el cliente de Prisma fuera de `src/lib/db`.
+
+Las políticas, los permisos y las restricciones que Prisma no modela (CHECK y el índice único parcial de membresías) están en SQL en [prisma/migrations](apps/api/prisma/migrations). Los tests de [tests/integracion/seguridad](apps/api/tests/integracion/seguridad) prueban el aislamiento contra PostgreSQL real.
 
 ## Variables de entorno
 
@@ -67,3 +109,5 @@ Todas están documentadas en [.env.example](.env.example). La API las valida al 
 - **`pnpm` no existe:** ejecuta `corepack enable` con Node 24 activo.
 - **El puerto 5432 está ocupado:** es esperable si tienes PostgreSQL instalado en Windows. El contenedor usa el 5433 (`POSTGRES_PORT` en `.env`).
 - **`ERR_PNPM_IGNORED_BUILDS` al instalar:** un paquete nuevo quiere ejecutar un script de instalación. Revisa qué es y, si corresponde, apruébalo con `pnpm approve-builds <paquete>`.
+- **"Prisma Migrate detected that it was invoked by…" al correr los tests:** Prisma bloquea `migrate reset` cuando lo ejecuta un agente de IA. Si lo corres tú desde la terminal no aparece. Para un agente, la persona debe autorizarlo explícitamente (variable `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION`).
+- **`permission denied for schema public`:** faltan los permisos de la aplicación. Ejecuta `pnpm db:migrate` (la migración `uso_del_esquema` los concede).
