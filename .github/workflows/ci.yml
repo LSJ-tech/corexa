@@ -17,32 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: postgres-ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 12
-
     env:
       TURBO_TELEMETRY_DISABLED: 1
       NEXT_TELEMETRY_DISABLED: 1
       EXPO_NO_TELEMETRY: 1
       PRISMA_HIDE_UPDATE_MESSAGE: 1
-      # Claves desechables: la base del CI vive solo mientras dura este job.
-      DATABASE_ADMIN_URL: postgresql://postgres:postgres-ci@127.0.0.1:5432/postgres
-      DATABASE_URL: postgresql://corexa_app:app-ci@127.0.0.1:5432/corexa
-      DATABASE_MIGRATION_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa
-      TEST_DATABASE_URL: postgresql://corexa_app:app-ci@127.0.0.1:5432/corexa_test
-      TEST_DATABASE_MIGRATION_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa_test
-      SHADOW_DATABASE_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa_shadow
-      SEED_PASSWORD: clave-seed-del-ci
 
     steps:
       # Acciones fijadas por SHA de commit (la etiqueta va en el comentario).
@@ -52,6 +31,36 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+
+      # Claves al azar en cada ejecución: ninguna queda escrita en el repositorio. La base
+      # vive solo mientras dura este job.
+      - name: PostgreSQL 18 con claves desechables
+        run: |
+          clave() { openssl rand -hex 24; }
+          admin=$(clave)
+          app=$(clave)
+          migrador=$(clave)
+          seed=$(clave)
+          for valor in "$admin" "$app" "$migrador" "$seed"; do echo "::add-mask::$valor"; done
+
+          docker run -d --name postgres -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD="$admin" postgres:18
+          # Por TCP: durante la inicialización la imagen solo escucha por socket.
+          for _ in $(seq 1 30); do
+            docker exec postgres pg_isready -h 127.0.0.1 -U postgres && break
+            sleep 2
+          done
+          docker exec postgres pg_isready -h 127.0.0.1 -U postgres
+
+          url() { echo "postgresql://$1:$2@127.0.0.1:5432/$3"; }
+          {
+            echo "DATABASE_ADMIN_URL=$(url postgres "$admin" postgres)"
+            echo "DATABASE_URL=$(url corexa_app "$app" corexa)"
+            echo "DATABASE_MIGRATION_URL=$(url corexa_migrador "$migrador" corexa)"
+            echo "TEST_DATABASE_URL=$(url corexa_app "$app" corexa_test)"
+            echo "TEST_DATABASE_MIGRATION_URL=$(url corexa_migrador "$migrador" corexa_test)"
+            echo "SHADOW_DATABASE_URL=$(url corexa_migrador "$migrador" corexa_shadow)"
+            echo "SEED_PASSWORD=$seed"
+          } >> "$GITHUB_ENV"
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
