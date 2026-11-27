@@ -473,13 +473,14 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Los E2E no resetean `corexa_test`: aplican migraciones y el seed, que es idempotente.
 - **Sprint 2: terminado el 2026-11-27.** Política de importación, reglas de pago y estrategia de anulación aprobadas por el usuario: `docs/superpowers/specs/2026-11-27-sprint-2-politicas.md`. Plan en `docs/superpowers/plans/2026-11-27-sprint-2.md`. Falta la aprobación del usuario para el Sprint 3.
   - Entregado: importación de socios desde Excel (plantilla, vista previa, confirmación, solo admin), tablas `pagos` e `importaciones` con RLS, registro, historial y anulación de pagos, listado de socios ampliado y WhatsApp manual en la ficha.
-  - Verificado en local: lint, typecheck, build, 273 tests unitarios, 173 de integración (migraciones desde cero), 6 E2E (escritorio y celular) y `db:drift` sin diferencias. El CI de GitHub se confirma al hacer push.
+  - Verificado en local: lint, typecheck, build, 278 tests unitarios, 180 de integración (migraciones desde cero), 6 E2E (escritorio y celular) y `db:drift` sin diferencias. El CI de GitHub se confirma al hacer push.
   - No probado: un Excel real del gimnasio, 2.000 filas en el navegador y un lector de pantalla real.
   - Corregido al cerrar: el seed no borraba `pagos` ni `importaciones`, así que `pnpm db:seed` fallaba después de un pago o una importación en un gimnasio del seed.
 - **Decisiones del Sprint 2:**
   - Aprobadas por el usuario: los socios existentes se omiten sin modificarlos; se importan solo las filas válidas, en una sola transacción; solo se anula el último pago válido.
   - Para Excel se usan `read-excel-file` y `write-excel-file`, no SheetJS: la versión de npm está abandonada y tiene CVE-2023-30533 y CVE-2024-22363.
   - El Excel se lee en un hilo aparte (`worker_threads`) con memoria y tiempo limitados, uno a la vez (429 si hay otro en curso), con topes de tamaño descomprimido, filas, columnas y largo de texto.
+  - Al confirmar una importación, el panel envía los conteos que mostró (válidas, errores y existentes). Si al volver a validar no coinciden, la API responde 409 y no guarda nada (corregido en la revisión final). La auditoría de la importación guarda los ids de los socios creados, sin datos personales.
   - Tomadas durante la implementación (revisables): se puede registrar un pago a un socio inactivo con membresía no terminada; la API no es idempotente al registrar pagos (el panel impide el doble envío y, tras un error de resultado incierto, pide revisar el historial); el botón de WhatsApp solo aparece en la ficha de socios activos, vencidos o morosos, con celular y consentimiento; "Renovación pendiente" se muestra también en socios inactivos.
   - Diferencia conocida: la importación exige nombre y apellido de al menos 2 caracteres (política aprobada) y el alta manual acepta 1.
 - **Demo en Render (2026-11-27, adelantada del Sprint 4 a pedido del usuario): publicada.** Diseño en `docs/superpowers/specs/2026-11-27-render-demo-design.md`, plan en `docs/superpowers/plans/2026-11-27-render-demo.md`.
@@ -500,7 +501,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Íconos de la PWA y logotipo en el panel cuando lleguen los SVG oficiales.
   - Editar los datos de un gimnasio (nombre, teléfono, RUT) por el superadmin, y el nombre y correo de su administrador, con auditoría. Hoy solo se puede activar o desactivar el gimnasio. Lo pidió el usuario el 2026-11-27, al crear el primer gimnasio en la demo.
   - Asistente digital para el dueño: primero un resumen del día sin IA; después, preguntas en lenguaje natural con IA. Pedido por el usuario el 2026-11-27. Fuera del MVP (§19).
-  - Probar la importación con el Excel real de Cosmos, porque puede chocar con los límites: fila 20.000, columna 100, 10 MB descomprimidos y celdas de hasta 1.000 caracteres (valen para todas las hojas y para rangos con formato).
+  - Probar la importación con el Excel real de Cosmos, porque puede chocar con los límites: fila 20.000, columna 100 y 10 MB descomprimidos (valen para todas las hojas y para rangos con formato), y celdas de hasta 1.000 caracteres (solo en las filas que se leen, las de la primera hoja).
   - Idempotencia en el registro de pagos (hoy dos llamadas a la API crean dos pagos).
   - Trigger en la base que impida revertir una anulación (hoy lo impide solo la API).
 - **Próximos pasos:** revisión del Sprint 2 por el usuario. No iniciar el Sprint 3 (recordatorios automáticos) sin su aprobación. En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.

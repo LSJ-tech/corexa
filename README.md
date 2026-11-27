@@ -180,7 +180,7 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 | POST             | `/v1/pagos/:id/anular`           | admin         | Anula el último pago válido de la membresía                   |
 | GET              | `/v1/importaciones/plantilla`    | admin         | Descarga la plantilla `.xlsx`                                 |
 | POST             | `/v1/importaciones/vista-previa` | admin         | Revisa el archivo sin guardar nada                            |
-| POST             | `/v1/importaciones`              | admin         | Importa las filas válidas                                     |
+| POST             | `/v1/importaciones`              | admin         | Importa las filas válidas; exige los conteos de la revisión   |
 
 El estado de cobranza sale de la vista `v_estado_socios`, que se calcula con la fecha de hoy en Chile y la configuración de cada gimnasio. Todas las altas y ediciones quedan en la auditoría con el antes y el después. El superadmin opera con un contexto explícito y auditado; sin él no ve datos de los gimnasios.
 
@@ -204,11 +204,12 @@ Solo el administrador. En **Importar socios** se descarga la plantilla, se revis
 - La vista previa separa las filas que se importarán, las que tienen error (por fila y columna) y los socios que ya existen.
 - **Un socio que ya existe (mismo RUT, activo o no) se omite y no se modifica.** Para corregirlo se edita su ficha.
 - Un RUT repetido dentro del archivo deja con error todas sus filas.
-- Se importan solo las filas válidas, todas en **una transacción**: si algo falla al guardar, no se guarda nada. Al confirmar, la API vuelve a leer y validar el archivo.
+- Se importan solo las filas válidas, todas en **una transacción**: si algo falla al guardar, no se guarda nada.
+- Al confirmar, la API vuelve a leer y validar el archivo. El panel envía los conteos que mostró (`?validas=45&errores=3&existentes=2`, obligatorios): si ya no coinciden (por ejemplo, alguien registró uno de esos socios o se desactivó un plan), responde 409 "La revisión cambió; vuelve a revisar el archivo. No se guardó nada."
 - Cada socio queda con su membresía: inicio = vencimiento − duración del plan. **No se crean pagos.**
-- La importación queda registrada (con el detalle de errores) y auditada.
+- La importación queda registrada (con el detalle de errores) y auditada, con los ids de los socios creados.
 
-**Protecciones al leer el archivo** (no es de fiar): se lee en un hilo aparte, con memoria y tiempo limitados, y de a uno (si hay otro en curso, la API responde 429). Antes se rechaza un archivo que descomprima más de 10 MB, que tenga filas más allá de la 20.000 o columnas más allá de la 100 (en cualquier hoja), o celdas de más de 1.000 caracteres. Las fórmulas no se evalúan.
+**Protecciones al leer el archivo** (no es de fiar): se lee en un hilo aparte, con memoria y tiempo limitados, y de a uno (si hay otro en curso, la API responde 429). Antes se rechaza un archivo que descomprima más de 10 MB, que tenga filas más allá de la 20.000 o columnas más allá de la 100 (en cualquier hoja). En las filas que se leen, las de la primera hoja, también se rechazan las celdas de más de 1.000 caracteres. Las fórmulas no se evalúan.
 
 ## Pagos y anulación
 

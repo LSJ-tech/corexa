@@ -6,7 +6,7 @@ Fecha: 2026-11-27. Estado: **aprobada por el usuario el 2026-11-27** (exigida po
 
 - **Propuesta:** `read-excel-file` (lectura en la API) y `write-excel-file` (plantilla descargable).
   Están en npm, tienen mantenimiento activo (9.3.20 del 2026-11-19 y 4.1.1) y dependen solo de
-  `fflate`, `saxen` y `unzipper-esm`.
+  `fflate`, `saxen`, `unzipper-esm` y `worker-f`.
 - **Descartada: SheetJS (`xlsx`).** La versión de npm (0.18.5) está abandonada y tiene
   CVE-2023-30533 (prototype pollution) y CVE-2024-22363 (ReDoS). Las versiones corregidas solo se
   publican en el CDN de SheetJS, fuera de npm.
