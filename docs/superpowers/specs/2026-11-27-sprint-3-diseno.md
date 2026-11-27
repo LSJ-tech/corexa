@@ -1,6 +1,6 @@
 # Sprint 3: decisiones de diseño
 
-Fecha: 2026-11-27. Estado: propuesta, esperando aprobación. El alcance está en `docs/sprints/sprint-3.md`
+Fecha: 2026-11-27. Estado: **aprobada por el usuario el 2026-11-27**. El alcance está en `docs/sprints/sprint-3.md`
 y las reglas en `CLAUDE.md`, secciones 12 y 13.
 
 ## Ya decidido por el usuario (2026-11-27)
