@@ -10,6 +10,12 @@ import {
 } from '@corexa/shared';
 import { useId } from 'react';
 
+/** Lo que se necesita del socio: lo entregan la ficha y la lista de morosos. */
+type SocioWhatsapp = Pick<
+  SocioDetalle,
+  'nombre' | 'apellido' | 'telefono' | 'aceptaWhatsapp' | 'activo' | 'estadoCobranza'
+> & { membresia: { vencimiento: string } | null };
+
 /** Estados de cobranza con aviso manual y la plantilla que corresponde a cada uno. */
 const PLANTILLAS: Partial<Record<NonNullable<SocioDetalle['estadoCobranza']>, TipoWhatsappManual>> =
   {
@@ -25,7 +31,10 @@ const PLANTILLAS: Partial<Record<NonNullable<SocioDetalle['estadoCobranza']>, Ti
 export function BotonWhatsapp({
   socio,
   gimnasio,
-}: Readonly<{ socio: SocioDetalle; gimnasio: string }>) {
+  enLista = false,
+}: Readonly<{ socio: SocioWhatsapp; gimnasio: string; enLista?: boolean }>) {
+  // En una lista la explicación va una sola vez arriba; en cada fila queda para lectores
+  // de pantalla y el botón es secundario.
   const idAyuda = useId();
   const tipo = socio.estadoCobranza === null ? undefined : PLANTILLAS[socio.estadoCobranza];
   const { membresia, telefono } = socio;
@@ -45,18 +54,24 @@ export function BotonWhatsapp({
   });
 
   return (
-    <div className="mt-4 flex flex-col items-start gap-2">
+    <div className={`flex flex-col items-start gap-2 ${enLista ? '' : 'mt-4'}`}>
       <a
         href={enlaceWhatsapp(telefono, texto)}
         target="_blank"
         rel="noopener noreferrer"
         aria-describedby={idAyuda}
-        className="inline-flex min-h-11 w-full items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover sm:w-auto"
+        className={`inline-flex min-h-11 w-full items-center justify-center rounded-control px-4 text-sm font-semibold ${
+          enLista
+            ? 'bg-white text-text-titulo ring-1 ring-borde hover:bg-surface'
+            : 'bg-brand-primary text-white hover:bg-brand-primary-hover sm:w-auto'
+        }`}
       >
         Enviar por WhatsApp
-        <span className="sr-only"> (se abre en una pestaña nueva)</span>
+        <span className="sr-only">
+          {enLista ? ` a ${socio.nombre} ${socio.apellido}` : ''} (se abre en una pestaña nueva)
+        </span>
       </a>
-      <p id={idAyuda} className="text-sm text-text-muted">
+      <p id={idAyuda} className={enLista ? 'sr-only' : 'text-sm text-text-muted'}>
         Se abrirá WhatsApp con el mensaje listo; revísalo y envíalo tú.
       </p>
     </div>

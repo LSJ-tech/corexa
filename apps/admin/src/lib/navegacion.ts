@@ -6,11 +6,12 @@ export interface ItemMenu {
   visible: (rol: Rol) => boolean;
 }
 
-/** Solo lo que ya existe: Pagos, Morosos y Configuración llegan en sprints siguientes. */
+/** Solo lo que ya existe: la sección Pagos llega en un sprint siguiente. */
 export const MENU: readonly ItemMenu[] = [
   { ruta: '/', texto: 'Dashboard', visible: (rol) => tienePermiso(rol, 'socios.gestionar') },
   { ruta: '/socios', texto: 'Socios', visible: (rol) => tienePermiso(rol, 'socios.gestionar') },
   { ruta: '/planes', texto: 'Planes', visible: (rol) => tienePermiso(rol, 'planes.ver') },
+  { ruta: '/morosos', texto: 'Morosos', visible: (rol) => tienePermiso(rol, 'socios.gestionar') },
   {
     ruta: '/socios/importar',
     texto: 'Importar socios',
@@ -20,6 +21,11 @@ export const MENU: readonly ItemMenu[] = [
     ruta: '/usuarios',
     texto: 'Usuarios',
     visible: (rol) => tienePermiso(rol, 'usuarios.gestionar'),
+  },
+  {
+    ruta: '/configuracion',
+    texto: 'Configuración',
+    visible: (rol) => tienePermiso(rol, 'configuracion.gestionar'),
   },
   {
     ruta: '/gimnasios',

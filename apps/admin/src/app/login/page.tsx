@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { MarcaCorexa } from '@/components/marca';
@@ -83,6 +84,12 @@ export default function Login() {
           <Boton type="submit" cargando={enviando} anchoCompleto>
             Entrar
           </Boton>
+          <Link
+            href="/olvide-password"
+            className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-brand-primary hover:underline"
+          >
+            Olvidé mi contraseña
+          </Link>
         </form>
         <p className="mt-6 text-center text-sm text-text-strong">
           COREXA Gym · Gestión para gimnasios
