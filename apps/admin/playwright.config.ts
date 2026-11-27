@@ -32,7 +32,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'escritorio', use: { ...devices['Desktop Chrome'] }, testIgnore: /celular/ },
-    { name: 'celular', use: { ...devices['Pixel 7'] }, testMatch: /celular/ },
+    { name: 'celular', use: { ...devices['Pixel 7'] }, testMatch: /(celular|sprint-2)\.spec/ },
   ],
   webServer: [
     {

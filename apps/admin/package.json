@@ -28,6 +28,7 @@
     "@types/react-dom": "19.3.0",
     "eslint": "catalog:",
     "tailwindcss": "4.3.5",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "write-excel-file": "catalog:"
   }
 }
