@@ -15,6 +15,9 @@ export const ACCIONES_AUDITORIA = {
   SOCIO_CREAR: 'socio.crear',
   SOCIO_EDITAR: 'socio.editar',
   MEMBRESIA_CREAR: 'membresia.crear',
+  PAGO_REGISTRAR: 'pago.registrar',
+  PAGO_ANULAR: 'pago.anular',
+  IMPORTACION_EJECUTAR: 'importacion.ejecutar',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { parsearFechaISO, type FechaISO } from './fechas.js';
+import { enlaceWhatsapp, textoWhatsappManual } from './whatsapp.js';
+
+const vencimiento = parsearFechaISO('2026-12-05') as FechaISO;
+const datos = { nombre: 'Camila', gimnasio: 'Gimnasio Cosmos', vencimiento };
+
+describe('textoWhatsappManual', () => {
+  it('arma el texto de plan vencido', () => {
+    expect(textoWhatsappManual('plan_vencido', datos)).toBe(
+      'Hola Camila, tu plan en Gimnasio Cosmos venció el 05-12-2026. Renuévalo para seguir entrenando sin problemas.',
+    );
+  });
+
+  it('arma el texto de recordatorio al moroso', () => {
+    expect(textoWhatsappManual('recordatorio_moroso', datos)).toBe(
+      'Hola Camila, en Gimnasio Cosmos tenemos pendiente la renovación de tu plan, vencido el 05-12-2026. Si ya pagaste, ignora este mensaje.',
+    );
+  });
+});
+
+describe('enlaceWhatsapp', () => {
+  it('quita el + del teléfono y codifica el texto', () => {
+    expect(enlaceWhatsapp('+56912345678', 'Hola á')).toBe(
+      'https://wa.me/56912345678?text=Hola%20%C3%A1',
+    );
+  });
+});

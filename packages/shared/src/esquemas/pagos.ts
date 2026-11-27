@@ -1,0 +1,51 @@
+import { z } from 'zod';
+import { MEDIOS_PAGO } from '../pagos.js';
+import { esquemaFecha, esquemaPesos } from './campos.js';
+
+/** Esquemas de pagos (Sprint 2). Los de entrada son estrictos, como los de gestión. */
+
+export const esquemaRegistrarPago = z.strictObject({
+  monto: esquemaPesos.refine((monto) => monto > 0, { error: 'El monto debe ser mayor que cero.' }),
+  medio: z.enum(MEDIOS_PAGO, { error: 'Elige un medio de pago.' }),
+  fechaPago: esquemaFecha,
+  referencia: z
+    .string()
+    .trim()
+    .max(120, { error: 'La referencia es demasiado larga.' })
+    .nullable()
+    .default(null),
+});
+
+export const esquemaAnularPago = z.strictObject({
+  motivo: z
+    .string()
+    .trim()
+    .min(5, { error: 'Cuéntanos el motivo (al menos 5 caracteres).' })
+    .max(300, { error: 'El motivo es demasiado largo.' }),
+});
+
+export const esquemaPago = z.object({
+  id: z.string(),
+  monto: z.number(),
+  medio: z.enum(MEDIOS_PAGO),
+  fechaPago: z.string(),
+  referencia: z.string().nullable(),
+  vencimientoAnterior: z.string(),
+  vencimientoNuevo: z.string(),
+  anulado: z.boolean(),
+  motivoAnulacion: z.string().nullable(),
+  anuladoEn: z.string().nullable(),
+  registradoPor: z.object({ id: z.string(), nombre: z.string() }),
+  creadoEn: z.string(),
+});
+
+/** `idAnulable` es el único pago que se puede anular hoy (el último vigente), si existe. */
+export const esquemaHistorialPagos = z.object({
+  pagos: z.array(esquemaPago),
+  idAnulable: z.string().nullable(),
+});
+
+export type DatosRegistrarPago = z.infer<typeof esquemaRegistrarPago>;
+export type DatosAnularPago = z.infer<typeof esquemaAnularPago>;
+export type Pago = z.infer<typeof esquemaPago>;
+export type HistorialPagos = z.infer<typeof esquemaHistorialPagos>;

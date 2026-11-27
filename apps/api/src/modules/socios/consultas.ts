@@ -13,6 +13,7 @@ interface FilaSocio {
   activo: boolean;
   planId: string | null;
   planNombre: string | null;
+  planPrecio: number | null;
   vencimiento: Date | null;
   diasParaVencer: number | null;
   estadoMembresia: SocioResumen['estadoMembresia'];
@@ -29,8 +30,8 @@ function aResumen(fila: FilaSocio): SocioResumen {
     email: fila.email,
     activo: fila.activo,
     plan:
-      fila.planId !== null && fila.planNombre !== null
-        ? { id: fila.planId, nombre: fila.planNombre }
+      fila.planId !== null && fila.planNombre !== null && fila.planPrecio !== null
+        ? { id: fila.planId, nombre: fila.planNombre, precio: fila.planPrecio }
         : null,
     vencimiento: fila.vencimiento === null ? null : dateAFecha(fila.vencimiento),
     diasParaVencer: fila.diasParaVencer,
@@ -73,7 +74,7 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
 
   const condiciones = tx.$queryRaw<FilaSocio[]>`
     SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
-           v.plan_id::text AS "planId", p.nombre AS "planNombre", v.vencimiento,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
            v.estado_cobranza AS "estadoCobranza", count(*) OVER () AS "total"
     FROM v_estado_socios v
@@ -105,7 +106,7 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
 export async function resumenDeSocio(tx: ClienteTx, socioId: string): Promise<SocioResumen | null> {
   const filas = await tx.$queryRaw<FilaSocio[]>`
     SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
-           v.plan_id::text AS "planId", p.nombre AS "planNombre", v.vencimiento,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
            v.estado_cobranza AS "estadoCobranza"
     FROM v_estado_socios v

@@ -172,7 +172,7 @@ export const esquemaSocioResumen = z.object({
   telefono: z.string(),
   email: z.string().nullable(),
   activo: z.boolean(),
-  plan: z.object({ id: z.string(), nombre: z.string() }).nullable(),
+  plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }).nullable(),
   vencimiento: z.string().nullable(),
   diasParaVencer: z.number().nullable(),
   estadoMembresia: z.enum(ESTADOS_MEMBRESIA).nullable(),
