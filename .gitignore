@@ -20,6 +20,9 @@ apps/socios/expo-env.d.ts
 .env.*
 !.env.example
 
+# Configuración personal de Claude Code (no se comparte)
+.claude/settings.local.json
+
 # Logs y sistema
 *.log
 .DS_Store
