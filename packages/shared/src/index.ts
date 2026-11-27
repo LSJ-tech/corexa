@@ -4,6 +4,7 @@ export * from './cobranza.js';
 export * from './esquemas/auth.js';
 export * from './esquemas/campos.js';
 export * from './esquemas/gestion.js';
+export * from './esquemas/importaciones.js';
 export * from './esquemas/pagos.js';
 export * from './fechas.js';
 export * from './moneda.js';

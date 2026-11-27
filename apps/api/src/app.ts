@@ -6,6 +6,7 @@ import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
 import { rutasGimnasios } from './modules/gimnasios/rutas.js';
+import { rutasImportaciones } from './modules/importaciones/rutas.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
 import { rutasPlanes } from './modules/planes/rutas.js';
 import { rutasDashboard, rutasSocios } from './modules/socios/rutas.js';
@@ -72,6 +73,7 @@ export async function construirApp({ prisma, ...opciones }: OpcionesApp): Promis
   await app.register(rutasSocios(prisma), { prefix: '/v1/socios' });
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasPagos(prisma), { prefix: '/v1' });
+  await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
 
   return app;
 }

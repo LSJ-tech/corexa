@@ -1,0 +1,327 @@
+import {
+  esCelular,
+  esquemaEmail,
+  esquemaRut,
+  esquemaTelefono,
+  parsearFechaChilena,
+  type FechaISO,
+  type FilaRevisada,
+} from '@corexa/shared';
+
+/**
+ * Validación de la importación de socios, sin base de datos ni archivos: recibe las
+ * celdas ya leídas y aplica la política aprobada
+ * (docs/superpowers/specs/2026-11-27-sprint-2-politicas.md, sección 2).
+ */
+
+/** Encabezados de la plantilla, en el orden del sprint. */
+export const COLUMNAS_IMPORTACION = [
+  'RUT',
+  'Nombre',
+  'Apellido',
+  'Teléfono',
+  'Correo',
+  'Plan',
+  'Fecha de vencimiento',
+  'Acepta WhatsApp',
+  'Acepta correo',
+] as const;
+
+export const MAX_BYTES_IMPORTACION = 2 * 1024 * 1024;
+export const MAX_FILAS_IMPORTACION = 2000;
+/** Filas que se nombran en el aviso de RUT repetido antes de resumir el resto. */
+const MAX_FILAS_NOMBRADAS = 5;
+
+type Columna = (typeof COLUMNAS_IMPORTACION)[number];
+
+export interface ContextoImportacion {
+  planesActivos: { id: string; nombre: string; duracionDias: number }[];
+  /** RUT normalizados de los socios que ya existen en el gimnasio (activos o no). */
+  rutsExistentes: Set<string>;
+}
+
+export interface ResultadoImportacion {
+  errorArchivo: string | null;
+  filas: FilaRevisada[];
+}
+
+interface FilaConNumero {
+  numero: number;
+  celdas: unknown[];
+}
+
+type Leido<T> = { ok: true; valor: T } | { ok: false; mensaje: string };
+
+const bien = <T>(valor: T): Leido<T> => ({ ok: true, valor });
+const mal = (mensaje: string): Leido<never> => ({ ok: false, mensaje });
+
+const estaVacia = (celda: unknown): boolean =>
+  celda === null || celda === undefined || (typeof celda === 'string' && celda.trim() === '');
+
+/** Para comparar encabezados y respuestas: sin mayúsculas, tildes ni espacios extra. */
+const simplificar = (texto: string): string =>
+  texto
+    .normalize('NFD')
+    .replaceAll(/\p{Diacritic}/gu, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+const nombreDePlan = (texto: string): string =>
+  texto.normalize('NFC').replaceAll(/\s+/g, ' ').trim().toLowerCase();
+
+/** Contenido de una celda como texto; null si es de un tipo que no sirve (fecha, sí/no). */
+function comoTexto(celda: unknown): string | null {
+  if (celda === null || celda === undefined) return '';
+  if (typeof celda === 'string') return celda.trim();
+  return typeof celda === 'number' ? String(celda) : null;
+}
+
+function filasConDatos(filas: unknown[][]): FilaConNumero[] {
+  return filas
+    .slice(1)
+    .map((celdas, indice) => ({ numero: indice + 2, celdas }))
+    .filter(({ celdas }) => !celdas.every(estaVacia));
+}
+
+/** Archivo sin socios o con demasiados: no se revisa. */
+export function problemaDeTamano(filas: unknown[][]): string | null {
+  const cantidad = filasConDatos(filas).length;
+  if (cantidad === 0) {
+    return 'El archivo está vacío: agrega tus socios debajo de los encabezados de la plantilla.';
+  }
+  if (cantidad > MAX_FILAS_IMPORTACION) {
+    return 'El archivo tiene más de 2.000 filas. Divídelo en archivos más pequeños.';
+  }
+  return null;
+}
+
+/** Posición de cada columna según los encabezados, o el problema de estructura. */
+function ubicarColumnas(
+  encabezados: unknown[],
+  datos: FilaConNumero[],
+): Leido<Map<Columna, number>> {
+  const conocidas = new Map<string, Columna>(
+    COLUMNAS_IMPORTACION.map((columna) => [simplificar(columna), columna]),
+  );
+  const posiciones = new Map<Columna, number>();
+  for (const [indice, celda] of encabezados.entries()) {
+    if (estaVacia(celda)) {
+      if (datos.some(({ celdas }) => !estaVacia(celdas[indice]))) {
+        return mal(
+          'Hay datos en una columna sin encabezado. Usa solo las columnas de la plantilla.',
+        );
+      }
+      continue;
+    }
+    const titulo = String(celda).trim().slice(0, 60);
+    const columna = conocidas.get(simplificar(titulo));
+    if (columna === undefined) {
+      return mal(`La columna "${titulo}" no es parte de la plantilla.`);
+    }
+    if (posiciones.has(columna)) return mal(`La columna "${titulo}" está repetida.`);
+    posiciones.set(columna, indice);
+  }
+  const falta = COLUMNAS_IMPORTACION.find((columna) => !posiciones.has(columna));
+  return falta === undefined ? bien(posiciones) : mal(`Falta la columna "${falta}".`);
+}
+
+function leerConEsquema(
+  celda: unknown,
+  esquema: typeof esquemaRut | typeof esquemaTelefono | typeof esquemaEmail,
+  obligatorio: string,
+): Leido<string> {
+  const texto = comoTexto(celda);
+  if (texto === '') return mal(obligatorio);
+  const resultado = esquema.safeParse(texto ?? '-');
+  return resultado.success
+    ? bien(resultado.data)
+    : mal(resultado.error.issues[0]?.message ?? obligatorio);
+}
+
+function leerNombre(celda: unknown, campo: 'El nombre' | 'El apellido'): Leido<string> {
+  const texto = comoTexto(celda);
+  if (texto === '') return mal(`${campo} es obligatorio.`);
+  // Los caracteres de control (saltos de línea, nulos) no son parte de un nombre.
+  if (texto === null || /\p{Cc}/u.test(texto)) return mal(`${campo} tiene caracteres no válidos.`);
+  if (texto.length < 2 || texto.length > 80) {
+    return mal(`${campo} debe tener entre 2 y 80 caracteres.`);
+  }
+  return bien(texto);
+}
+
+function leerPlan(
+  celda: unknown,
+  planes: ContextoImportacion['planesActivos'],
+): Leido<{ id: string; nombre: string }> {
+  const texto = comoTexto(celda);
+  if (texto === '') return mal('El plan es obligatorio.');
+  const coincidencias =
+    texto === null
+      ? []
+      : planes.filter((plan) => nombreDePlan(plan.nombre) === nombreDePlan(texto));
+  const [plan, otro] = coincidencias;
+  if (plan === undefined) return mal('No hay un plan activo con ese nombre.');
+  if (otro !== undefined) {
+    return mal('Hay más de un plan activo con ese nombre. Cambia el nombre de uno de ellos.');
+  }
+  return bien(plan);
+}
+
+function leerVencimiento(celda: unknown): Leido<FechaISO> {
+  if (estaVacia(celda)) return mal('La fecha de vencimiento es obligatoria.');
+  let texto = typeof celda === 'string' ? celda : '';
+  // Una celda de fecha llega como medianoche UTC: sus componentes UTC son el día escrito.
+  if (celda instanceof Date && !Number.isNaN(celda.getTime())) {
+    texto = `${celda.getUTCDate()}-${celda.getUTCMonth() + 1}-${celda.getUTCFullYear()}`;
+  }
+  const fecha = parsearFechaChilena(texto);
+  return fecha === null ? mal('Ingresa una fecha válida, por ejemplo 31-12-2026.') : bien(fecha);
+}
+
+/** Vacío cuenta como "No": el consentimiento nunca se presume. */
+function leerConsentimiento(celda: unknown): Leido<boolean> {
+  if (estaVacia(celda)) return bien(false);
+  if (typeof celda === 'boolean') return bien(celda);
+  const texto = typeof celda === 'string' ? simplificar(celda) : '';
+  if (texto === 'si') return bien(true);
+  return texto === 'no' ? bien(false) : mal('Escribe "Sí" o "No" (o deja la celda vacía).');
+}
+
+interface FilaLeida {
+  numero: number;
+  rut: string | null;
+  datos: FilaRevisada['datos'];
+  errores: FilaRevisada['errores'];
+}
+
+function leerFila(
+  { numero, celdas }: FilaConNumero,
+  posiciones: Map<Columna, number>,
+  planes: ContextoImportacion['planesActivos'],
+): FilaLeida {
+  const celda = (columna: Columna): unknown => celdas[posiciones.get(columna) ?? -1];
+  const errores: FilaRevisada['errores'] = [];
+  const anotar = <T>(columna: Columna, leido: Leido<T>): T | null => {
+    if (leido.ok) return leido.valor;
+    errores.push({ columna, mensaje: leido.mensaje });
+    return null;
+  };
+
+  const rut = anotar('RUT', leerConEsquema(celda('RUT'), esquemaRut, 'El RUT es obligatorio.'));
+  const nombre = anotar('Nombre', leerNombre(celda('Nombre'), 'El nombre'));
+  const apellido = anotar('Apellido', leerNombre(celda('Apellido'), 'El apellido'));
+  const telefono = anotar(
+    'Teléfono',
+    leerConEsquema(celda('Teléfono'), esquemaTelefono, 'El teléfono es obligatorio.'),
+  );
+  const sinCorreo = estaVacia(celda('Correo'));
+  const email = sinCorreo
+    ? null
+    : anotar('Correo', leerConEsquema(celda('Correo'), esquemaEmail, 'Ingresa un correo válido.'));
+  const plan = anotar('Plan', leerPlan(celda('Plan'), planes));
+  const vencimiento = anotar(
+    'Fecha de vencimiento',
+    leerVencimiento(celda('Fecha de vencimiento')),
+  );
+  const aceptaWhatsapp = anotar('Acepta WhatsApp', leerConsentimiento(celda('Acepta WhatsApp')));
+  if (aceptaWhatsapp === true && telefono !== null && !esCelular(telefono)) {
+    errores.push({
+      columna: 'Acepta WhatsApp',
+      mensaje: 'Para aceptar avisos por WhatsApp, el teléfono debe ser un celular.',
+    });
+  }
+  const aceptaCorreo = anotar('Acepta correo', leerConsentimiento(celda('Acepta correo')));
+  if (aceptaCorreo === true && sinCorreo) {
+    errores.push({
+      columna: 'Acepta correo',
+      mensaje: 'Para aceptar avisos por correo, ingresa un correo.',
+    });
+  }
+
+  const completa =
+    errores.length === 0 &&
+    rut !== null &&
+    nombre !== null &&
+    apellido !== null &&
+    telefono !== null &&
+    plan !== null &&
+    vencimiento !== null &&
+    aceptaWhatsapp !== null &&
+    aceptaCorreo !== null;
+
+  return {
+    numero,
+    rut,
+    errores,
+    datos: completa
+      ? {
+          rut,
+          nombre,
+          apellido,
+          telefono,
+          email,
+          planId: plan.id,
+          plan: plan.nombre,
+          vencimiento,
+          aceptaWhatsapp,
+          aceptaCorreo,
+        }
+      : null,
+  };
+}
+
+function enumerar(numeros: number[]): string {
+  if (numeros.length > MAX_FILAS_NOMBRADAS) {
+    const nombradas = numeros.slice(0, MAX_FILAS_NOMBRADAS).join(', ');
+    return `${nombradas} y ${numeros.length - MAX_FILAS_NOMBRADAS} más`;
+  }
+  return `${numeros.slice(0, -1).join(', ')} y ${numeros.at(-1) ?? ''}`;
+}
+
+export function validarImportacion(
+  filas: unknown[][],
+  contexto: ContextoImportacion,
+): ResultadoImportacion {
+  const rechazar = (errorArchivo: string): ResultadoImportacion => ({ errorArchivo, filas: [] });
+  const problema = problemaDeTamano(filas);
+  if (problema !== null) return rechazar(problema);
+
+  const datos = filasConDatos(filas);
+  const columnas = ubicarColumnas(filas[0] ?? [], datos);
+  if (!columnas.ok) return rechazar(columnas.mensaje);
+
+  const leidas = datos.map((fila) => leerFila(fila, columnas.valor, contexto.planesActivos));
+
+  const filasPorRut = new Map<string, number[]>();
+  for (const { rut, numero } of leidas) {
+    if (rut === null) continue;
+    const numeros = filasPorRut.get(rut);
+    if (numeros === undefined) filasPorRut.set(rut, [numero]);
+    else numeros.push(numero);
+  }
+  const avisos = new Map<string, string>();
+  for (const [rut, numeros] of filasPorRut) {
+    if (numeros.length > 1) avisos.set(rut, `RUT repetido en las filas ${enumerar(numeros)}.`);
+  }
+
+  return {
+    errorArchivo: null,
+    filas: leidas.map(({ numero: fila, rut, datos: validos, errores }): FilaRevisada => {
+      const repetido = rut === null ? undefined : avisos.get(rut);
+      if (repetido !== undefined) {
+        return {
+          fila,
+          estado: 'error',
+          datos: null,
+          errores: [{ columna: 'RUT', mensaje: repetido }, ...errores],
+        };
+      }
+      // Un socio que ya existe se omite sin modificarlo: sus otros errores no importan.
+      if (rut !== null && contexto.rutsExistentes.has(rut)) {
+        return { fila, estado: 'existente', datos: validos, errores: [] };
+      }
+      return { fila, estado: validos === null ? 'error' : 'valida', datos: validos, errores };
+    }),
+  };
+}
