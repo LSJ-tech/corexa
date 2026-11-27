@@ -419,7 +419,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Panel: login, cambio de contraseña obligatorio, menú por rol, dashboard, socios, planes, usuarios y gimnasios. Mobile-first, con estados de carga, vacío y error, avisos y confirmación para desactivar.
   - E2E (Playwright, escritorio y celular): login, crear plan, crear socio y buscarlo; contraseña temporal; errores de formulario.
   - Pendientes del 1B: logotipos oficiales (`brand/*.svg`) y, con ellos, los íconos de la PWA; aprobar la propuesta visual (sección 9 de docs/marca.md).
-- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo; autenticación (`apps/api/src/modules/auth`, `apps/api/src/plugins`); gestión de gimnasios, usuarios, planes y socios (`apps/api/src/modules`); panel de administración (`apps/admin`).
+- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo; autenticación (`apps/api/src/modules/auth`, `apps/api/src/plugins`); gestión de gimnasios, usuarios, planes y socios, pagos e importaciones (`apps/api/src/modules`); panel de administración (`apps/admin`).
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
   - Docker Desktop para desarrollo; el contenedor de PostgreSQL usa el puerto 5433 (el 5432 lo ocupa un PostgreSQL local).
@@ -471,7 +471,17 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Negocio: al crear un socio la membresía inicial es obligatoria (plan activo y fecha de inicio; vencimiento = inicio + duración). La búsqueda no ignora tildes. "Renovación pendiente" (precio vigente del plan) se muestra para por vencer, vencido y moroso. El admin solo edita y desactiva usuarios staff, no puede desactivarse a sí mismo y no cambia roles. Los usuarios nuevos se crean como staff. Un gimnasio nuevo parte con 3 días de aviso y 5 de gracia.
   - Seguridad: superadmin con la variable de contexto `app.superadmin` (solo en sus rutas) más el gimnasio explícito para crear y cambiar estado. Funciones `revocar_sesiones_de_usuario` y `revocar_sesiones_del_gimnasio`, acotadas al gimnasio del contexto. El panel solo recibe variables `NEXT_PUBLIC_`.
   - Los E2E no resetean `corexa_test`: aplican migraciones y el seed, que es idempotente.
-- **Sprint 2: en curso (iniciado el 2026-11-27).** Política de importación, reglas de pago y estrategia de anulación aprobadas por el usuario: `docs/superpowers/specs/2026-11-27-sprint-2-politicas.md`. Para leer Excel se usan `read-excel-file` y `write-excel-file`, no SheetJS: la versión de npm está abandonada y tiene CVE-2023-30533 y CVE-2024-22363.
+- **Sprint 2: terminado el 2026-11-27.** Política de importación, reglas de pago y estrategia de anulación aprobadas por el usuario: `docs/superpowers/specs/2026-11-27-sprint-2-politicas.md`. Plan en `docs/superpowers/plans/2026-11-27-sprint-2.md`. Falta la aprobación del usuario para el Sprint 3.
+  - Entregado: importación de socios desde Excel (plantilla, vista previa, confirmación, solo admin), tablas `pagos` e `importaciones` con RLS, registro, historial y anulación de pagos, listado de socios ampliado y WhatsApp manual en la ficha.
+  - Verificado en local: lint, typecheck, build, 273 tests unitarios, 173 de integración (migraciones desde cero), 6 E2E (escritorio y celular) y `db:drift` sin diferencias. El CI de GitHub se confirma al hacer push.
+  - No probado: un Excel real del gimnasio, 2.000 filas en el navegador y un lector de pantalla real.
+  - Corregido al cerrar: el seed no borraba `pagos` ni `importaciones`, así que `pnpm db:seed` fallaba después de un pago o una importación en un gimnasio del seed.
+- **Decisiones del Sprint 2:**
+  - Aprobadas por el usuario: los socios existentes se omiten sin modificarlos; se importan solo las filas válidas, en una sola transacción; solo se anula el último pago válido.
+  - Para Excel se usan `read-excel-file` y `write-excel-file`, no SheetJS: la versión de npm está abandonada y tiene CVE-2023-30533 y CVE-2024-22363.
+  - El Excel se lee en un hilo aparte (`worker_threads`) con memoria y tiempo limitados, uno a la vez (429 si hay otro en curso), con topes de tamaño descomprimido, filas, columnas y largo de texto.
+  - Tomadas durante la implementación (revisables): se puede registrar un pago a un socio inactivo con membresía no terminada; la API no es idempotente al registrar pagos (el panel impide el doble envío y, tras un error de resultado incierto, pide revisar el historial); el botón de WhatsApp solo aparece en la ficha de socios activos, vencidos o morosos, con celular y consentimiento; "Renovación pendiente" se muestra también en socios inactivos.
+  - Diferencia conocida: la importación exige nombre y apellido de al menos 2 caracteres (política aprobada) y el alta manual acepta 1.
 - **Demo en Render (2026-11-27, adelantada del Sprint 4 a pedido del usuario): publicada.** Diseño en `docs/superpowers/specs/2026-11-27-render-demo-design.md`, plan en `docs/superpowers/plans/2026-11-27-render-demo.md`.
   - Plan gratis, región `virginia`, PostgreSQL 18. Panel en `corexa.devquad.cl` y API en `api.corexa.devquad.cl` (mismo sitio, para la cookie de refresh). Blueprint en `render.yaml`; despliegue solo con el CI en verde.
   - La base parte vacía, sin seed: el arranque crea un superadmin con `SUPERADMIN_EMAIL` (lo escribe el usuario en Render) y `SUPERADMIN_PASSWORD_INICIAL` (la genera Render), solo si no existe ninguno, con cambio de contraseña obligatorio.
@@ -489,4 +499,8 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Duración máxima absoluta de una familia de sesiones (hoy el refresh dura 7 días sin uso, sin tope total).
   - Íconos de la PWA y logotipo en el panel cuando lleguen los SVG oficiales.
   - Editar los datos de un gimnasio (nombre, teléfono, RUT) por el superadmin, y el nombre y correo de su administrador, con auditoría. Hoy solo se puede activar o desactivar el gimnasio. Lo pidió el usuario el 2026-11-27, al crear el primer gimnasio en la demo.
-- **Próximos pasos:** implementar el Sprint 2 (importación de Excel, pagos, estado ampliado y WhatsApp manual). No iniciar el Sprint 3 sin aprobación del usuario. En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.
+  - Asistente digital para el dueño: primero un resumen del día sin IA; después, preguntas en lenguaje natural con IA. Pedido por el usuario el 2026-11-27. Fuera del MVP (§19).
+  - Probar la importación con el Excel real de Cosmos, porque puede chocar con los límites: fila 20.000, columna 100, 10 MB descomprimidos y celdas de hasta 1.000 caracteres (valen para todas las hojas y para rangos con formato).
+  - Idempotencia en el registro de pagos (hoy dos llamadas a la API crean dos pagos).
+  - Trigger en la base que impida revertir una anulación (hoy lo impide solo la API).
+- **Próximos pasos:** revisión del Sprint 2 por el usuario. No iniciar el Sprint 3 (recordatorios automáticos) sin su aprobación. En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.

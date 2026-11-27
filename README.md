@@ -2,7 +2,7 @@
 
 ERP SaaS para gimnasios pequeños y medianos en Chile: socios, membresías, pagos y cobranza, con recordatorios automáticos. Es el primer producto de la plataforma **COREXA**.
 
-> Estado: Sprints 1A y 1B terminados. Base segura (multi-tenant con RLS, autenticación) y panel para gestionar gimnasios, usuarios, planes y socios. Siguen pagos e importación (Sprint 2). Detalle en la sección "Estado del proyecto" de [CLAUDE.md](CLAUDE.md).
+> Estado: Sprints 1A, 1B y 2 terminados. Base segura (multi-tenant con RLS, autenticación), panel para gestionar gimnasios, usuarios, planes y socios, importación desde Excel, pagos y WhatsApp manual. Siguen los recordatorios automáticos (Sprint 3). Detalle en la sección "Estado del proyecto" de [CLAUDE.md](CLAUDE.md).
 
 ## Cómo usarlo en tu computador
 
@@ -16,7 +16,10 @@ pnpm dev               # API + panel
 Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contraseña de `SEED_PASSWORD` de tu `.env`. Desde el panel puedes:
 
 - **Dashboard:** ver cuántos socios están al día, por vencer, vencidos, morosos o congelados.
-- **Socios:** buscar por nombre, RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla.
+- **Socios:** buscar por nombre, RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
+- **Pagos:** en la ficha del socio, registrar un pago, ver el historial y (admin) anular el último.
+- **Importar socios** (admin): cargar los socios desde un Excel.
+- **WhatsApp:** en la ficha de un socio vencido o moroso, abrir el mensaje listo para enviar.
 - **Planes:** crear y editar planes (precio y duración). El staff solo los ve.
 - **Usuarios** (admin): crear usuarios de recepción con contraseña temporal y desactivarlos.
 - **Gimnasios** (superadmin, `superadmin@example.com`): crear gimnasios con su admin y activarlos o desactivarlos.
@@ -69,7 +72,7 @@ En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPER
 | `pnpm build`            | Compila todos los paquetes                                                  |
 | `pnpm test`             | Tests unitarios                                                             |
 | `pnpm test:integracion` | Tests contra PostgreSQL real (borra y recrea `corexa_test`)                 |
-| `pnpm test:e2e`         | Tests en navegador (Playwright): levanta API y panel contra `corexa_test`   |
+| `pnpm test:e2e`         | Tests en navegador (Playwright, escritorio y celular) contra `corexa_test`  |
 | `pnpm lint`             | ESLint (falla con cualquier advertencia)                                    |
 | `pnpm typecheck`        | Chequeo de tipos de TypeScript                                              |
 | `pnpm format:check`     | Revisa el formato con Prettier (`pnpm format` lo corrige)                   |
@@ -162,19 +165,70 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 
 ## API de gestión
 
-| Método           | Ruta                       | Permiso       | Qué hace                                                      |
-| ---------------- | -------------------------- | ------------- | ------------------------------------------------------------- |
-| GET / POST       | `/v1/gimnasios`            | superadmin    | Lista gimnasios / crea uno con su admin (contraseña temporal) |
-| PATCH            | `/v1/gimnasios/:id/estado` | superadmin    | Activa o desactiva (desactivar revoca las sesiones)           |
-| GET / POST       | `/v1/usuarios`             | admin         | Lista usuarios del gimnasio / crea un staff                   |
-| PATCH            | `/v1/usuarios/:id`         | admin         | Edita o desactiva un staff (revoca sus sesiones)              |
-| GET              | `/v1/planes`               | admin y staff | Lista planes con sus membresías vigentes                      |
-| POST / PUT       | `/v1/planes`, `/:id`       | admin         | Crea o edita un plan                                          |
-| GET              | `/v1/socios`               | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación     |
-| GET / POST / PUT | `/v1/socios`, `/:id`       | admin y staff | Ficha, alta con membresía inicial y edición                   |
-| GET              | `/v1/dashboard`            | admin y staff | Socios activos por estado de cobranza                         |
+| Método           | Ruta                             | Permiso       | Qué hace                                                      |
+| ---------------- | -------------------------------- | ------------- | ------------------------------------------------------------- |
+| GET / POST       | `/v1/gimnasios`                  | superadmin    | Lista gimnasios / crea uno con su admin (contraseña temporal) |
+| PATCH            | `/v1/gimnasios/:id/estado`       | superadmin    | Activa o desactiva (desactivar revoca las sesiones)           |
+| GET / POST       | `/v1/usuarios`                   | admin         | Lista usuarios del gimnasio / crea un staff                   |
+| PATCH            | `/v1/usuarios/:id`               | admin         | Edita o desactiva un staff (revoca sus sesiones)              |
+| GET              | `/v1/planes`                     | admin y staff | Lista planes con sus membresías vigentes                      |
+| POST / PUT       | `/v1/planes`, `/:id`             | admin         | Crea o edita un plan                                          |
+| GET              | `/v1/socios`                     | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación     |
+| GET / POST / PUT | `/v1/socios`, `/:id`             | admin y staff | Ficha, alta con membresía inicial y edición                   |
+| GET              | `/v1/dashboard`                  | admin y staff | Socios activos por estado de cobranza                         |
+| GET / POST       | `/v1/socios/:id/pagos`           | admin y staff | Historial de pagos / registra un pago                         |
+| POST             | `/v1/pagos/:id/anular`           | admin         | Anula el último pago válido de la membresía                   |
+| GET              | `/v1/importaciones/plantilla`    | admin         | Descarga la plantilla `.xlsx`                                 |
+| POST             | `/v1/importaciones/vista-previa` | admin         | Revisa el archivo sin guardar nada                            |
+| POST             | `/v1/importaciones`              | admin         | Importa las filas válidas                                     |
 
 El estado de cobranza sale de la vista `v_estado_socios`, que se calcula con la fecha de hoy en Chile y la configuración de cada gimnasio. Todas las altas y ediciones quedan en la auditoría con el antes y el después. El superadmin opera con un contexto explícito y auditado; sin él no ve datos de los gimnasios.
+
+## Importación desde Excel
+
+Solo el administrador. En **Importar socios** se descarga la plantilla, se revisa el archivo (vista previa, sin guardar nada) y se confirma.
+
+**Archivo:** `.xlsx` de hasta 2 MB y 2.000 filas. Se lee solo la primera hoja. La primera fila lleva los encabezados, en cualquier orden y sin distinguir mayúsculas ni tildes; si falta una columna o sobra una desconocida, se rechaza el archivo completo. Las filas vacías se ignoran.
+
+| Columna              | Regla                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| RUT                  | Obligatorio, válido, en cualquier formato (se guarda como `12345678-5`)            |
+| Nombre, Apellido     | Obligatorios, de 2 a 80 caracteres                                                 |
+| Teléfono             | Obligatorio, número chileno válido                                                 |
+| Correo               | Opcional; si viene, válido                                                         |
+| Plan                 | Obligatorio: nombre de un plan **activo** del gimnasio (sin distinguir mayúsculas) |
+| Fecha de vencimiento | Obligatoria: celda de fecha o texto `dd-mm-aaaa`; puede estar en el pasado         |
+| Acepta WhatsApp      | "Sí" o "No". Vacío es "No". "Sí" exige un celular                                  |
+| Acepta correo        | "Sí" o "No". Vacío es "No". "Sí" exige un correo                                   |
+
+- La vista previa separa las filas que se importarán, las que tienen error (por fila y columna) y los socios que ya existen.
+- **Un socio que ya existe (mismo RUT, activo o no) se omite y no se modifica.** Para corregirlo se edita su ficha.
+- Un RUT repetido dentro del archivo deja con error todas sus filas.
+- Se importan solo las filas válidas, todas en **una transacción**: si algo falla al guardar, no se guarda nada. Al confirmar, la API vuelve a leer y validar el archivo.
+- Cada socio queda con su membresía: inicio = vencimiento − duración del plan. **No se crean pagos.**
+- La importación queda registrada (con el detalle de errores) y auditada.
+
+**Protecciones al leer el archivo** (no es de fiar): se lee en un hilo aparte, con memoria y tiempo limitados, y de a uno (si hay otro en curso, la API responde 429). Antes se rechaza un archivo que descomprima más de 10 MB, que tenga filas más allá de la 20.000 o columnas más allá de la 100 (en cualquier hoja), o celdas de más de 1.000 caracteres. Las fórmulas no se evalúan.
+
+## Pagos y anulación
+
+Admin y staff registran pagos desde la ficha del socio. Todo pago es completo (no hay pagos parciales).
+
+- **Monto:** viene con el precio vigente del plan y se puede cambiar (descuentos); siempre mayor que 0.
+- **Medio:** efectivo, transferencia, tarjeta o link. La referencia es opcional.
+- **Fecha:** hoy por defecto; hasta 7 días atrás, nunca futura ni anterior al último pago válido.
+- **Nuevo vencimiento:** si en la fecha del pago el plan seguía vigente, vencimiento anterior + duración. Si no, fecha del pago + duración. El panel lo muestra antes de confirmar.
+- Se puede registrar a un socio inactivo si conserva su membresía.
+
+**Anulación** (solo admin, con motivo de 5 a 300 caracteres): se anula únicamente el **último pago válido** de la membresía, y el vencimiento vuelve al anterior. Si el vencimiento cambió después de ese pago, se rechaza. El pago nunca se borra ni se "des-anula". Registro y anulación ocurren en una transacción, con auditoría.
+
+La API **no es idempotente** al registrar pagos: dos llamadas crean dos pagos. El panel impide el doble envío y, si no pudo confirmar el resultado, pide revisar el historial antes de reintentar.
+
+Ejemplos de anulación en [la política aprobada](docs/superpowers/specs/2026-11-27-sprint-2-politicas.md).
+
+## WhatsApp manual
+
+Respaldo mientras no haya envío automático. En la ficha aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
 
 ## Panel
 
