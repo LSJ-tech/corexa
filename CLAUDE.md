@@ -414,7 +414,12 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Etapa 4 (seed): terminada. `pnpm db:seed` crea 2 gimnasios ficticios, 1 superadmin, admin y staff por gimnasio, 3 planes y 20 socios por gimnasio con todos los estados de cobranza y sus bordes. Es reproducible y se autoverifica. 8 tests de integración (49 en total).
   - Etapa 5 (autenticación): terminada. Login, refresh con rotación y detección de reutilización, logout, cambio de contraseña obligatorio, bloqueo por cuenta, límites por IP, plugins de autenticación y permisos, CORS, helmet y verificación del rol al arrancar. 27 tests de integración; con dos protecciones saboteadas a propósito, los tests fallan.
   - Etapa 6 (tests de seguridad): terminada. Rutas de prueba con los plugins reales: el gimnasio sale del token (body, query y URL no pueden cambiarlo) y los permisos por rol se respetan. 9 tests. En total: 184 unitarios y 85 de integración contra PostgreSQL real.
-- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo; autenticación (`apps/api/src/modules/auth`, `apps/api/src/plugins`).
+- **Sprint 1B: terminado el 2026-11-27 (con decisiones provisorias por aprobar).**
+  - Backend: gestión de gimnasios (superadmin con contexto explícito y auditado), usuarios staff (desactivar revoca sesiones), planes (admin edita, staff ve) y socios (alta con membresía inicial, búsqueda por nombre, RUT y teléfono, filtros, ficha, edición con consentimientos). Vista `v_estado_socios` (security_invoker) y dashboard. 104 tests de integración.
+  - Panel: login, cambio de contraseña obligatorio, menú por rol, dashboard, socios, planes, usuarios y gimnasios. Mobile-first, con estados de carga, vacío y error, avisos y confirmación para desactivar.
+  - E2E (Playwright, escritorio y celular): login, crear plan, crear socio y buscarlo; contraseña temporal; errores de formulario.
+  - Pendientes del 1B: logotipos oficiales (`brand/*.svg`) y, con ellos, los íconos de la PWA; aprobar la propuesta visual (sección 9 de docs/marca.md).
+- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo; autenticación (`apps/api/src/modules/auth`, `apps/api/src/plugins`); gestión de gimnasios, usuarios, planes y socios (`apps/api/src/modules`); panel de administración (`apps/admin`).
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
   - Docker Desktop para desarrollo; el contenedor de PostgreSQL usa el puerto 5433 (el 5432 lo ocupa un PostgreSQL local).
@@ -461,9 +466,16 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Validación y serialización con Zod en Fastify: las respuestas pasan por su esquema, así que nunca sale un campo que no esté declarado.
   - App en dos capas: `construirAppBase` (sin base de datos, para tests unitarios) y `construirApp`.
   - Límites por IP: 300/min general; login 10 cada 15 min; refresh 60/min; cambio de contraseña 10 cada 15 min. En memoria (una instancia).
+- **Decisiones provisorias del Sprint 1B (2026-11-27; el usuario las aprueba o corrige):**
+  - Visuales: paleta de docs/marca.md, más estos colores de cobranza (texto sobre fondo): al día #15803D/#DCFCE7, por vencer #854D0E/#FEF9C3, vencido #C2410C/#FFEDD5, moroso #B91C1C/#FEE2E2, congelado o inactivo #475569/#E2E8F0. Todos cumplen 4,5:1. Inter para la interfaz y Manrope para títulos. `text-muted` solo sobre blanco (sobre `surface` da 4,34:1). Tokens y componentes en `apps/admin` (no se creó `packages/ui`, porque hoy hay un solo consumidor). Sin logotipos (marca en texto) hasta tener `brand/*.svg`.
+  - Negocio: al crear un socio la membresía inicial es obligatoria (plan activo y fecha de inicio; vencimiento = inicio + duración). La búsqueda no ignora tildes. "Renovación pendiente" (precio vigente del plan) se muestra para por vencer, vencido y moroso. El admin solo edita y desactiva usuarios staff, no puede desactivarse a sí mismo y no cambia roles. Los usuarios nuevos se crean como staff. Un gimnasio nuevo parte con 3 días de aviso y 5 de gracia.
+  - Seguridad: superadmin con la variable de contexto `app.superadmin` (solo en sus rutas) más el gimnasio explícito para crear y cambiar estado. Funciones `revocar_sesiones_de_usuario` y `revocar_sesiones_del_gimnasio`, acotadas al gimnasio del contexto. El panel solo recibe variables `NEXT_PUBLIC_`.
+  - Los E2E no resetean `corexa_test`: aplican migraciones y el seed, que es idempotente.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
-  - `v_estado_socios` (Sprint 1B) debe crearse con `security_invoker = true` para que respete RLS.
   - Verificar al inicio del Sprint 4 que el usuario de Render Postgres puede crear roles sin `BYPASSRLS`.
   - Si la API escala a más de una instancia, mover el rate limiting a un almacén compartido.
-- **Próximos pasos aprobados:** etapas 0 a 6 del plan del Sprint 1A, en orden: monorepo, utilidades compartidas, base de datos y RLS, seed, autenticación, tests de seguridad y cierre. En la sesión del 2026-11-26 el usuario autorizó commit y push de cada cambio sin pedir OK.
+  - Búsqueda de socios sin distinguir tildes (extensión `unaccent` o una columna normalizada).
+  - Duración máxima absoluta de una familia de sesiones (hoy el refresh dura 7 días sin uso, sin tope total).
+  - Íconos de la PWA y logotipo en el panel cuando lleguen los SVG oficiales.
+- **Próximos pasos:** esperar la aprobación del usuario de las decisiones provisorias del Sprint 1B y del plan del Sprint 2 (importación de Excel y pagos; antes de implementar se presentan la política de importación y la estrategia de anulación de pagos). En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.

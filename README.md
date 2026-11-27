@@ -2,7 +2,26 @@
 
 ERP SaaS para gimnasios pequeños y medianos en Chile: socios, membresías, pagos y cobranza, con recordatorios automáticos. Es el primer producto de la plataforma **COREXA**.
 
-> Estado: Sprint 1A en curso (base segura del monorepo). Detalle en la sección "Estado del proyecto" de [CLAUDE.md](CLAUDE.md).
+> Estado: Sprints 1A y 1B terminados. Base segura (multi-tenant con RLS, autenticación) y panel para gestionar gimnasios, usuarios, planes y socios. Siguen pagos e importación (Sprint 2). Detalle en la sección "Estado del proyecto" de [CLAUDE.md](CLAUDE.md).
+
+## Cómo usarlo en tu computador
+
+Con todo instalado (ver [Instalación](#instalación)):
+
+```bash
+docker compose up -d   # PostgreSQL
+pnpm dev               # API + panel
+```
+
+Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contraseña de `SEED_PASSWORD` de tu `.env`. Desde el panel puedes:
+
+- **Dashboard:** ver cuántos socios están al día, por vencer, vencidos, morosos o congelados.
+- **Socios:** buscar por nombre, RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla.
+- **Planes:** crear y editar planes (precio y duración). El staff solo los ve.
+- **Usuarios** (admin): crear usuarios de recepción con contraseña temporal y desactivarlos.
+- **Gimnasios** (superadmin, `superadmin@example.com`): crear gimnasios con su admin y activarlos o desactivarlos.
+
+Para entrar desde el celular en la misma red, usa la IP del computador y agrégala a `CORS_ORIGINS`.
 
 ## Documentación
 
@@ -50,6 +69,7 @@ En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPER
 | `pnpm build`            | Compila todos los paquetes                                                  |
 | `pnpm test`             | Tests unitarios                                                             |
 | `pnpm test:integracion` | Tests contra PostgreSQL real (borra y recrea `corexa_test`)                 |
+| `pnpm test:e2e`         | Tests en navegador (Playwright): levanta API y panel contra `corexa_test`   |
 | `pnpm lint`             | ESLint (falla con cualquier advertencia)                                    |
 | `pnpm typecheck`        | Chequeo de tipos de TypeScript                                              |
 | `pnpm format:check`     | Revisa el formato con Prettier (`pnpm format` lo corrige)                   |
@@ -139,6 +159,28 @@ curl -s -c cookies.txt -H 'content-type: application/json' \
 curl -s -H "authorization: Bearer ACCESS_TOKEN" http://127.0.0.1:4000/v1/auth/yo
 curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST http://127.0.0.1:4000/v1/auth/refresh
 ```
+
+## API de gestión
+
+| Método           | Ruta                       | Permiso       | Qué hace                                                      |
+| ---------------- | -------------------------- | ------------- | ------------------------------------------------------------- |
+| GET / POST       | `/v1/gimnasios`            | superadmin    | Lista gimnasios / crea uno con su admin (contraseña temporal) |
+| PATCH            | `/v1/gimnasios/:id/estado` | superadmin    | Activa o desactiva (desactivar revoca las sesiones)           |
+| GET / POST       | `/v1/usuarios`             | admin         | Lista usuarios del gimnasio / crea un staff                   |
+| PATCH            | `/v1/usuarios/:id`         | admin         | Edita o desactiva un staff (revoca sus sesiones)              |
+| GET              | `/v1/planes`               | admin y staff | Lista planes con sus membresías vigentes                      |
+| POST / PUT       | `/v1/planes`, `/:id`       | admin         | Crea o edita un plan                                          |
+| GET              | `/v1/socios`               | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación     |
+| GET / POST / PUT | `/v1/socios`, `/:id`       | admin y staff | Ficha, alta con membresía inicial y edición                   |
+| GET              | `/v1/dashboard`            | admin y staff | Socios activos por estado de cobranza                         |
+
+El estado de cobranza sale de la vista `v_estado_socios`, que se calcula con la fecha de hoy en Chile y la configuración de cada gimnasio. Todas las altas y ediciones quedan en la auditoría con el antes y el después. El superadmin opera con un contexto explícito y auditado; sin él no ve datos de los gimnasios.
+
+## Panel
+
+Next.js (App Router), sin datos en el servidor: el access token vive en memoria del navegador y la sesión se recupera con la cookie al abrir la página. Los design tokens están en [apps/admin/src/app/globals.css](apps/admin/src/app/globals.css) y los componentes base en [apps/admin/src/components/ui](apps/admin/src/components/ui). Los formularios validan con los mismos esquemas de `packages/shared` que la API.
+
+Pendiente: los logotipos oficiales (`brand/*.svg`) no están en el repositorio. Por ahora la marca se muestra en texto, y el manifest de la PWA no tiene íconos, así que no se puede instalar.
 
 ## Variables de entorno
 
