@@ -19,6 +19,47 @@ const esquemaOrigenes = z
       .min(1, { error: 'debe tener al menos un origen' }),
   );
 
+/** Direcciones separadas por coma, en minúsculas. */
+const esquemaCorreos = z
+  .string()
+  .transform((valor) =>
+    valor
+      .split(',')
+      .map((correo) => correo.trim().toLowerCase())
+      .filter((correo) => correo !== ''),
+  )
+  .pipe(
+    z
+      .array(z.email({ error: 'cada elemento debe ser una dirección de correo' }))
+      .min(1, { error: 'debe tener al menos una dirección' }),
+  );
+
+function esUrlDelPanel(valor: string): boolean {
+  if (!URL.canParse(valor)) return false;
+  const url = new URL(valor);
+  return ['http:', 'https:'].includes(url.protocol) && url.search === '' && url.hash === '';
+}
+
+/** Dirección pública del panel, sin "/" final: con ella se arman los enlaces de los correos. */
+const esquemaUrlPanel = z
+  .string()
+  .refine(esUrlDelPanel, { error: 'debe ser una URL http(s) sin "?" ni "#"', abort: true })
+  .transform((valor) => new URL(valor).href.replace(/\/$/, ''));
+
+/** Qué exige cada canal en modo `real`. */
+const VARIABLES_REALES = {
+  CORREO_MODO: ['RESEND_API_KEY', 'CORREO_REMITENTE'],
+  WHATSAPP_MODO: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_API_VERSION'],
+} as const;
+
+/** Variables de mensajería: un valor vacío equivale a no definirlas. */
+const VARIABLES_OPCIONALES = [
+  ...Object.keys(VARIABLES_REALES),
+  ...Object.values(VARIABLES_REALES).flat(),
+  'CORREO_SOLO_A',
+  'APP_URL',
+];
+
 /**
  * Variables de entorno de la API. Si falta una obligatoria o tiene un valor inválido,
  * la API no arranca y dice cuál es.
@@ -45,17 +86,58 @@ const esquemaEnv = z
     CORS_ORIGINS: esquemaOrigenes.default(['http://localhost:3000']),
     /** Cantidad de proxies de confianza delante de la API (Render: 1). 0 en desarrollo. */
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+
+    /** Si falta, es el primer origen de CORS_ORIGINS (el panel). */
+    APP_URL: esquemaUrlPanel.optional(),
+
+    /** `fake` (por defecto) no envía nada; `real` solo si se pide. */
+    CORREO_MODO: z.enum(['fake', 'real']).optional(),
+    RESEND_API_KEY: z.string().optional(),
+    CORREO_REMITENTE: z
+      .string()
+      .includes('@', { error: 'debe ser "Nombre <correo@dominio>" o una dirección' })
+      .optional(),
+    /** Si está definida, solo salen correos a estas direcciones. */
+    CORREO_SOLO_A: esquemaCorreos.optional(),
+
+    /** Por defecto `fake`, y `apagado` en producción. */
+    WHATSAPP_MODO: z.enum(['fake', 'real', 'apagado']).optional(),
+    WHATSAPP_TOKEN: z.string().optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().regex(/^\d+$/, { error: 'solo dígitos' }).optional(),
+    WHATSAPP_API_VERSION: z
+      .string()
+      .regex(/^v\d+\.\d+$/, { error: 'debe tener la forma "v23.0"' })
+      .optional(),
   })
   .superRefine((env, contexto) => {
-    if (env.NODE_ENV !== 'production') return;
-    if (env.CORS_ORIGINS.some((origen) => !origen.startsWith('https://'))) {
-      contexto.addIssue({
-        code: 'custom',
-        path: ['CORS_ORIGINS'],
-        message: 'en producción todos los orígenes deben usar https://',
-      });
+    const problema = (variable: string, message: string) => {
+      contexto.addIssue({ code: 'custom', path: [variable], message });
+    };
+
+    for (const modo of ['CORREO_MODO', 'WHATSAPP_MODO'] as const) {
+      if (env[modo] !== 'real') continue;
+      if (env.NODE_ENV === 'test') problema(modo, 'en tests nunca se envían mensajes reales');
+      for (const variable of VARIABLES_REALES[modo]) {
+        if (env[variable] === undefined) problema(variable, `es obligatoria con ${modo}=real`);
+      }
     }
-  });
+
+    if (env.NODE_ENV !== 'production') return;
+    if (env.APP_URL !== undefined && !env.APP_URL.startsWith('https://')) {
+      problema('APP_URL', 'en producción debe usar https://');
+    }
+    if (env.CORS_ORIGINS.some((origen) => !origen.startsWith('https://'))) {
+      problema('CORS_ORIGINS', 'en producción todos los orígenes deben usar https://');
+    }
+  })
+  .transform((env) => ({
+    ...env,
+    CORREO_MODO: env.CORREO_MODO ?? 'fake',
+    // En producción, un WhatsApp simulado daría por enviados avisos que nadie recibe.
+    WHATSAPP_MODO: env.WHATSAPP_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
+    // CORS_ORIGINS tiene al menos un origen, y en producción todos son https.
+    APP_URL: env.APP_URL ?? env.CORS_ORIGINS[0] ?? 'http://localhost:3000',
+  }));
 
 export type Config = z.infer<typeof esquemaEnv>;
 
@@ -97,9 +179,17 @@ export function limpiarSecretosDeArranque(env: NodeJS.ProcessEnv = process.env):
   for (const variable of SECRETOS_DE_ARRANQUE) Reflect.deleteProperty(env, variable);
 }
 
+function sinOpcionalesVacias(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const copia = { ...env };
+  for (const variable of VARIABLES_OPCIONALES) {
+    if (copia[variable]?.trim() === '') Reflect.deleteProperty(copia, variable);
+  }
+  return copia;
+}
+
 export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const resultado = esquemaEnv.safeParse({
-    ...env,
+    ...sinOpcionalesVacias(env),
     DATABASE_URL: env.DATABASE_URL ?? urlAplicacionDesde(env),
   });
   if (!resultado.success) {

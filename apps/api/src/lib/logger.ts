@@ -21,6 +21,10 @@ const RUTAS_OCULTAS = [
   '*.token',
   '*.accessToken',
   '*.refreshToken',
+  'RESEND_API_KEY',
+  'WHATSAPP_TOKEN',
+  '*.RESEND_API_KEY',
+  '*.WHATSAPP_TOKEN',
 ];
 
 export function opcionesLogger(

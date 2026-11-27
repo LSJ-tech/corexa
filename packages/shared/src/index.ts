@@ -10,6 +10,8 @@ export * from './fechas.js';
 export * from './moneda.js';
 export * from './pagos.js';
 export * from './permisos.js';
+export * from './plantillas.js';
+export * from './recordatorios.js';
 export * from './rut.js';
 export * from './telefono.js';
 export * from './validacion.js';

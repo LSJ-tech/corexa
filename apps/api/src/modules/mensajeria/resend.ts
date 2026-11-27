@@ -1,0 +1,80 @@
+import { asuntoPlantilla, textoPlantilla } from '@corexa/shared';
+import {
+  esEstadoTransitorio,
+  esExito,
+  propiedad,
+  publicarJson,
+  type CanalMensajeria,
+  type MensajeSaliente,
+  type ResultadoEnvio,
+} from './canal.js';
+
+const URL_RESEND = 'https://api.resend.com/emails';
+/** Otra petición con la misma clave de idempotencia sigue en curso. */
+const EN_CURSO = 'concurrent_idempotent_requests';
+
+/**
+ * Correo por la API HTTP de Resend (Render bloquea SMTP). La cabecera Idempotency-Key
+ * hace seguro repetir un envío cuyo resultado se perdió.
+ */
+export class ResendCorreo implements CanalMensajeria {
+  readonly canal = 'correo';
+
+  constructor(
+    private readonly opciones: {
+      apiKey: string;
+      remitente: string;
+      fetch?: typeof fetch | undefined;
+      esperaMs?: number | undefined;
+    },
+  ) {}
+
+  async enviar(mensaje: MensajeSaliente): Promise<ResultadoEnvio> {
+    let texto: string;
+    try {
+      texto = textoPlantilla(mensaje.plantilla, mensaje.variables);
+    } catch {
+      return { ok: false, error: 'Variables de la plantilla incompletas', reintentable: false };
+    }
+
+    const respuesta = await publicarJson({
+      fetch: this.opciones.fetch ?? fetch,
+      url: URL_RESEND,
+      token: this.opciones.apiKey,
+      cabeceras: { 'idempotency-key': mensaje.claveIdempotencia },
+      cuerpo: {
+        from: this.opciones.remitente,
+        to: [mensaje.destino],
+        subject: asuntoPlantilla(mensaje.plantilla),
+        text: texto,
+      },
+      esperaMs: this.opciones.esperaMs,
+    });
+
+    if ('fallo' in respuesta) {
+      const error =
+        respuesta.fallo === 'sin_tiempo'
+          ? 'Resend no respondió a tiempo'
+          : 'No se pudo conectar con Resend';
+      return { ok: false, error, reintentable: true };
+    }
+
+    const { estado, datos } = respuesta;
+    if (esExito(estado)) {
+      const id = propiedad(datos, 'id');
+      return typeof id === 'string' && id !== ''
+        ? { ok: true, proveedorId: id }
+        : { ok: false, error: 'Resend respondió sin identificador', reintentable: true };
+    }
+
+    // Solo el código del error: el mensaje puede traer la dirección del destinatario.
+    const nombre = propiedad(datos, 'name');
+    const codigo = typeof nombre === 'string' && /^[a-z_]{1,64}$/.test(nombre) ? nombre : null;
+    const detalle = codigo === null ? '' : ` (${codigo})`;
+    return {
+      ok: false,
+      error: `Resend respondió ${estado}${detalle}`,
+      reintentable: esEstadoTransitorio(estado) || codigo === EN_CURSO,
+    };
+  }
+}

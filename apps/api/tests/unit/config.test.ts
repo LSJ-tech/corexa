@@ -134,3 +134,158 @@ describe('limpiarSecretosDeArranque', () => {
     expect(Object.keys(entorno).sort()).toEqual(['DATABASE_URL', 'JWT_ACCESS_SECRET']);
   });
 });
+
+describe('mensajería y APP_URL', () => {
+  const RESEND = {
+    CORREO_MODO: 'real',
+    RESEND_API_KEY: 're_clave_de_prueba',
+    CORREO_REMITENTE: 'COREXA Gym <avisos@example.com>',
+  };
+  const WHATSAPP = {
+    WHATSAPP_MODO: 'real',
+    WHATSAPP_TOKEN: 'token-de-prueba',
+    WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
+    WHATSAPP_API_VERSION: 'v23.0',
+  };
+
+  it('el despliegue de producción actual, sin ninguna variable nueva, sigue arrancando', () => {
+    // Las variables que hoy entrega render.yaml, más NODE_ENV (arrancar.sh) y PORT (Render).
+    const config = cargarConfig({
+      NODE_ENV: 'production',
+      HOST: '0.0.0.0',
+      PORT: '10000',
+      TRUST_PROXY: '1',
+      CORS_ORIGINS: 'https://corexa.devquad.cl',
+      JWT_ACCESS_SECRET: CONFIG_MINIMA.JWT_ACCESS_SECRET,
+      DATABASE_MIGRATION_URL: 'postgresql://duenio:secreto@db.interno:5432/corexa',
+      DATABASE_APP_PASSWORD: 'clave',
+      SUPERADMIN_EMAIL: 'admin@example.com',
+      SUPERADMIN_PASSWORD_INICIAL: 'clave-inicial',
+    });
+    expect(config).toMatchObject({
+      CORREO_MODO: 'fake',
+      WHATSAPP_MODO: 'apagado',
+      APP_URL: 'https://corexa.devquad.cl',
+    });
+    expect(config.CORREO_SOLO_A).toBeUndefined();
+  });
+
+  it('fuera de producción ambos canales son fake y APP_URL es el panel local', () => {
+    expect(cargarConfig({ ...CONFIG_MINIMA, CORS_ORIGINS: undefined })).toMatchObject({
+      CORREO_MODO: 'fake',
+      WHATSAPP_MODO: 'fake',
+      APP_URL: 'http://localhost:3000',
+    });
+  });
+
+  it('sin APP_URL usa el primer origen de CORS_ORIGINS', () => {
+    expect(
+      cargarConfig({
+        ...CONFIG_MINIMA,
+        CORS_ORIGINS: 'https://uno.example.com,https://dos.example.com',
+      }).APP_URL,
+    ).toBe('https://uno.example.com');
+  });
+
+  it('APP_URL explícita manda y se le quita la "/" final', () => {
+    expect(cargarConfig({ ...CONFIG_MINIMA, APP_URL: 'https://app.example.com/' }).APP_URL).toBe(
+      'https://app.example.com',
+    );
+  });
+
+  it.each([['no-es-url'], ['ftp://app.example.com'], ['https://app.example.com/?a=1']])(
+    'rechaza APP_URL=%j',
+    (valor) => {
+      expect(() => cargarConfig({ ...CONFIG_MINIMA, APP_URL: valor })).toThrow(/APP_URL/);
+    },
+  );
+
+  it('en producción APP_URL debe usar https', () => {
+    expect(() =>
+      cargarConfig({
+        ...CONFIG_MINIMA,
+        NODE_ENV: 'production',
+        APP_URL: 'http://app.example.com',
+      }),
+    ).toThrow(/APP_URL/);
+  });
+
+  it('las variables vacías cuentan como no definidas', () => {
+    const config = cargarConfig({
+      ...CONFIG_MINIMA,
+      CORREO_MODO: '',
+      WHATSAPP_MODO: '',
+      RESEND_API_KEY: '',
+      CORREO_REMITENTE: '',
+      CORREO_SOLO_A: '',
+      WHATSAPP_TOKEN: '',
+      WHATSAPP_PHONE_NUMBER_ID: '',
+      WHATSAPP_API_VERSION: '',
+      APP_URL: '',
+    });
+    expect(config.CORREO_MODO).toBe('fake');
+    expect(config.CORREO_SOLO_A).toBeUndefined();
+    expect(config.APP_URL).toBe('https://panel.example.com');
+  });
+
+  it.each([['RESEND_API_KEY'], ['CORREO_REMITENTE']])(
+    'CORREO_MODO=real sin %s no arranca',
+    (variable) => {
+      expect(() => cargarConfig({ ...CONFIG_MINIMA, ...RESEND, [variable]: undefined })).toThrow(
+        new RegExp(variable),
+      );
+    },
+  );
+
+  it.each([['WHATSAPP_TOKEN'], ['WHATSAPP_PHONE_NUMBER_ID'], ['WHATSAPP_API_VERSION']])(
+    'WHATSAPP_MODO=real sin %s no arranca',
+    (variable) => {
+      expect(() => cargarConfig({ ...CONFIG_MINIMA, ...WHATSAPP, [variable]: '' })).toThrow(
+        new RegExp(variable),
+      );
+    },
+  );
+
+  it('con todo configurado acepta el modo real', () => {
+    expect(
+      cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', ...RESEND, ...WHATSAPP }),
+    ).toMatchObject({ CORREO_MODO: 'real', WHATSAPP_MODO: 'real' });
+  });
+
+  it.each([
+    ['CORREO_MODO', RESEND],
+    ['WHATSAPP_MODO', WHATSAPP],
+  ])('en tests nunca se acepta %s=real', (variable, variables) => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, ...variables, NODE_ENV: 'test' })).toThrow(
+      new RegExp(variable),
+    );
+  });
+
+  it.each([
+    ['CORREO_MODO', 'apagado'],
+    ['WHATSAPP_MODO', 'consola'],
+    ['CORREO_REMITENTE', 'sin-arroba'],
+    ['CORREO_SOLO_A', 'no-es-correo'],
+    ['CORREO_SOLO_A', ' , '],
+    ['WHATSAPP_PHONE_NUMBER_ID', '12/34'],
+    ['WHATSAPP_API_VERSION', '23'],
+  ])('rechaza %s=%j', (variable, valor) => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, [variable]: valor })).toThrow(
+      new RegExp(variable),
+    );
+  });
+
+  it('el error de configuración no repite las claves', () => {
+    const intentar = () =>
+      cargarConfig({ ...CONFIG_MINIMA, ...RESEND, CORREO_REMITENTE: undefined });
+    expect(intentar).toThrow(ErrorConfiguracion);
+    expect(intentar).not.toThrow(/re_clave_de_prueba/);
+  });
+
+  it('lee CORREO_SOLO_A como lista, en minúsculas y sin espacios', () => {
+    expect(
+      cargarConfig({ ...CONFIG_MINIMA, CORREO_SOLO_A: ' Uno@Example.com , dos@example.com,' })
+        .CORREO_SOLO_A,
+    ).toEqual(['uno@example.com', 'dos@example.com']);
+  });
+});

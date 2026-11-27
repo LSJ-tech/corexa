@@ -1,0 +1,76 @@
+import type { NombrePlantilla } from '@corexa/shared';
+
+/**
+ * Mensajería (CLAUDE.md §13). La lógica de negocio usa `CanalMensajeria` y no sabe nada
+ * de Resend ni de Meta.
+ */
+export type NombreCanal = 'whatsapp' | 'correo';
+
+export interface MensajeSaliente {
+  /** Dirección de correo, o teléfono en E.164 ("+569..."). */
+  destino: string;
+  plantilla: NombrePlantilla;
+  variables: string[];
+  claveIdempotencia: string;
+}
+
+export type ResultadoEnvio =
+  { ok: true; proveedorId: string } | { ok: false; error: string; reintentable: boolean };
+
+export interface CanalMensajeria {
+  readonly canal: NombreCanal;
+  /** No lanza por fallas del proveedor: las devuelve en el resultado. */
+  enviar(mensaje: MensajeSaliente): Promise<ResultadoEnvio>;
+}
+
+export const ESPERA_MAXIMA_MS = 10_000;
+
+export type RespuestaProveedor =
+  { estado: number; datos: unknown } | { fallo: 'sin_tiempo' | 'sin_conexion' };
+
+/**
+ * POST con JSON a un proveedor, con plazo máximo. No devuelve el error original: podría
+ * llevar la clave o datos del destinatario a los registros.
+ */
+export async function publicarJson(peticion: {
+  fetch: typeof fetch;
+  url: string;
+  token: string;
+  cabeceras?: Record<string, string>;
+  cuerpo: unknown;
+  esperaMs?: number | undefined;
+}): Promise<RespuestaProveedor> {
+  const senal = AbortSignal.timeout(peticion.esperaMs ?? ESPERA_MAXIMA_MS);
+  try {
+    const respuesta = await peticion.fetch(peticion.url, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${peticion.token}`,
+        'content-type': 'application/json',
+        ...peticion.cabeceras,
+      },
+      body: JSON.stringify(peticion.cuerpo),
+      signal: senal,
+    });
+    const datos: unknown = await respuesta.json().catch(() => null);
+    return { estado: respuesta.status, datos };
+  } catch {
+    return { fallo: senal.aborted ? 'sin_tiempo' : 'sin_conexion' };
+  }
+}
+
+/** Lee una propiedad de una respuesta cuyo formato no está garantizado. */
+export function propiedad(valor: unknown, nombre: string): unknown {
+  return typeof valor === 'object' && valor !== null
+    ? (valor as Record<string, unknown>)[nombre]
+    : undefined;
+}
+
+export function esExito(estado: number): boolean {
+  return estado >= 200 && estado < 300;
+}
+
+/** Límite de envíos o caída del proveedor: se puede repetir sin cambiar nada. */
+export function esEstadoTransitorio(estado: number): boolean {
+  return estado === 429 || estado >= 500;
+}
