@@ -32,7 +32,11 @@ export default defineConfig({
   },
   projects: [
     { name: 'escritorio', use: { ...devices['Desktop Chrome'] }, testIgnore: /celular/ },
-    { name: 'celular', use: { ...devices['Pixel 7'] }, testMatch: /(celular|sprint-2)\.spec/ },
+    {
+      name: 'celular',
+      use: { ...devices['Pixel 7'] },
+      testMatch: /(celular|sprint-2|sprint-3)\.spec/,
+    },
   ],
   webServer: [
     {
@@ -48,6 +52,9 @@ export default defineConfig({
         DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
         JWT_ACCESS_SECRET: 'secreto-solo-para-los-tests-e2e-de-corexa',
         CORS_ORIGINS: URL_PANEL,
+        // Nunca se envía nada real, aunque el .env local diga otra cosa.
+        CORREO_MODO: 'fake',
+        WHATSAPP_MODO: 'fake',
       },
     },
     {

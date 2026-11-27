@@ -179,6 +179,25 @@ export function limpiarSecretosDeArranque(env: NodeJS.ProcessEnv = process.env):
   for (const variable of SECRETOS_DE_ARRANQUE) Reflect.deleteProperty(env, variable);
 }
 
+/**
+ * Configuraciones de correo que arrancan igual pero conviene ver en el log. Sin direcciones:
+ * los logs no guardan datos personales.
+ */
+export function advertenciasDeMensajeria(config: Config): string[] {
+  if (config.NODE_ENV === 'production' && config.CORREO_MODO === 'fake') {
+    return [
+      'CORREO_MODO=fake en producción: no sale ningún correo (ni el de recuperación de ' +
+        'contraseña) y los avisos quedan registrados como enviados.',
+    ];
+  }
+  if (config.CORREO_MODO === 'real' && config.CORREO_SOLO_A === undefined) {
+    return [
+      'CORREO_MODO=real sin CORREO_SOLO_A: se envía correo a cualquier dirección registrada.',
+    ];
+  }
+  return [];
+}
+
 function sinOpcionalesVacias(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const copia = { ...env };
   for (const variable of VARIABLES_OPCIONALES) {

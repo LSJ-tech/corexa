@@ -170,6 +170,21 @@ describe('mensajería y APP_URL', () => {
     expect(config.CORREO_SOLO_A).toBeUndefined();
   });
 
+  it('con las variables de render.yaml y las secretas sin valor, arranca sin enviar', () => {
+    const config = cargarConfig({
+      ...CONFIG_MINIMA,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://corexa.devquad.cl',
+      APP_URL: 'https://corexa.devquad.cl',
+      CORREO_REMITENTE: 'COREXA Gym <avisos@devquad.cl>',
+      WHATSAPP_MODO: 'apagado',
+      CORREO_MODO: '',
+      RESEND_API_KEY: '',
+      CORREO_SOLO_A: '',
+    });
+    expect(config).toMatchObject({ CORREO_MODO: 'fake', WHATSAPP_MODO: 'apagado' });
+  });
+
   it('fuera de producción ambos canales son fake y APP_URL es el panel local', () => {
     expect(cargarConfig({ ...CONFIG_MINIMA, CORS_ORIGINS: undefined })).toMatchObject({
       CORREO_MODO: 'fake',

@@ -2,7 +2,7 @@
 
 ERP SaaS para gimnasios pequeños y medianos en Chile: socios, membresías, pagos y cobranza, con recordatorios automáticos. Es el primer producto de la plataforma **COREXA**.
 
-> Estado: Sprints 1A, 1B y 2 terminados. Base segura (multi-tenant con RLS, autenticación), panel para gestionar gimnasios, usuarios, planes y socios, importación desde Excel, pagos y WhatsApp manual. Siguen los recordatorios automáticos (Sprint 3). Detalle en la sección "Estado del proyecto" de [CLAUDE.md](CLAUDE.md).
+> Estado: Sprints 1A, 1B, 2 y 3 terminados. Base segura (multi-tenant con RLS, autenticación), panel para gestionar gimnasios, usuarios, planes y socios, importación desde Excel, pagos, WhatsApp manual, recordatorios de cobranza (con la tarea diaria sin activar en la demo), lista de morosos y recuperación de contraseña. El Sprint 4 espera aprobación. Detalle en la sección "Estado del proyecto" de [CLAUDE.md](CLAUDE.md).
 
 ## Cómo usarlo en tu computador
 
@@ -18,6 +18,9 @@ Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contr
 - **Dashboard:** ver cuántos socios están al día, por vencer, vencidos, morosos o congelados.
 - **Socios:** buscar por nombre, RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
 - **Pagos:** en la ficha del socio, registrar un pago, ver el historial y (admin) anular el último.
+- **Morosos:** quién pasó los días de gracia, cuánto lleva, la renovación pendiente y el último aviso.
+- **Configuración** (admin): días de aviso y de gracia del gimnasio.
+- **Olvidé mi contraseña** (en el login): enlace por correo para elegir una nueva.
 - **Importar socios** (admin): cargar los socios desde un Excel.
 - **WhatsApp:** en la ficha de un socio vencido o moroso, abrir el mensaje listo para enviar.
 - **Planes:** crear y editar planes (precio y duración). El staff solo los ve.
@@ -135,15 +138,17 @@ Las políticas, los permisos y las restricciones que Prisma no modela (CHECK y e
 
 ## Autenticación
 
-| Método | Ruta                        | Acceso                                        | Qué hace                                                               |
-| ------ | --------------------------- | --------------------------------------------- | ---------------------------------------------------------------------- |
-| GET    | `/salud`                    | Pública                                       | La API responde                                                        |
-| GET    | `/salud/lista`              | Pública                                       | La API y la base de datos responden                                    |
-| POST   | `/v1/auth/login`            | Pública (10 intentos cada 15 min por IP)      | Entrega el access token y deja el refresh token en una cookie HttpOnly |
-| POST   | `/v1/auth/refresh`          | Cookie + `Origin` permitido                   | Rota el refresh token y entrega un access token nuevo                  |
-| POST   | `/v1/auth/logout`           | Cookie + `Origin` permitido                   | Cierra la sesión (responde 204 aunque no haya sesión)                  |
-| POST   | `/v1/auth/cambiar-password` | Con sesión, aunque la contraseña sea temporal | Cambia la contraseña y cierra las sesiones de otros dispositivos       |
-| GET    | `/v1/auth/yo`               | Con sesión, aunque la contraseña sea temporal | Datos del usuario y de su gimnasio                                     |
+| Método | Ruta                            | Acceso                                        | Qué hace                                                               |
+| ------ | ------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------- |
+| GET    | `/salud`                        | Pública                                       | La API responde                                                        |
+| GET    | `/salud/lista`                  | Pública                                       | La API y la base de datos responden                                    |
+| POST   | `/v1/auth/login`                | Pública (10 intentos cada 15 min por IP)      | Entrega el access token y deja el refresh token en una cookie HttpOnly |
+| POST   | `/v1/auth/refresh`              | Cookie + `Origin` permitido                   | Rota el refresh token y entrega un access token nuevo                  |
+| POST   | `/v1/auth/logout`               | Cookie + `Origin` permitido                   | Cierra la sesión (responde 204 aunque no haya sesión)                  |
+| POST   | `/v1/auth/olvide-password`      | Pública (3 por hora por IP y por correo)      | Pide el enlace de recuperación; la respuesta es siempre la misma       |
+| POST   | `/v1/auth/restablecer-password` | Pública (10 cada 15 min por IP)               | Cambia la contraseña con el token del enlace                           |
+| POST   | `/v1/auth/cambiar-password`     | Con sesión, aunque la contraseña sea temporal | Cambia la contraseña y cierra las sesiones de otros dispositivos       |
+| GET    | `/v1/auth/yo`                   | Con sesión, aunque la contraseña sea temporal | Datos del usuario y de su gimnasio                                     |
 
 - **Access token:** JWT HS256 de 15 minutos. Contiene solo los ids de usuario, gimnasio y familia de sesión, y el rol. El panel lo guarda en memoria, nunca en `localStorage`, y lo envía en `Authorization: Bearer`.
 - **Refresh token:** valor aleatorio de 256 bits. En la base se guarda solo su SHA-256. Viaja en la cookie `corexa_rt` (`__Secure-corexa_rt` en producción): HttpOnly, SameSite=Strict, ruta `/v1/auth`. Se rota en cada uso. Si se vuelve a usar un token ya rotado (posible robo), se revocan todas las sesiones de esa familia y queda en la auditoría.
@@ -175,6 +180,8 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 | POST / PUT       | `/v1/planes`, `/:id`             | admin         | Crea o edita un plan                                          |
 | GET              | `/v1/socios`                     | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación     |
 | GET / POST / PUT | `/v1/socios`, `/:id`             | admin y staff | Ficha, alta con membresía inicial y edición                   |
+| GET              | `/v1/morosos`                    | admin y staff | Socios morosos, 50 por página, con su último aviso            |
+| GET / PATCH      | `/v1/configuracion`              | admin         | Días de aviso y de gracia                                     |
 | GET              | `/v1/dashboard`                  | admin y staff | Socios activos por estado de cobranza                         |
 | GET / POST       | `/v1/socios/:id/pagos`           | admin y staff | Historial de pagos / registra un pago                         |
 | POST             | `/v1/pagos/:id/anular`           | admin         | Anula el último pago válido de la membresía                   |
@@ -231,7 +238,91 @@ Ejemplos de anulación en [la política aprobada](docs/superpowers/specs/2026-11
 
 ## WhatsApp manual
 
-Respaldo mientras no haya envío automático. En la ficha aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
+Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
+
+## Morosos y configuración
+
+**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, plan, vencimiento, días de atraso, renovación pendiente (precio vigente del plan, no una deuda acumulada), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo), **Registrar pago** y el botón de WhatsApp manual.
+
+**Configuración** (solo admin) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
+
+## Recuperación de contraseña
+
+1. En el login, **Olvidé mi contraseña** pide el correo. La respuesta es siempre "Si el correo está registrado, te enviamos un enlace", exista o no la cuenta. Hasta 3 solicitudes por hora por IP y por correo.
+2. Llega un enlace `APP_URL/restablecer#token=…`, que vence en 30 minutos y sirve una sola vez. La base guarda solo el SHA-256 del token, y el token viaja en el fragmento de la dirección, que no llega a los servidores.
+3. Al cambiar la contraseña se cierran todas las sesiones de la cuenta.
+
+Un enlace deja de servir si se pide otro, o si cambian la contraseña, el correo o el estado de la cuenta o de su gimnasio.
+
+**En local** el correo es simulado (`CORREO_MODO=fake`): no se envía nada y el enlace no se puede leer, porque tampoco se registra en los logs. El recorrido completo se prueba en [apps/admin/e2e/sprint-3.spec.ts](apps/admin/e2e/sprint-3.spec.ts), que crea el enlace directamente en `corexa_test`. Para recibir el correo de verdad hace falta Resend (abajo).
+
+## Recordatorios y mensajería
+
+| Aviso           | Cuándo                                                       | Límite                                    |
+| --------------- | ------------------------------------------------------------ | ----------------------------------------- |
+| `preventivo`    | Primer día "por vencer"                                      | Uno por ciclo                             |
+| `vencido`       | Día siguiente al vencimiento (se recupera durante la gracia) | Uno por ciclo                             |
+| `moroso`        | Primer día moroso y luego cada 7 días                        | 3 por ciclo que hayan podido llegar       |
+| `pago_recibido` | Al registrar un pago (no depende de la tarea diaria)         | Uno por pago; si falla, el pago no cambia |
+
+Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, correo si lo autorizó. Sin un canal autorizado y disponible queda `omitido` con el motivo.
+
+- **Resultado incierto** (el proveedor no respondió, error 5xx o envío abandonado): el aviso pudo haber llegado, así que cuenta dentro de los 3 de moroso. Si WhatsApp queda incierto y se envía el respaldo por correo, el socio puede recibirlo dos veces.
+- **Reintentos:** hasta 3 intentos, pero con el cron de 11:00 a 15:00 UTC en la práctica hay uno solo. Por WhatsApp solo se reintenta el límite de envíos (429).
+
+### Modos por canal
+
+| Variable        | Valores                        | Si no se define o queda vacía                         |
+| --------------- | ------------------------------ | ----------------------------------------------------- |
+| `CORREO_MODO`   | `fake`, `real`                 | `fake`                                                |
+| `WHATSAPP_MODO` | `fake`, `real`, `apagado`      | `fake`; con `NODE_ENV=production`, `apagado`          |
+| `CORREO_SOLO_A` | Direcciones separadas por coma | **Sin protección:** sale correo a cualquier dirección |
+
+- `fake` no envía nada ni pide credenciales. **Los avisos quedan registrados como enviados** y gastan los límites del ciclo, aunque nadie los reciba.
+- `real` exige todas las variables de su canal o la API no arranca. En tests nunca se acepta.
+- `apagado` (WhatsApp): se intenta por correo si el socio lo autorizó; si no, queda omitido ("WhatsApp no configurado").
+- `CORREO_SOLO_A`: si está definida, solo salen correos a esas direcciones (tampoco el de recuperación a otras). Los avisos a las demás quedan omitidos ("fuera de la lista de prueba"). **Si está vacía no protege nada.**
+
+La API avisa en el log al arrancar si en producción `CORREO_MODO` es `fake`, o es `real` sin `CORREO_SOLO_A`.
+
+### Tarea de recordatorios
+
+```bash
+pnpm --filter @corexa/api job:recordatorios   # local, con las variables de .env
+cd apps/api && node --env-file=../../.env dist/jobs/recordatorios.js   # compilada, tras pnpm build
+```
+
+Se ejecuta una vez y termina (código 1 si hubo fallas internas). Solo envía entre las **09:00 y las 20:59 de Chile**; fuera de esa ventana registra la ejecución y no envía. Repetirla el mismo día no envía nada nuevo y dos a la vez no duplican. Cada ejecución queda en `ejecuciones_job` y el log es una línea JSON por evento, sin datos personales. Antes de correrla contra una base con datos, revisa que los modos de `.env` sean los que quieres (el primer evento, `job_iniciado`, los muestra).
+
+**En la demo no está activada** (los Cron Jobs de Render son de pago): no salen avisos preventivos, de vencido ni de moroso. Sí salen `pago_recibido` y el correo de recuperación (con `CORREO_MODO=real`). Para activarla, crear en Render un Cron Job:
+
+- Mismo repositorio, región y `buildCommand` que `corexa-api`.
+- Horario: `0 11-15 * * *` (cada hora de 11:00 a 15:00 UTC; cubre el horario de verano y el de invierno de Chile).
+- Comando: `cd apps/api && NODE_ENV=production node dist/jobs/recordatorios.js`. `NODE_ENV` va en el comando para que la instalación conserve las dependencias de desarrollo que usa el build.
+- Las mismas variables que `corexa-api`, con los mismos valores: `DATABASE_MIGRATION_URL`, `DATABASE_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS`, `APP_URL`, `CORREO_MODO`, `CORREO_REMITENTE`, `RESEND_API_KEY`, `CORREO_SOLO_A` y `WHATSAPP_MODO` (y las de WhatsApp cuando existan). Las que generó Render se copian del servicio, no se generan de nuevo.
+- La tarea no prepara roles ni migra: la API debe haber arrancado antes con la misma versión.
+
+### Configurar Resend (correo)
+
+1. En [Resend](https://resend.com), verificar el dominio del remitente (`devquad.cl` ya está verificado) y crear una clave de API solo de envío.
+2. En Render → `corexa-api` → Environment: `RESEND_API_KEY` (la clave), `CORREO_SOLO_A` (tu correo, mientras sea una demo) y `CORREO_MODO=real`. `APP_URL` y `CORREO_REMITENTE` vienen de [render.yaml](render.yaml). Como el Blueprint ya existe, Render no pide las variables `sync: false`: se agregan a mano.
+3. Guardar, esperar el despliegue y pedir un enlace de recuperación con una cuenta cuyo correo esté en `CORREO_SOLO_A`.
+
+La clave nunca va al repositorio, a un chat ni a un log.
+
+### Configurar WhatsApp (Meta)
+
+1. Crear una cuenta de WhatsApp Business en Meta, una app con la Cloud API y un número de envío; obtener un token permanente, el `Phone number ID` y la versión de la API (forma `v23.0`).
+2. Crear estas plantillas con categoría **utility** e idioma **es**, con el nombre y el orden de variables exactos, y esperar a que Meta las **apruebe**:
+
+| Nombre                | Texto                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `aviso_vencimiento`   | Hola {{1}}, tu plan en {{2}} vence el {{3}}. Puedes renovarlo en recepción. ¡Te esperamos!                             |
+| `plan_vencido`        | Hola {{1}}, tu plan en {{2}} venció el {{3}}. Renuévalo para seguir entrenando sin problemas.                          |
+| `recordatorio_moroso` | Hola {{1}}, en {{2}} tenemos pendiente la renovación de tu plan, vencido el {{3}}. Si ya pagaste, ignora este mensaje. |
+| `pago_recibido`       | Hola {{1}}, recibimos tu pago de {{2}}. Tu plan queda vigente hasta el {{3}}. ¡Gracias!                                |
+
+3. Solo entonces definir `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` y `WHATSAPP_MODO=real`. **El sistema no verifica que las plantillas existan ni que estén aprobadas:** si no lo están, los envíos fallan. La integración se probó solo con respuestas simuladas, nunca contra Meta.
 
 ## Panel
 
@@ -261,6 +352,8 @@ La demo vive en `https://corexa.devquad.cl` (panel) y `https://api.corexa.devqua
 4. El servidor reemplaza al script (`exec`, con `NODE_ENV=production`) y se conecta como `corexa_app`: si falta `DATABASE_URL`, la arma desde la URL de migraciones. Apenas lee la configuración, borra de su entorno la URL del dueño y las claves de arranque. Igual que en local, se niega a arrancar si su rol puede saltarse RLS.
 
 **Despliegues siguientes:** automáticos con cada push a `main`, solo cuando el CI queda en verde (`autoDeployTrigger: checksPass`). La API se vuelve a desplegar solo con cambios en `apps/api` o `packages`, y el panel solo con cambios en `apps/admin` o `packages`.
+
+**Mensajería en la demo:** WhatsApp apagado, correo simulado hasta [configurar Resend](#configurar-resend-correo) y [tarea de recordatorios](#tarea-de-recordatorios) sin activar.
 
 **Limitaciones del plan gratis** (es una demo, no producción):
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type { Config } from './config/env.js';
+import { advertenciasDeMensajeria, type Config } from './config/env.js';
 import type { ClienteBD } from './lib/db/index.js';
 import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
 import { crearSegundoPlano, type SegundoPlano } from './lib/segundo-plano.js';
@@ -53,6 +53,8 @@ export async function construirAppBase({
     // con 0 no se confía en ninguno y la IP es la de la conexión.
     trustProxy: (_direccion: string, salto: number) => salto < config.TRUST_PROXY,
   });
+
+  for (const advertencia of advertenciasDeMensajeria(config)) app.log.warn(advertencia);
 
   configurarZod(app);
   registrarManejoErrores(app);

@@ -8,7 +8,7 @@ import {
 } from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
 import writeXlsxFile from 'write-excel-file/node';
-import { entrarComoAdmin } from './datos';
+import { entrarComoAdmin, irAlMenu } from './datos';
 
 /** Corre en escritorio y en celular, contra la misma base: los datos cambian cada vez. */
 
@@ -41,16 +41,6 @@ function planilla(filas: string[][]): Promise<Buffer> {
   return writeXlsxFile(
     [ENCABEZADOS, ...filas].map((fila) => fila.map((value) => ({ value }))),
   ).toBuffer();
-}
-
-/** En celular el menú está cerrado: primero se abre. */
-async function irAlMenu(page: Page, enlace: string): Promise<void> {
-  const abrir = page.getByRole('button', { name: 'Abrir menú' });
-  if (await abrir.isVisible()) await abrir.click();
-  await page
-    .getByRole('navigation', { name: 'Principal' })
-    .getByRole('link', { name: enlace, exact: true })
-    .click();
 }
 
 /** El valor que la ficha muestra bajo una etiqueta. */

@@ -110,3 +110,49 @@ describe('logs', () => {
     expect(logs).not.toContain('refresh-secreto-de-prueba');
   });
 });
+
+describe('aviso de mensajería al arrancar', () => {
+  const REAL = {
+    CORREO_MODO: 'real',
+    RESEND_API_KEY: 're_clave_de_prueba',
+    CORREO_REMITENTE: 'COREXA Gym <avisos@example.com>',
+  };
+
+  async function avisosDe(env: Record<string, string>): Promise<string[]> {
+    lineasLog.length = 0;
+    app = await construirAppBase({
+      config: cargarConfig({ ...CONFIG_MINIMA, LOG_LEVEL: 'warn', ...env }),
+      destinoLogs: { write: (linea) => lineasLog.push(linea) },
+    });
+    return lineasLog.map((linea) => (JSON.parse(linea) as { msg: string }).msg);
+  }
+
+  it('en producción con el correo simulado avisa que no sale nada', async () => {
+    const avisos = await avisosDe({ NODE_ENV: 'production', CORREO_MODO: '' });
+
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain('CORREO_MODO=fake');
+  });
+
+  it('en producción con correo real y sin CORREO_SOLO_A avisa que no hay protección', async () => {
+    const avisos = await avisosDe({ NODE_ENV: 'production', ...REAL });
+
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain('CORREO_SOLO_A');
+  });
+
+  it('con CORREO_SOLO_A no avisa, y ninguna dirección llega a los logs', async () => {
+    const avisos = await avisosDe({
+      NODE_ENV: 'production',
+      ...REAL,
+      CORREO_SOLO_A: 'duenio@example.com',
+    });
+
+    expect(avisos).toEqual([]);
+    expect(lineasLog.join('')).not.toContain('@example.com');
+  });
+
+  it('fuera de producción el correo simulado no se advierte', async () => {
+    await expect(avisosDe({ NODE_ENV: 'development' })).resolves.toEqual([]);
+  });
+});

@@ -28,3 +28,13 @@ export async function entrarComoAdmin(page: Page): Promise<void> {
   await entrar(page, ADMIN_COSMOS);
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 }
+
+/** En celular el menú está cerrado: primero se abre. */
+export async function irAlMenu(page: Page, enlace: string): Promise<void> {
+  const abrir = page.getByRole('button', { name: 'Abrir menú' });
+  if (await abrir.isVisible()) await abrir.click();
+  await page
+    .getByRole('navigation', { name: 'Principal' })
+    .getByRole('link', { name: enlace, exact: true })
+    .click();
+}

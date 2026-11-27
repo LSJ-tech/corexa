@@ -58,6 +58,21 @@ services:
         value: '1'
       - key: HOST
         value: 0.0.0.0
+      # Mensajería (README → Mensajería). Sin valor, CORREO_MODO es "fake": no se envía nada.
+      # Con el Blueprint ya creado, Render no pide las variables "sync: false": se agregan a mano.
+      - key: APP_URL
+        value: https://corexa.devquad.cl
+      - key: CORREO_REMITENTE
+        value: 'COREXA Gym <avisos@devquad.cl>'
+      - key: CORREO_MODO
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: CORREO_SOLO_A
+        sync: false
+      - key: WHATSAPP_MODO
+        value: apagado
+      # Sin Cron Job de recordatorios: en Render es de pago (README → Tarea de recordatorios).
 
   - type: web
     name: corexa-admin

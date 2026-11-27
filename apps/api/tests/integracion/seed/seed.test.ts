@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   calcularEstadoCobranza,
@@ -255,6 +256,31 @@ describe('seed de desarrollo', () => {
     await sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY });
     await expect(
       migrador.prisma.recordatorio.count({ where: { gimnasioId: { in: ids } } }),
+    ).resolves.toBe(0);
+  }, 120_000);
+
+  it('se puede volver a sembrar con enlaces de recuperación pendientes y usados', async () => {
+    const emails = [SUPERADMIN.email, ...GIMNASIOS.map((g) => g.admin.email)];
+    const usuarios = await migrador.prisma.usuario.findMany({ where: { email: { in: emails } } });
+    const expiraEn = new Date(Date.now() + 30 * 60_000);
+    await migrador.prisma.tokenRecuperacion.createMany({
+      data: usuarios.flatMap((usuario) =>
+        [null, new Date()].map((usadoEn) => ({
+          usuarioId: usuario.id,
+          tokenHash: randomBytes(32).toString('hex'),
+          expiraEn,
+          usadoEn,
+        })),
+      ),
+    });
+
+    await sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY });
+
+    // Los de los gimnasios se borran; el del superadmin pendiente queda sin efecto.
+    await expect(
+      migrador.prisma.tokenRecuperacion.count({
+        where: { usuarioId: { in: usuarios.map((u) => u.id) }, usadoEn: null },
+      }),
     ).resolves.toBe(0);
   }, 120_000);
 

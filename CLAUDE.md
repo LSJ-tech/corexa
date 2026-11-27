@@ -419,7 +419,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Panel: login, cambio de contraseña obligatorio, menú por rol, dashboard, socios, planes, usuarios y gimnasios. Mobile-first, con estados de carga, vacío y error, avisos y confirmación para desactivar.
   - E2E (Playwright, escritorio y celular): login, crear plan, crear socio y buscarlo; contraseña temporal; errores de formulario.
   - Pendientes del 1B: logotipos oficiales (`brand/*.svg`) y, con ellos, los íconos de la PWA; aprobar la propuesta visual (sección 9 de docs/marca.md).
-- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo; autenticación (`apps/api/src/modules/auth`, `apps/api/src/plugins`); gestión de gimnasios, usuarios, planes y socios, pagos e importaciones (`apps/api/src/modules`); panel de administración (`apps/admin`).
+- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo; autenticación (`apps/api/src/modules/auth`, `apps/api/src/plugins`); gestión de gimnasios, usuarios, planes y socios, pagos, importaciones, mensajería, recordatorios, morosos y configuración (`apps/api/src/modules`); tarea programada (`apps/api/src/jobs`); panel de administración (`apps/admin`).
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
   - Docker Desktop para desarrollo; el contenedor de PostgreSQL usa el puerto 5433 (el 5432 lo ocupa un PostgreSQL local).
@@ -471,7 +471,23 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Negocio: al crear un socio la membresía inicial es obligatoria (plan activo y fecha de inicio; vencimiento = inicio + duración). La búsqueda no ignora tildes. "Renovación pendiente" (precio vigente del plan) se muestra para por vencer, vencido y moroso. El admin solo edita y desactiva usuarios staff, no puede desactivarse a sí mismo y no cambia roles. Los usuarios nuevos se crean como staff. Un gimnasio nuevo parte con 3 días de aviso y 5 de gracia.
   - Seguridad: superadmin con la variable de contexto `app.superadmin` (solo en sus rutas) más el gimnasio explícito para crear y cambiar estado. Funciones `revocar_sesiones_de_usuario` y `revocar_sesiones_del_gimnasio`, acotadas al gimnasio del contexto. El panel solo recibe variables `NEXT_PUBLIC_`.
   - Los E2E no resetean `corexa_test`: aplican migraciones y el seed, que es idempotente.
-- **Sprint 3: en diseño (2026-11-27).** Decisiones y propuestas en `docs/superpowers/specs/2026-11-27-sprint-3-diseno.md`: correo real con Resend, WhatsApp sin activar, tarea de recordatorios programada pero sin activar. El usuario autorizó commit y push de cada paso probado durante el Sprint 3.
+- **Sprint 3: terminado el 2026-11-27, pendiente de la aprobación del usuario.** Diseño aprobado en `docs/superpowers/specs/2026-11-27-sprint-3-diseno.md`, plan en `docs/superpowers/plans/2026-11-27-sprint-3.md`. El usuario autorizó commit y push de cada paso probado durante el Sprint 3.
+  - Entregado: mensajería por canal (Resend, WhatsApp Cloud API y simulada), tarea de recordatorios sin duplicados, aviso de pago recibido, recuperación de contraseña, lista de morosos y configuración de días de aviso y gracia.
+  - Verificado en local: lint, typecheck, build, 385 tests unitarios, 322 de integración (migraciones desde cero), 8 E2E (escritorio y celular, repetidos dos veces seguidas) y `db:drift` sin diferencias. `format:check` solo falla en `apps/socios/tsconfig.json`, modificado en local antes de este sprint y sin commitear. La tarea se ejecutó a mano en `corexa` en modo fake: la primera corrida del día generó 22 avisos y las siguientes ninguno; la versión compilada (`dist/jobs/recordatorios.js`) también corre. Falta el CI del último commit.
+  - No probado: envío real por Resend ni por Meta, el Cron Job en Render y un lector de pantalla real.
+  - En la demo: la tarea queda sin activar y sin Cron Job en `render.yaml`; WhatsApp apagado; el correo queda simulado hasta que el usuario ponga `CORREO_MODO=real`, `RESEND_API_KEY` y `CORREO_SOLO_A` en Render a mano (README → Configurar Resend).
+- **Decisiones del Sprint 3:**
+  - Un modo por canal (`CORREO_MODO`, `WHATSAPP_MODO`) en vez de `MENSAJERIA_MODO`. `APP_URL`, si falta, es el primer origen de `CORS_ORIGINS`.
+  - Un aviso moroso con resultado incierto (sin respuesta, 5xx o envío abandonado) cuenta dentro de los 3 del ciclo: pudo haber llegado.
+  - Con el cron de 11:00 a 15:00 UTC y el plazo de 23 horas hay en la práctica un solo reintento. Se acepta.
+  - Si WhatsApp queda incierto y se envía el respaldo por correo, el socio puede recibir el aviso dos veces (lo pide §12.6).
+  - Con `CORREO_MODO=fake` los avisos se registran como enviados y gastan los límites del ciclo. La API lo advierte en el log en producción, igual que `real` sin `CORREO_SOLO_A` (vacía = sin protección).
+  - La configuración del gimnasio se guarda con una función `SECURITY DEFINER` limitada a `dias_aviso` y `dias_gracia` del gimnasio del contexto; el rol admin lo exige la API.
+  - Los enlaces de recuperación dejan de servir si se pide otro o si cambian la contraseña, el correo o el estado de la cuenta o del gimnasio.
+  - Restablecer la contraseña está limitado a 10 intentos cada 15 minutos por IP; pedir el enlace, a 3 por hora por IP y por correo (un tercero puede agotar las de otra persona durante una hora). El superadmin también puede recuperar.
+  - La lista de morosos excluye a los socios inactivos y muestra el último aviso de cualquier tipo y estado.
+  - Las plantillas de Meta deben estar aprobadas antes de `WHATSAPP_MODO=real`: el sistema no lo verifica.
+  - El E2E de recuperación crea el enlace en `corexa_test` con la función de la base; no hay rutas de prueba en la API.
 - **Sprint 2: terminado el 2026-11-27.** Política de importación, reglas de pago y estrategia de anulación aprobadas por el usuario: `docs/superpowers/specs/2026-11-27-sprint-2-politicas.md`. Plan en `docs/superpowers/plans/2026-11-27-sprint-2.md`. Aprobado por el usuario el 2026-11-27.
   - Entregado: importación de socios desde Excel (plantilla, vista previa, confirmación, solo admin), tablas `pagos` e `importaciones` con RLS, registro, historial y anulación de pagos, listado de socios ampliado y WhatsApp manual en la ficha.
   - Verificado en local: lint, typecheck, build, 280 tests unitarios, 186 de integración (migraciones desde cero), 6 E2E (escritorio y celular) y `db:drift` sin diferencias. CI y Quality Gate de SonarCloud en verde; publicado en la demo el 2026-11-27 con un despliegue manual. El proyecto de SonarCloud es privado (estaba público y el usuario lo cerró); `.sonarcloud.properties` declara las pruebas y excluye las migraciones, y el CI genera sus claves al azar. Render (`checksPass`) no despliega si falla cualquier check del commit. Quedan 37 avisos de SonarCloud sin revisar.
@@ -505,4 +521,10 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Probar la importación con el Excel real de Cosmos, porque puede chocar con los límites: fila 20.000, columna 100 y 10 MB descomprimidos (valen para todas las hojas y para rangos con formato), y celdas de hasta 1.000 caracteres (solo en las filas que se leen, las de la primera hoja).
   - Idempotencia real en el registro de pagos (el aviso de pago con la misma fecha cubre el reenvío, pero dos llamadas confirmadas crean dos pagos).
   - Trigger en la base que impida revertir una anulación (hoy lo impide solo la API).
-- **Próximos pasos:** aprobar el diseño del Sprint 3 e implementarlo. No iniciar el Sprint 4 sin aprobación del usuario. En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.
+  - Activar el Cron Job de recordatorios (plan de pago de Render).
+  - Verificar en Meta el estado de las plantillas antes de enviar y probar la integración real de WhatsApp.
+  - Avisos: si WhatsApp responde 429 y el correo falla en forma definitiva, el aviso se pierde; el respaldo no vuelve a revisar la ventana horaria; `pago_recibido` pendiente no vence.
+  - Cerrar como fallida una `ejecuciones_job` que quedó `en_curso` porque el proceso murió, y limpiar las ejecuciones antiguas.
+  - Panel: foco y anuncio al restablecer y al paginar morosos; mensaje propio para el staff que abre `/configuracion` (hoy ve un 403 con "Reintentar"); tests de las pantallas nuevas más allá del E2E.
+  - Revisar los avisos de SonarCloud pendientes.
+- **Próximos pasos:** el usuario revisa y aprueba el Sprint 3, y configura Resend en Render. No iniciar el Sprint 4 sin su aprobación.
