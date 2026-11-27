@@ -12,6 +12,8 @@ export const esquemaRegistrarPago = z.strictObject({
     .string()
     .trim()
     .max(120, { error: 'La referencia es demasiado larga.' })
+    // En blanco es lo mismo que no tener referencia.
+    .transform((texto) => (texto === '' ? null : texto))
     .nullable()
     .default(null),
 });
