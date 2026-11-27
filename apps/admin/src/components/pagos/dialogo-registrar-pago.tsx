@@ -25,13 +25,21 @@ import { Boton } from '@/components/ui/boton';
 import { Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario, ErrorCarga } from '@/components/ui/estados';
-import { pedir } from '@/lib/api';
+import { ErrorApi, pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
 /** Respuesta de registrar y de anular un pago. */
 export const respuestaPago = z.object({ pago: esquemaPago, socio: esquemaSocioDetalle });
 export type RespuestaPago = z.infer<typeof respuestaPago>;
+
+/**
+ * La API pudo haber guardado el cambio aunque aquí se vea un error: sin conexión, error
+ * del servidor o una respuesta que no se pudo leer.
+ */
+export function resultadoIncierto(causa: unknown): boolean {
+  return !(causa instanceof ErrorApi) || causa.estado === 0 || causa.estado >= 500;
+}
 
 type Membresia = NonNullable<SocioDetalle['membresia']>;
 
@@ -41,6 +49,7 @@ interface PropsFormularioPago {
   enviando: boolean;
   alCambiarEnvio: (enviando: boolean) => void;
   alRegistrar: (respuesta: RespuestaPago) => void;
+  alFallar: () => void;
   alCancelar: () => void;
 }
 
@@ -50,6 +59,7 @@ function FormularioPago({
   enviando,
   alCambiarEnvio,
   alRegistrar,
+  alFallar,
   alCancelar,
 }: Readonly<PropsFormularioPago>) {
   const hoy = hoyEnChile();
@@ -79,7 +89,8 @@ function FormularioPago({
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (enCurso.current) return;
+    // Sin la duración no se ve el nuevo vencimiento: no se confirma a ciegas.
+    if (enCurso.current || duracionDias === undefined) return;
     setGeneral(null);
     const resultado = validar(esquemaRegistrarPago, {
       monto: parsearPesos(monto) ?? Number.NaN,
@@ -115,7 +126,12 @@ function FormularioPago({
     } catch (causa) {
       const { campos, general: mensaje } = erroresDeApi(causa);
       setErrores(campos);
-      setGeneral(mensaje);
+      setGeneral(
+        resultadoIncierto(causa)
+          ? 'No pudimos confirmar si el pago quedó registrado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
+          : mensaje,
+      );
+      alFallar();
       enCurso.current = false;
       alCambiarEnvio(false);
     }
@@ -186,7 +202,7 @@ function FormularioPago({
         <Boton variante="secundario" disabled={enviando} onClick={alCancelar}>
           Cancelar
         </Boton>
-        <Boton type="submit" cargando={enviando}>
+        <Boton type="submit" cargando={enviando} disabled={duracionDias === undefined}>
           Confirmar pago
         </Boton>
       </div>
@@ -199,6 +215,8 @@ interface PropsDialogoRegistrar {
   socio: SocioDetalle;
   alCerrar: () => void;
   alRegistrar: (respuesta: RespuestaPago) => void;
+  /** El registro falló: la ficha y el historial pueden haber cambiado. */
+  alFallar: () => void;
 }
 
 export function DialogoRegistrarPago({
@@ -206,17 +224,29 @@ export function DialogoRegistrarPago({
   socio,
   alCerrar,
   alRegistrar,
+  alFallar,
 }: Readonly<PropsDialogoRegistrar>) {
   const [enviando, setEnviando] = useState(false);
   return (
     <Dialogo abierto={abierto} titulo="Registrar pago" alCerrar={alCerrar} bloqueado={enviando}>
-      {socio.membresia !== null && (
+      {socio.membresia === null ? (
+        // Puede pasar al refrescar la ficha después de un error.
+        <div className="flex flex-col gap-4">
+          <p role="alert" className="text-text-strong">
+            Este socio no tiene un plan vigente al que sumar el pago.
+          </p>
+          <Boton variante="secundario" className="self-end" onClick={alCerrar}>
+            Cerrar
+          </Boton>
+        </div>
+      ) : (
         <FormularioPago
           socioId={socio.id}
           membresia={socio.membresia}
           enviando={enviando}
           alCambiarEnvio={setEnviando}
           alRegistrar={alRegistrar}
+          alFallar={alFallar}
           alCancelar={alCerrar}
         />
       )}

@@ -8,7 +8,11 @@ import {
   type Pago,
 } from '@corexa/shared';
 import { useRef, useState, type SubmitEvent } from 'react';
-import { respuestaPago, type RespuestaPago } from '@/components/pagos/dialogo-registrar-pago';
+import {
+  respuestaPago,
+  resultadoIncierto,
+  type RespuestaPago,
+} from '@/components/pagos/dialogo-registrar-pago';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -21,6 +25,7 @@ interface PropsFormularioAnulacion {
   enviando: boolean;
   alCambiarEnvio: (enviando: boolean) => void;
   alAnular: (respuesta: RespuestaPago) => void;
+  alFallar: () => void;
   alCancelar: () => void;
 }
 
@@ -29,6 +34,7 @@ function FormularioAnulacion({
   enviando,
   alCambiarEnvio,
   alAnular,
+  alFallar,
   alCancelar,
 }: Readonly<PropsFormularioAnulacion>) {
   const [motivo, setMotivo] = useState('');
@@ -59,7 +65,12 @@ function FormularioAnulacion({
     } catch (causa) {
       const { campos, general: mensaje } = erroresDeApi(causa);
       setErrores(campos);
-      setGeneral(mensaje);
+      setGeneral(
+        resultadoIncierto(causa)
+          ? 'No pudimos confirmar si el pago quedó anulado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
+          : mensaje,
+      );
+      alFallar();
       enCurso.current = false;
       alCambiarEnvio(false);
     }
@@ -101,9 +112,16 @@ interface PropsDialogoAnular {
   pago: Pago | null;
   alCerrar: () => void;
   alAnular: (respuesta: RespuestaPago) => void;
+  /** La anulación falló: la ficha y el historial pueden haber cambiado. */
+  alFallar: () => void;
 }
 
-export function DialogoAnularPago({ pago, alCerrar, alAnular }: Readonly<PropsDialogoAnular>) {
+export function DialogoAnularPago({
+  pago,
+  alCerrar,
+  alAnular,
+  alFallar,
+}: Readonly<PropsDialogoAnular>) {
   const [enviando, setEnviando] = useState(false);
   return (
     <Dialogo
@@ -118,6 +136,7 @@ export function DialogoAnularPago({ pago, alCerrar, alAnular }: Readonly<PropsDi
           enviando={enviando}
           alCambiarEnvio={setEnviando}
           alAnular={alAnular}
+          alFallar={alFallar}
           alCancelar={alCerrar}
         />
       )}

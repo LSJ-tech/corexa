@@ -71,20 +71,38 @@ export default function DetalleSocio() {
   const socio = actualizado?.id === id ? actualizado : datos?.socio;
   const [registrando, setRegistrando] = useState(false);
   const [porAnular, setPorAnular] = useState<Pago | null>(null);
-  const [anulaciones, setAnulaciones] = useState(0);
+  const [focosAlHistorial, setFocosAlHistorial] = useState(0);
+  const [falloAnulacion, setFalloAnulacion] = useState(false);
+  // Descarta una ficha pedida antes de un cambio más nuevo.
+  const versionFicha = useRef(0);
   const tituloHistorial = useRef<HTMLHeadingElement>(null);
   const puedeRegistrar = usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar');
   const puedeAnular = usuario !== null && tienePermiso(usuario.rol, 'pagos.anular');
 
-  // El botón "Anular" desaparece al anular: el foco pasa al historial. Este efecto corre
-  // después de que el diálogo (un hijo) ya se cerró.
+  // El botón "Anular" desaparece al anular o al recargar el historial: el foco pasa a su
+  // título. Este efecto corre después de que el diálogo (un hijo) ya se cerró.
   useEffect(() => {
-    if (anulaciones > 0) tituloHistorial.current?.focus();
-  }, [anulaciones]);
+    if (focosAlHistorial > 0) tituloHistorial.current?.focus();
+  }, [focosAlHistorial]);
 
   function aplicarPago(respuesta: RespuestaPago) {
+    versionFicha.current += 1;
     setActualizado(respuesta.socio);
     historial.recargar();
+  }
+
+  // Tras un error el pago pudo haberse guardado o anulado: se vuelve a pedir todo. No se
+  // usa recargar() del socio, que desmontaría el diálogo y su mensaje.
+  async function refrescarTrasError() {
+    versionFicha.current += 1;
+    const version = versionFicha.current;
+    historial.recargar();
+    try {
+      const { socio: alDia } = await pedir(`/v1/socios/${id}`, { esquema: respuesta });
+      if (version === versionFicha.current) setActualizado(alDia);
+    } catch {
+      // Sin conexión: el diálogo ya pide revisar antes de reintentar.
+    }
   }
 
   useEffect(() => {
@@ -96,6 +114,7 @@ export default function DetalleSocio() {
     avisar('Cambios guardados.');
     setEditando(false);
     setPendienteDesactivar(null);
+    versionFicha.current += 1;
     setActualizado(null);
     recargar();
   }
@@ -243,17 +262,29 @@ export default function DetalleSocio() {
               const vence = formatearFecha(respuesta.pago.vencimientoNuevo as FechaISO);
               avisar(`Pago registrado. Nuevo vencimiento: ${vence}.`);
             }}
+            alFallar={() => {
+              void refrescarTrasError();
+            }}
           />
           <DialogoAnularPago
             pago={porAnular}
             alCerrar={() => {
               setPorAnular(null);
+              if (falloAnulacion) {
+                setFalloAnulacion(false);
+                setFocosAlHistorial((n) => n + 1);
+              }
             }}
             alAnular={(respuesta) => {
               setPorAnular(null);
+              setFalloAnulacion(false);
               aplicarPago(respuesta);
-              setAnulaciones((n) => n + 1);
+              setFocosAlHistorial((n) => n + 1);
               avisar('Pago anulado.');
+            }}
+            alFallar={() => {
+              setFalloAnulacion(true);
+              void refrescarTrasError();
             }}
           />
 
