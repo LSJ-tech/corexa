@@ -487,4 +487,5 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Búsqueda de socios sin distinguir tildes (extensión `unaccent` o una columna normalizada).
   - Duración máxima absoluta de una familia de sesiones (hoy el refresh dura 7 días sin uso, sin tope total).
   - Íconos de la PWA y logotipo en el panel cuando lleguen los SVG oficiales.
+  - Editar los datos de un gimnasio (nombre, teléfono, RUT) por el superadmin, y el nombre y correo de su administrador, con auditoría. Hoy solo se puede activar o desactivar el gimnasio. Lo pidió el usuario el 2026-11-27, al crear el primer gimnasio en la demo.
 - **Próximos pasos:** primer ingreso del superadmin en la demo (lo hace el usuario). Esperar la aprobación del usuario de las decisiones provisorias del Sprint 1B y del plan del Sprint 2 (importación de Excel y pagos; antes de implementar se presentan la política de importación y la estrategia de anulación de pagos). En la sesión del 2026-11-26/27 el usuario autorizó commit y push de cada cambio sin pedir OK.
