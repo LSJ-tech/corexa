@@ -59,7 +59,7 @@ export function rutasRecuperacion(servicio: ServicioRecuperacion, segundoPlano: 
         schema: { body: esquemaRestablecerPassword },
       },
       async (request, reply) => {
-        await servicio.restablecer(request.body);
+        await servicio.restablecer(request.body, request.ip);
         return reply.status(204).send();
       },
     );

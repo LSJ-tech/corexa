@@ -81,7 +81,10 @@ export function crearServicioRecuperacion({
       }
     },
 
-    async restablecer({ token, passwordNueva }: DatosRestablecerPassword): Promise<void> {
+    async restablecer(
+      { token, passwordNueva }: DatosRestablecerPassword,
+      ip: string,
+    ): Promise<void> {
       const tokenHash = hashDeToken(token);
       const duenio = await buscarTokenRecuperacion(prisma, tokenHash);
       if (duenio === null) throw enlaceNoValido();
@@ -107,6 +110,7 @@ export function crearServicioRecuperacion({
           accion: ACCIONES_AUDITORIA.RESTABLECER_PASSWORD,
           entidad: 'usuario',
           entidadId: usuarioId,
+          datos: { ip },
         });
       });
     },

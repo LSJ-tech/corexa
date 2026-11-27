@@ -210,8 +210,10 @@ export function crearServicioAuth({
         prisma,
         contextoDeCredenciales(credenciales),
         async (tx) => {
-          await tx.usuario.update({
-            where: { id: credenciales.id },
+          // Solo si la contraseña sigue siendo la que se verificó: un restablecimiento pudo
+          // confirmar en medio, y entonces ni se pisa la nueva ni se abre la sesión.
+          const { count } = await tx.usuario.updateMany({
+            where: { id: credenciales.id, passwordHash: credenciales.passwordHash },
             data: {
               intentosFallidos: 0,
               bloqueadoHasta: null,
@@ -219,6 +221,7 @@ export function crearServicioAuth({
               ...(nuevoHash === null ? {} : { passwordHash: nuevoHash }),
             },
           });
+          if (count === 0) throw noAutenticado(MENSAJE_CREDENCIALES);
           const nueva = await crearSesion(tx, credenciales.id, familiaId, dispositivo);
           return {
             refreshToken: nueva.refreshToken,
@@ -300,18 +303,20 @@ export function crearServicioAuth({
           select: { passwordHash: true },
         }),
       );
-      if (!(await verificarPassword(passwordHash, datos.passwordActual))) {
-        throw errorDeValidacion([
+      const actualIncorrecta = () =>
+        errorDeValidacion([
           { campo: 'passwordActual', mensaje: 'La contraseña actual no es correcta.' },
         ]);
-      }
+      if (!(await verificarPassword(passwordHash, datos.passwordActual))) throw actualIncorrecta();
       const nuevoHash = await hashearPassword(datos.passwordNueva);
 
       await enContexto(prisma, contexto, async (tx) => {
-        await tx.usuario.update({
-          where: { id: identidad.usuarioId },
+        // Solo si sigue siendo la contraseña verificada (pudo restablecerse en medio).
+        const { count } = await tx.usuario.updateMany({
+          where: { id: identidad.usuarioId, passwordHash },
           data: { passwordHash: nuevoHash, debeCambiarPassword: false },
         });
+        if (count === 0) throw actualIncorrecta();
         // Las demás sesiones (otros dispositivos) se cierran; la actual sigue.
         await tx.sesion.updateMany({
           where: {

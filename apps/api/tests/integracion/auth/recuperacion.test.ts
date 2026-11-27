@@ -10,6 +10,7 @@ import {
   crearUsuarioConPassword,
   ipNueva,
   login,
+  PASSWORD_DE_PRUEBA,
   refresh,
   type AppDePrueba,
 } from '../../apoyo/app.js';
@@ -17,6 +18,7 @@ import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { ORIGEN_PANEL } from '../../apoyo/config.js';
 import { SIN_PERMISO } from '../../apoyo/errores.js';
 import { crearUsuario } from '../../apoyo/fabricas.js';
+import { hashearPassword } from '../../../src/lib/password.js';
 
 /** Recuperación de contraseña contra PostgreSQL real y correo simulado. */
 const migrador = conectarComoMigrador();
@@ -24,6 +26,7 @@ const bdApp = conectarComoApp();
 let prueba: AppDePrueba;
 
 const NUEVA = 'otra-clave-bien-larga';
+const IP_RESTABLECER = '10.99.0.1';
 const GENERICO = {
   error: {
     codigo: CODIGOS_ERROR.SOLICITUD_INVALIDA,
@@ -234,7 +237,7 @@ describe('restablecer la contraseña', () => {
     });
     const token = await pedirToken(usuario.email);
 
-    expect((await restablecer(token)).statusCode).toBe(204);
+    expect((await restablecer(token, NUEVA, IP_RESTABLECER)).statusCode).toBe(204);
 
     expect(
       await migrador.prisma.usuario.findUniqueOrThrow({ where: { id: usuario.id } }),
@@ -258,6 +261,7 @@ describe('restablecer la contraseña', () => {
     });
     expect(auditoria).toHaveLength(1);
     expect(auditoria[0]).toMatchObject({ gimnasioId: gimnasio.id, entidadId: usuario.id });
+    expect(auditoria[0]?.datos).toEqual({ ip: IP_RESTABLECER });
     expect(JSON.stringify(auditoria)).not.toContain(token);
     expect(prueba.lineasLog.join('')).not.toContain(token);
   });
@@ -327,6 +331,97 @@ describe('restablecer la contraseña', () => {
       expect((await restablecer('inventado', NUEVA, ip)).statusCode).toBe(400);
     }
     expect((await restablecer('inventado', NUEVA, ip)).statusCode).toBe(429);
+  });
+});
+
+describe('un enlace emitido deja de servir si la cuenta cambia', () => {
+  type Metodo = 'PATCH' | 'POST';
+  const enviar = (method: Metodo, url: string, token: string, payload: Record<string, unknown>) =>
+    prueba.app.inject({ method, url, headers: conToken(token), payload });
+
+  const sesionDe = async (email: string) => accessTokenDe(await login(prueba.app, email));
+
+  async function noSirve(token: string) {
+    const respuesta = await restablecer(token);
+    expect(respuesta.statusCode).toBe(400);
+    expect(respuesta.json()).toEqual(GENERICO);
+  }
+
+  /** Un gimnasio con admin y un usuario staff con enlace pedido. */
+  async function staffConEnlace() {
+    const { usuario: admin, gimnasio } = await usuarioNuevo();
+    const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+    return {
+      gimnasio,
+      staff,
+      tokenAdmin: await sesionDe(admin.email),
+      enlace: await pedirToken(staff.email),
+    };
+  }
+
+  it('al cambiar la contraseña desde la sesión', async () => {
+    const { usuario } = await usuarioNuevo();
+    const sesion = await sesionDe(usuario.email);
+    const enlace = await pedirToken(usuario.email);
+
+    const cambio = await enviar('POST', '/v1/auth/cambiar-password', sesion, {
+      passwordActual: PASSWORD_DE_PRUEBA,
+      passwordNueva: 'clave-cambiada-desde-sesion',
+    });
+    expect(cambio.statusCode).toBe(204);
+
+    await noSirve(enlace);
+  });
+
+  it('al cambiar el correo un admin', async () => {
+    const { staff, tokenAdmin, enlace } = await staffConEnlace();
+
+    const cambio = await enviar('PATCH', `/v1/usuarios/${staff.id}`, tokenAdmin, {
+      email: `corregido-${staff.id}@example.com`,
+    });
+    expect(cambio.statusCode).toBe(200);
+
+    await noSirve(enlace);
+  });
+
+  it('al desactivar y reactivar el usuario', async () => {
+    const { staff, tokenAdmin, enlace } = await staffConEnlace();
+
+    for (const activo of [false, true]) {
+      const cambio = await enviar('PATCH', `/v1/usuarios/${staff.id}`, tokenAdmin, { activo });
+      expect(cambio.statusCode).toBe(200);
+    }
+
+    await noSirve(enlace);
+  });
+
+  it('al desactivar y reactivar el gimnasio', async () => {
+    const { gimnasio, enlace } = await staffConEnlace();
+    const superadmin = await crearUsuario(migrador.prisma, { gimnasioId: null, rol: 'superadmin' });
+    await migrador.prisma.usuario.update({
+      where: { id: superadmin.id },
+      data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
+    });
+    const token = await sesionDe(superadmin.email);
+
+    for (const activo of [false, true]) {
+      const url = `/v1/gimnasios/${gimnasio.id}/estado`;
+      expect((await enviar('PATCH', url, token, { activo })).statusCode).toBe(200);
+    }
+
+    await noSirve(enlace);
+  });
+
+  it('un cambio que no toca la contraseña, el correo ni el estado lo conserva', async () => {
+    const { staff, tokenAdmin, enlace } = await staffConEnlace();
+
+    const cambio = await enviar('PATCH', `/v1/usuarios/${staff.id}`, tokenAdmin, {
+      nombre: 'Otro Nombre',
+      activo: true,
+    });
+    expect(cambio.statusCode).toBe(200);
+
+    expect((await restablecer(enlace)).statusCode).toBe(204);
   });
 });
 
