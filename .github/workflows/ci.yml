@@ -41,6 +41,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://corexa_app:app-ci@127.0.0.1:5432/corexa_test
       TEST_DATABASE_MIGRATION_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa_test
       SHADOW_DATABASE_URL: postgresql://corexa_migrador:migrador-ci@127.0.0.1:5432/corexa_shadow
+      SEED_PASSWORD: clave-seed-del-ci
 
     steps:
       # Acciones fijadas por SHA de commit (la etiqueta va en el comentario).
@@ -54,11 +55,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
 
-      - name: Base de datos (roles, migraciones desde cero y sin diferencias con el esquema)
+      - name: Base de datos (roles, migraciones desde cero, sin diferencias con el esquema y seed)
         run: |
           pnpm db:preparar
           pnpm db:migrate
           pnpm db:drift
+          pnpm db:seed
 
       - run: pnpm lint
       - run: pnpm typecheck

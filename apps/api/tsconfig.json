@@ -8,6 +8,7 @@
     "src",
     "tests",
     "scripts",
+    "prisma/seed",
     "prisma.config.ts",
     "vitest.config.ts",
     "vitest.integracion.config.ts"

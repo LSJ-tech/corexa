@@ -411,7 +411,8 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Etapa 1 (monorepo e infraestructura): terminada. Formato, lint, typecheck, tests y build pasan en local y en el CI de GitHub; `docker compose up -d` levanta PostgreSQL 18.7 sano en 127.0.0.1:5433.
   - Etapa 2 (utilidades compartidas): terminada. RUT, teléfono, moneda y fechas en `packages/shared`, con esquemas Zod de campos comunes y 128 tests.
   - Etapa 3 (base de datos y RLS): terminada. Prisma 7.10.1 con 8 tablas, 3 migraciones, roles, RLS en todas las tablas, permisos mínimos y `enContexto`. 41 tests de integración contra PostgreSQL real (invariantes, aislamiento y concurrencia). Se comprobó que detectan fallas: con el RLS de `socios` desactivado fallan 13.
-- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`).
+  - Etapa 4 (seed): terminada. `pnpm db:seed` crea 2 gimnasios ficticios, 1 superadmin, admin y staff por gimnasio, 3 planes y 20 socios por gimnasio con todos los estados de cobranza y sus bordes. Es reproducible y se autoverifica. 8 tests de integración (49 en total).
+- **Módulos terminados:** utilidades compartidas (`packages/shared`); capa de base de datos con RLS (`apps/api/src/lib/db`); seed de desarrollo.
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
   - Docker Desktop para desarrollo; el contenedor de PostgreSQL usa el puerto 5433 (el 5432 lo ocupa un PostgreSQL local).
@@ -445,6 +446,12 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - WhatsApp solo con celular (`+569…`), exigido por un CHECK en `socios`.
   - Se movieron a la etapa 5 (autenticación), donde se usan y se prueban: las funciones `SECURITY DEFINER` de login y refresh, conectar la API a la base y llamar a `verificarRolSeguro` al arrancar, y `/salud/lista`.
   - Prisma 7 bloquea `migrate reset` cuando lo ejecuta un agente de IA. El usuario autorizó resetear `corexa_test` al correr los tests de integración en la sesión del 2026-11-26. Turbo deja pasar las variables de detección para no desactivar esa protección. El reset se niega a correr si la base no tiene "test" en el nombre.
+- **Decisiones de la etapa 4 (2026-11-26):**
+  - `calcularEstadoCobranza` (sección 9) se adelantó a `packages/shared`, con tests en todos los bordes, para que el seed verifique sus propios casos. La vista `v_estado_socios` del Sprint 1B debe dar el mismo resultado (proponer un test que compare ambas).
+  - Contraseñas con Argon2id (parámetros mínimos de OWASP) en `apps/api/src/lib/password.ts`, también adelantado desde la etapa 5 porque el seed lo necesita.
+  - El seed usa el rol de migraciones, identificadores fijos y una semilla fija para los nombres y RUT. Borra y recrea solo sus propios datos. El superadmin se actualiza en vez de borrarse, y sus sesiones anteriores se revocan.
+  - Segundo gimnasio: "Gimnasio Demo Norte" (5 días de aviso, 3 de gracia). El staff de Cosmos queda con contraseña temporal, para probar el cambio obligatorio.
+  - Protecciones del seed: se niega con `NODE_ENV=production` y contra hosts no locales (salvo `SEED_PERMITIR_HOST_REMOTO=si`), y exige `SEED_PASSWORD` de al menos 12 caracteres.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - `v_estado_socios` (Sprint 1B) debe crearse con `security_invoker = true` para que respete RLS.

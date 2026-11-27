@@ -5,6 +5,7 @@ packages:
 # Paquetes autorizados a ejecutar scripts al instalarse (pnpm bloquea el resto).
 allowBuilds:
   '@prisma/engines': true
+  argon2: true
   esbuild: true
   prisma: true
 

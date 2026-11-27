@@ -1,0 +1,168 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  calcularEstadoCobranza,
+  dateAFecha,
+  diferenciaEnDias,
+  esCelular,
+  esRutValido,
+  normalizarTelefono,
+  parsearFechaISO,
+  type FechaISO,
+} from '@corexa/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GIMNASIOS, SUPERADMIN } from '../../../prisma/seed/datos.js';
+import { sembrar, type ResumenGimnasio } from '../../../prisma/seed/sembrar.js';
+import { enContexto } from '../../../src/lib/db/index.js';
+import { verificarPassword } from '../../../src/lib/password.js';
+import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
+
+const HOY = parsearFechaISO('2026-11-26') as FechaISO;
+const PASSWORD = 'clave-de-prueba-del-seed';
+
+const migrador = conectarComoMigrador();
+const app = conectarComoApp();
+let primerResumen: ResumenGimnasio[];
+
+beforeAll(async () => {
+  primerResumen = await sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY });
+}, 120_000);
+
+afterAll(async () => {
+  await app.cerrar();
+  await migrador.cerrar();
+});
+
+async function sociosDe(gimnasioId: string) {
+  return migrador.prisma.socio.findMany({
+    where: { gimnasioId },
+    include: { membresias: true },
+    orderBy: { rut: 'asc' },
+  });
+}
+
+describe('seed de desarrollo', () => {
+  it('crea dos gimnasios, un superadmin y un admin y un staff por gimnasio', async () => {
+    const gimnasios = await migrador.prisma.gimnasio.findMany({
+      where: { id: { in: GIMNASIOS.map((g) => g.id) } },
+    });
+    expect(gimnasios.map((g) => g.nombre).sort()).toEqual([
+      'Gimnasio Cosmos',
+      'Gimnasio Demo Norte',
+    ]);
+
+    const superadmin = await migrador.prisma.usuario.findUniqueOrThrow({
+      where: { id: SUPERADMIN.id },
+    });
+    expect(superadmin).toMatchObject({ rol: 'superadmin', gimnasioId: null });
+
+    for (const gimnasio of GIMNASIOS) {
+      const usuarios = await migrador.prisma.usuario.findMany({
+        where: { gimnasioId: gimnasio.id },
+      });
+      expect(usuarios.map((u) => u.rol).sort()).toEqual(['admin', 'staff']);
+    }
+  });
+
+  it('todos los usuarios entran con SEED_PASSWORD (hash Argon2id)', async () => {
+    const usuarios = await migrador.prisma.usuario.findMany({
+      where: { OR: [{ id: SUPERADMIN.id }, { gimnasioId: { in: GIMNASIOS.map((g) => g.id) } }] },
+    });
+    expect(usuarios).toHaveLength(5);
+    for (const usuario of usuarios) {
+      expect(usuario.passwordHash).toMatch(/^\$argon2id\$/);
+      await expect(verificarPassword(usuario.passwordHash, PASSWORD)).resolves.toBe(true);
+    }
+  });
+
+  it('crea 20 socios por gimnasio con membresías en todos los estados de cobranza', () => {
+    for (const resumen of primerResumen) {
+      expect(resumen.socios).toBe(20);
+      for (const estado of ['al_dia', 'por_vencer', 'vencido', 'moroso', 'congelado'] as const) {
+        expect(resumen.porEstado[estado], `${resumen.nombre}: ${estado}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('cubre los bordes de cada estado con la configuración de cada gimnasio', async () => {
+    for (const gimnasio of GIMNASIOS) {
+      const socios = await sociosDe(gimnasio.id);
+      expect(socios).toHaveLength(20);
+
+      const vigentes = socios.flatMap((s) => s.membresias.filter((m) => m.estado === 'activa'));
+      const dias = new Set(vigentes.map((m) => diferenciaEnDias(dateAFecha(m.vencimiento), HOY)));
+      const A = gimnasio.diasAviso;
+      const G = gimnasio.diasGracia;
+      for (const borde of [A + 1, A, 0, -1, -G, -(G + 1)]) {
+        expect(dias.has(borde), `${gimnasio.nombre}: falta d = ${borde}`).toBe(true);
+      }
+
+      // El estado calculado desde la base coincide con el resumen del seed.
+      const estados = socios.flatMap((s) =>
+        s.membresias
+          .filter((m) => m.estado !== 'terminada')
+          .map((m) =>
+            calcularEstadoCobranza({
+              vencimiento: dateAFecha(m.vencimiento),
+              hoy: HOY,
+              estadoMembresia: m.estado,
+              diasAviso: A,
+              diasGracia: G,
+            }),
+          ),
+      );
+      const resumen = primerResumen.find((r) => r.id === gimnasio.id);
+      expect(estados.filter((e) => e === 'moroso')).toHaveLength(resumen?.porEstado.moroso ?? -1);
+      expect(estados.filter((e) => e === 'por_vencer')).toHaveLength(
+        resumen?.porEstado.por_vencer ?? -1,
+      );
+    }
+  });
+
+  it('genera datos válidos y ficticios', async () => {
+    for (const gimnasio of GIMNASIOS) {
+      for (const socio of await sociosDe(gimnasio.id)) {
+        expect(esRutValido(socio.rut)).toBe(true);
+        expect(Number(socio.rut.split('-')[0])).toBeGreaterThanOrEqual(40_000_000);
+        expect(normalizarTelefono(socio.telefono)).toBe(socio.telefono);
+        if (socio.email !== null) expect(socio.email).toMatch(/^[a-z.0-9]+@example\.com$/);
+        if (socio.aceptaWhatsapp) expect(esCelular(socio.telefono)).toBe(true);
+      }
+    }
+  });
+
+  it('es reproducible: ejecutarlo otra vez deja exactamente los mismos socios', async () => {
+    const antes = await Promise.all(GIMNASIOS.map((g) => sociosDe(g.id)));
+    const segundoResumen = await sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY });
+    const despues = await Promise.all(GIMNASIOS.map((g) => sociosDe(g.id)));
+
+    expect(segundoResumen).toEqual(primerResumen);
+    const huella = (lista: typeof antes) =>
+      lista.map((socios) => socios.map((s) => [s.rut, s.nombre, s.apellido, s.telefono, s.email]));
+    expect(huella(despues)).toEqual(huella(antes));
+  }, 120_000);
+
+  it('los datos del seed quedan aislados por gimnasio (RLS)', async () => {
+    const [cosmos, norte] = GIMNASIOS;
+    if (!cosmos || !norte) throw new Error('Faltan gimnasios en el seed.');
+    const socios = await enContexto(app.prisma, contextoDe(cosmos.admin.id, cosmos.id), (tx) =>
+      tx.socio.findMany({ where: { gimnasioId: { in: [cosmos.id, norte.id] } } }),
+    );
+    expect(socios).toHaveLength(20);
+    expect(socios.every((s) => s.gimnasioId === cosmos.id)).toBe(true);
+  });
+
+  it('se niega a correr con NODE_ENV=production', () => {
+    let salida = '';
+    try {
+      execFileSync(process.execPath, ['--import', 'tsx', 'prisma/seed/seed.ts'], {
+        cwd: fileURLToPath(new URL('../../..', import.meta.url)),
+        env: { ...process.env, NODE_ENV: 'production', SEED_PASSWORD: PASSWORD },
+        stdio: 'pipe',
+      });
+    } catch (error) {
+      salida = String((error as { stderr?: Buffer }).stderr);
+    }
+    expect(salida).toContain('nunca se ejecuta en producción');
+  });
+});

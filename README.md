@@ -37,6 +37,7 @@ cp .env.example .env        # reemplaza todas las claves de ejemplo por claves p
 docker compose up -d        # PostgreSQL 18 en 127.0.0.1:5433
 pnpm db:preparar            # crea los roles y las bases (corexa, corexa_test, corexa_shadow)
 pnpm db:migrate             # aplica las migraciones con el rol de migraciones
+pnpm db:seed                # carga los datos ficticios de desarrollo
 ```
 
 En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPERUSER_PASSWORD`, y las claves de las URL de test deben coincidir con las de desarrollo (son los mismos roles).
@@ -55,10 +56,27 @@ En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPER
 | `pnpm generate`         | Genera el cliente de Prisma (lo hacen solos build, lint, typecheck y tests) |
 | `pnpm db:preparar`      | Crea o actualiza los roles y las bases de datos                             |
 | `pnpm db:migrate`       | Aplica las migraciones pendientes                                           |
+| `pnpm db:seed`          | Carga (o vuelve a cargar) los datos ficticios de desarrollo                 |
 | `pnpm db:reset`         | Borra la base de desarrollo y la recrea desde cero                          |
 | `pnpm db:drift`         | Verifica que las migraciones coincidan con el esquema de Prisma             |
 
 La API expone `GET /salud` para verificar que está viva.
+
+## Datos de desarrollo (seed)
+
+`pnpm db:seed` carga datos **ficticios**: no corresponden a ninguna persona ni gimnasio real. Se puede ejecutar las veces que quieras: borra lo que dejó la vez anterior y vuelve a crear exactamente lo mismo. Nunca corre con `NODE_ENV=production` ni contra una base que no sea local.
+
+| Usuario                    | Rol        | Gimnasio                                               |
+| -------------------------- | ---------- | ------------------------------------------------------ |
+| `superadmin@example.com`   | superadmin | —                                                      |
+| `admin.cosmos@example.com` | admin      | Gimnasio Cosmos                                        |
+| `staff.cosmos@example.com` | staff      | Gimnasio Cosmos (debe cambiar su contraseña al entrar) |
+| `admin.norte@example.com`  | admin      | Gimnasio Demo Norte                                    |
+| `staff.norte@example.com`  | staff      | Gimnasio Demo Norte                                    |
+
+Todos usan la contraseña de `SEED_PASSWORD` en tu `.env`.
+
+Cada gimnasio tiene 3 planes y 20 socios con membresías en todos los estados de cobranza, incluidos los bordes: vence hoy, venció ayer, último día de gracia y primer día de moroso. Gimnasio Cosmos usa 3 días de aviso y 5 de gracia, y Demo Norte usa 5 y 3, para comprobar que los estados dependen de la configuración de cada gimnasio. Las fechas se calculan desde el día en que corres el seed. Los RUT son válidos pero del rango 40–49 millones, los teléfonos son `+569 0000 xxxx` y los correos usan `example.com`, un dominio reservado para ejemplos.
 
 ## Base de datos y aislamiento entre gimnasios
 

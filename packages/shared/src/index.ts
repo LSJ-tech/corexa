@@ -1,4 +1,5 @@
 export * from './api/errores.js';
+export * from './cobranza.js';
 export * from './esquemas/campos.js';
 export * from './fechas.js';
 export * from './moneda.js';
