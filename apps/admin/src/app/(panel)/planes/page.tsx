@@ -60,8 +60,8 @@ function FormularioPlan({
       });
       avisar(plan === null ? 'Plan creado.' : 'Plan actualizado.');
       alTerminar(true);
-    } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
       setGuardando(false);

@@ -9,6 +9,12 @@ export interface SegundoPlano {
   esperar(): Promise<void>;
 }
 
+async function vaciar(pendientes: ReadonlySet<Promise<unknown>>): Promise<void> {
+  if (pendientes.size === 0) return;
+  await Promise.all(pendientes);
+  await vaciar(pendientes);
+}
+
 /** Solo el tipo del error: su mensaje podría incluir datos. */
 export function tipoDeError(error: unknown): string {
   if (!(error instanceof Error)) return 'desconocido';
@@ -38,7 +44,8 @@ export function crearSegundoPlano(): SegundoPlano {
       pendientes.add(pendiente);
     },
     async esperar() {
-      while (pendientes.size > 0) await Promise.all(pendientes);
+      // Una tarea puede lanzar otra mientras se espera: se repite hasta vaciar.
+      await vaciar(pendientes);
     },
   };
 }

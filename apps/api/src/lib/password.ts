@@ -12,10 +12,12 @@ const PARAMETROS = { type: argon2id, memoryCost: 19_456, timeCost: 2, parallelis
 
 export { LARGO_MAXIMO_PASSWORD, LARGO_MINIMO_PASSWORD };
 
-export async function hashearPassword(password: string): Promise<string> {
+export function hashearPassword(password: string): Promise<string> {
   if (password.length < LARGO_MINIMO_PASSWORD || password.length > LARGO_MAXIMO_PASSWORD) {
-    throw new RangeError(
-      `La contraseña debe tener entre ${LARGO_MINIMO_PASSWORD} y ${LARGO_MAXIMO_PASSWORD} caracteres.`,
+    return Promise.reject(
+      new RangeError(
+        `La contraseña debe tener entre ${LARGO_MINIMO_PASSWORD} y ${LARGO_MAXIMO_PASSWORD} caracteres.`,
+      ),
     );
   }
   return hash(password, PARAMETROS);

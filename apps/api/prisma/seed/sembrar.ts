@@ -18,6 +18,7 @@ import {
   type CasoSocio,
   type GimnasioSeed,
 } from './datos.js';
+import { enSerie } from '../../src/lib/serie.js';
 
 type ClientePrisma = ConexionBD['prisma'];
 
@@ -233,9 +234,9 @@ async function sembrarGimnasio(
       debeCambiarPassword: gimnasio.staff.debeCambiarPassword,
     },
   });
-  for (const plan of Object.values(gimnasio.planes)) {
-    await tx.plan.create({ data: { ...plan, gimnasioId: gimnasio.id } });
-  }
+  await tx.plan.createMany({
+    data: Object.values(gimnasio.planes).map((plan) => ({ ...plan, gimnasioId: gimnasio.id })),
+  });
 
   const azar = generador(gimnasio.semilla);
   const rutsUsados = new Set<string>();
@@ -249,7 +250,7 @@ async function sembrarGimnasio(
   };
 
   const casos = casosDeSocios(gimnasio.diasAviso, gimnasio.diasGracia);
-  for (const [indice, caso] of casos.entries()) {
+  await enSerie(casos, async (caso, indice) => {
     let rut: string;
     do {
       const cuerpo = String(40_000_000 + Math.floor(azar() * 10_000_000));
@@ -267,7 +268,8 @@ async function sembrarGimnasio(
       );
     }
     porEstado[estado ?? 'sin_membresia_vigente'] += 1;
-  }
+    return true;
+  });
 
   return { id: gimnasio.id, nombre: gimnasio.nombre, socios: casos.length, porEstado };
 }
@@ -295,11 +297,12 @@ export async function sembrar(
       await borrarSeedAnterior(tx);
       await prepararSuperadmin(tx, hashSuperadmin);
       const resumen: ResumenGimnasio[] = [];
-      for (const [i, gimnasio] of GIMNASIOS.entries()) {
+      await enSerie(GIMNASIOS, async (gimnasio, i) => {
         const hashes = hashesPorGimnasio[i];
         if (!hashes) throw new Error('Faltan los hashes del gimnasio.');
         resumen.push(await sembrarGimnasio(tx, gimnasio, hashes, opciones.hoy));
-      }
+        return true;
+      });
       return resumen;
     },
     { maxWait: 10_000, timeout: 60_000 },

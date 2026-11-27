@@ -66,7 +66,7 @@ export function BotonWhatsapp({
             : 'bg-brand-primary text-white hover:bg-brand-primary-hover sm:w-auto'
         }`}
       >
-        Enviar por WhatsApp
+        <span>Enviar por WhatsApp</span>
         <span className="sr-only">
           {enLista ? ` a ${socio.nombre} ${socio.apellido}` : ''} (se abre en una pestaña nueva)
         </span>

@@ -287,7 +287,8 @@ export function crearServicioAuth({
     async cerrarSesion(refreshToken: string | undefined): Promise<void> {
       if (refreshToken === undefined) return;
       const sesion = await buscarSesionPorHash(prisma, hashDeToken(refreshToken));
-      if (sesion === null || sesion.revocadaEn !== null) return;
+      // Sin sesión, `revocadaEn` es undefined: tampoco es null y también se sale.
+      if (sesion?.revocadaEn !== null) return;
       await enContexto(
         prisma,
         { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId },

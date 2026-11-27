@@ -35,8 +35,8 @@ export default function OlvidePassword() {
     try {
       await pedir('/v1/auth/olvide-password', { metodo: 'POST', cuerpo: resultado.datos });
       setEnviado(true);
-    } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
     }

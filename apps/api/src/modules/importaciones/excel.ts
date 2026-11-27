@@ -18,8 +18,8 @@ import { COLUMNAS_IMPORTACION } from './validar.js';
 /** Lo que se registra de una falla: nunca el mensaje de la librería, que puede citar celdas. */
 export interface CausaLectura {
   origen: 'archivo' | 'lector' | 'hilo' | 'tiempo';
-  nombre?: string | undefined;
-  codigo?: string | undefined;
+  nombre?: string;
+  codigo?: string;
 }
 
 /** El mensaje lo lee el usuario final; `cause` es para el log. */
@@ -75,7 +75,7 @@ const ELEMENTO_FILA = /<(?:[\w.-]+:)?row(?![\w.-])/g;
 
 function numeroDeColumna(letras: string): number {
   let numero = 0;
-  for (const letra of letras) numero = numero * 26 + letra.charCodeAt(0) - 64;
+  for (const letra of letras) numero = numero * 26 + (letra.codePointAt(0) ?? 0) - 64;
   return numero;
 }
 
@@ -108,12 +108,8 @@ function verificarPosiciones(xml: string): void {
   }
 }
 
-/**
- * Recorre el directorio del ZIP (el mismo que usa el lector), exige que cada entrada
- * descomprima exactamente lo que declara, con un máximo para el total, y revisa las
- * posiciones de las hojas.
- */
-function verificarZip(zip: Buffer): void {
+/** Posición del registro final del ZIP. Rechaza lo que no sea un ZIP corriente. */
+function finDelDirectorio(zip: Buffer): number {
   if (zip.length < 22 || zip.readUInt32LE(0) !== FIRMA_ARCHIVO) {
     throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
   }
@@ -123,33 +119,49 @@ function verificarZip(zip: Buffer): void {
   if (zip.readUInt32LE(fin) !== FIRMA_FIN || esZip64) {
     throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
   }
+  return fin;
+}
+
+/** Revisa una entrada del directorio y devuelve el total descomprimido acumulado. */
+function verificarEntrada(zip: Buffer, posicion: number, acumulado: number): number {
+  if (zip.readUInt32LE(posicion) !== FIRMA_ENTRADA) {
+    throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
+  }
+  const metodo = zip.readUInt16LE(posicion + 10);
+  const comprimido = zip.readUInt32LE(posicion + 20);
+  const declarado = zip.readUInt32LE(posicion + 24);
+  const local = zip.readUInt32LE(posicion + 42);
+  if (metodo !== SIN_COMPRIMIR && metodo !== COMPRIMIDO_DEFLATE) {
+    throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
+  }
+  const total = acumulado + (metodo === COMPRIMIDO_DEFLATE ? declarado : comprimido);
+  if (total > MAX_BYTES_DESCOMPRIMIDOS) throw new ErrorLecturaExcel(MENSAJE_DEMASIADO_GRANDE);
+
+  const inicio = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+  let contenido = zip.subarray(inicio, inicio + comprimido);
+  if (metodo === COMPRIMIDO_DEFLATE) {
+    contenido = inflateRawSync(contenido, { maxOutputLength: Math.max(declarado, 1) });
+    if (contenido.length !== declarado) throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
+  }
+  // El lector solo toma filas de un XML con `sheetData`.
+  if (contenido.includes('sheetData')) verificarPosiciones(contenido.toString('utf8'));
+  return total;
+}
+
+/**
+ * Recorre el directorio del ZIP (el mismo que usa el lector), exige que cada entrada
+ * descomprima exactamente lo que declara, con un máximo para el total, y revisa las
+ * posiciones de las hojas.
+ */
+function verificarZip(zip: Buffer): void {
+  const fin = finDelDirectorio(zip);
   const entradas = zip.readUInt16LE(fin + 8);
   if (entradas > MAX_ENTRADAS) throw new ErrorLecturaExcel(MENSAJE_DEMASIADO_GRANDE);
 
   let posicion = zip.readUInt32LE(fin + 16);
   let total = 0;
   for (let i = 0; i < entradas; i += 1) {
-    if (zip.readUInt32LE(posicion) !== FIRMA_ENTRADA) {
-      throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
-    }
-    const metodo = zip.readUInt16LE(posicion + 10);
-    const comprimido = zip.readUInt32LE(posicion + 20);
-    const declarado = zip.readUInt32LE(posicion + 24);
-    const local = zip.readUInt32LE(posicion + 42);
-    if (metodo !== SIN_COMPRIMIR && metodo !== COMPRIMIDO_DEFLATE) {
-      throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
-    }
-    total += metodo === COMPRIMIDO_DEFLATE ? declarado : comprimido;
-    if (total > MAX_BYTES_DESCOMPRIMIDOS) throw new ErrorLecturaExcel(MENSAJE_DEMASIADO_GRANDE);
-
-    const inicio = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
-    let contenido = zip.subarray(inicio, inicio + comprimido);
-    if (metodo === COMPRIMIDO_DEFLATE) {
-      contenido = inflateRawSync(contenido, { maxOutputLength: Math.max(declarado, 1) });
-      if (contenido.length !== declarado) throw new ErrorLecturaExcel(MENSAJE_NO_LEGIBLE);
-    }
-    // El lector solo toma filas de un XML con `sheetData`.
-    if (contenido.includes('sheetData')) verificarPosiciones(contenido.toString('utf8'));
+    total = verificarEntrada(zip, posicion, total);
 
     posicion +=
       46 +

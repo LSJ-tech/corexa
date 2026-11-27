@@ -195,13 +195,29 @@ function ImportarSocios() {
       setTimeout(() => {
         URL.revokeObjectURL(url);
       }, 1000);
-    } catch (causa) {
+    } catch (error_) {
       setErrorPlantilla(
-        causa instanceof ErrorApi ? causa.message : 'No se pudo descargar la plantilla.',
+        error_ instanceof ErrorApi ? error_.message : 'No se pudo descargar la plantilla.',
       );
     } finally {
       setDescargando(false);
     }
+  }
+
+  function mostrarFalloDeEnvio(tipo: Envio, error_: unknown) {
+    if (tipo === 'importar' && resultadoIncierto(error_)) {
+      setIncierto(true);
+      setError(
+        'No pudimos confirmar si los socios quedaron importados. Revisa el listado de socios antes de reintentar.',
+      );
+    } else if (error_ instanceof ErrorApi && error_.estado === 0) {
+      // El navegador tampoco envía un archivo que cambió en el disco después de elegirlo.
+      setError(`${error_.message} Si modificaste el archivo, vuelve a elegirlo.`);
+    } else {
+      setError(erroresDeApi(error_).general);
+    }
+    // Con 429 no pasó nada; en el resto la vista previa puede haber quedado atrasada.
+    if (!(error_ instanceof ErrorApi && error_.estado === 429)) setVista(null);
   }
 
   /**
@@ -244,21 +260,8 @@ function ImportarSocios() {
         );
         setVista(null);
       }
-    } catch (causa) {
-      const sinConfirmar = tipo === 'importar' && resultadoIncierto(causa);
-      if (sinConfirmar) {
-        setIncierto(true);
-        setError(
-          'No pudimos confirmar si los socios quedaron importados. Revisa el listado de socios antes de reintentar.',
-        );
-      } else if (causa instanceof ErrorApi && causa.estado === 0) {
-        // El navegador tampoco envía un archivo que cambió en el disco después de elegirlo.
-        setError(`${causa.message} Si modificaste el archivo, vuelve a elegirlo.`);
-      } else {
-        setError(erroresDeApi(causa).general);
-      }
-      // Con 429 no pasó nada; en el resto la vista previa puede haber quedado atrasada.
-      if (!(causa instanceof ErrorApi && causa.estado === 429)) setVista(null);
+    } catch (error_) {
+      mostrarFalloDeEnvio(tipo, error_);
     } finally {
       enCurso.current = false;
       setEnviando(null);

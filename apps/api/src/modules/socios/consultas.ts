@@ -42,7 +42,8 @@ function aResumen(fila: FilaSocio): SocioResumen {
 
 /** Escapa los comodines de LIKE para que la búsqueda sea literal. */
 function patronLiteral(texto: string): string {
-  return `%${texto.replaceAll(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const escapado = texto.replaceAll(/[\\%_]/g, String.raw`\$&`);
+  return `%${escapado}%`;
 }
 
 /**

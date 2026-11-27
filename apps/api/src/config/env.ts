@@ -60,6 +60,20 @@ const VARIABLES_OPCIONALES = [
   'APP_URL',
 ];
 
+/** Un canal en modo `real` exige todas sus variables, y en tests nunca se permite. */
+function validarModosReales(
+  env: Record<string, unknown>,
+  problema: (variable: string, mensaje: string) => void,
+): void {
+  for (const modo of ['CORREO_MODO', 'WHATSAPP_MODO'] as const) {
+    if (env[modo] !== 'real') continue;
+    if (env.NODE_ENV === 'test') problema(modo, 'en tests nunca se envían mensajes reales');
+    for (const variable of VARIABLES_REALES[modo]) {
+      if (env[variable] === undefined) problema(variable, `es obligatoria con ${modo}=real`);
+    }
+  }
+}
+
 /**
  * Variables de entorno de la API. Si falta una obligatoria o tiene un valor inválido,
  * la API no arranca y dice cuál es.
@@ -116,13 +130,7 @@ const esquemaEnv = z
       contexto.addIssue({ code: 'custom', path: [variable], message });
     };
 
-    for (const modo of ['CORREO_MODO', 'WHATSAPP_MODO'] as const) {
-      if (env[modo] !== 'real') continue;
-      if (env.NODE_ENV === 'test') problema(modo, 'en tests nunca se envían mensajes reales');
-      for (const variable of VARIABLES_REALES[modo]) {
-        if (env[variable] === undefined) problema(variable, `es obligatoria con ${modo}=real`);
-      }
-    }
+    validarModosReales(env, problema);
 
     if (env.FACTOR_LIMITES_AUTH !== 1 && env.NODE_ENV !== 'test') {
       problema('FACTOR_LIMITES_AUTH', 'solo se permite con NODE_ENV=test');

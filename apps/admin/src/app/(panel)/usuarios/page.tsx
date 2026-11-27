@@ -49,8 +49,8 @@ function FormularioUsuario({
         esquema: esquemaUsuarioCreado,
       });
       alCrear(creado.usuario.email, creado.passwordTemporal);
-    } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
       setGuardando(false);
@@ -120,8 +120,8 @@ export default function PaginaUsuarios() {
           : `${usuario.nombre} puede volver a entrar.`,
       );
       recargar();
-    } catch (causa) {
-      avisar(erroresDeApi(causa).general ?? 'No se pudo guardar.', 'error');
+    } catch (error_) {
+      avisar(erroresDeApi(error_).general ?? 'No se pudo guardar.', 'error');
     } finally {
       setCambiando(null);
     }

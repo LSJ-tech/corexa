@@ -11,6 +11,7 @@ import {
   type Reloj,
 } from './enviar.js';
 import { generarAvisos } from './generar.js';
+import { enSerie } from '../../lib/serie.js';
 
 /** Una ejecución de la tarea de recordatorios (CLAUDE.md §12). */
 
@@ -62,13 +63,13 @@ async function procesarGimnasio(
   await vencerReintentos(prisma, gimnasioId, ahora);
   resumen.generados += await generarAvisos(prisma, gimnasioId, ahora);
 
-  for (const fila of await filasPorEnviar(prisma, gimnasioId, ahora)) {
+  await enSerie(await filasPorEnviar(prisma, gimnasioId, ahora), async (fila) => {
     // La ventana se mira en cada aviso: lo que no alcance a salir queda pendiente.
     const momento = reloj();
-    if (!enVentanaDeEnvio(momento)) return;
+    if (!enVentanaDeEnvio(momento)) return false;
     try {
       const resultado = await enviarRecordatorio({ prisma, canales, ahora: momento, reloj }, fila);
-      if (resultado === 'sin_cambios') continue;
+      if (resultado === 'sin_cambios') return true;
       resumen[`${resultado}s`] += 1;
       registrar?.({ evento: 'recordatorio', gimnasioId, recordatorioId: fila.id, resultado });
     } catch (error) {
@@ -81,16 +82,17 @@ async function procesarGimnasio(
         error: tipoDeError(error),
       });
     }
-  }
+    return true;
+  });
 }
 
 async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> {
   const gimnasios = await gimnasiosParaJob(contexto.prisma);
   resumen.gimnasios = gimnasios.length;
-  for (const { id } of gimnasios) {
+  await enSerie(gimnasios, async ({ id }) => {
     if (!enVentanaDeEnvio(contexto.reloj())) {
       contexto.registrar?.({ evento: 'ventana_cerrada' });
-      return;
+      return false;
     }
     try {
       await procesarGimnasio(contexto, id, resumen);
@@ -102,7 +104,8 @@ async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> 
         error: tipoDeError(error),
       });
     }
-  }
+    return true;
+  });
 }
 
 /**

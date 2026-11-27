@@ -79,8 +79,8 @@ function Formulario({ inicial }: Readonly<{ inicial: Configuracion }>) {
         esquema: respuesta,
       });
       avisar('Configuración guardada.');
-    } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
     }

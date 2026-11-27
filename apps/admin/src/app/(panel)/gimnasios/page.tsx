@@ -60,8 +60,8 @@ function FormularioGimnasio({
         esquema: esquemaGimnasioCreado,
       });
       alCrear(creado.admin.email, creado.passwordTemporal);
-    } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
       setGuardando(false);
@@ -158,8 +158,8 @@ export default function PaginaGimnasios() {
           : `${gimnasio.nombre} quedó activo.`,
       );
       recargar();
-    } catch (causa) {
-      avisar(erroresDeApi(causa).general ?? 'No se pudo guardar.', 'error');
+    } catch (error_) {
+      avisar(erroresDeApi(error_).general ?? 'No se pudo guardar.', 'error');
     } finally {
       setCambiando(null);
     }

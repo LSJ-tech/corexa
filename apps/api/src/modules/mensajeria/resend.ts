@@ -25,8 +25,8 @@ export class ResendCorreo implements CanalCorreo {
     private readonly opciones: {
       apiKey: string;
       remitente: string;
-      fetch?: typeof fetch | undefined;
-      esperaMs?: number | undefined;
+      fetch?: typeof fetch;
+      esperaMs?: number;
     },
   ) {}
 

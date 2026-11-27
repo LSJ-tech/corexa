@@ -41,10 +41,10 @@ export default function CambiarPassword() {
       await cambiarPassword(actual, nueva);
       avisar('Contraseña actualizada.');
       if (usuario !== null) router.replace(rutaInicial({ ...usuario, debeCambiarPassword: false }));
-    } catch (causa) {
+    } catch (error_) {
       setError(
-        causa instanceof ErrorApi
-          ? causa
+        error_ instanceof ErrorApi
+          ? error_
           : new ErrorApi(0, 'ERROR', 'Ocurrió un error inesperado.'),
       );
       setEnviando(false);

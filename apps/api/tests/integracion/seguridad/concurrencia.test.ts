@@ -83,7 +83,7 @@ describe('transacciones concurrentes de distintos gimnasios', () => {
       );
 
       for (const { esperado, vistos } of resultados) {
-        expect(vistos.length).toBe(4);
+        expect(vistos).toHaveLength(4);
         expect(new Set(vistos)).toEqual(new Set([esperado]));
       }
     } finally {

@@ -112,7 +112,7 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
           href={`/socios/${moroso.id}`}
           className="inline-flex min-h-11 items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover"
         >
-          Registrar pago
+          <span>Registrar pago</span>
           <span className="sr-only"> de {nombre}</span>
         </Link>
         <BotonWhatsapp

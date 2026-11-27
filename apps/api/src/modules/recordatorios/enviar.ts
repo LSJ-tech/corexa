@@ -17,6 +17,7 @@ import type {
 } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { contextoDeSistema, limiteDeReintento, pagoDeLaClave } from './generar.js';
+import { enSerie } from '../../lib/serie.js';
 
 /**
  * Envío de una fila de `recordatorios`: reservar (tomarla), enviar y registrar. Lo usan la
@@ -325,12 +326,13 @@ async function despachar(envio: Envio, tomada: Tomada): Promise<'enviado' | 'fal
   let resultado = await enviarPor(principal);
   // Basta con que un intento haya sido dudoso: el mensaje pudo haber llegado.
   let incierto = !resultado.ok && resultado.incierto === true;
-  for (const respaldo of respaldos) {
-    if (resultado.ok || !(await pasarARespaldo(envio, tomada, respaldo))) break;
+  await enSerie(respaldos, async (respaldo) => {
+    if (resultado.ok || !(await pasarARespaldo(envio, tomada, respaldo))) return false;
     usado = respaldo;
     resultado = await enviarPor(respaldo);
     incierto ||= !resultado.ok && resultado.incierto === true;
-  }
+    return true;
+  });
 
   const ahora = envio.reloj();
   const data = resultado.ok

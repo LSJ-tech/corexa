@@ -45,14 +45,15 @@ function correoDeRecuperacion(destino: string, enlace: string, tokenHash: string
 
 /** Cierra todas las sesiones del usuario del contexto. */
 async function revocarSesiones(tx: ClienteTx, usuarioId: string): Promise<void> {
-  // Dos pasadas: la segunda alcanza una sesión que otra solicitud haya rotado mientras
-  // la primera esperaba por ella.
-  for (let pasada = 0; pasada < 2; pasada += 1) {
-    await tx.sesion.updateMany({
+  const revocar = () =>
+    tx.sesion.updateMany({
       where: { usuarioId, revocadaEn: null },
       data: { revocadaEn: new Date(), motivoRevocacion: 'cambio_password' },
     });
-  }
+  // Dos pasadas: la segunda alcanza una sesión que otra solicitud haya rotado mientras
+  // la primera esperaba por ella.
+  await revocar();
+  await revocar();
 }
 
 export function crearServicioRecuperacion({

@@ -34,20 +34,24 @@ function validarContexto({ usuarioId, gimnasioId }: ContextoBD): void {
  * (commit o rollback) desaparecen y la conexión vuelve limpia al pool. Todo lo que
  * deba ser atómico (por ejemplo, pago + vencimiento + auditoría) va en una sola llamada.
  */
-export async function enContexto<T>(
+export function enContexto<T>(
   prisma: PrismaClient,
   contexto: ContextoBD,
   operacion: (tx: ClienteTx) => Promise<T>,
 ): Promise<T> {
-  validarContexto(contexto);
-  return prisma.$transaction(
-    async (tx) => {
-      await tx.$queryRaw`
+  // `then` hace que un contexto inválido llegue como promesa rechazada, nunca como excepción
+  // lanzada antes de devolverla.
+  return Promise.resolve().then(() => {
+    validarContexto(contexto);
+    return prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
         SELECT set_config('app.usuario_id', ${contexto.usuarioId}, true),
                set_config('app.gimnasio_id', ${contexto.gimnasioId ?? ''}, true),
                set_config('app.superadmin', ${contexto.superadmin === true ? 'si' : ''}, true)`;
-      return operacion(tx);
-    },
-    { maxWait: 2_000, timeout: 10_000 },
-  );
+        return operacion(tx);
+      },
+      { maxWait: 2_000, timeout: 10_000 },
+    );
+  });
 }

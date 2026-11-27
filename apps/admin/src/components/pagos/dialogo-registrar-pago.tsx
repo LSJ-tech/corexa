@@ -154,16 +154,16 @@ function FormularioPago({
       });
       alCambiarEnvio(false);
       alRegistrar(respuesta);
-    } catch (causa) {
+    } catch (error_) {
       // No es un resultado incierto: la API avisa que no registró nada.
-      if (causa instanceof ErrorApi && causa.codigo === CODIGOS_ERROR.PAGO_REPETIDO) {
-        setAvisoRepetido(edicion.current === edicionEnviada ? causa.message : null);
+      if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.PAGO_REPETIDO) {
+        setAvisoRepetido(edicion.current === edicionEnviada ? error_.message : null);
       } else {
-        const { campos, general: mensaje } = erroresDeApi(causa);
+        const { campos, general: mensaje } = erroresDeApi(error_);
         setAvisoRepetido(null);
         setErrores(campos);
         setGeneral(
-          resultadoIncierto(causa)
+          resultadoIncierto(error_)
             ? 'No pudimos confirmar si el pago quedó registrado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
             : mensaje,
         );

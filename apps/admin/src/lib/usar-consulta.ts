@@ -28,14 +28,14 @@ export function useConsulta<T>(cargar: () => Promise<T>, clave: string): Resulta
       .then((datos) => {
         if (vigente) setRespuesta({ clave: claveActual, datos, error: null });
       })
-      .catch((causa: unknown) => {
+      .catch((error_: unknown) => {
         if (!vigente) return;
         setRespuesta({
           clave: claveActual,
           datos: null,
           error:
-            causa instanceof ErrorApi
-              ? causa
+            error_ instanceof ErrorApi
+              ? error_
               : new ErrorApi(0, 'ERROR', 'Ocurrió un error inesperado. Intenta nuevamente.'),
         });
       });

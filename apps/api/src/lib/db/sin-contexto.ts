@@ -66,7 +66,7 @@ export interface GimnasioActivo {
 }
 
 /** Los gimnasios que recorre la tarea de recordatorios (solo id y nombre). */
-export async function gimnasiosParaJob(prisma: PrismaClient): Promise<GimnasioActivo[]> {
+export function gimnasiosParaJob(prisma: PrismaClient): Promise<GimnasioActivo[]> {
   return prisma.$queryRaw<GimnasioActivo[]>`
     SELECT id::text AS "id", nombre::text AS "nombre" FROM gimnasios_para_job()`;
 }

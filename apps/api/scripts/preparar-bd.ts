@@ -11,6 +11,7 @@
  */
 import pg from 'pg';
 import { asegurarRol, asegurarRolesDeAplicacion, ROL_GRUPO } from './lib/roles.js';
+import { enSerie } from '../src/lib/serie.js';
 
 const NOMBRE_VALIDO = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -100,16 +101,19 @@ async function main(): Promise<void> {
       migradorTest?.base,
       shadow?.base,
     ]);
-    for (const base of bases) {
+    await enSerie(bases, async (base) => {
       if (base) await asegurarBase(cliente, base, migrador.usuario);
-    }
+      return true;
+    });
     console.log(`Roles y bases listos: ${[...bases].filter(Boolean).join(', ')}.`);
   } finally {
     await cliente.end();
   }
 }
 
-main().catch((error: unknown) => {
+try {
+  await main();
+} catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
-});
+}

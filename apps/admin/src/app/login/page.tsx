@@ -34,10 +34,10 @@ export default function Login() {
     try {
       const usuarioSesion = await iniciarSesion(email, password);
       router.replace(rutaInicial(usuarioSesion));
-    } catch (causa) {
+    } catch (error_) {
       setError(
-        causa instanceof ErrorApi
-          ? causa.message
+        error_ instanceof ErrorApi
+          ? error_.message
           : 'Ocurrió un error inesperado. Intenta nuevamente.',
       );
       setEnviando(false);

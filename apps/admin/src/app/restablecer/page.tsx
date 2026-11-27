@@ -76,12 +76,12 @@ function Formulario({
     setEnviando(true);
     try {
       await pedir('/v1/auth/restablecer-password', { metodo: 'POST', cuerpo: resultado.datos });
-    } catch (causa) {
-      if (causa instanceof ErrorApi && causa.codigo === CODIGOS_ERROR.SOLICITUD_INVALIDA) {
+    } catch (error_) {
+      if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.SOLICITUD_INVALIDA) {
         alRechazarEnlace();
         return;
       }
-      const { campos, general: mensaje } = erroresDeApi(causa);
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
       setEnviando(false);

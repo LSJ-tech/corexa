@@ -58,11 +58,11 @@ function FormularioAnulacion({
       });
       alCambiarEnvio(false);
       alAnular(respuesta);
-    } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(
-        resultadoIncierto(causa)
+        resultadoIncierto(error_)
           ? 'No pudimos confirmar si el pago quedó anulado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
           : mensaje,
       );

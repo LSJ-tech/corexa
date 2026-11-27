@@ -93,8 +93,8 @@ export function FormularioSocio({
     setGuardando(true);
     try {
       await alGuardar(resultado.datos);
-    } catch (causa) {
-      const { campos, general: mensaje } = erroresDeApi(causa);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
       setGuardando(false);

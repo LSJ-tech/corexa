@@ -5,7 +5,7 @@ const CONTROL =
 
 interface PropsCampo {
   etiqueta: string;
-  error?: string | undefined;
+  error?: string;
   ayuda?: string;
   children: (props: {
     id: string;
@@ -43,7 +43,7 @@ export function Campo({ etiqueta, error, ayuda, children }: Readonly<PropsCampo>
 
 interface PropsEntrada extends InputHTMLAttributes<HTMLInputElement> {
   etiqueta: string;
-  error?: string | undefined;
+  error?: string;
   ayuda?: string;
 }
 
@@ -69,7 +69,7 @@ export function Entrada({
 
 interface PropsSelector extends SelectHTMLAttributes<HTMLSelectElement> {
   etiqueta: string;
-  error?: string | undefined;
+  error?: string;
   children: ReactNode;
 }
 
@@ -92,7 +92,7 @@ export function Selector({ etiqueta, error, children, ...resto }: Readonly<Props
 interface PropsCasilla extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   etiqueta: string;
   descripcion?: string;
-  error?: string | undefined;
+  error?: string;
 }
 
 export function Casilla({ etiqueta, descripcion, error, ...resto }: Readonly<PropsCasilla>) {

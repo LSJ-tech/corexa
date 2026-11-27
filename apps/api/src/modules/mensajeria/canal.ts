@@ -58,7 +58,7 @@ export async function publicarJson(peticion: {
   token: string;
   cabeceras?: Record<string, string>;
   cuerpo: unknown;
-  esperaMs?: number | undefined;
+  esperaMs?: number;
 }): Promise<RespuestaProveedor> {
   const senal = AbortSignal.timeout(peticion.esperaMs ?? ESPERA_MAXIMA_MS);
   try {

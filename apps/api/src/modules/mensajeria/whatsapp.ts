@@ -23,8 +23,8 @@ export class WhatsAppCloudApi implements CanalMensajeria {
       token: string;
       phoneNumberId: string;
       version: string;
-      fetch?: typeof fetch | undefined;
-      esperaMs?: number | undefined;
+      fetch?: typeof fetch;
+      esperaMs?: number;
     },
   ) {}
 
