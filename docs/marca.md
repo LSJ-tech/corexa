@@ -1,0 +1,109 @@
+# COREXA — Identidad de marca
+
+> Documento obligatorio para todo lo visual. La marca nunca modifica reglas de negocio, arquitectura multi-tenant, modelo de datos ni seguridad (ver `CLAUDE.md`).
+
+**Visión:** COREXA — Manage smarter. Grow further.
+
+## 1. Arquitectura de marca
+
+- **COREXA:** marca principal. Plataforma de gestión empresarial para simplificar, centralizar y optimizar la administración de negocios.
+- **COREXA Gym:** primer producto comercial, para gimnasios pequeños y medianos y centros deportivos (socios, membresías, pagos, vencimientos, morosidad).
+- Productos futuros (solo visión, **no se desarrollan en el MVP**): COREXA Finance, COREXA Inventory, COREXA Bookings, COREXA Business.
+
+La arquitectura técnica no debe impedir sumar estos productos después, pero no se crean módulos, rutas ni tablas para ellos ahora.
+
+## 2. Personalidad
+
+Debe transmitir: confianza, innovación, eficiencia, seguridad, escalabilidad, profesionalismo empresarial.
+
+Tono de los textos de la interfaz: claro, cercano y profesional, en español de Chile. Frases cortas, verbos de acción ("Registrar pago", "Ver morosos"), sin tecnicismos para el usuario final.
+
+## 3. Paleta
+
+| Token | Color | Uso |
+| --- | --- | --- |
+| `brand-deep` | `#101828` | Identidad, navegación lateral, encabezados, fondo del isotipo |
+| `brand-primary` | `#2563EB` | Color principal de interacción: botones primarios, enlaces, foco, selección |
+| `brand-accent` | `#06B6D4` | Acentos gráficos e indicadores. **No usar para texto sobre fondo blanco** (contraste insuficiente) |
+| `white` | `#FFFFFF` | Fondo de superficies y tarjetas |
+| `surface` | `#F1F5F9` | Fondo general de la aplicación, filas alternas |
+| `text-strong` | `#334155` | Texto secundario y etiquetas |
+| `text-muted` | `#64748B` | Texto de apoyo (tagline del logotipo, ayudas) |
+
+**Colores semánticos de cobranza** (independientes de la marca, siempre con texto o ícono):
+
+| Estado | Color |
+| --- | --- |
+| Al día | Verde |
+| Por vencer | Amarillo |
+| Vencido | Naranjo |
+| Moroso | Rojo |
+| Congelado / inactivo | Gris |
+
+Definir los tonos exactos de los colores semánticos en la propuesta visual, cumpliendo contraste WCAG AA para texto (4,5:1) sobre los fondos donde se usen.
+
+Evitar: gradientes excesivos (el único gradiente permitido es el del isotipo), colores demasiado saturados, interfaces recargadas, decoración que dificulte la operación diaria.
+
+## 4. Tipografía
+
+Propuesta a validar en la propuesta visual:
+- **Interfaz:** Inter (legible en tamaños pequeños, excelente para tablas y números).
+- **Títulos y marca:** una sans geométrica (por ejemplo Manrope o Sora), usada con moderación.
+- Cargar las fuentes con `next/font` (autohospedadas, sin depender de servicios externos en tiempo de ejecución).
+- Números de dinero y fechas con cifras tabulares para que se alineen en tablas.
+
+## 5. Logotipo e isotipo
+
+Archivos oficiales en `brand/` (proporcionados por el dueño del producto; **no crear, redibujar ni modificar**):
+
+| Archivo | Uso |
+| --- | --- |
+| `corexa-logo-horizontal.svg` | Logotipo horizontal para fondo claro (login, documentación, correos) |
+| `corexa-logo-horizontal-oscuro.svg` | Logotipo horizontal para fondo oscuro (menú lateral) |
+| `corexa-logo-vertical.svg` | Logotipo vertical (pantalla de carga, documentos, redes) |
+| `corexa-logo-monocromatico.svg` | Una sola tinta (impresión, sellos, fondos donde el color no funciona) |
+| `corexa-isotipo.svg` | Isotipo solo: favicon, íconos PWA, avatar, espacios reducidos |
+
+Concepto del isotipo: una "C" trazada como arco continuo que envuelve un **núcleo** (el "core" del negocio), con un nodo de conexión en su extremo, sobre un cuadrado redondeado azul profundo. El gradiente azul → cian representa integración y tecnología. Se lee bien desde 16 px.
+
+Pendientes del logotipo (los resuelve el dueño del producto, no Claude Code):
+- El texto del logotipo usa la fuente del sistema (Arial), por lo que puede verse distinto según el dispositivo. Para producción, el texto "COREXA" debe convertirse a trazos (paths) con la tipografía definitiva.
+- Mientras tanto, Claude Code puede generar íconos PWA y favicon **rasterizando** `corexa-isotipo.svg` sin alterarlo.
+
+## 6. Aplicación en el sistema
+
+| Lugar | Marca |
+| --- | --- |
+| Pantalla de inicio de sesión | Logotipo COREXA |
+| Panel y menú lateral | COREXA Gym (logotipo para fondo oscuro sobre `brand-deep`) |
+| Encabezado del panel | Nombre del gimnasio como negocio administrado, por ejemplo "Gimnasio Cosmos", con COREXA Gym como producto |
+| Título de la pestaña | "Sección · COREXA Gym" |
+| Correos automáticos | Remitente "COREXA Gym"; el contenido menciona al gimnasio del socio |
+| Plantillas de WhatsApp | El texto nombra al gimnasio del socio (el socio se relaciona con su gimnasio, no con COREXA) |
+| PWA | Nombre "COREXA Gym", ícono = isotipo, color de tema `#101828` |
+| Documentación | COREXA |
+
+El nombre del gimnasio cliente nunca se presenta como si fuera la marca del software. Futuro: en la app de socios de marca blanca (fuera del MVP) manda la marca del gimnasio, con un discreto "con tecnología de COREXA".
+
+## 7. Sistema visual
+
+Design tokens centralizados (Tailwind + `packages/ui`) para: colores, tipografías, tamaños, espaciados (escala de 4 px), radios (suaves, por ejemplo 8–12 px), sombras discretas, y los componentes: botones, campos de formulario, tablas, tarjetas, modales, toasts, etiquetas de estado, estados vacíos y de error, skeletons.
+
+Accesibilidad: contraste WCAG AA, foco visible con `brand-primary`, áreas táctiles de al menos 44 px en móvil, nada comunicado solo con color.
+
+## 8. Experiencia SaaS
+
+Login profesional, dashboard con indicadores claros, navegación intuitiva, perfil y cuenta del usuario, configuración del gimnasio, estados de carga/error/vacío, mensajes de confirmación, diseño para computador, tablet y teléfono, y espacio visual preparado para una futura sección de suscripción y planes comerciales (sin cobros en el MVP).
+
+## 9. Criterio de implementación
+
+Antes de implementar la interfaz (Sprint 1B), presentar una propuesta breve con:
+
+1. Concepto gráfico aplicado al producto.
+2. Paleta definitiva, incluidos los tonos exactos de los colores semánticos y su contraste.
+3. Tipografías definitivas.
+4. Uso del logotipo e isotipo en cada lugar.
+5. Boceto del dashboard de COREXA Gym (desktop y móvil).
+6. Estructura de los componentes visuales y de los tokens.
+
+Esperar aprobación antes de implementar cambios visuales importantes. La prioridad sigue siendo un MVP funcional, seguro, mantenible y comercializable.
