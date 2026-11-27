@@ -18,8 +18,9 @@ import { enContexto, type ClienteBD, type ContextoBD } from '../../lib/db/index.
  * fallido no se vuelve a crear en ese ciclo.
  *
  * Moroso se repite: cada fila lleva el número siguiente, a lo menos 7 días después de la
- * anterior (haya salido o no), hasta tener 3 enviados. Un "resultado incierto" cuenta
- * entre esos 3, porque pudo haber llegado.
+ * anterior (haya salido o no), hasta tener 3 enviados. Cuenta entre esos 3 todo aviso que
+ * pudo haber llegado (`incierto`: sin respuesta del proveedor, 5xx o envío abandonado); los
+ * rechazos seguros y los omitidos no.
  */
 
 /** La tarea no tiene usuario: este identificador solo cumple el formato del contexto. */
@@ -37,9 +38,6 @@ export function claveCobranza(
   return `${membresiaId}:${aviso.tipo}:${cicloVencimiento}:${aviso.numero}`;
 }
 
-/** Error de una fila cuyo envío quedó a medias: no se sabe si el mensaje salió. */
-export const ERROR_INCIERTO = 'resultado incierto';
-
 /**
  * Resend recuerda la clave de idempotencia unas 24 horas: pasado ese plazo, repetir un envío
  * de resultado dudoso podría duplicarlo. Se cuenta desde que se creó el aviso, que nunca es
@@ -56,7 +54,7 @@ interface FilaDelCiclo {
   tipo: TipoAviso;
   numero: number;
   estado: EstadoFila;
-  error: string | null;
+  incierto: boolean;
   reintentable: boolean;
   fechaObjetivo: Date;
   enviadoEn: Date | null;
@@ -70,9 +68,9 @@ function diaDe(fila: FilaDelCiclo): FechaISO {
   return fila.enviadoEn ? hoyEnChile(fila.enviadoEn) : dateAFecha(fila.fechaObjetivo);
 }
 
-/** ¿Pudo llegarle al socio? */
+/** ¿Pudo llegarle al socio? Cada fila cuenta una sola vez. */
 function cuentaComoEnviado(fila: FilaDelCiclo): boolean {
-  return fila.estado === 'enviado' || fila.error === ERROR_INCIERTO;
+  return fila.estado === 'enviado' || fila.incierto;
 }
 
 function sigueEnCurso(fila: FilaDelCiclo, ahora: Date): boolean {
@@ -154,7 +152,7 @@ export async function generarAvisos(
             tipo: true,
             numero: true,
             estado: true,
-            error: true,
+            incierto: true,
             reintentable: true,
             fechaObjetivo: true,
             cicloVencimiento: true,

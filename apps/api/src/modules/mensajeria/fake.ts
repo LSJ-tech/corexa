@@ -1,9 +1,12 @@
-import type { CanalMensajeria, MensajeSaliente, NombreCanal, ResultadoEnvio } from './canal.js';
+import type {
+  CanalMensajeria,
+  EnvioFallido,
+  MensajeSaliente,
+  NombreCanal,
+  ResultadoEnvio,
+} from './canal.js';
 
-interface Fallo {
-  error: string;
-  reintentable: boolean;
-}
+type Fallo = Omit<EnvioFallido, 'ok'>;
 
 /** Canal simulado: no envía nada. Guarda los envíos en memoria y permite programar fallos. */
 export class CanalFake implements CanalMensajeria {

@@ -316,7 +316,8 @@ model Importacion {
 }
 
 /// Un aviso por clave de idempotencia. La aplicación solo actualiza el resultado del envío
-/// (permisos por columna). `reintentable` indica si un fallido se puede repetir.
+/// (permisos por columna). `reintentable` indica si un fallido se puede repetir, e `incierto`
+/// que algún intento sin confirmar pudo haber llegado.
 model Recordatorio {
   id                 String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
   gimnasioId         String             @map("gimnasio_id") @db.Uuid
@@ -330,6 +331,7 @@ model Recordatorio {
   motivoOmision      String?            @map("motivo_omision") @db.VarChar(80)
   intentos           Int                @default(0) @db.SmallInt
   reintentable       Boolean            @default(false)
+  incierto           Boolean            @default(false)
   error              String?            @db.VarChar(300)
   proveedorMensajeId String?            @map("proveedor_mensaje_id") @db.VarChar(200)
   claveIdempotencia  String             @unique @map("clave_idempotencia") @db.VarChar(120)

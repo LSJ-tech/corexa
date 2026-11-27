@@ -118,15 +118,15 @@ describe('ResendCorreo', () => {
   });
 
   it.each([
-    [400, 'validation_error', false],
-    [401, 'missing_api_key', false],
-    [403, 'validation_error', false],
-    [409, 'invalid_idempotent_request', false],
-    [409, 'concurrent_idempotent_requests', true],
-    [422, 'invalid_from_address', false],
-    [429, 'rate_limit_exceeded', true],
-    [500, 'application_error', true],
-  ])('un %i (%s) queda como reintentable=%s', async (estado, nombre, reintentable) => {
+    [400, 'validation_error', false, false],
+    [401, 'missing_api_key', false, false],
+    [403, 'validation_error', false, false],
+    [409, 'invalid_idempotent_request', false, false],
+    [409, 'concurrent_idempotent_requests', true, true],
+    [422, 'invalid_from_address', false, false],
+    [429, 'rate_limit_exceeded', true, false],
+    [500, 'application_error', true, true],
+  ])('un %i (%s): reintentable=%s, incierto=%s', async (estado, nombre, reintentable, incierto) => {
     const falso = responde(estado, {
       name: nombre,
       message: `detalle con ${CLAVE} y camila@example.com`,
@@ -135,6 +135,7 @@ describe('ResendCorreo', () => {
       ok: false,
       error: `Resend respondió ${estado} (${nombre})`,
       reintentable,
+      ...(incierto ? { incierto } : {}),
     });
   });
 
@@ -144,6 +145,7 @@ describe('ResendCorreo', () => {
       ok: false,
       error: 'Resend respondió 502',
       reintentable: true,
+      incierto: true,
     });
   });
 
@@ -152,6 +154,7 @@ describe('ResendCorreo', () => {
       ok: false,
       error: 'No se pudo conectar con Resend',
       reintentable: true,
+      incierto: true,
     });
   });
 
@@ -160,6 +163,7 @@ describe('ResendCorreo', () => {
       ok: false,
       error: 'Resend no respondió a tiempo',
       reintentable: true,
+      incierto: true,
     });
   });
 
@@ -175,6 +179,7 @@ describe('ResendCorreo', () => {
       ok: false,
       error: 'Resend respondió sin identificador',
       reintentable: true,
+      incierto: true,
     });
   });
 
@@ -223,22 +228,26 @@ describe('WhatsAppCloudApi', () => {
   });
 
   it.each([
-    [400, false],
-    [401, false],
-    [429, true],
+    [400, false, false],
+    [401, false, false],
+    [429, true, false],
     // Sin clave de idempotencia, ante un 5xx no se sabe si el mensaje salió: no se repite.
-    [500, false],
-    [503, false],
-  ])('un %i queda como reintentable=%s, sin el detalle de Meta', async (estado, reintentable) => {
-    const falso = responde(estado, {
-      error: { code: 132001, message: `detalle con ${TOKEN} y +56912345678` },
-    });
-    expect(await cloudApi(falso).enviar(whatsapp)).toEqual({
-      ok: false,
-      error: `WhatsApp respondió ${estado} (132001)`,
-      reintentable,
-    });
-  });
+    [500, false, true],
+    [503, false, true],
+  ])(
+    'un %i: reintentable=%s, incierto=%s, sin el detalle de Meta',
+    async (estado, reintentable, incierto) => {
+      const falso = responde(estado, {
+        error: { code: 132001, message: `detalle con ${TOKEN} y +56912345678` },
+      });
+      expect(await cloudApi(falso).enviar(whatsapp)).toEqual({
+        ok: false,
+        error: `WhatsApp respondió ${estado} (132001)`,
+        reintentable,
+        ...(incierto ? { incierto } : {}),
+      });
+    },
+  );
 
   // La Cloud API no tiene clave de idempotencia: ante la duda no se repite el envío.
   it('un error de red no se reintenta: el resultado es incierto', async () => {
@@ -246,6 +255,7 @@ describe('WhatsAppCloudApi', () => {
       ok: false,
       error: 'No se pudo conectar con WhatsApp',
       reintentable: false,
+      incierto: true,
     });
   });
 
@@ -254,6 +264,7 @@ describe('WhatsAppCloudApi', () => {
       ok: false,
       error: 'WhatsApp no respondió a tiempo',
       reintentable: false,
+      incierto: true,
     });
   });
 
@@ -262,6 +273,7 @@ describe('WhatsAppCloudApi', () => {
       ok: false,
       error: 'WhatsApp respondió sin identificador',
       reintentable: false,
+      incierto: true,
     });
   });
 

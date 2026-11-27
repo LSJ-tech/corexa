@@ -61,7 +61,7 @@ export class WhatsAppCloudApi implements CanalMensajeria {
         respuesta.fallo === 'sin_tiempo'
           ? 'WhatsApp no respondió a tiempo'
           : 'No se pudo conectar con WhatsApp';
-      return { ok: false, error, reintentable: false };
+      return { ok: false, error, reintentable: false, incierto: true };
     }
 
     const { estado, datos } = respuesta;
@@ -70,7 +70,12 @@ export class WhatsAppCloudApi implements CanalMensajeria {
       const id = Array.isArray(mensajes) ? propiedad(mensajes[0], 'id') : undefined;
       return typeof id === 'string' && id !== ''
         ? { ok: true, proveedorId: id }
-        : { ok: false, error: 'WhatsApp respondió sin identificador', reintentable: false };
+        : {
+            ok: false,
+            error: 'WhatsApp respondió sin identificador',
+            reintentable: false,
+            incierto: true,
+          };
     }
 
     // Solo el código numérico: el detalle de Meta puede traer el teléfono.
@@ -80,6 +85,7 @@ export class WhatsAppCloudApi implements CanalMensajeria {
       ok: false,
       error: `WhatsApp respondió ${estado}${detalle}`,
       reintentable: estado === 429,
+      ...(estado >= 500 ? { incierto: true } : {}),
     };
   }
 }

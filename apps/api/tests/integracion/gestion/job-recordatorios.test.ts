@@ -260,7 +260,62 @@ describe('morosos: cada 7 días y máximo 3 enviados', () => {
     ]);
   });
 
-  it('un resultado incierto cuenta dentro de los 3 (pudo haber llegado)', async () => {
+  const dudoso = { error: 'sin respuesta', reintentable: false, incierto: true } as const;
+
+  it('un fallo en que pudo haber llegado cuenta dentro de los 3', async () => {
+    await crearCaso({ dias: -6 });
+    canales.whatsapp.programarFallo(dudoso);
+
+    for (const dia of [0, 7, 14, 21, 28]) await ejecutar(instante(dia));
+
+    expect(enviados()).toBe(2);
+    expect((await porNumero()).map((f) => [f.estado, f.incierto])).toEqual([
+      ['fallido', true],
+      ['enviado', false],
+      ['enviado', false],
+    ]);
+  });
+
+  it('un dudoso que después sale en el reintento cuenta una sola vez', async () => {
+    await crearCaso({ dias: -6, whatsapp: false, correo: true });
+    canales.correo.programarFallo({ ...dudoso, reintentable: true });
+    await ejecutar();
+    await ejecutar(instante(0, HORA));
+
+    for (const dia of [7, 14, 21]) await ejecutar(instante(dia));
+
+    expect((await porNumero()).map((f) => [f.estado, f.intentos])).toEqual([
+      ['enviado', 2],
+      ['enviado', 1],
+      ['enviado', 1],
+    ]);
+  });
+
+  it.each([
+    ['un reintento rechazado con certeza no borra la duda anterior', false],
+    ['el rechazo del correo de respaldo no borra la duda de WhatsApp', true],
+  ])('%s', async (_caso, conRespaldo) => {
+    await crearCaso({ dias: -6, whatsapp: conRespaldo, correo: true });
+    const rechazo = { error: 'rechazado', reintentable: false };
+    if (conRespaldo) {
+      canales.whatsapp.programarFallo(dudoso);
+      canales.correo.programarFallo(rechazo);
+      await ejecutar();
+    } else {
+      canales.correo.programarFallo({ ...dudoso, reintentable: true });
+      canales.correo.programarFallo(rechazo);
+      await ejecutar();
+      await ejecutar(instante(0, HORA));
+    }
+
+    expect(await unicaFila()).toMatchObject({
+      estado: 'fallido',
+      error: 'rechazado',
+      incierto: true,
+    });
+  });
+
+  it('un envío abandonado cuenta dentro de los 3 (pudo haber llegado)', async () => {
     await crearCaso({ dias: -6 });
     await generarAvisos(app.prisma, g.gimnasio.id, instante());
     // Como si el proceso hubiera muerto esperando al proveedor.
@@ -272,10 +327,10 @@ describe('morosos: cada 7 días y máximo 3 enviados', () => {
     for (const dia of [1, 6, 7, 14, 21, 28]) await ejecutar(instante(dia));
 
     expect(enviados()).toBe(2);
-    expect((await porNumero()).map((f) => [f.estado, f.error])).toEqual([
-      ['fallido', 'resultado incierto'],
-      ['enviado', null],
-      ['enviado', null],
+    expect((await porNumero()).map((f) => [f.estado, f.error, f.incierto])).toEqual([
+      ['fallido', 'resultado incierto', true],
+      ['enviado', null, false],
+      ['enviado', null, false],
     ]);
   });
 
@@ -431,6 +486,7 @@ describe('canal y consentimiento', () => {
       estado: 'fallido',
       error: 'Error inesperado al enviar',
       reintentable: false,
+      incierto: true,
     });
   });
 });

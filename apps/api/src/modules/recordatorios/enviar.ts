@@ -16,7 +16,7 @@ import type {
   ResultadoEnvio,
 } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
-import { contextoDeSistema, ERROR_INCIERTO, limiteDeReintento, pagoDeLaClave } from './generar.js';
+import { contextoDeSistema, limiteDeReintento, pagoDeLaClave } from './generar.js';
 
 /**
  * Envío de una fila de `recordatorios`: reservar (tomarla), enviar y registrar. Lo usan la
@@ -36,6 +36,8 @@ const MINUTO_MS = 60_000;
 /** Espera antes del segundo y del tercer intento (1 h y 4 h), con holgura para el cron. */
 const ESPERA_MIN = [55, 235] as const;
 const PLAZO_ENVIANDO_MIN = 30;
+/** Error de una fila cuyo envío quedó a medias: no se sabe si el mensaje salió. */
+const ERROR_ABANDONADO = 'resultado incierto';
 
 const PLANTILLA_DE: Record<TipoAviso, NombrePlantilla> = {
   preventivo: 'aviso_vencimiento',
@@ -265,8 +267,8 @@ async function llamar(
   try {
     return await canal.enviar(mensaje);
   } catch {
-    // El error original podría traer datos del destinatario: no se guarda.
-    return fallo;
+    // No se sabe hasta dónde llegó. El error original podría traer datos del destinatario.
+    return { ...fallo, incierto: true };
   }
 }
 
@@ -321,10 +323,13 @@ async function despachar(envio: Envio, tomada: Tomada): Promise<'enviado' | 'fal
   const [principal, ...respaldos] = tomada.destinos;
   let usado = principal;
   let resultado = await enviarPor(principal);
+  // Basta con que un intento haya sido dudoso: el mensaje pudo haber llegado.
+  let incierto = !resultado.ok && resultado.incierto === true;
   for (const respaldo of respaldos) {
     if (resultado.ok || !(await pasarARespaldo(envio, tomada, respaldo))) break;
     usado = respaldo;
     resultado = await enviarPor(respaldo);
+    incierto ||= !resultado.ok && resultado.incierto === true;
   }
 
   const ahora = envio.reloj();
@@ -341,7 +346,8 @@ async function despachar(envio: Envio, tomada: Tomada): Promise<'enviado' | 'fal
         reintentable: resultado.reintentable && tomada.intentos < MAX_INTENTOS,
       };
   await enContexto(envio.prisma, contextoDeSistema(tomada.gimnasioId), (tx) =>
-    anotar(tx, tomada, ahora, { ...data, canal: usado.canal }),
+    // Solo se marca: una duda de un intento anterior no se borra.
+    anotar(tx, tomada, ahora, { ...data, canal: usado.canal, ...(incierto ? { incierto } : {}) }),
   );
   return data.estado;
 }
@@ -395,7 +401,8 @@ export async function marcarInciertos(
       where: { estado: 'enviando', actualizadoEn: { lt: limite } },
       data: {
         estado: 'fallido',
-        error: ERROR_INCIERTO,
+        error: ERROR_ABANDONADO,
+        incierto: true,
         reintentable: false,
         actualizadoEn: ahora,
       },

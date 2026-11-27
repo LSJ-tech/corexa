@@ -14,8 +14,15 @@ export interface MensajeSaliente {
   claveIdempotencia: string;
 }
 
-export type ResultadoEnvio =
-  { ok: true; proveedorId: string } | { ok: false; error: string; reintentable: boolean };
+export interface EnvioFallido {
+  ok: false;
+  error: string;
+  reintentable: boolean;
+  /** El mensaje pudo haber llegado (sin respuesta, 5xx). Ausente: es seguro que no salió. */
+  incierto?: boolean;
+}
+
+export type ResultadoEnvio = { ok: true; proveedorId: string } | EnvioFallido;
 
 export interface CanalMensajeria {
   readonly canal: NombreCanal;

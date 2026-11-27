@@ -56,7 +56,7 @@ export class ResendCorreo implements CanalMensajeria {
         respuesta.fallo === 'sin_tiempo'
           ? 'Resend no respondió a tiempo'
           : 'No se pudo conectar con Resend';
-      return { ok: false, error, reintentable: true };
+      return { ok: false, error, reintentable: true, incierto: true };
     }
 
     const { estado, datos } = respuesta;
@@ -64,17 +64,25 @@ export class ResendCorreo implements CanalMensajeria {
       const id = propiedad(datos, 'id');
       return typeof id === 'string' && id !== ''
         ? { ok: true, proveedorId: id }
-        : { ok: false, error: 'Resend respondió sin identificador', reintentable: true };
+        : {
+            ok: false,
+            error: 'Resend respondió sin identificador',
+            reintentable: true,
+            incierto: true,
+          };
     }
 
     // Solo el código del error: el mensaje puede traer la dirección del destinatario.
     const nombre = propiedad(datos, 'name');
     const codigo = typeof nombre === 'string' && /^[a-z_]{1,64}$/.test(nombre) ? nombre : null;
     const detalle = codigo === null ? '' : ` (${codigo})`;
+    // Con un 5xx, o con otra petición igual en curso, el correo pudo haber salido.
+    const incierto = estado >= 500 || codigo === EN_CURSO;
     return {
       ok: false,
       error: `Resend respondió ${estado}${detalle}`,
       reintentable: esEstadoTransitorio(estado) || codigo === EN_CURSO,
+      ...(incierto ? { incierto } : {}),
     };
   }
 }
