@@ -80,3 +80,37 @@ describe('cargarConfig', () => {
     ]);
   });
 });
+
+describe('DATABASE_URL derivada (Render)', () => {
+  const RENDER = {
+    JWT_ACCESS_SECRET: CONFIG_MINIMA.JWT_ACCESS_SECRET,
+    DATABASE_MIGRATION_URL: 'postgresql://duenio:secreto@db.interno:5432/corexa',
+    DATABASE_APP_PASSWORD: 'clave',
+  };
+
+  it('deriva DATABASE_URL desde la URL de migraciones con el rol de la aplicación', () => {
+    expect(cargarConfig(RENDER).DATABASE_URL).toBe(
+      'postgresql://corexa_app:clave@db.interno:5432/corexa',
+    );
+  });
+
+  it('codifica la clave derivada para que pg la lea tal cual', () => {
+    const clave = 'a+b/c=@:%?#';
+    const url = new URL(cargarConfig({ ...RENDER, DATABASE_APP_PASSWORD: clave }).DATABASE_URL);
+    // pg-connection-string lee la clave así.
+    expect(decodeURIComponent(url.password)).toBe(clave);
+    expect(url.hostname).toBe('db.interno');
+  });
+
+  it('DATABASE_URL explícita tiene prioridad', () => {
+    expect(cargarConfig({ ...RENDER, DATABASE_URL: CONFIG_MINIMA.DATABASE_URL }).DATABASE_URL).toBe(
+      CONFIG_MINIMA.DATABASE_URL,
+    );
+  });
+
+  it('sin DATABASE_URL ni las dos variables de Render, nombra DATABASE_URL', () => {
+    expect(() =>
+      cargarConfig({ JWT_ACCESS_SECRET: RENDER.JWT_ACCESS_SECRET, DATABASE_APP_PASSWORD: 'clave' }),
+    ).toThrow(/DATABASE_URL/);
+  });
+});

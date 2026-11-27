@@ -63,8 +63,28 @@ export class ErrorConfiguracion extends Error {
   override name = 'ErrorConfiguracion';
 }
 
+/** Rol de la aplicación (sujeto a RLS) que crea el arranque en Render. */
+export const USUARIO_APLICACION_RENDER = 'corexa_app';
+
+/**
+ * En Render solo existe la URL del dueño de la base (DATABASE_MIGRATION_URL). La de la aplicación
+ * es la misma con el rol `corexa_app` y la clave de DATABASE_APP_PASSWORD.
+ */
+export function urlAplicacionDesde(env: NodeJS.ProcessEnv): string | undefined {
+  const { DATABASE_MIGRATION_URL: migraciones, DATABASE_APP_PASSWORD: clave } = env;
+  if (!migraciones || !clave || !URL.canParse(migraciones)) return undefined;
+  const url = new URL(migraciones);
+  url.username = USUARIO_APLICACION_RENDER;
+  // El setter de URL deja "%" sin codificar; pg decodifica la clave con decodeURIComponent.
+  url.password = encodeURIComponent(clave);
+  return url.toString();
+}
+
 export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const resultado = esquemaEnv.safeParse(env);
+  const resultado = esquemaEnv.safeParse({
+    ...env,
+    DATABASE_URL: env.DATABASE_URL ?? urlAplicacionDesde(env),
+  });
   if (!resultado.success) {
     const problemas = resultado.error.issues
       .map((problema) => `  - ${problema.path.join('.')}: ${problema.message}`)
