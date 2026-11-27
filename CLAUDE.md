@@ -408,8 +408,9 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 
 - **Sprint en curso:** 1A, plan aprobado el 2026-11-26.
   - Etapa 0 (documentación): terminada.
-  - Etapa 1 (monorepo e infraestructura): implementada. Formato, lint, typecheck, tests y build pasan en local. Faltan dos verificaciones: `docker compose up` (Docker Desktop no está instalado aún) y CI en GitHub (los commits todavía no se suben).
-- **Módulos terminados:** —
+  - Etapa 1 (monorepo e infraestructura): implementada. Formato, lint, typecheck, tests y build pasan en local y en el CI de GitHub. Falta verificar `docker compose up` (Docker Desktop no está instalado aún).
+  - Etapa 2 (utilidades compartidas): terminada. RUT, teléfono, moneda y fechas en `packages/shared`, con esquemas Zod de campos comunes y 128 tests.
+- **Módulos terminados:** utilidades compartidas (`packages/shared`).
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
   - Docker Desktop para desarrollo; el contenedor de PostgreSQL usa el puerto 5433 (el 5432 lo ocupa un PostgreSQL local).
@@ -427,8 +428,14 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - No se agregan excepciones a la regla de antigüedad mínima de pnpm 12: se usan versiones ya maduras (Expo 58.0.26 y expo-router 58.0.32 en vez de las publicadas el mismo día).
   - ESLint 10 se mantiene. eslint-plugin-react 7.37 falla al autodetectar la versión de React, así que la config compartida le pasa la versión instalada en cada app. pnpm avisa que los plugins react, import y jsx-a11y no declaran soporte para ESLint 10; el lint corre completo.
   - Lint con `--max-warnings 0`; acciones de CI fijadas por SHA de commit; PostgreSQL de Docker publicado solo en 127.0.0.1.
-- **Errores conocidos:**
-  - `git push` lo bloquea el clasificador de permisos del modo automático de Claude Code; los commits quedan locales hasta que el usuario haga el push o agregue una regla de permiso.
+- **Decisiones de la etapa 2 (2026-11-26):**
+  - Fechas de negocio como texto `AAAA-MM-DD` (tipo `FechaISO`), calculadas en UTC para que los cambios de horario no corran un día. "Hoy" se calcula siempre en `America/Santiago`, y los tests corren con el servidor en UTC+14 para probarlo.
+  - Rango de fechas aceptado: 1900 a 2100.
+  - Teléfono: solo números chilenos de 9 dígitos (celulares con 9; fijos con 2 a 7). Se rechazan los números especiales (600, 800) y el formato antiguo de 8 dígitos. `esCelular` no implica que el número tenga WhatsApp ni reemplaza el consentimiento.
+  - RUT: se aceptan puntos, espacios, un solo guion justo antes del dígito verificador y ceros a la izquierda; se guarda como `12345678-5`.
+  - Montos: enteros entre 0 y 2.147.483.647 (lo que cabe en un `integer` de PostgreSQL). Al leer un monto escrito, el punto solo separa miles y no se aceptan decimales.
+  - Formato de miles propio, sin `Intl`, para que backend y navegador muestren exactamente lo mismo.
+- **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - `v_estado_socios` (Sprint 1B) debe crearse con `security_invoker = true` para que respete RLS.
   - Verificar al inicio del Sprint 4 que el usuario de Render Postgres puede crear roles sin `BYPASSRLS`.
