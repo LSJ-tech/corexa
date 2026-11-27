@@ -11,6 +11,11 @@ export interface ContextoBD {
   readonly usuarioId: string;
   /** Nulo solo para el superadmin: sin gimnasio, las políticas RLS no dejan ver datos de gimnasios. */
   readonly gimnasioId: string | null;
+  /**
+   * Acceso explícito de superadmin (lista de gimnasios, alta y estado de un gimnasio).
+   * Solo lo activan las rutas de superadmin, para un rol verificado en la base.
+   */
+  readonly superadmin?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,7 +44,8 @@ export async function enContexto<T>(
     async (tx) => {
       await tx.$queryRaw`
         SELECT set_config('app.usuario_id', ${contexto.usuarioId}, true),
-               set_config('app.gimnasio_id', ${contexto.gimnasioId ?? ''}, true)`;
+               set_config('app.gimnasio_id', ${contexto.gimnasioId ?? ''}, true),
+               set_config('app.superadmin', ${contexto.superadmin === true ? 'si' : ''}, true)`;
       return operacion(tx);
     },
     { maxWait: 2_000, timeout: 10_000 },

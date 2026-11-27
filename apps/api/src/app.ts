@@ -5,6 +5,10 @@ import type { ClienteBD } from './lib/db/index.js';
 import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
+import { rutasGimnasios } from './modules/gimnasios/rutas.js';
+import { rutasPlanes } from './modules/planes/rutas.js';
+import { rutasDashboard, rutasSocios } from './modules/socios/rutas.js';
+import { rutasUsuarios } from './modules/usuarios/rutas.js';
 import { rutasSaludBasica, rutasSaludLista } from './modules/salud/rutas.js';
 import { registrarAutenticacion } from './plugins/autenticacion.js';
 import { registrarManejoErrores } from './plugins/errores.js';
@@ -61,6 +65,11 @@ export async function construirApp({ prisma, ...opciones }: OpcionesApp): Promis
 
   rutasSaludLista(app, prisma);
   await app.register(rutasAuth(servicioAuth, opciones.config), { prefix: '/v1/auth' });
+  await app.register(rutasGimnasios(prisma), { prefix: '/v1/gimnasios' });
+  await app.register(rutasUsuarios(prisma), { prefix: '/v1/usuarios' });
+  await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
+  await app.register(rutasSocios(prisma), { prefix: '/v1/socios' });
+  await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
 
   return app;
 }

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { LARGO_MAXIMO_PASSWORD, LARGO_MINIMO_PASSWORD } from '@corexa/shared';
 import { argon2id, hash, needsRehash, verify } from 'argon2';
 
@@ -32,4 +33,19 @@ export async function verificarPassword(hashGuardado: string, password: string):
 
 export function necesitaRehash(hashGuardado: string): boolean {
   return needsRehash(hashGuardado, PARAMETROS);
+}
+
+/** Sin caracteres que se confunden al leerlos o dictarlos (0/O, 1/l/I). */
+const ALFABETO_TEMPORAL = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Contraseña temporal para un usuario nuevo: se muestra una sola vez a quien lo crea y
+ * el usuario debe cambiarla en su primer inicio de sesión. 14 caracteres (~80 bits).
+ */
+export function generarPasswordTemporal(): string {
+  let resultado = '';
+  for (let i = 0; i < 14; i++) {
+    resultado += ALFABETO_TEMPORAL.charAt(randomInt(ALFABETO_TEMPORAL.length));
+  }
+  return resultado;
 }

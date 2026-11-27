@@ -6,6 +6,15 @@ export const ACCIONES_AUDITORIA = {
   LOGIN_FALLIDO_REPETIDO: 'auth.login_fallido_repetido',
   REUSO_REFRESH: 'auth.reuso_refresh',
   CAMBIO_PASSWORD: 'usuario.cambio_password',
+  GIMNASIO_CREAR: 'gimnasio.crear',
+  GIMNASIO_CAMBIAR_ESTADO: 'gimnasio.cambiar_estado',
+  USUARIO_CREAR: 'usuario.crear',
+  USUARIO_EDITAR: 'usuario.editar',
+  PLAN_CREAR: 'plan.crear',
+  PLAN_EDITAR: 'plan.editar',
+  SOCIO_CREAR: 'socio.crear',
+  SOCIO_EDITAR: 'socio.editar',
+  MEMBRESIA_CREAR: 'membresia.crear',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

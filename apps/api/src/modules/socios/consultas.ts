@@ -1,0 +1,141 @@
+import { dateAFecha, normalizarRut, type FiltrosSocios, type SocioResumen } from '@corexa/shared';
+import type { ClienteTx } from '../../lib/db/index.js';
+
+export const SOCIOS_POR_PAGINA = 50;
+
+interface FilaSocio {
+  id: string;
+  rut: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string | null;
+  activo: boolean;
+  planId: string | null;
+  planNombre: string | null;
+  vencimiento: Date | null;
+  diasParaVencer: number | null;
+  estadoMembresia: SocioResumen['estadoMembresia'];
+  estadoCobranza: SocioResumen['estadoCobranza'];
+}
+
+function aResumen(fila: FilaSocio): SocioResumen {
+  return {
+    id: fila.id,
+    rut: fila.rut,
+    nombre: fila.nombre,
+    apellido: fila.apellido,
+    telefono: fila.telefono,
+    email: fila.email,
+    activo: fila.activo,
+    plan:
+      fila.planId !== null && fila.planNombre !== null
+        ? { id: fila.planId, nombre: fila.planNombre }
+        : null,
+    vencimiento: fila.vencimiento === null ? null : dateAFecha(fila.vencimiento),
+    diasParaVencer: fila.diasParaVencer,
+    estadoMembresia: fila.estadoMembresia,
+    estadoCobranza: fila.estadoCobranza,
+  };
+}
+
+/** Escapa los comodines de LIKE para que la búsqueda sea literal. */
+function patronLiteral(texto: string): string {
+  return `%${texto.replaceAll(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+/**
+ * Criterios de búsqueda a partir de lo que escribió la persona: nombre o apellido,
+ * RUT con o sin puntos y guion, o parte del teléfono.
+ */
+function criterios(q: string | undefined) {
+  const texto = q?.trim() ?? '';
+  if (texto === '') return { nombre: null, rut: null, rutExacto: null, telefono: null };
+  const compacto = texto.replaceAll(/[.\s-]/g, '').toUpperCase();
+  const digitos = texto.replaceAll(/\D/g, '');
+  return {
+    nombre: patronLiteral(texto.toLowerCase()),
+    rutExacto: normalizarRut(texto),
+    rut: compacto.length >= 3 ? patronLiteral(compacto) : null,
+    telefono: digitos.length >= 4 ? patronLiteral(digitos) : null,
+  };
+}
+
+/**
+ * Lista de socios con su estado de cobranza (vista v_estado_socios). Corre dentro de
+ * la transacción con contexto: RLS deja ver solo los socios del gimnasio.
+ */
+export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
+  const busqueda = criterios(filtros.q);
+  const activo = filtros.activo === 'todos' ? null : filtros.activo === 'si';
+  const estado = filtros.estado ?? null;
+  const desplazamiento = (filtros.pagina - 1) * SOCIOS_POR_PAGINA;
+
+  const condiciones = tx.$queryRaw<FilaSocio[]>`
+    SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", v.vencimiento,
+           v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
+           v.estado_cobranza AS "estadoCobranza", count(*) OVER () AS "total"
+    FROM v_estado_socios v
+    JOIN socios s ON s.id = v.socio_id
+    LEFT JOIN planes p ON p.id = v.plan_id
+    WHERE (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
+      AND (${estado}::text IS NULL
+           OR (${estado}::text = 'sin_membresia' AND v.estado_cobranza IS NULL)
+           OR v.estado_cobranza = ${estado}::text)
+      AND (${busqueda.nombre}::text IS NULL
+           OR lower(s.nombre || ' ' || s.apellido) LIKE ${busqueda.nombre}::text ESCAPE '\\'
+           OR lower(s.apellido || ' ' || s.nombre) LIKE ${busqueda.nombre}::text ESCAPE '\\'
+           OR s.rut = ${busqueda.rutExacto}::text
+           OR (${busqueda.rut}::text IS NOT NULL AND replace(s.rut, '-', '') LIKE ${busqueda.rut}::text ESCAPE '\\')
+           OR (${busqueda.telefono}::text IS NOT NULL AND s.telefono LIKE ${busqueda.telefono}::text ESCAPE '\\'))
+    ORDER BY lower(s.apellido), lower(s.nombre), s.id
+    LIMIT ${SOCIOS_POR_PAGINA} OFFSET ${desplazamiento}`;
+
+  const filas = (await condiciones) as (FilaSocio & { total: bigint })[];
+  return {
+    socios: filas.map(aResumen),
+    total: Number(filas[0]?.total ?? 0),
+    pagina: filtros.pagina,
+    porPagina: SOCIOS_POR_PAGINA,
+  };
+}
+
+/** Estado de cobranza de un socio (o null si no está o no tiene membresía vigente). */
+export async function resumenDeSocio(tx: ClienteTx, socioId: string): Promise<SocioResumen | null> {
+  const filas = await tx.$queryRaw<FilaSocio[]>`
+    SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", v.vencimiento,
+           v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
+           v.estado_cobranza AS "estadoCobranza"
+    FROM v_estado_socios v
+    JOIN socios s ON s.id = v.socio_id
+    LEFT JOIN planes p ON p.id = v.plan_id
+    WHERE s.id = ${socioId}::uuid`;
+  const fila = filas[0];
+  return fila === undefined ? null : aResumen(fila);
+}
+
+/** Socios activos por estado de cobranza, para el dashboard. */
+export async function contarPorEstado(tx: ClienteTx) {
+  const filas = await tx.$queryRaw<{ estado: string | null; cantidad: bigint }[]>`
+    SELECT estado_cobranza AS "estado", count(*) AS "cantidad"
+    FROM v_estado_socios
+    WHERE socio_activo
+    GROUP BY estado_cobranza`;
+  const porEstado = {
+    al_dia: 0,
+    por_vencer: 0,
+    vencido: 0,
+    moroso: 0,
+    congelado: 0,
+    sin_membresia: 0,
+  };
+  let total = 0;
+  for (const fila of filas) {
+    const clave = (fila.estado ?? 'sin_membresia') as keyof typeof porEstado;
+    porEstado[clave] = Number(fila.cantidad);
+    total += Number(fila.cantidad);
+  }
+  return { sociosActivos: total, porEstado };
+}

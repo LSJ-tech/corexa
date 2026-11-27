@@ -12,6 +12,7 @@ export {
   type SesionGuardada,
 } from './sin-contexto.js';
 export { enContexto, type ClienteTx, type ContextoBD } from './transaccion.js';
+export { esViolacionDeUnicidad } from './errores-bd.js';
 export { ErrorRolInseguro, verificarRolSeguro } from './verificar-rol.js';
 
 /** Cliente de Prisma, para recibirlo como dependencia sin importar el código generado. */

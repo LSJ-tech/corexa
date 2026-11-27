@@ -249,12 +249,20 @@ describe('sin contexto', () => {
 });
 
 describe('gimnasios y usuarios', () => {
-  it('A ve solo su gimnasio y no puede modificarlo desde la API', async () => {
+  it('A ve solo su gimnasio y no puede modificarlo (solo el superadmin, con contexto explícito)', async () => {
     const gimnasios = await comoA((tx) => tx.gimnasio.findMany());
     expect(gimnasios.map((g) => g.id)).toEqual([a.gimnasio.id]);
-    await expect(
-      comoA((tx) => tx.gimnasio.update({ where: { id: a.gimnasio.id }, data: { activo: false } })),
-    ).rejects.toThrow(SIN_PERMISO);
+    const editados = await comoA((tx) =>
+      tx.gimnasio.updateMany({ where: { id: a.gimnasio.id }, data: { activo: false } }),
+    );
+    expect(editados.count).toBe(0);
+    const enBase = await migrador.prisma.gimnasio.findUniqueOrThrow({
+      where: { id: a.gimnasio.id },
+    });
+    expect(enBase.activo).toBe(true);
+    await expect(comoA((tx) => tx.gimnasio.updateMany({ data: { diasAviso: 1 } }))).rejects.toThrow(
+      SIN_PERMISO,
+    );
   });
 
   it('A ve solo usuarios de su gimnasio', async () => {

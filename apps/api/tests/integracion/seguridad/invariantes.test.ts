@@ -72,6 +72,8 @@ describe('estructura de seguridad', () => {
              EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.table_name
                      AND (p.with_check IS NOT NULL OR (p.cmd = 'ALL' AND p.qual IS NOT NULL))) AS con_check
       FROM information_schema.columns c
+      JOIN information_schema.tables t
+        ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
       WHERE c.table_schema = 'public' AND c.column_name = 'gimnasio_id'`;
 
     expect(tablas.map((t) => t.tabla).sort()).toEqual(

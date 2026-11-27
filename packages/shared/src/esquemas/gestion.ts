@@ -1,0 +1,235 @@
+import { z } from 'zod';
+import { ROLES } from '../permisos.js';
+import { esCelular } from '../telefono.js';
+import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
+
+/**
+ * Esquemas de gestión del Sprint 1B (gimnasios, usuarios, planes, socios y dashboard).
+ * Los de entrada son estrictos: un campo que no corresponde (por ejemplo, gimnasioId)
+ * se rechaza. El gimnasio siempre sale de la sesión.
+ */
+
+const texto = (minimo: number, maximo: number, campo: string) =>
+  z
+    .string()
+    .trim()
+    .min(minimo, { error: `${campo} es obligatorio.` })
+    .max(maximo, { error: `${campo} es demasiado largo.` });
+
+const id = z.uuid({ error: 'Identificador inválido.' });
+
+export const ESTADOS_COBRANZA = ['al_dia', 'por_vencer', 'vencido', 'moroso', 'congelado'] as const;
+export const ESTADOS_MEMBRESIA = ['activa', 'congelada', 'terminada'] as const;
+
+export const esquemaParamId = z.strictObject({ id });
+export const esquemaCambioEstado = z.strictObject({ activo: z.boolean() });
+
+// --- Gimnasios (superadmin) -------------------------------------------------
+
+export const esquemaCrearGimnasio = z.strictObject({
+  nombre: texto(2, 120, 'El nombre'),
+  telefono: esquemaTelefono,
+  rut: esquemaRut.nullable().default(null),
+  admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmail }),
+});
+
+export const esquemaGimnasio = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  telefono: z.string(),
+  rut: z.string().nullable(),
+  activo: z.boolean(),
+  diasAviso: z.number(),
+  diasGracia: z.number(),
+  creadoEn: z.string(),
+});
+
+// --- Usuarios del gimnasio --------------------------------------------------
+
+export const esquemaCrearUsuario = z.strictObject({
+  nombre: texto(2, 120, 'El nombre'),
+  email: esquemaEmail,
+});
+
+export const esquemaEditarUsuario = z
+  .strictObject({
+    nombre: texto(2, 120, 'El nombre').optional(),
+    email: esquemaEmail.optional(),
+    activo: z.boolean().optional(),
+  })
+  .refine(
+    (datos) =>
+      datos.nombre !== undefined || datos.email !== undefined || datos.activo !== undefined,
+    {
+      error: 'No hay cambios para guardar.',
+    },
+  );
+
+export const esquemaUsuario = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  email: z.string(),
+  rol: z.enum(ROLES),
+  activo: z.boolean(),
+  debeCambiarPassword: z.boolean(),
+  ultimoLogin: z.string().nullable(),
+  creadoEn: z.string(),
+});
+
+/** La contraseña temporal se muestra una sola vez; el usuario debe cambiarla al entrar. */
+export const esquemaUsuarioCreado = z.object({
+  usuario: esquemaUsuario,
+  passwordTemporal: z.string(),
+});
+
+export const esquemaGimnasioCreado = z.object({
+  gimnasio: esquemaGimnasio,
+  admin: esquemaUsuario,
+  passwordTemporal: z.string(),
+});
+
+// --- Planes -----------------------------------------------------------------
+
+export const esquemaPlanEntrada = z.strictObject({
+  nombre: texto(1, 80, 'El nombre'),
+  precio: esquemaPesos.refine((precio) => precio > 0, {
+    error: 'El precio debe ser mayor que cero.',
+  }),
+  duracionDias: z
+    .number({ error: 'Ingresa la duración en días.' })
+    .int({ error: 'La duración debe ser un número entero de días.' })
+    .min(1, { error: 'La duración debe ser de al menos 1 día.' })
+    .max(3660, { error: 'La duración es demasiado larga.' }),
+  activo: z.boolean().default(true),
+});
+
+export const esquemaPlan = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  precio: z.number(),
+  duracionDias: z.number(),
+  activo: z.boolean(),
+  membresiasVigentes: z.number(),
+});
+
+// --- Socios -----------------------------------------------------------------
+
+const camposSocio = {
+  rut: esquemaRut,
+  nombre: texto(1, 80, 'El nombre'),
+  apellido: texto(1, 80, 'El apellido'),
+  telefono: esquemaTelefono,
+  email: esquemaEmail.nullable().default(null),
+  fechaNacimiento: esquemaFecha.nullable().default(null),
+  aceptaWhatsapp: z.boolean(),
+  aceptaCorreo: z.boolean(),
+};
+
+/** Reglas de consentimiento: aceptar correo exige un correo; WhatsApp exige un celular. */
+function validarConsentimientos(
+  datos: { aceptaCorreo: boolean; email: string | null; aceptaWhatsapp: boolean; telefono: string },
+  contexto: z.core.$RefinementCtx,
+): void {
+  if (datos.aceptaCorreo && datos.email === null) {
+    contexto.addIssue({
+      code: 'custom',
+      path: ['aceptaCorreo'],
+      message: 'Para aceptar avisos por correo, ingresa un correo.',
+    });
+  }
+  if (datos.aceptaWhatsapp && !esCelular(datos.telefono)) {
+    contexto.addIssue({
+      code: 'custom',
+      path: ['aceptaWhatsapp'],
+      message: 'Para aceptar avisos por WhatsApp, el teléfono debe ser un celular.',
+    });
+  }
+}
+
+export const esquemaCrearSocio = z
+  .strictObject({
+    ...camposSocio,
+    membresia: z.strictObject({ planId: id, inicio: esquemaFecha }),
+  })
+  .superRefine(validarConsentimientos);
+
+export const esquemaEditarSocio = z
+  .strictObject({ ...camposSocio, activo: z.boolean() })
+  .superRefine(validarConsentimientos);
+
+export const esquemaFiltrosSocios = z.strictObject({
+  q: z.string().trim().max(80).optional(),
+  activo: z.enum(['si', 'no', 'todos']).default('si'),
+  estado: z.enum([...ESTADOS_COBRANZA, 'sin_membresia']).optional(),
+  pagina: z.coerce.number().int().min(1).default(1),
+});
+
+export const esquemaSocioResumen = z.object({
+  id: z.string(),
+  rut: z.string(),
+  nombre: z.string(),
+  apellido: z.string(),
+  telefono: z.string(),
+  email: z.string().nullable(),
+  activo: z.boolean(),
+  plan: z.object({ id: z.string(), nombre: z.string() }).nullable(),
+  vencimiento: z.string().nullable(),
+  diasParaVencer: z.number().nullable(),
+  estadoMembresia: z.enum(ESTADOS_MEMBRESIA).nullable(),
+  estadoCobranza: z.enum(ESTADOS_COBRANZA).nullable(),
+});
+
+export const esquemaListaSocios = z.object({
+  socios: z.array(esquemaSocioResumen),
+  total: z.number(),
+  pagina: z.number(),
+  porPagina: z.number(),
+});
+
+export const esquemaSocioDetalle = esquemaSocioResumen.extend({
+  fechaNacimiento: z.string().nullable(),
+  aceptaWhatsapp: z.boolean(),
+  aceptaWhatsappEn: z.string().nullable(),
+  aceptaCorreo: z.boolean(),
+  aceptaCorreoEn: z.string().nullable(),
+  membresia: z
+    .object({
+      id: z.string(),
+      inicio: z.string(),
+      vencimiento: z.string(),
+      estado: z.enum(ESTADOS_MEMBRESIA),
+      plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }),
+    })
+    .nullable(),
+});
+
+// --- Dashboard --------------------------------------------------------------
+
+export const esquemaResumenDashboard = z.object({
+  sociosActivos: z.number(),
+  porEstado: z.object({
+    al_dia: z.number(),
+    por_vencer: z.number(),
+    vencido: z.number(),
+    moroso: z.number(),
+    congelado: z.number(),
+    sin_membresia: z.number(),
+  }),
+});
+
+export type DatosCrearGimnasio = z.infer<typeof esquemaCrearGimnasio>;
+export type Gimnasio = z.infer<typeof esquemaGimnasio>;
+export type GimnasioCreado = z.infer<typeof esquemaGimnasioCreado>;
+export type DatosCrearUsuario = z.infer<typeof esquemaCrearUsuario>;
+export type DatosEditarUsuario = z.infer<typeof esquemaEditarUsuario>;
+export type Usuario = z.infer<typeof esquemaUsuario>;
+export type UsuarioCreado = z.infer<typeof esquemaUsuarioCreado>;
+export type DatosPlan = z.infer<typeof esquemaPlanEntrada>;
+export type Plan = z.infer<typeof esquemaPlan>;
+export type DatosCrearSocio = z.infer<typeof esquemaCrearSocio>;
+export type DatosEditarSocio = z.infer<typeof esquemaEditarSocio>;
+export type FiltrosSocios = z.infer<typeof esquemaFiltrosSocios>;
+export type SocioResumen = z.infer<typeof esquemaSocioResumen>;
+export type ListaSocios = z.infer<typeof esquemaListaSocios>;
+export type SocioDetalle = z.infer<typeof esquemaSocioDetalle>;
+export type ResumenDashboard = z.infer<typeof esquemaResumenDashboard>;

@@ -30,3 +30,11 @@ export function prohibido(mensaje = 'No tienes permiso para hacer esto.'): Error
 export function errorDeValidacion(detalles: DetalleCampo[]): ErrorApp {
   return new ErrorApp(400, CODIGOS_ERROR.VALIDACION, 'Revisa los datos ingresados.', detalles);
 }
+
+export function noEncontrado(mensaje = 'No encontramos lo que buscas.'): ErrorApp {
+  return new ErrorApp(404, CODIGOS_ERROR.NO_ENCONTRADO, mensaje);
+}
+
+export function conflicto(mensaje: string): ErrorApp {
+  return new ErrorApp(409, CODIGOS_ERROR.CONFLICTO, mensaje);
+}
