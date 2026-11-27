@@ -52,6 +52,9 @@ export default defineConfig({
         DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
         JWT_ACCESS_SECRET: 'secreto-solo-para-los-tests-e2e-de-corexa',
         CORS_ORIGINS: URL_PANEL,
+        // Un reintento del CI no puede quedar sin intentos de login o recuperación. La API
+        // solo acepta esta variable con NODE_ENV=test.
+        FACTOR_LIMITES_AUTH: '10',
         // Nunca se envía nada real, aunque el .env local diga otra cosa.
         CORREO_MODO: 'fake',
         WHATSAPP_MODO: 'fake',

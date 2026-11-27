@@ -158,11 +158,16 @@ export const esquemaEditarSocio = z
   .strictObject({ ...camposSocio, activo: z.boolean() })
   .superRefine(validarConsentimientos);
 
+/** Tope de la paginación: un número enorme desbordaría el OFFSET de la consulta. */
+export const MAXIMO_PAGINA = 100_000;
+
+const esquemaPagina = z.coerce.number().int().min(1).max(MAXIMO_PAGINA).default(1);
+
 export const esquemaFiltrosSocios = z.strictObject({
   q: z.string().trim().max(80).optional(),
   activo: z.enum(['si', 'no', 'todos']).default('si'),
   estado: z.enum([...ESTADOS_COBRANZA, 'sin_membresia']).optional(),
-  pagina: z.coerce.number().int().min(1).default(1),
+  pagina: esquemaPagina,
 });
 
 export const esquemaSocioResumen = z.object({
@@ -221,7 +226,7 @@ export const esquemaResumenDashboard = z.object({
 // --- Morosos ----------------------------------------------------------------
 
 export const esquemaFiltrosMorosos = z.strictObject({
-  pagina: z.coerce.number().int().min(1).default(1),
+  pagina: esquemaPagina,
 });
 
 export const esquemaUltimoRecordatorio = z.object({

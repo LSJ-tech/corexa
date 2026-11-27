@@ -88,6 +88,8 @@ En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPER
 
 La API expone `GET /salud` para verificar que está viva.
 
+Los E2E levantan la API con `FACTOR_LIMITES_AUTH=10`, que multiplica los límites por IP de login y recuperación para que un reintento no reciba 429. La API solo acepta esa variable con `NODE_ENV=test`: en cualquier otro caso no arranca.
+
 ## Datos de desarrollo (seed)
 
 `pnpm db:seed` carga datos **ficticios**: no corresponden a ninguna persona ni gimnasio real. Se puede ejecutar las veces que quieras: borra lo que dejó la vez anterior y vuelve a crear exactamente lo mismo. Nunca corre con `NODE_ENV=production` ni contra una base que no sea local.
@@ -242,7 +244,7 @@ Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la 
 
 ## Morosos y configuración
 
-**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, plan, vencimiento, días de atraso, renovación pendiente (precio vigente del plan, no una deuda acumulada), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo), **Registrar pago** y el botón de WhatsApp manual.
+**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, renovación pendiente (precio vigente del plan, no una deuda acumulada), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo), **Registrar pago** y el botón de WhatsApp manual.
 
 **Configuración** (solo admin) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
 
@@ -322,7 +324,7 @@ La clave nunca va al repositorio, a un chat ni a un log.
 | `recordatorio_moroso` | Hola {{1}}, en {{2}} tenemos pendiente la renovación de tu plan, vencido el {{3}}. Si ya pagaste, ignora este mensaje. |
 | `pago_recibido`       | Hola {{1}}, recibimos tu pago de {{2}}. Tu plan queda vigente hasta el {{3}}. ¡Gracias!                                |
 
-3. Solo entonces definir `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` y `WHATSAPP_MODO=real`. **El sistema no verifica que las plantillas existan ni que estén aprobadas:** si no lo están, los envíos fallan. La integración se probó solo con respuestas simuladas, nunca contra Meta.
+3. Solo entonces: en Render → `corexa-api` → Environment, agregar `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` y `WHATSAPP_API_VERSION`; y cambiar `WHATSAPP_MODO` de `apagado` a `real` **en [render.yaml](render.yaml)** (con un commit), no en el panel de Render: el archivo fija ese valor y una sincronización del Blueprint pisaría el cambio. Fuera de Render, `WHATSAPP_MODO=real` va en las variables de entorno. **El sistema no verifica que las plantillas existan ni que estén aprobadas:** si no lo están, los envíos fallan. La integración se probó solo con respuestas simuladas, nunca contra Meta.
 
 ## Panel
 

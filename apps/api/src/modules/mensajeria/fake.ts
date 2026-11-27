@@ -9,12 +9,19 @@ import type {
 
 type Fallo = Omit<EnvioFallido, 'ok'>;
 
-/** Canal simulado: no envía nada. Guarda los envíos en memoria y permite programar fallos. */
+/**
+ * Tope del historial de cada tipo. La demo puede correr en modo simulado y los correos
+ * llevan enlaces de recuperación: no pueden acumularse sin límite en memoria.
+ */
+const MAXIMO_GUARDADOS = 100;
+
+/** Canal simulado: no envía nada. Guarda los últimos envíos y permite programar fallos. */
 export class CanalFake implements CanalCorreo {
   readonly enviados: MensajeSaliente[] = [];
   /** Correos sin plantilla. */
   readonly correos: CorreoSimple[] = [];
   private readonly fallos: Fallo[] = [];
+  private aceptados = 0;
 
   constructor(readonly canal: NombreCanal) {}
 
@@ -35,9 +42,8 @@ export class CanalFake implements CanalCorreo {
     const fallo = this.fallos.shift();
     if (fallo) return Promise.resolve({ ok: false, ...fallo });
     destino.push(envio);
-    return Promise.resolve({
-      ok: true,
-      proveedorId: `fake-${this.canal}-${this.enviados.length + this.correos.length}`,
-    });
+    if (destino.length > MAXIMO_GUARDADOS) destino.shift();
+    this.aceptados += 1;
+    return Promise.resolve({ ok: true, proveedorId: `fake-${this.canal}-${this.aceptados}` });
   }
 }

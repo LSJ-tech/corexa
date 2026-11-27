@@ -86,6 +86,8 @@ const esquemaEnv = z
     CORS_ORIGINS: esquemaOrigenes.default(['http://localhost:3000']),
     /** Cantidad de proxies de confianza delante de la API (Render: 1). 0 en desarrollo. */
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    /** Multiplica los límites por IP de login y recuperación. Solo con NODE_ENV=test (E2E). */
+    FACTOR_LIMITES_AUTH: z.coerce.number().int().min(1).max(100).default(1),
 
     /** Si falta, es el primer origen de CORS_ORIGINS (el panel). */
     APP_URL: esquemaUrlPanel.optional(),
@@ -120,6 +122,10 @@ const esquemaEnv = z
       for (const variable of VARIABLES_REALES[modo]) {
         if (env[variable] === undefined) problema(variable, `es obligatoria con ${modo}=real`);
       }
+    }
+
+    if (env.FACTOR_LIMITES_AUTH !== 1 && env.NODE_ENV !== 'test') {
+      problema('FACTOR_LIMITES_AUTH', 'solo se permite con NODE_ENV=test');
     }
 
     if (env.NODE_ENV !== 'production') return;

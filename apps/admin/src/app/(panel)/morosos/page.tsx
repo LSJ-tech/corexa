@@ -5,6 +5,7 @@ import {
   formatearFecha,
   formatearPesos,
   formatearTelefono,
+  MAXIMO_PAGINA,
   type FechaISO,
   type Moroso,
   type UltimoRecordatorio,
@@ -61,7 +62,7 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
   const { ultimoRecordatorio: aviso, diasAtraso } = moroso;
   return (
     <li className="flex flex-col gap-3 rounded-tarjeta bg-white p-4 shadow-tarjeta lg:grid lg:grid-cols-[1.2fr_2.6fr_12rem] lg:items-center lg:gap-4">
-      <div className="flex flex-col items-start gap-1">
+      <div className="flex min-w-0 flex-col items-start gap-1">
         <h2 className="text-base font-semibold">{nombre}</h2>
         <EtiquetaEstado estado="moroso" />
         <a
@@ -70,6 +71,14 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
         >
           {formatearTelefono(moroso.telefono)}
         </a>
+        {moroso.email !== null && (
+          <a
+            href={`mailto:${moroso.email}`}
+            className="inline-flex min-h-11 max-w-full items-center text-sm font-medium wrap-anywhere text-brand-primary hover:underline"
+          >
+            {moroso.email}
+          </a>
+        )}
       </div>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1.2fr]">
         <Dato etiqueta="Plan">
@@ -130,7 +139,7 @@ function ListaMorosos() {
   const parametros = useSearchParams();
   const { usuario } = useSesion();
   const pedida = Number(parametros.get('pagina') ?? '1');
-  const pagina = Number.isInteger(pedida) && pedida > 1 ? pedida : 1;
+  const pagina = Number.isInteger(pedida) && pedida > 1 && pedida <= MAXIMO_PAGINA ? pedida : 1;
 
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir(`/v1/morosos?pagina=${String(pagina)}`, { esquema: esquemaListaMorosos }),

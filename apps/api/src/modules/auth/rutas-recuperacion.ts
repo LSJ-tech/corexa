@@ -5,6 +5,7 @@ import {
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { Config } from '../../config/env.js';
 import { demasiadasSolicitudes } from '../../lib/errores.js';
 import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
@@ -15,13 +16,24 @@ const LIMITE_OLVIDE = { max: 3, timeWindow: '1 hour' } as const;
 const LIMITE_RESTABLECER = { max: 10, timeWindow: '15 minutes' } as const;
 
 /** Recuperación de contraseña bajo /v1/auth. Las dos rutas son públicas. */
-export function rutasRecuperacion(servicio: ServicioRecuperacion, segundoPlano: SegundoPlano) {
+export function rutasRecuperacion(
+  servicio: ServicioRecuperacion,
+  segundoPlano: SegundoPlano,
+  config: Config,
+) {
+  /** El factor es 1 salvo en los E2E (ver config/env.ts). */
+  const conFactor = (limite: { max: number; timeWindow: string }) => ({
+    ...limite,
+    max: limite.max * config.FACTOR_LIMITES_AUTH,
+  });
+  const limiteOlvide = conFactor(LIMITE_OLVIDE);
+
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
 
     // Cuenta lo que se pide para cada correo, exista o no la cuenta.
     const limitePorCorreo = instancia.createRateLimit({
-      ...LIMITE_OLVIDE,
+      ...limiteOlvide,
       // Corre después de validar: el correo ya viene normalizado.
       keyGenerator: (request: FastifyRequest) => (request.body as { email: string }).email,
     });
@@ -29,7 +41,7 @@ export function rutasRecuperacion(servicio: ServicioRecuperacion, segundoPlano: 
     app.post(
       '/olvide-password',
       {
-        config: { publica: true, rateLimit: LIMITE_OLVIDE },
+        config: { publica: true, rateLimit: limiteOlvide },
         schema: {
           body: esquemaOlvidePassword,
           response: { 200: z.object({ mensaje: z.string() }) },
@@ -55,7 +67,7 @@ export function rutasRecuperacion(servicio: ServicioRecuperacion, segundoPlano: 
     app.post(
       '/restablecer-password',
       {
-        config: { publica: true, rateLimit: LIMITE_RESTABLECER },
+        config: { publica: true, rateLimit: conFactor(LIMITE_RESTABLECER) },
         schema: { body: esquemaRestablecerPassword },
       },
       async (request, reply) => {

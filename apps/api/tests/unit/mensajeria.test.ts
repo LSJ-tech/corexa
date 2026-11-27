@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cargarConfig } from '../../src/config/env.js';
 import { opcionesLogger } from '../../src/lib/logger.js';
-import type { MensajeSaliente } from '../../src/modules/mensajeria/canal.js';
+import type { MensajeSaliente, ResultadoEnvio } from '../../src/modules/mensajeria/canal.js';
 import { crearCanales } from '../../src/modules/mensajeria/fabrica.js';
 import { CanalFake } from '../../src/modules/mensajeria/fake.js';
 import { ResendCorreo } from '../../src/modules/mensajeria/resend.js';
@@ -95,6 +95,31 @@ describe('CanalFake', () => {
     });
     expect(canal.enviados).toEqual([]);
     expect(await canal.enviar(whatsapp)).toMatchObject({ ok: true });
+  });
+
+  it('guarda solo los últimos 100 de cada tipo, sin repetir los ids', async () => {
+    const canal = new CanalFake('correo');
+    const ids = new Set<string>();
+    const anotar = (resultado: ResultadoEnvio) => {
+      if (resultado.ok) ids.add(resultado.proveedorId);
+    };
+    for (let i = 1; i <= 105; i += 1) {
+      anotar(await canal.enviar({ ...correo, claveIdempotencia: `aviso:${i}` }));
+      anotar(
+        await canal.enviarCorreo({
+          destino: 'socio@example.com',
+          asunto: 'Asunto',
+          texto: `enlace ${i}`,
+          claveIdempotencia: `recuperacion:${i}`,
+        }),
+      );
+    }
+    expect(canal.enviados).toHaveLength(100);
+    expect(canal.correos).toHaveLength(100);
+    expect(canal.enviados[0]?.claveIdempotencia).toBe('aviso:6');
+    expect(canal.correos[0]?.texto).toBe('enlace 6');
+    expect(canal.correos.at(-1)?.texto).toBe('enlace 105');
+    expect(ids.size).toBe(210);
   });
 });
 

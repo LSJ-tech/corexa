@@ -204,6 +204,7 @@ describe('olvidé mi contraseña', () => {
     }
     const cuarta = await olvide('ip-3@example.com', ip);
     expect(cuarta.statusCode).toBe(429);
+    expect(cuarta.headers['x-ratelimit-limit']).toBe('3');
     expect(cuarta.json()).toMatchObject({
       error: { codigo: CODIGOS_ERROR.DEMASIADAS_SOLICITUDES },
     });
@@ -330,7 +331,9 @@ describe('restablecer la contraseña', () => {
     for (let i = 0; i < 10; i += 1) {
       expect((await restablecer('inventado', NUEVA, ip)).statusCode).toBe(400);
     }
-    expect((await restablecer('inventado', NUEVA, ip)).statusCode).toBe(429);
+    const limitado = await restablecer('inventado', NUEVA, ip);
+    expect(limitado.statusCode).toBe(429);
+    expect(limitado.headers['x-ratelimit-limit']).toBe('10');
   });
 });
 

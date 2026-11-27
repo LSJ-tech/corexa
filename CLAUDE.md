@@ -476,6 +476,20 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Verificado en local: lint, typecheck, build, 385 tests unitarios, 322 de integración (migraciones desde cero), 8 E2E (escritorio y celular, repetidos dos veces seguidas) y `db:drift` sin diferencias. `format:check` solo falla en `apps/socios/tsconfig.json`, modificado en local antes de este sprint y sin commitear. La tarea se ejecutó a mano en `corexa` en modo fake: la primera corrida del día generó 22 avisos y las siguientes ninguno; la versión compilada (`dist/jobs/recordatorios.js`) también corre. Falta el CI del último commit.
   - No probado: envío real por Resend ni por Meta, el Cron Job en Render y un lector de pantalla real.
   - En la demo: la tarea queda sin activar y sin Cron Job en `render.yaml`; WhatsApp apagado; el correo queda simulado hasta que el usuario ponga `CORREO_MODO=real`, `RESEND_API_KEY` y `CORREO_SOLO_A` en Render a mano (README → Configurar Resend).
+- **Correcciones de la revisión final del Sprint 3 (2026-11-27):**
+  - La lista de morosos muestra el correo del socio (enlace `mailto:`), como pide el §4 del sprint.
+  - README: en Render, `WHATSAPP_MODO=real` se cambia en `render.yaml`, que fija el valor; no en el panel de Render.
+  - E2E independientes de los límites por IP: `FACTOR_LIMITES_AUTH` (por defecto 1) multiplica los de login y recuperación, y la API no arranca si se define distinto de 1 sin `NODE_ENV=test`. Los límites de producción no cambian.
+  - La paginación de socios y morosos tiene tope (`MAXIMO_PAGINA` = 100.000): una página enorme responde 400 y no 500, y el panel de morosos muestra la primera.
+  - El canal simulado guarda solo los últimos 100 envíos de cada tipo, para que los correos con enlaces de recuperación no se acumulen en memoria.
+- **Revisar antes de activar el Cron Job o `WHATSAPP_MODO=real` (de la revisión final, sin corregir):**
+  - Un aviso `pago_recibido` pendiente no vence nunca.
+  - Si WhatsApp responde 429 y el correo falla en forma definitiva, el aviso se pierde.
+  - Una `ejecuciones_job` puede quedar `en_curso` para siempre.
+  - El envío no se espacia según los límites de Resend.
+  - `generarAvisos` carga todo el historial.
+  - El respaldo por correo no vuelve a revisar la ventana horaria.
+  - Antes de depender del correo real, comprobar qué `req.ip` ve la API detrás del proxy de Render.
 - **Decisiones del Sprint 3:**
   - Un modo por canal (`CORREO_MODO`, `WHATSAPP_MODO`) en vez de `MENSAJERIA_MODO`. `APP_URL`, si falta, es el primer origen de `CORS_ORIGINS`.
   - Un aviso moroso con resultado incierto (sin respuesta, 5xx o envío abandonado) cuenta dentro de los 3 del ciclo: pudo haber llegado.

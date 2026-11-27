@@ -38,7 +38,12 @@ test('recuperar la contraseña, ver los morosos y cambiar los días de gracia', 
     // El login también tiene un campo "Correo": se espera a la pantalla nueva.
     await expect(page.getByRole('heading', { name: 'Recupera tu contraseña' })).toBeVisible();
     await page.getByLabel('Correo').fill('nadie.registrado@example.com');
+    const pedido = page.waitForResponse(
+      (r) => r.url().endsWith('/v1/auth/olvide-password') && r.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Enviar enlace' }).click();
+    // La API de los E2E multiplica los límites (3 por hora → 30): un reintento no recibe 429.
+    expect((await pedido).headers()['x-ratelimit-limit']).toBe('30');
     await expect(page.getByText(`${MENSAJE_ENLACE_ENVIADO}.`)).toBeVisible();
   });
 
@@ -67,6 +72,23 @@ test('recuperar la contraseña, ver los morosos y cambiar los días de gracia', 
   await test.step('entrar con la contraseña nueva', async () => {
     await entrar(page, ADMIN_NORTE, passwordNueva);
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  });
+
+  await test.step('la lista muestra el correo de quien lo tiene', async () => {
+    await verMorosos(page, 4);
+    const correo = page.getByRole('main').locator('a[href^="mailto:"]').first();
+    await expect(correo).toHaveText(/@example\.com$/);
+    await expect(correo).toHaveAttribute('href', `mailto:${await correo.innerText()}`);
+    // En celular el correo largo se corta: la página no se desplaza hacia los lados.
+    const sobra = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sobra).toBeLessThanOrEqual(0);
+  });
+
+  await test.step('una página enorme en la dirección muestra la primera', async () => {
+    await page.goto('/morosos?pagina=999999999999999999');
+    await expect(page.getByRole('link', { name: /^Registrar pago/ }).first()).toBeVisible();
   });
 
   await test.step('los días de gracia cambian quién es moroso', async () => {

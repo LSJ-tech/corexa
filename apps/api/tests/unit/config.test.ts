@@ -26,6 +26,24 @@ describe('cargarConfig', () => {
     });
   });
 
+  it('los límites por IP no se multiplican si no se pide', () => {
+    expect(cargarConfig(CONFIG_MINIMA).FACTOR_LIMITES_AUTH).toBe(1);
+  });
+
+  it('solo con NODE_ENV=test se pueden multiplicar los límites por IP (E2E)', () => {
+    const config = cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'test', FACTOR_LIMITES_AUTH: '10' });
+    expect(config.FACTOR_LIMITES_AUTH).toBe(10);
+  });
+
+  it.each(['production', 'development', undefined])(
+    'con NODE_ENV=%s se niega a arrancar con los límites multiplicados',
+    (nodeEnv) => {
+      expect(() =>
+        cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: nodeEnv, FACTOR_LIMITES_AUTH: '10' }),
+      ).toThrow(/FACTOR_LIMITES_AUTH/);
+    },
+  );
+
   it('convierte PORT a número', () => {
     expect(cargarConfig({ ...CONFIG_MINIMA, PORT: '8080' }).PORT).toBe(8080);
   });

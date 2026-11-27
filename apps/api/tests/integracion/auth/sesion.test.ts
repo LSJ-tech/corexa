@@ -164,6 +164,7 @@ describe('login', () => {
       }
       const limitada = await login(otra.app, 'nadie@example.com', 'x', ip);
       expect(limitada.statusCode).toBe(429);
+      expect(limitada.headers['x-ratelimit-limit']).toBe('10');
       expect(limitada.json()).toMatchObject({
         error: { codigo: CODIGOS_ERROR.DEMASIADAS_SOLICITUDES },
       });

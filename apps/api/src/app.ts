@@ -93,7 +93,7 @@ export async function construirApp({
 
   rutasSaludLista(app, prisma);
   await app.register(rutasAuth(servicioAuth, opciones.config), { prefix: '/v1/auth' });
-  await app.register(rutasRecuperacion(servicioRecuperacion, segundoPlano), {
+  await app.register(rutasRecuperacion(servicioRecuperacion, segundoPlano, opciones.config), {
     prefix: '/v1/auth',
   });
   await app.register(rutasGimnasios(prisma), { prefix: '/v1/gimnasios' });

@@ -300,5 +300,10 @@ describe('lista de morosos: permisos y aislamiento', () => {
     expect((await prueba.app.inject({ method: 'GET', url: '/v1/morosos' })).statusCode).toBe(401);
     expect((await pedir('/v1/morosos', tokenSuper)).statusCode).toBe(403);
     expect((await pedir('/v1/morosos?pagina=0', g.tokenAdmin)).statusCode).toBe(400);
+    // Un número enorme desbordaría el OFFSET (500).
+    for (const pagina of ['999999999999999999', '1e300']) {
+      expect((await pedir(`/v1/morosos?pagina=${pagina}`, g.tokenAdmin)).statusCode).toBe(400);
+      expect((await pedir(`/v1/socios?pagina=${pagina}`, g.tokenAdmin)).statusCode).toBe(400);
+    }
   });
 });

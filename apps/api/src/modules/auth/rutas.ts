@@ -29,6 +29,7 @@ function dispositivoDe(request: FastifyRequest): Dispositivo {
  */
 export function rutasAuth(servicio: ServicioAuth, config: Config) {
   const cookie = nombreCookie(config);
+  const limiteLogin = { ...LIMITE_LOGIN, max: LIMITE_LOGIN.max * config.FACTOR_LIMITES_AUTH };
 
   function responderSesion(reply: FastifyReply, sesion: SesionIniciada) {
     void reply.setCookie(cookie, sesion.refreshToken, opcionesCookie(config));
@@ -45,7 +46,7 @@ export function rutasAuth(servicio: ServicioAuth, config: Config) {
     app.post(
       '/login',
       {
-        config: { publica: true, rateLimit: LIMITE_LOGIN },
+        config: { publica: true, rateLimit: limiteLogin },
         schema: { body: esquemaLogin, response: { 200: esquemaRespuestaSesion } },
       },
       async (request, reply) =>
