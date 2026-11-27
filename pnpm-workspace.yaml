@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Paquetes autorizados a ejecutar scripts al instalarse (pnpm bloquea el resto).
+allowBuilds:
+  esbuild: true
+
+# Versiones únicas para todo el monorepo (se referencian con "catalog:").
+catalog:
+  '@types/node': 24.19.4
+  eslint: 10.15.0
+  prettier: 3.10.1
+  typescript: 6.0.3
+  vitest: 5.1.2
+  zod: 4.6.7

@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "COREXA Socios",
+    "slug": "corexa-socios",
+    "scheme": "corexa-socios",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"]
+  }
+}

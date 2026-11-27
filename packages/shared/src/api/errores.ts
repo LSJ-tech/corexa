@@ -1,0 +1,30 @@
+/**
+ * Forma única de las respuestas de error de la API, compartida por backend y frontend.
+ * Los mensajes son para el usuario final: en español y sin detalles técnicos.
+ */
+export const CODIGOS_ERROR = {
+  SOLICITUD_INVALIDA: 'SOLICITUD_INVALIDA',
+  VALIDACION: 'VALIDACION',
+  NO_AUTENTICADO: 'NO_AUTENTICADO',
+  PROHIBIDO: 'PROHIBIDO',
+  NO_ENCONTRADO: 'NO_ENCONTRADO',
+  CONFLICTO: 'CONFLICTO',
+  DEMASIADAS_SOLICITUDES: 'DEMASIADAS_SOLICITUDES',
+  ERROR_INTERNO: 'ERROR_INTERNO',
+} as const;
+
+export type CodigoError = (typeof CODIGOS_ERROR)[keyof typeof CODIGOS_ERROR];
+
+/** Error de un campo concreto, para mostrarlo junto al campo del formulario. */
+export interface DetalleCampo {
+  campo: string;
+  mensaje: string;
+}
+
+export interface RespuestaError {
+  error: {
+    codigo: CodigoError;
+    mensaje: string;
+    detalles?: DetalleCampo[];
+  };
+}

@@ -406,7 +406,9 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 
 > Sección mantenida por Claude Code al cerrar cada etapa o sprint.
 
-- **Sprint en curso:** 1A, plan aprobado el 2026-11-26. Etapa actual: 0 (commit inicial y división de la documentación).
+- **Sprint en curso:** 1A, plan aprobado el 2026-11-26.
+  - Etapa 0 (documentación): terminada.
+  - Etapa 1 (monorepo e infraestructura): implementada. Formato, lint, typecheck, tests y build pasan en local. Faltan dos verificaciones: `docker compose up` (Docker Desktop no está instalado aún) y CI en GitHub (los commits todavía no se suben).
 - **Módulos terminados:** —
 - **Decisiones tomadas (2026-11-26, al aprobar el plan del Sprint 1A):**
   - Versiones: Node 24 LTS; pnpm 12; TypeScript 6.0.x (no 7: typescript-eslint solo soporta < 6.1); Prisma 7.10.1 fijo (el tag `latest` del CLI es un release candidate); PostgreSQL 18 en dev, CI y Render.
@@ -421,9 +423,14 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Los tests de cambio de tenant por body o URL usan rutas de prueba en el 1A y se repiten sobre los endpoints reales en el 1B.
   - Modelo: `actualizado_en` en tablas editables; `usuarios.intentos_fallidos` y `bloqueado_hasta`; `sesiones.motivo_revocacion`; `membresias.creado_por` como FK simple validada en el servicio; `auditoria.accion` como texto con constantes tipadas.
   - Base de datos: ids con `uuidv7()`; rol de grupo `corexa_aplicacion` que recibe los permisos; la app no puede actualizar `gimnasio_id` (permisos por columna) ni borrar filas de negocio; `auditoria` solo admite INSERT y SELECT; login y refresh usan dos funciones `SECURITY DEFINER` mínimas; la API no arranca si su rol puede saltarse RLS.
-- **Errores conocidos:** —
+- **Decisiones de la etapa 1 (2026-11-26):**
+  - No se agregan excepciones a la regla de antigüedad mínima de pnpm 12: se usan versiones ya maduras (Expo 58.0.26 y expo-router 58.0.32 en vez de las publicadas el mismo día).
+  - ESLint 10 se mantiene. eslint-plugin-react 7.37 falla al autodetectar la versión de React, así que la config compartida le pasa la versión instalada en cada app. pnpm avisa que los plugins react, import y jsx-a11y no declaran soporte para ESLint 10; el lint corre completo.
+  - Lint con `--max-warnings 0`; acciones de CI fijadas por SHA de commit; PostgreSQL de Docker publicado solo en 127.0.0.1.
+- **Errores conocidos:**
+  - `git push` lo bloquea el clasificador de permisos del modo automático de Claude Code; los commits quedan locales hasta que el usuario haga el push o agregue una regla de permiso.
 - **Propuestas (sin implementar):**
   - `v_estado_socios` (Sprint 1B) debe crearse con `security_invoker = true` para que respete RLS.
   - Verificar al inicio del Sprint 4 que el usuario de Render Postgres puede crear roles sin `BYPASSRLS`.
   - Si la API escala a más de una instancia, mover el rate limiting a un almacén compartido.
-- **Próximos pasos aprobados:** etapas 0 a 6 del plan del Sprint 1A, en orden: monorepo, utilidades compartidas, base de datos y RLS, seed, autenticación, tests de seguridad y cierre. Cada etapa espera OK antes del commit.
+- **Próximos pasos aprobados:** etapas 0 a 6 del plan del Sprint 1A, en orden: monorepo, utilidades compartidas, base de datos y RLS, seed, autenticación, tests de seguridad y cierre. En la sesión del 2026-11-26 el usuario autorizó commit y push de cada cambio sin pedir OK.

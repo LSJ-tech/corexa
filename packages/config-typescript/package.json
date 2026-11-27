@@ -1,0 +1,10 @@
+{
+  "name": "@corexa/config-typescript",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "base.json",
+    "node.json",
+    "nextjs.json"
+  ]
+}

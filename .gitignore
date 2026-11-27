@@ -1,0 +1,26 @@
+# Dependencias
+node_modules/
+
+# Compilados y caché
+dist/
+.next/
+.turbo/
+.expo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Expo (código nativo generado con prebuild y tipos generados al arrancar)
+apps/socios/ios/
+apps/socios/android/
+apps/socios/expo-env.d.ts
+
+# Variables de entorno: nunca se suben (solo .env.example)
+.env
+.env.*
+!.env.example
+
+# Logs y sistema
+*.log
+.DS_Store
+Thumbs.db

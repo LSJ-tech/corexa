@@ -1,0 +1,7 @@
+{
+  "extends": ["expo/tsconfig.base", "@corexa/config-typescript/base.json"],
+  "compilerOptions": {
+    "allowJs": false
+  },
+  "include": ["src", "expo-env.d.ts", ".expo/types/**/*.ts"]
+}

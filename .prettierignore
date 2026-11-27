@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+dist/
+.next/
+.turbo/
+.expo/
+coverage/
+
+# La especificación se mantiene tal como fue aprobada.
+CLAUDE.md
+docs/
