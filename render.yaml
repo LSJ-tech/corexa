@@ -1,0 +1,84 @@
+# Demo de COREXA en Render (plan gratis). Diseño: docs/superpowers/specs/2026-11-27-render-demo-design.md
+#
+# - Base vacía: al arrancar, la API prepara sus roles, migra y crea el superadmin inicial si falta.
+# - Ningún secreto en este archivo: los genera Render (generateValue) o se piden al crear (sync: false).
+# - NODE_ENV=production solo en el comando de arranque, para que la instalación traiga las
+#   dependencias de desarrollo que necesita el build (TypeScript, Prisma CLI, tsx).
+
+databases:
+  - name: corexa-demo-db
+    plan: free
+    region: virginia
+    postgresMajorVersion: '18'
+    databaseName: corexa
+    # Solo la alcanzan los servicios de Render (red interna).
+    ipAllowList: []
+
+services:
+  - type: web
+    name: corexa-api
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
+    startCommand: pnpm --filter @corexa/api render:preparar && cd apps/api && NODE_ENV=production node dist/server.js
+    healthCheckPath: /salud
+    autoDeployTrigger: checksPass
+    domains:
+      - api.corexa.devquad.cl
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - turbo.json
+        - .node-version
+    envVars:
+      # Rol dueño de la base: migraciones, roles y superadmin inicial. La API se conecta con
+      # corexa_app (sujeto a RLS), cuya URL deriva de esta con DATABASE_APP_PASSWORD.
+      - key: DATABASE_MIGRATION_URL
+        fromDatabase:
+          name: corexa-demo-db
+          property: connectionString
+      - key: DATABASE_APP_PASSWORD
+        generateValue: true
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # Primera cuenta (solo si la base no tiene ningún superadmin). Debe cambiar la clave al entrar.
+      - key: SUPERADMIN_EMAIL
+        sync: false
+      - key: SUPERADMIN_PASSWORD_INICIAL
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://corexa.devquad.cl
+      - key: TRUST_PROXY
+        value: '1'
+      - key: HOST
+        value: 0.0.0.0
+
+  - type: web
+    name: corexa-admin
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/admin
+    startCommand: pnpm --filter @corexa/admin exec next start --port $PORT --hostname 0.0.0.0
+    healthCheckPath: /login
+    autoDeployTrigger: checksPass
+    domains:
+      - corexa.devquad.cl
+    buildFilter:
+      paths:
+        - apps/admin/**
+        - packages/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - turbo.json
+        - .node-version
+    envVars:
+      # Se incrusta en el panel al compilar.
+      - key: NEXT_PUBLIC_API_URL
+        value: https://api.corexa.devquad.cl

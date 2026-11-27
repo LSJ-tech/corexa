@@ -7,7 +7,7 @@
  */
 import pg from 'pg';
 import { USUARIO_APLICACION_RENDER } from '../../src/config/env.js';
-import { asegurarRolesDeAplicacion, ROL_GRUPO } from '../lib/roles.js';
+import { asegurarRolesDeAplicacion, asegurarRolSinPrivilegios, ROL_GRUPO } from '../lib/roles.js';
 
 function variable(nombre: string): string {
   const valor = process.env[nombre];
@@ -41,7 +41,12 @@ async function main(): Promise<void> {
       throw new Error(`DATABASE_MIGRATION_URL no puede usar el rol ${USUARIO_APLICACION_RENDER}.`);
     }
 
-    await asegurarRolesDeAplicacion(cliente, USUARIO_APLICACION_RENDER, clave);
+    await asegurarRolesDeAplicacion(
+      cliente,
+      USUARIO_APLICACION_RENDER,
+      clave,
+      asegurarRolSinPrivilegios,
+    );
     await cliente.query(
       `GRANT CONNECT, TEMPORARY ON DATABASE ${cliente.escapeIdentifier(estado.base)} TO ${cliente.escapeIdentifier(ROL_GRUPO)}`,
     );

@@ -186,6 +186,32 @@ Pendiente: los logotipos oficiales (`brand/*.svg`) no están en el repositorio. 
 
 Todas están documentadas en [.env.example](.env.example). La API las valida al iniciar: si falta una obligatoria o tiene un valor inválido, muestra cuál es y no arranca.
 
+## Despliegue (demo en Render)
+
+La demo vive en `https://corexa.devquad.cl` (panel) y `https://api.corexa.devquad.cl` (API), en el plan gratis de Render, y se describe entera en [render.yaml](render.yaml): una base PostgreSQL 18 (`corexa-demo-db`) y dos Web Services (`corexa-api` y `corexa-admin`), todo en la región `virginia`.
+
+**Primera vez:**
+
+1. En Render, **New → Blueprint**, elegir el repositorio `LSJ-tech/corexa`, ponerle un nombre (por ejemplo `corexa-demo`) y escribir el correo del superadmin cuando Render pida `SUPERADMIN_EMAIL`.
+2. Crear en Cloudflare (zona `devquad.cl`, modo DNS only) dos CNAME: `corexa` hacia el host `onrender.com` de `corexa-admin`, y `api.corexa` hacia el de `corexa-api`. Render emite los certificados.
+3. Entrar en `https://corexa.devquad.cl` con ese correo y la contraseña de `SUPERADMIN_PASSWORD_INICIAL` (Render → `corexa-api` → Environment). La ERP obliga a cambiarla. Después, desde el panel: crear cada gimnasio con su administrador; el administrador crea planes, socios y staff.
+
+**Qué pasa en cada arranque de la API** (`pnpm --filter @corexa/api render:preparar`, y después el servidor con `NODE_ENV=production`):
+
+1. Con el usuario dueño que crea Render (`DATABASE_MIGRATION_URL`), se crean o actualizan el grupo `corexa_aplicacion` y el rol `corexa_app`, sujeto a RLS, con la clave `DATABASE_APP_PASSWORD`. Si ese usuario no tiene `CREATEROLE`, o si `corexa_app` ya existe con privilegios peligrosos, el arranque se detiene.
+2. `prisma migrate deploy`.
+3. Si no hay ningún superadmin, se crea uno con `SUPERADMIN_EMAIL` y `SUPERADMIN_PASSWORD_INICIAL`, con cambio de contraseña obligatorio. Si ya existe, no se toca.
+4. La API se conecta como `corexa_app`: si falta `DATABASE_URL`, la arma desde la URL de migraciones. Igual que en local, se niega a arrancar si su rol puede saltarse RLS.
+
+**Despliegues siguientes:** automáticos con cada push a `main`, solo cuando el CI queda en verde (`autoDeployTrigger: checksPass`). La API se vuelve a desplegar solo con cambios en `apps/api` o `packages`, y el panel solo con cambios en `apps/admin` o `packages`.
+
+**Limitaciones del plan gratis** (es una demo, no producción):
+
+- La base se borra 30 días después de creada (más 14 de gracia para pasarla a pago) y no tiene respaldos. Para recrearla, se vuelve a aplicar el Blueprint y se parte de cero.
+- Los servicios se duermen tras 15 minutos sin tráfico y tardan cerca de un minuto en despertar. Cada arranque repite los pasos de arriba, que son idempotentes.
+- No hay paso previo al despliegue, así que el proceso de la API tiene en su entorno la URL del usuario dueño. En producción eso se mueve a un `preDeployCommand` (plan de pago).
+- La base no acepta conexiones desde internet (`ipAllowList: []`).
+
 ## Decisiones técnicas de esta etapa
 
 - **TypeScript 6.0**, no 7: typescript-eslint todavía solo soporta TypeScript menor a 6.1.
