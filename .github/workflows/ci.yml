@@ -34,6 +34,7 @@ jobs:
       TURBO_TELEMETRY_DISABLED: 1
       NEXT_TELEMETRY_DISABLED: 1
       EXPO_NO_TELEMETRY: 1
+      PRISMA_HIDE_UPDATE_MESSAGE: 1
       # Claves desechables: la base del CI vive solo mientras dura este job.
       DATABASE_ADMIN_URL: postgresql://postgres:postgres-ci@127.0.0.1:5432/postgres
       DATABASE_URL: postgresql://corexa_app:app-ci@127.0.0.1:5432/corexa

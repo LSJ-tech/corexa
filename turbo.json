@@ -38,6 +38,16 @@
         "QWEN_CODE"
       ]
     },
+    "db:seed": {
+      "dependsOn": ["^build", "generate"],
+      "cache": false,
+      "passThroughEnv": [
+        "NODE_ENV",
+        "DATABASE_MIGRATION_URL",
+        "SEED_PASSWORD",
+        "SEED_PERMITIR_HOST_REMOTO"
+      ]
+    },
     "dev": {
       "dependsOn": ["^build", "generate"],
       "cache": false,

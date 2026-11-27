@@ -16,7 +16,7 @@
     "generate": "turbo run generate",
     "db:preparar": "pnpm --filter @corexa/api db:preparar",
     "db:migrate": "pnpm --filter @corexa/api db:migrate",
-    "db:seed": "pnpm --filter @corexa/api db:seed",
+    "db:seed": "turbo run db:seed",
     "db:reset": "pnpm --filter @corexa/api db:reset",
     "db:drift": "pnpm --filter @corexa/api db:drift",
     "format": "prettier --write .",
