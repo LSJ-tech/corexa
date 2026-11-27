@@ -34,3 +34,6 @@ Thumbs.db
 # Resultados de Playwright
 apps/admin/test-results/
 apps/admin/playwright-report/
+
+# Espacio de trabajo de los planes (superpowers)
+.superpowers/
