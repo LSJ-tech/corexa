@@ -2,28 +2,96 @@
 
 import {
   CODIGOS_ERROR,
+  esquemaAnularIngreso,
   esquemaHistorialAsistencia,
   esquemaIngresoRegistrado,
   formatearFecha,
+  hoyEnChile,
+  tienePermiso,
+  type Asistencia,
   type FechaISO,
 } from '@corexa/shared';
-import { useState } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { EtiquetaAlerta } from '@/components/asistencia/alerta';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
+import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta } from '@/components/ui/tarjeta';
 import { ErrorApi, pedir } from '@/lib/api';
 import { horaChile, TEXTO_ORIGEN } from '@/lib/formato-asistencia';
-import { erroresDeApi } from '@/lib/formularios';
+import { erroresDeApi, validar } from '@/lib/formularios';
+import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
+
+/** Pide el motivo y anula un ingreso: no se borra, deja de contar. */
+function FormularioAnular({
+  ingreso,
+  alAnular,
+  alCerrar,
+}: Readonly<{ ingreso: Asistencia; alAnular: () => void; alCerrar: () => void }>) {
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [guardando, setGuardando] = useState(false);
+
+  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const resultado = validar(esquemaAnularIngreso, { motivo });
+    if (!resultado.ok) {
+      setError(resultado.errores.motivo);
+      return;
+    }
+    setGuardando(true);
+    try {
+      await pedir(`/v1/asistencias/${ingreso.id}/anular`, {
+        metodo: 'POST',
+        cuerpo: resultado.datos,
+      });
+      alAnular();
+    } catch (error_) {
+      setError(erroresDeApi(error_).general ?? 'No se pudo anular.');
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4" noValidate>
+      <p className="text-text-strong">
+        Ingreso del {formatearFecha(ingreso.fecha as FechaISO)} a las{' '}
+        {horaChile(ingreso.registradoEn)}. Quedará marcado como anulado y no contará en los
+        reportes.
+      </p>
+      <Entrada
+        etiqueta="Motivo"
+        value={motivo}
+        error={error}
+        onChange={(e) => {
+          setMotivo(e.target.value);
+        }}
+      />
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Boton variante="secundario" onClick={alCerrar}>
+          Cancelar
+        </Boton>
+        <Boton type="submit" cargando={guardando}>
+          Anular ingreso
+        </Boton>
+      </div>
+    </form>
+  );
+}
 
 /** Asistencia en la ficha: registrar a mano, cuántas veces vino y los últimos ingresos. */
 export function AsistenciaDelSocio({ socioId }: Readonly<{ socioId: string }>) {
   const { avisar } = useAvisos();
   const [registrando, setRegistrando] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
+  const [porAnular, setPorAnular] = useState<Asistencia | null>(null);
+  const { usuario } = useSesion();
+  // Recepción solo anula los del día; la API lo vuelve a comprobar.
+  const puedeAnular = (fecha: string) =>
+    usuario !== null && (tienePermiso(usuario.rol, 'reportes.ver') || fecha === hoyEnChile());
   const consulta = useConsulta(
     () => pedir(`/v1/socios/${socioId}/asistencias`, { esquema: esquemaHistorialAsistencia }),
     `asistencias-${socioId}`,
@@ -82,13 +150,50 @@ export function AsistenciaDelSocio({ socioId }: Readonly<{ socioId: string }>) {
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="text-text-muted">{TEXTO_ORIGEN[a.origen]}</span>
-                  <EtiquetaAlerta alerta={a.alerta} />
+                  {a.anulada ? (
+                    <span className="text-xs font-semibold text-text-muted">Anulado</span>
+                  ) : (
+                    <>
+                      <EtiquetaAlerta alerta={a.alerta} />
+                      {puedeAnular(a.fecha) && (
+                        <Boton
+                          variante="fantasma"
+                          onClick={() => {
+                            setPorAnular(a);
+                          }}
+                        >
+                          Anular
+                        </Boton>
+                      )}
+                    </>
+                  )}
                 </span>
               </li>
             ))}
           </ul>
         </>
       )}
+      <Dialogo
+        abierto={porAnular !== null}
+        titulo="Anular ingreso"
+        alCerrar={() => {
+          setPorAnular(null);
+        }}
+      >
+        {porAnular !== null && (
+          <FormularioAnular
+            ingreso={porAnular}
+            alAnular={() => {
+              setPorAnular(null);
+              avisar('Ingreso anulado.');
+              consulta.recargar();
+            }}
+            alCerrar={() => {
+              setPorAnular(null);
+            }}
+          />
+        )}
+      </Dialogo>
       <Dialogo
         abierto={confirmar}
         titulo="Este socio está inactivo"

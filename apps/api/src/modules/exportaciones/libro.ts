@@ -179,7 +179,8 @@ export async function filasDeAsistencia(
     SELECT a.fecha, to_char(a.registrado_en AT TIME ZONE 'America/Santiago', 'HH24:MI') AS "hora",
            s.rut, s.nombre, s.apellido, a.origen, a.estado_cobranza AS "estado", a.alerta
     FROM asistencias a JOIN socios s ON s.id = a.socio_id
-    WHERE a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
+    WHERE a.anulada_en IS NULL
+      AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
     ORDER BY a.registrado_en, a.id`;
   return filas.map((f) => [
     fecha(f.fecha),

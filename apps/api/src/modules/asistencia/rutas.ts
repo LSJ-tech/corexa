@@ -1,6 +1,8 @@
 import {
   ACCIONES_AUDITORIA,
   CODIGOS_ERROR,
+  esquemaAnularIngreso,
+  esquemaAsistencia,
   esquemaFiltroHoy,
   esquemaHistorialAsistencia,
   esquemaIngresoRegistrado,
@@ -9,7 +11,9 @@ import {
   esquemaRangoAsistencia,
   esquemaReporteAsistencia,
   esquemaRegistrarIngreso,
+  tienePermiso,
 } from '@corexa/shared';
+import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
 import { ErrorApp, noEncontrado, prohibido } from '../../lib/errores.js';
@@ -18,7 +22,12 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { reporteDeAsistencia } from './reportes.js';
-import { historialDeAsistencia, ingresosDeHoy, registrarIngreso } from './servicio.js';
+import {
+  anularIngreso,
+  historialDeAsistencia,
+  ingresosDeHoy,
+  registrarIngreso,
+} from './servicio.js';
 
 const socioInactivo = () =>
   new ErrorApp(
@@ -104,6 +113,34 @@ export function rutasAsistencia(prisma: ClienteBD) {
             ahora: new Date(),
           }),
         ),
+    );
+
+    app.post(
+      '/asistencias/:id/anular',
+      {
+        preHandler: requierePermiso('asistencia.registrar'),
+        schema: {
+          params: esquemaParamId,
+          body: esquemaAnularIngreso,
+          response: { 200: z.object({ asistencia: esquemaAsistencia }) },
+        },
+      },
+      async (request) => {
+        const identidad = identidadDe(request);
+        const { usuarioId, gimnasioId } = identidad;
+        if (gimnasioId === null) throw prohibido();
+        const asistencia = await enContexto(prisma, contextoDe(identidad), (tx) =>
+          anularIngreso(tx, {
+            id: request.params.id,
+            gimnasioId,
+            usuarioId,
+            motivo: request.body.motivo,
+            soloDeHoy: !tienePermiso(identidad.rol, 'reportes.ver'),
+            ahora: new Date(),
+          }),
+        );
+        return { asistencia };
+      },
     );
 
     app.get(

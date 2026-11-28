@@ -140,6 +140,7 @@ model Usuario {
   dispositivosCreados    DispositivoAsistencia[] @relation("DispositivoCreadoPor")
   dispositivosRevocados  DispositivoAsistencia[] @relation("DispositivoRevocadoPor")
   asistenciasRegistradas Asistencia[]
+  asistenciasAnuladas    Asistencia[]            @relation("AsistenciaAnuladaPor")
 
   @@unique([gimnasioId, soporteDeId])
   @@index([gimnasioId])
@@ -288,24 +289,28 @@ model DispositivoAsistencia {
 
 /// Un ingreso. La aplicación solo inserta y lee. `fecha` es el día en Chile.
 model Asistencia {
-  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gimnasioId      String   @map("gimnasio_id") @db.Uuid
-  socioId         String   @map("socio_id") @db.Uuid
-  membresiaId     String?  @map("membresia_id") @db.Uuid
-  registradoEn    DateTime @map("registrado_en") @db.Timestamptz(6)
-  fecha           DateTime @db.Date
-  origen          String   @db.VarChar(10)
-  dispositivoId   String?  @map("dispositivo_id") @db.Uuid
-  registradoPorId String?  @map("registrado_por") @db.Uuid
-  estadoCobranza  String   @map("estado_cobranza") @db.VarChar(12)
-  alerta          String?  @db.VarChar(12)
-  creadoEn        DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId      String    @map("gimnasio_id") @db.Uuid
+  socioId         String    @map("socio_id") @db.Uuid
+  membresiaId     String?   @map("membresia_id") @db.Uuid
+  registradoEn    DateTime  @map("registrado_en") @db.Timestamptz(6)
+  fecha           DateTime  @db.Date
+  origen          String    @db.VarChar(10)
+  dispositivoId   String?   @map("dispositivo_id") @db.Uuid
+  registradoPorId String?   @map("registrado_por") @db.Uuid
+  estadoCobranza  String    @map("estado_cobranza") @db.VarChar(12)
+  alerta          String?   @db.VarChar(12)
+  anuladaEn       DateTime? @map("anulada_en") @db.Timestamptz(6)
+  anuladaPorId    String?   @map("anulada_por") @db.Uuid
+  motivoAnulacion String?   @map("motivo_anulacion") @db.VarChar(300)
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
 
   gimnasio      Gimnasio               @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socio         Socio                  @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   membresia     Membresia?             @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   dispositivo   DispositivoAsistencia? @relation(fields: [gimnasioId, dispositivoId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   registradoPor Usuario?               @relation(fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  anuladaPor    Usuario?               @relation("AsistenciaAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([gimnasioId, fecha])
   @@index([gimnasioId, socioId, registradoEn(sort: Desc)])

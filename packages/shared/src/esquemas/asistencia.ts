@@ -16,6 +16,16 @@ export const esquemaAsistencia = z.object({
   origen: z.enum(ORIGENES_ASISTENCIA),
   estadoCobranza: estadoAlIngresar,
   alerta: z.enum(ALERTAS_ASISTENCIA).nullable(),
+  /** Un ingreso anulado se ve en la ficha, pero no cuenta. */
+  anulada: z.boolean(),
+});
+
+export const esquemaAnularIngreso = z.strictObject({
+  motivo: z
+    .string()
+    .trim()
+    .min(1, { error: 'Escribe el motivo.' })
+    .max(300, { error: 'El motivo es demasiado largo.' }),
 });
 
 export const esquemaRegistrarIngreso = z.strictObject({

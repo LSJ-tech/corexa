@@ -1,4 +1,5 @@
 import {
+  ACCIONES_AUDITORIA,
   alertaDeIngreso,
   dateAFecha,
   fechaADate,
@@ -13,7 +14,8 @@ import {
   type OrigenAsistencia,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
-import { noEncontrado } from '../../lib/errores.js';
+import { conflicto, noEncontrado, prohibido } from '../../lib/errores.js';
+import { registrarAuditoria } from '../auditoria/registrar.js';
 
 /**
  * Registro y consulta de ingresos. Todo corre dentro de una transacción con contexto:
@@ -27,6 +29,7 @@ interface FilaAsistencia {
   origen: string;
   estadoCobranza: string;
   alerta: string | null;
+  anuladaEn: Date | null;
 }
 
 function aAsistencia(fila: FilaAsistencia): Asistencia {
@@ -37,6 +40,7 @@ function aAsistencia(fila: FilaAsistencia): Asistencia {
     origen: fila.origen as Asistencia['origen'],
     estadoCobranza: fila.estadoCobranza as Asistencia['estadoCobranza'],
     alerta: fila.alerta as Asistencia['alerta'],
+    anulada: fila.anuladaEn !== null,
   };
 }
 
@@ -67,7 +71,7 @@ export async function registrarIngreso(
 
   const limite = new Date(p.ahora.getTime() - MINUTOS_ANTIRREBOTE * 60_000);
   const reciente = await tx.asistencia.findFirst({
-    where: { socioId: p.socioId, registradoEn: { gt: limite, lte: p.ahora } },
+    where: { socioId: p.socioId, anuladaEn: null, registradoEn: { gt: limite, lte: p.ahora } },
     orderBy: { registradoEn: 'desc' },
   });
   if (reciente !== null) return { asistencia: aAsistencia(reciente), repetido: true };
@@ -95,13 +99,54 @@ export async function registrarIngreso(
   return { asistencia: aAsistencia(creada), repetido: false };
 }
 
+/**
+ * Anula un ingreso (nunca se borra). El administrador puede anular cualquiera; quien no
+ * lo es, solo los del día.
+ */
+export async function anularIngreso(
+  tx: ClienteTx,
+  p: {
+    id: string;
+    gimnasioId: string;
+    usuarioId: string;
+    motivo: string;
+    soloDeHoy: boolean;
+    ahora: Date;
+  },
+): Promise<Asistencia> {
+  const actual = await tx.asistencia.findUnique({ where: { id: p.id } });
+  if (actual === null) throw noEncontrado('No encontramos ese ingreso.');
+  if (p.soloDeHoy && dateAFecha(actual.fecha) !== hoyEnChile(p.ahora)) {
+    throw prohibido('Solo un administrador puede anular ingresos de otros días.');
+  }
+  // La condición hace que de dos anulaciones simultáneas solo una escriba.
+  const { count } = await tx.asistencia.updateMany({
+    where: { id: p.id, anuladaEn: null },
+    data: { anuladaEn: p.ahora, anuladaPorId: p.usuarioId, motivoAnulacion: p.motivo },
+  });
+  if (count === 0) throw conflicto('Este ingreso ya estaba anulado.');
+  await registrarAuditoria(tx, {
+    gimnasioId: p.gimnasioId,
+    usuarioId: p.usuarioId,
+    accion: ACCIONES_AUDITORIA.ASISTENCIA_ANULAR,
+    entidad: 'asistencia',
+    entidadId: p.id,
+    datos: { socioId: actual.socioId, motivo: p.motivo },
+  });
+  return aAsistencia({ ...actual, anuladaEn: p.ahora });
+}
+
 export async function ingresosDeHoy(
   tx: ClienteTx,
   p: { soloConAlerta: boolean; ahora: Date },
 ): Promise<IngresosDeHoy> {
   const fecha = hoyEnChile(p.ahora);
   const filas = await tx.asistencia.findMany({
-    where: { fecha: fechaADate(fecha), ...(p.soloConAlerta ? { alerta: { not: null } } : {}) },
+    where: {
+      fecha: fechaADate(fecha),
+      anuladaEn: null,
+      ...(p.soloConAlerta ? { alerta: { not: null } } : {}),
+    },
     orderBy: [{ registradoEn: 'desc' }, { id: 'desc' }],
     include: { socio: { select: { id: true, nombre: true, apellido: true } } },
   });
@@ -127,7 +172,7 @@ export async function historialDeAsistencia(
   const esteMes = fechaADate(primerDiaDelMes(hoy));
   const anterior = fechaADate(sumarMeses(hoy, -1));
   const contar = (fecha: { gte: Date; lt?: Date }) =>
-    tx.asistencia.count({ where: { socioId: p.socioId, fecha } });
+    tx.asistencia.count({ where: { socioId: p.socioId, anuladaEn: null, fecha } });
   const ultimos = await tx.asistencia.findMany({
     where: { socioId: p.socioId },
     orderBy: { registradoEn: 'desc' },

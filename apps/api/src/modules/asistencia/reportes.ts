@@ -24,7 +24,10 @@ export interface Rango {
 async function porDia(tx: ClienteTx, rango: Rango) {
   const filas = await tx.asistencia.groupBy({
     by: ['fecha'],
-    where: { fecha: { gte: fechaADate(rango.desde), lte: fechaADate(rango.hasta) } },
+    where: {
+      anuladaEn: null,
+      fecha: { gte: fechaADate(rango.desde), lte: fechaADate(rango.hasta) },
+    },
     _count: { _all: true },
   });
   const cuentas = new Map(filas.map((f) => [dateAFecha(f.fecha), f._count._all]));
@@ -41,7 +44,7 @@ async function porHora(tx: ClienteTx, rango: Rango, diasConIngresos: number) {
     SELECT extract(hour FROM registrado_en AT TIME ZONE 'America/Santiago')::int AS "hora",
            count(*)::int AS "total"
     FROM asistencias
-    WHERE fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
+    WHERE anulada_en IS NULL AND fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
     GROUP BY 1`;
   const cuentas = new Map(filas.map((f) => [f.hora, f.total]));
   return Array.from({ length: 24 }, (_, hora) => ({
@@ -57,7 +60,7 @@ async function frecuencia(tx: ClienteTx, rango: Rango) {
     SELECT s.id::text AS "socioId", s.nombre, s.apellido, count(*)::int AS "visitas",
            max(a.fecha) AS "ultima"
     FROM asistencias a JOIN socios s ON s.id = a.socio_id
-    WHERE s.activo AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
+    WHERE s.activo AND a.anulada_en IS NULL AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
     GROUP BY s.id
     ORDER BY "visitas" DESC, lower(s.apellido), lower(s.nombre), s.id`;
   const total = socios.reduce((suma, s) => suma + s.visitas, 0);
@@ -76,8 +79,9 @@ async function sinVenir(tx: ClienteTx, hoy: FechaISO) {
   const filas = await tx.$queryRaw<
     { socioId: string; nombre: string; apellido: string; ultima: Date | null }[]
   >`
-    WITH inicio AS (SELECT min(fecha) AS primera FROM asistencias),
-    ultimas AS (SELECT socio_id, max(fecha) AS ultima FROM asistencias GROUP BY socio_id)
+    WITH validas AS (SELECT socio_id, fecha FROM asistencias WHERE anulada_en IS NULL),
+    inicio AS (SELECT min(fecha) AS primera FROM validas),
+    ultimas AS (SELECT socio_id, max(fecha) AS ultima FROM validas GROUP BY socio_id)
     SELECT s.id::text AS "socioId", s.nombre, s.apellido, u.ultima AS "ultima"
     FROM socios s
     JOIN membresias m ON m.socio_id = s.id AND m.estado <> 'terminada'
@@ -95,6 +99,7 @@ async function sinVenir(tx: ClienteTx, hoy: FechaISO) {
 async function conAlerta(tx: ClienteTx, rango: Rango) {
   const filas = await tx.asistencia.findMany({
     where: {
+      anuladaEn: null,
       fecha: { gte: fechaADate(rango.desde), lte: fechaADate(rango.hasta) },
       alerta: { not: null },
     },
@@ -132,10 +137,15 @@ export async function reporteDeAsistencia(
 /** Lo que muestra el Dashboard. `hoy` es null si el gimnasio nunca ha registrado ingresos. */
 export async function asistenciaDeHoy(tx: ClienteTx, ahora: Date) {
   const fecha = fechaADate(hoyEnChile(ahora));
-  const alguna = await tx.asistencia.findFirst({ select: { id: true } });
+  const alguna = await tx.asistencia.findFirst({
+    where: { anuladaEn: null },
+    select: { id: true },
+  });
   if (alguna === null) return { hoy: null, conDeudaHoy: 0 };
   return {
-    hoy: await tx.asistencia.count({ where: { fecha } }),
-    conDeudaHoy: await tx.asistencia.count({ where: { fecha, alerta: 'con_deuda' } }),
+    hoy: await tx.asistencia.count({ where: { fecha, anuladaEn: null } }),
+    conDeudaHoy: await tx.asistencia.count({
+      where: { fecha, anuladaEn: null, alerta: 'con_deuda' },
+    }),
   };
 }
