@@ -13,9 +13,26 @@ if (existsSync(archivoEnv)) {
   }
 }
 
+/**
+ * Cabeceras de seguridad del panel. Sin `script-src`: Next.js necesita scripts en línea y una
+ * política estricta requiere nonces; lo que sí se cierra es que otro sitio lo muestre dentro de
+ * un marco (clickjacking), los formularios hacia otros dominios y los plugins.
+ */
+const CABECERAS_SEGURIDAD = [
+  {
+    key: 'Content-Security-Policy',
+    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+];
+
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  headers: () => Promise.resolve([{ source: '/:ruta*', headers: CABECERAS_SEGURIDAD }]),
 };
 
 export default config;
