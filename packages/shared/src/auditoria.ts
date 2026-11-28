@@ -11,6 +11,7 @@ export const ACCIONES_AUDITORIA = {
   GIMNASIO_CAMBIAR_ESTADO: 'gimnasio.cambiar_estado',
   GIMNASIO_ELIMINAR: 'gimnasio.eliminar',
   GIMNASIO_EDITAR: 'gimnasio.editar',
+  GIMNASIO_ENTRAR_SOPORTE: 'gimnasio.entrar_soporte',
   USUARIO_CREAR: 'usuario.crear',
   USUARIO_EDITAR: 'usuario.editar',
   PLAN_CREAR: 'plan.crear',

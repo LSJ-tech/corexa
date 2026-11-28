@@ -332,6 +332,12 @@ La clave nunca va al repositorio, a un chat ni a un log.
 
 Al inscribir un socio a mano que **aceptó correo**, recibe un mensaje con el nombre del gimnasio, su plan y hasta cuándo está vigente (o cuándo venció). La importación desde Excel no envía nada, para no disparar cientos de correos de golpe. Si el correo falla, el socio queda inscrito igual. Requiere `CORREO_MODO=real` para que llegue de verdad.
 
+## Acceso de soporte
+
+En Gimnasios, el superadmin usa "Entrar" para ver y administrar un gimnasio como su
+administrador. Queda registrado como "Soporte COREXA", dura como máximo 8 horas y "Salir" vuelve al
+ingreso. El dueño ve ese usuario en su lista.
+
 ## Control de asistencia
 
 Los socios registran su ingreso mostrando su código QR a una tablet en la entrada. Diseño en

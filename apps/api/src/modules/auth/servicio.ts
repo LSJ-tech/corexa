@@ -21,6 +21,7 @@ import { hashearPassword, necesitaRehash, verificarPassword } from '../../lib/pa
 import { contextoDe, type ClaimsAcceso, type Identidad } from '../../plugins/autenticacion.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { generarRefreshToken, hashDeToken } from './sesion-http.js';
+import { HORAS_DE_SOPORTE, prepararSoporte } from './soporte.js';
 
 /** Tras 5 contraseñas incorrectas seguidas, la cuenta se bloquea 15 minutos. */
 export const MAX_INTENTOS_FALLIDOS = 5;
@@ -66,9 +67,11 @@ async function usuarioDeSesion(tx: ClienteTx, usuarioId: string): Promise<Usuari
       rol: true,
       debeCambiarPassword: true,
       gimnasio: { select: { id: true, nombre: true } },
+      soporteDeId: true,
     },
   });
-  return usuario;
+  const { soporteDeId, ...datos } = usuario;
+  return { ...datos, soporte: soporteDeId !== null };
 }
 
 export function crearServicioAuth({
@@ -137,6 +140,23 @@ export function crearServicioAuth({
     });
   }
 
+  async function vencimientoDe(tx: ClienteTx, usuarioId: string, familiaId: string) {
+    const normal = enSegundos(config.REFRESH_TOKEN_TTL);
+    const { soporteDeId } = await tx.usuario.findUniqueOrThrow({
+      where: { id: usuarioId },
+      select: { soporteDeId: true },
+    });
+    if (soporteDeId === null) return normal;
+    const primera = await tx.sesion.findFirst({
+      where: { usuarioId, familiaId },
+      orderBy: { creadoEn: 'asc' },
+      select: { creadoEn: true },
+    });
+    const inicio = primera?.creadoEn ?? ahora();
+    const limite = new Date(inicio.getTime() + HORAS_DE_SOPORTE * 3_600_000);
+    return limite < normal ? limite : normal;
+  }
+
   async function crearSesion(
     tx: ClienteTx,
     usuarioId: string,
@@ -149,7 +169,7 @@ export function crearServicioAuth({
         usuarioId,
         familiaId,
         refreshTokenHash: hashDeToken(refreshToken),
-        expiraEn: enSegundos(config.REFRESH_TOKEN_TTL),
+        expiraEn: await vencimientoDe(tx, usuarioId, familiaId),
         ip: dispositivo.ip.slice(0, 45),
         userAgent: dispositivo.userAgent?.slice(0, 512) ?? null,
       },
@@ -282,6 +302,34 @@ export function crearServicioAuth({
         refreshToken: rotada.refreshToken,
         usuario: rotada.usuario,
       };
+    },
+
+    /**
+     * Cambia la sesión del superadmin por una de soporte en el gimnasio. La del
+     * superadmin se cierra: su cookie se reemplaza en este navegador.
+     */
+    async abrirSoporte(
+      superadmin: Identidad,
+      gimnasioId: string,
+      dispositivo: Dispositivo,
+    ): Promise<SesionIniciada> {
+      const soporteId = await prepararSoporte(prisma, superadmin, gimnasioId);
+      const familiaId = randomUUID();
+      const { refreshToken, usuario } = await enContexto(
+        prisma,
+        { usuarioId: soporteId, gimnasioId },
+        async (tx) => {
+          const nueva = await crearSesion(tx, soporteId, familiaId, dispositivo);
+          return {
+            refreshToken: nueva.refreshToken,
+            usuario: await usuarioDeSesion(tx, soporteId),
+          };
+        },
+      );
+      await enContexto(prisma, contextoDe(superadmin), (tx) =>
+        revocarFamilia(tx, superadmin.familiaId, 'logout'),
+      );
+      return { ...(await emitirAcceso(usuario, familiaId)), refreshToken, usuario };
     },
 
     async cerrarSesion(refreshToken: string | undefined): Promise<void> {

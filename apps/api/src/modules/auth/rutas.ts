@@ -1,6 +1,7 @@
 import {
   esquemaCambioPassword,
   esquemaLogin,
+  esquemaParamId,
   esquemaRespuestaSesion,
   esquemaUsuarioSesion,
 } from '@corexa/shared';
@@ -9,6 +10,7 @@ import { z } from 'zod';
 import type { Config } from '../../config/env.js';
 import { noAutenticado } from '../../lib/errores.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
+import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import type { Dispositivo, ServicioAuth, SesionIniciada } from './servicio.js';
 import { nombreCookie, opcionesCookie, verificarOrigen } from './sesion-http.js';
@@ -92,6 +94,23 @@ export function rutasAuth(servicio: ServicioAuth, config: Config) {
         await servicio.cambiarPassword(identidadDe(request), request.body);
         return reply.status(204).send();
       },
+    );
+
+    app.post(
+      '/soporte/:id',
+      {
+        preHandler: requierePermiso('gimnasios.gestionar'),
+        schema: { params: esquemaParamId, response: { 200: esquemaRespuestaSesion } },
+      },
+      async (request, reply) =>
+        responderSesion(
+          reply,
+          await servicio.abrirSoporte(
+            identidadDe(request),
+            request.params.id,
+            dispositivoDe(request),
+          ),
+        ),
     );
 
     app.get(

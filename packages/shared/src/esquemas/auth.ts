@@ -52,6 +52,8 @@ export const esquemaUsuarioSesion = z.object({
   rol: z.enum(ROLES),
   debeCambiarPassword: z.boolean(),
   gimnasio: z.object({ id: z.string(), nombre: z.string() }).nullable(),
+  /** El superadmin entrando a un gimnasio para dar soporte. */
+  soporte: z.boolean(),
 });
 
 /** Respuesta de login y de refresh. El refresh token viaja solo en la cookie HttpOnly. */

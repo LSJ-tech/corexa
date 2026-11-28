@@ -113,6 +113,27 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
           </p>
         </header>
 
+        {usuario.soporte && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 bg-estado-por-vencer-fondo px-4 py-2 text-sm font-semibold text-estado-por-vencer lg:px-8 print:hidden"
+          >
+            <span>Estás en {usuario.gimnasio?.nombre} como soporte</span>
+            <button
+              type="button"
+              aria-label="Salir del soporte"
+              className="min-h-11 rounded-control px-3 underline"
+              onClick={() => {
+                void cerrarSesion().then(() => {
+                  router.replace('/login');
+                });
+              }}
+            >
+              Salir
+            </button>
+          </div>
+        )}
+
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
           {children}
         </main>

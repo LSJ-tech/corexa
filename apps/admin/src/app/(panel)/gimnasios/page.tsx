@@ -11,6 +11,7 @@ import {
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { EditarGimnasio, type GimnasioEditado } from '@/components/gimnasios/editar-gimnasio';
+import { EntrarComoSoporte } from '@/components/gimnasios/entrar-soporte';
 import { PasswordTemporal } from '@/components/password-temporal';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
@@ -158,6 +159,7 @@ export default function PaginaGimnasios() {
   const [eliminando, setEliminando] = useState<Gimnasio | null>(null);
   const [cambiando, setCambiando] = useState<Gimnasio | null>(null);
   const [editando, setEditando] = useState<Gimnasio | null>(null);
+  const [entrando, setEntrando] = useState<Gimnasio | null>(null);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/gimnasios', { esquema: z.object({ gimnasios: z.array(esquemaGimnasio) }) }),
     'gimnasios',
@@ -247,6 +249,16 @@ export default function PaginaGimnasios() {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 {!gimnasio.activo && <EtiquetaEstado estado="inactivo" />}
+                {gimnasio.activo && (
+                  <Boton
+                    onClick={() => {
+                      setEntrando(gimnasio);
+                    }}
+                  >
+                    <span>Entrar</span>
+                    <span className="sr-only"> a {gimnasio.nombre}</span>
+                  </Boton>
+                )}
                 <Boton
                   variante="secundario"
                   onClick={() => {
@@ -316,6 +328,12 @@ export default function PaginaGimnasios() {
           />
         )}
       </Dialogo>
+      <EntrarComoSoporte
+        gimnasio={entrando}
+        alCerrar={() => {
+          setEntrando(null);
+        }}
+      />
       <PasswordTemporal
         datos={temporal}
         alCerrar={() => {

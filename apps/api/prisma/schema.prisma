@@ -133,10 +133,15 @@ model Usuario {
   pagosRegistrados       Pago[]                  @relation("PagoRegistradoPor")
   pagosAnulados          Pago[]                  @relation("PagoAnuladoPor")
   importaciones          Importacion[]
+  /// Solo en usuarios de soporte: el superadmin que lo usa.
+  soporteDeId            String?                 @map("soporte_de") @db.Uuid
+  soporteDe              Usuario?                @relation("Soporte", fields: [soporteDeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  usuariosDeSoporte      Usuario[]               @relation("Soporte")
   dispositivosCreados    DispositivoAsistencia[] @relation("DispositivoCreadoPor")
   dispositivosRevocados  DispositivoAsistencia[] @relation("DispositivoRevocadoPor")
   asistenciasRegistradas Asistencia[]
 
+  @@unique([gimnasioId, soporteDeId])
   @@index([gimnasioId])
   @@map("usuarios")
 }

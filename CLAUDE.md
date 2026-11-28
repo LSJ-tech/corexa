@@ -545,6 +545,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Decisiones al implementar: el límite de 60/min de la tablet es por IP, no por dispositivo (una tablet por gimnasio, y así no se esquiva cambiando la cookie); el envío masivo no se reanuda si la API se reinicia (se vuelve a pulsar y solo envía a quien falta).
   - Pendiente: precio del módulo con el cliente; plazo de conservación de los registros; anular un ingreso mal hecho.
 - **Marca (2026-11-28):** el usuario entregó el logotipo (morado) y delegó la decisión: la interfaz pasó de azul a morado (`docs/marca.md`).
+- **Acceso de soporte (2026-11-28, diseño aprobado):** `docs/superpowers/specs/2026-11-28-acceso-soporte-design.md`. El superadmin entra a un gimnasio con un usuario "Soporte COREXA" ligado a él (`usuarios.soporte_de`), con permisos de administrador, auditado, máximo 8 horas y visible para el dueño. Pendiente recomendado: segundo factor para el superadmin; incluir el acceso en el acuerdo con cada gimnasio.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.

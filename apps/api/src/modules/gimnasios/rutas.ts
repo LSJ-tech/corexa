@@ -55,7 +55,7 @@ function aGimnasio(fila: {
 
 function administradorDe(tx: ClienteTx, gimnasioId: string) {
   return tx.usuario.findFirst({
-    where: { gimnasioId, rol: 'admin' },
+    where: { gimnasioId, rol: 'admin', soporteDeId: null },
     orderBy: { id: 'asc' },
     select: SELECCION_USUARIO,
   });
