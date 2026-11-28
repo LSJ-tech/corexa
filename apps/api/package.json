@@ -34,6 +34,7 @@
     "fastify": "5.12.8",
     "fastify-plugin": "6.0.1",
     "pg": "8.23.1",
+    "qrcode": "catalog:",
     "read-excel-file": "catalog:",
     "write-excel-file": "catalog:",
     "zod": "catalog:"
@@ -43,6 +44,7 @@
     "@corexa/config-typescript": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "8.23.1",
+    "@types/qrcode": "catalog:",
     "eslint": "catalog:",
     "prisma": "7.10.1",
     "tsx": "4.23.15",

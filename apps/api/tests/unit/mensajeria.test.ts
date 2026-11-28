@@ -39,6 +39,40 @@ const sinRespuesta: typeof fetch = (_url, opciones) =>
     });
   });
 
+const correoConImagen = {
+  destino: 'camila@example.com',
+  asunto: 'Tu código',
+  texto: 'Hola',
+  html: '<img src="cid:codigo-qr">',
+  adjuntos: [
+    { nombre: 'qr.png', tipo: 'image/png', contenidoBase64: 'aG9sYQ==', idContenido: 'codigo-qr' },
+  ],
+  claveIdempotencia: 'qr:1',
+};
+
+describe('ResendCorreo con imagen incrustada', () => {
+  it('envía el HTML y el adjunto con los campos de la API de Resend', async () => {
+    const falso = responde(200, { id: 'correo-1' });
+    await new ResendCorreo({
+      apiKey: CLAVE,
+      remitente: 'a@example.com',
+      fetch: falso,
+    }).enviarCorreo(correoConImagen);
+    const cuerpo = JSON.parse(falso.mock.calls[0]?.[1]?.body as string) as Record<string, unknown>;
+    expect(cuerpo).toMatchObject({
+      html: correoConImagen.html,
+      attachments: [
+        {
+          filename: 'qr.png',
+          content: 'aG9sYQ==',
+          content_type: 'image/png',
+          content_id: 'codigo-qr',
+        },
+      ],
+    });
+  });
+});
+
 const sinRed: typeof fetch = () =>
   Promise.reject(new TypeError(`fetch failed ${CLAVE} ${TOKEN} camila@example.com`));
 

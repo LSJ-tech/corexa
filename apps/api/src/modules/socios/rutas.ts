@@ -152,6 +152,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                         gimnasio: gimnasio.nombre,
                         plan: plan.nombre,
                         vencimiento,
+                        codigo: creado.codigoAcceso,
                       }
                     : null,
               };
@@ -164,7 +165,16 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
               request.log.warn({ error, socioId }, 'no se pudo enviar la bienvenida');
             };
             segundoPlano.lanzar(async () => {
-              if (!(await enviarBienvenidaSocio(canales, bienvenida))) avisar('envío fallido');
+              const resultado = await enviarBienvenidaSocio(canales, bienvenida);
+              if (resultado === 'fallido') avisar('envío fallido');
+              if (resultado !== 'enviado') return;
+              // El socio ya tiene su QR: el envío masivo no se lo repite.
+              await enContexto(prisma, contextoDe(identidad), (tx) =>
+                tx.socio.update({
+                  where: { id: socioId },
+                  data: { codigoAccesoEnviadoEn: new Date() },
+                }),
+              );
             }, avisar);
           }
           return await reply.status(201).send({ socio });

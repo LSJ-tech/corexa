@@ -30,11 +30,21 @@ export interface CanalMensajeria {
   enviar(mensaje: MensajeSaliente): Promise<ResultadoEnvio>;
 }
 
+export interface Adjunto {
+  nombre: string;
+  tipo: string;
+  contenidoBase64: string;
+  /** Para mostrarlo dentro del HTML con `cid:<idContenido>`. */
+  idContenido?: string;
+}
+
 /** Correo del sistema (por ejemplo, la recuperación de contraseña), sin plantilla. */
 export interface CorreoSimple {
   destino: string;
   asunto: string;
   texto: string;
+  html?: string;
+  adjuntos?: Adjunto[];
   claveIdempotencia: string;
 }
 

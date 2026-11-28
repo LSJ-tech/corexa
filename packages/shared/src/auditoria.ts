@@ -26,6 +26,9 @@ export const ACCIONES_AUDITORIA = {
   ASISTENCIA_MANUAL: 'asistencia.registrar_manual',
   ASISTENCIA_ACTIVAR_TABLET: 'asistencia.activar_tablet',
   ASISTENCIA_REVOCAR_TABLET: 'asistencia.revocar_tablet',
+  ASISTENCIA_REGENERAR_CODIGO: 'asistencia.regenerar_codigo',
+  ASISTENCIA_ENVIAR_CODIGO: 'asistencia.enviar_codigo',
+  ASISTENCIA_ENVIO_MASIVO: 'asistencia.envio_qr_masivo',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

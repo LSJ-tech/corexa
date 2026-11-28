@@ -64,7 +64,8 @@ describe('correo de bienvenida al socio', () => {
     expect(correos[0]?.asunto).toBe(`Te damos la bienvenida a ${gimnasio.nombre}`);
     expect(correos[0]?.texto).toBe(
       `Hola Camila, te damos la bienvenida a ${gimnasio.nombre}. ` +
-        `Tu plan ${plan.nombre} está vigente hasta el ${vencimiento}. ¡Te esperamos!`,
+        `Tu plan ${plan.nombre} está vigente hasta el ${vencimiento}. ¡Te esperamos!\n\n` +
+        'Muestra este código QR a la tablet de la entrada para registrar tu ingreso. Es personal: no lo compartas.',
     );
   });
 

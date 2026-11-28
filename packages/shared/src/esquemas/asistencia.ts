@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ALERTAS_ASISTENCIA, ORIGENES_ASISTENCIA } from '../asistencia.js';
-import { ESTADOS_COBRANZA } from './gestion.js';
+import { ENVIOS_BIENVENIDA, ESTADOS_COBRANZA } from './gestion.js';
 
 /** Esquemas de la asistencia (diseño 2026-11-28). */
 
@@ -72,6 +72,21 @@ export const esquemaRespuestaTablet = z.object({
   repetido: z.boolean(),
 });
 
+// --- Código QR del socio ----------------------------------------------------
+
+export const esquemaCodigoSocio = z.object({
+  /** Texto que va dentro del QR. */
+  contenido: z.string(),
+  nombre: z.string(),
+  apellido: z.string(),
+  gimnasio: z.string(),
+  enviadoEn: z.string().nullable(),
+});
+
+export const esquemaCodigoEnviado = z.object({ correo: z.enum(ENVIOS_BIENVENIDA) });
+export const esquemaCodigosEncolados = z.object({ encolados: z.number() });
+
+export type CodigoSocio = z.infer<typeof esquemaCodigoSocio>;
 export type Dispositivo = z.infer<typeof esquemaDispositivo>;
 export type RespuestaTablet = z.infer<typeof esquemaRespuestaTablet>;
 export type Asistencia = z.infer<typeof esquemaAsistencia>;

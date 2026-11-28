@@ -56,6 +56,17 @@ export class ResendCorreo implements CanalCorreo {
         to: [correo.destino],
         subject: correo.asunto,
         text: correo.texto,
+        ...(correo.html === undefined ? {} : { html: correo.html }),
+        ...(correo.adjuntos === undefined
+          ? {}
+          : {
+              attachments: correo.adjuntos.map((adjunto) => ({
+                filename: adjunto.nombre,
+                content: adjunto.contenidoBase64,
+                content_type: adjunto.tipo,
+                ...(adjunto.idContenido === undefined ? {} : { content_id: adjunto.idContenido }),
+              })),
+            }),
       },
       esperaMs: this.opciones.esperaMs,
     });
