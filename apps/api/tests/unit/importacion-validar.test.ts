@@ -63,6 +63,7 @@ describe('una fila válida', () => {
         plan: 'Plan Mensual',
         vencimiento: '2026-12-31',
         activo: true,
+        sexo: null,
         aceptaWhatsapp: true,
         aceptaCorreo: false,
       },
@@ -136,9 +137,22 @@ describe('socios activos e inactivos', () => {
     expect(columnas({ Activo: 'quizás' })).toEqual(['Activo']);
   });
 
-  it('una planilla sin la columna Activo sigue sirviendo', () => {
-    const sin = ENCABEZADOS.slice(0, -1);
-    const resultado = validarImportacion([sin, fila().slice(0, -1)], contexto);
+  it.each([
+    ['F', 'femenino'],
+    ['masculino', 'masculino'],
+    ['Prefiere no decir', 'no_indica'],
+    ['', null],
+  ])('lee Sexo %j', (valor, esperado) => {
+    expect(primera({ Sexo: valor }).datos?.sexo).toBe(esperado);
+  });
+
+  it('un sexo que no reconoce es un error', () => {
+    expect(primera({ Sexo: 'zz' }).errores.map((error) => error.columna)).toEqual(['Sexo']);
+  });
+
+  it('una planilla sin las columnas Activo y Sexo sigue sirviendo', () => {
+    const sin = ENCABEZADOS.slice(0, -2);
+    const resultado = validarImportacion([sin, fila().slice(0, -2)], contexto);
     expect(resultado.errorArchivo).toBeNull();
     expect(resultado.filas[0]?.datos?.activo).toBe(true);
   });

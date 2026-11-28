@@ -13,6 +13,7 @@ export const ENCABEZADOS = [
   'Acepta WhatsApp',
   'Acepta correo',
   'Activo',
+  'Sexo',
 ];
 
 export type Celda = string | number | boolean | Date | null;

@@ -1,4 +1,11 @@
-import { dateAFecha, formatearFecha, formatearRut, hoyEnChile } from '@corexa/shared';
+import {
+  dateAFecha,
+  formatearFecha,
+  formatearRut,
+  hoyEnChile,
+  TEXTO_SEXO,
+  type Sexo,
+} from '@corexa/shared';
 import writeXlsxFile from 'write-excel-file/node';
 import type { ClienteTx } from '../../lib/db/index.js';
 
@@ -38,6 +45,7 @@ const COLUMNAS_SOCIOS = [
   'Inscrito el',
   'Precio especial',
   'Motivo del precio especial',
+  'Sexo',
 ];
 const COLUMNAS_PAGOS = [
   'RUT',
@@ -93,11 +101,12 @@ interface FilaSocio {
   creadoEn: Date;
   precioEspecial: number | null;
   motivoPrecioEspecial: string | null;
+  sexo: Sexo | null;
 }
 
 async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
   const socios = await tx.$queryRaw<FilaSocio[]>`
-    SELECT s.rut, s.nombre, s.apellido, s.telefono, s.email,
+    SELECT s.rut, s.nombre, s.apellido, s.telefono, s.email, s.sexo,
            s.fecha_nacimiento AS "fechaNacimiento", s.activo, p.nombre AS "plan", v.vencimiento,
            v.estado_cobranza AS "estado", s.acepta_whatsapp AS "aceptaWhatsapp",
            s.acepta_correo AS "aceptaCorreo", s.creado_en AS "creadoEn",
@@ -123,6 +132,7 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     diaEnChile(s.creadoEn),
     s.precioEspecial,
     s.motivoPrecioEspecial,
+    s.sexo === null ? null : TEXTO_SEXO[s.sexo],
   ]);
 }
 

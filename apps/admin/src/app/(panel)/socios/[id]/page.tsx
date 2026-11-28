@@ -11,6 +11,7 @@ import {
   type FechaISO,
   type Pago,
   type SocioDetalle,
+  TEXTO_SEXO,
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -256,6 +257,7 @@ export default function DetalleSocio() {
                   <Dato etiqueta="RUT">{formatearRut(socio.rut)}</Dato>
                   <Dato etiqueta="Teléfono">{formatearTelefono(socio.telefono)}</Dato>
                   <Dato etiqueta="Correo">{socio.email ?? 'Sin correo'}</Dato>
+                  {socio.sexo !== null && <Dato etiqueta="Sexo">{TEXTO_SEXO[socio.sexo]}</Dato>}
                   {socio.fechaNacimiento !== null && (
                     <Dato etiqueta="Fecha de nacimiento">
                       {formatearFecha(socio.fechaNacimiento as FechaISO)}

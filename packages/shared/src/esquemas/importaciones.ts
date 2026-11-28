@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SEXOS } from '../sexo.js';
 
 /**
  * Esquemas de la importación de socios desde Excel (Sprint 2). La entrada es un
@@ -18,6 +19,7 @@ const datosFila = z.object({
   plan: z.string().nullable(),
   vencimiento: z.string().nullable(),
   activo: z.boolean(),
+  sexo: z.enum(SEXOS).nullable(),
   aceptaWhatsapp: z.boolean(),
   aceptaCorreo: z.boolean(),
 });

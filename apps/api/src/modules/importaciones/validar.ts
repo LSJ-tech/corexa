@@ -6,6 +6,8 @@ import {
   parsearFechaChilena,
   type FechaISO,
   type FilaRevisada,
+  sexoDeTexto,
+  type Sexo,
 } from '@corexa/shared';
 
 /**
@@ -26,10 +28,11 @@ export const COLUMNAS_IMPORTACION = [
   'Acepta WhatsApp',
   'Acepta correo',
   'Activo',
+  'Sexo',
 ] as const;
 
 /** Columnas que una planilla puede no traer. */
-const OPCIONALES: ReadonlySet<string> = new Set(['Activo']);
+const OPCIONALES: ReadonlySet<string> = new Set(['Activo', 'Sexo']);
 
 export const MAX_BYTES_IMPORTACION = 2 * 1024 * 1024;
 export const MAX_FILAS_IMPORTACION = 2000;
@@ -185,6 +188,13 @@ function leerVencimiento(celda: unknown): Leido<FechaISO> {
   return fecha === null ? mal('Ingresa una fecha válida, por ejemplo 31-12-2026.') : bien(fecha);
 }
 
+/** Vacío o sin la columna: sin dato. */
+function leerSexo(celda: unknown): Leido<Sexo | null> {
+  if (estaVacia(celda)) return bien(null);
+  const sexo = typeof celda === 'string' ? sexoDeTexto(celda) : null;
+  return sexo === null ? mal('Escribe "F", "M", "Otro" o deja la celda vacía.') : bien(sexo);
+}
+
 /** Vacío o sin la columna cuenta como activo. */
 function leerActivo(celda: unknown): Leido<boolean> {
   if (estaVacia(celda)) return bien(true);
@@ -235,6 +245,7 @@ function leerFila(
     ? null
     : anotar('Correo', leerConEsquema(celda('Correo'), esquemaEmail, 'Ingresa un correo válido.'));
   const activo = anotar('Activo', leerActivo(celda('Activo')));
+  const sexo = anotar('Sexo', leerSexo(celda('Sexo')));
   // Un inactivo puede venir sin plan ni fecha (los dos); si trae uno, se exige el otro.
   const sinPlan =
     activo === false && estaVacia(celda('Plan')) && estaVacia(celda('Fecha de vencimiento'));
@@ -283,6 +294,7 @@ function leerFila(
           plan: plan?.nombre ?? null,
           vencimiento,
           activo,
+          sexo,
           aceptaWhatsapp,
           aceptaCorreo,
         }

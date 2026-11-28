@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ROLES } from '../permisos.js';
 import { CANALES_AVISO, ESTADOS_RECORDATORIO, TIPOS_AVISO } from '../recordatorios.js';
+import { SEXOS } from '../sexo.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
 
@@ -148,6 +149,7 @@ const camposSocio = {
   telefono: esquemaTelefono,
   email: esquemaEmail.nullable().default(null),
   fechaNacimiento: esquemaFecha.nullable().default(null),
+  sexo: z.enum(SEXOS).nullable().default(null),
   aceptaWhatsapp: z.boolean(),
   aceptaCorreo: z.boolean(),
 };
@@ -221,6 +223,7 @@ export const esquemaListaSocios = z.object({
 });
 
 export const esquemaSocioDetalle = esquemaSocioResumen.extend({
+  sexo: z.enum(SEXOS).nullable(),
   fechaNacimiento: z.string().nullable(),
   aceptaWhatsapp: z.boolean(),
   aceptaWhatsappEn: z.string().nullable(),

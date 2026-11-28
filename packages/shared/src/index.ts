@@ -16,6 +16,7 @@ export * from './permisos.js';
 export * from './plantillas.js';
 export * from './recordatorios.js';
 export * from './rut.js';
+export * from './sexo.js';
 export * from './telefono.js';
 export * from './validacion.js';
 export * from './whatsapp.js';

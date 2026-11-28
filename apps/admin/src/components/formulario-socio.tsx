@@ -7,6 +7,8 @@ import {
   hoyEnChile,
   type Plan,
   type SocioDetalle,
+  SEXOS,
+  TEXTO_SEXO,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
@@ -21,6 +23,7 @@ interface DatosFormulario {
   telefono: string;
   email: string;
   fechaNacimiento: string;
+  sexo: string;
   aceptaWhatsapp: boolean;
   aceptaCorreo: boolean;
   activo: boolean;
@@ -52,6 +55,7 @@ export function FormularioSocio({
     telefono: socio?.telefono ?? '',
     email: socio?.email ?? '',
     fechaNacimiento: socio?.fechaNacimiento ?? '',
+    sexo: socio?.sexo ?? '',
     aceptaWhatsapp: socio?.aceptaWhatsapp ?? false,
     aceptaCorreo: socio?.aceptaCorreo ?? false,
     activo: socio?.activo ?? true,
@@ -76,6 +80,7 @@ export function FormularioSocio({
       telefono: datos.telefono,
       email: datos.email.trim() === '' ? null : datos.email,
       fechaNacimiento: datos.fechaNacimiento === '' ? null : datos.fechaNacimiento,
+      sexo: datos.sexo === '' ? null : datos.sexo,
       aceptaWhatsapp: datos.aceptaWhatsapp,
       aceptaCorreo: datos.aceptaCorreo,
     };
@@ -162,6 +167,21 @@ export function FormularioSocio({
             cambiar('fechaNacimiento', e.target.value);
           }}
         />
+        <Selector
+          etiqueta="Sexo (opcional)"
+          value={datos.sexo}
+          error={errores.sexo}
+          onChange={(e) => {
+            cambiar('sexo', e.target.value);
+          }}
+        >
+          <option value="">Sin dato</option>
+          {SEXOS.map((sexo) => (
+            <option key={sexo} value={sexo}>
+              {TEXTO_SEXO[sexo]}
+            </option>
+          ))}
+        </Selector>
       </div>
 
       <fieldset className="flex flex-col gap-1 rounded-control border border-borde p-4">
