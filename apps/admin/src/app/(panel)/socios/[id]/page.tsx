@@ -27,6 +27,7 @@ import { HistorialDePagos } from '@/components/pagos/historial-pagos';
 import { useAvisos } from '@/components/ui/avisos';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
+import { PrecioEspecial } from '@/components/socios/precio-especial';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
@@ -128,7 +129,7 @@ export default function DetalleSocio() {
     (socio.estadoCobranza === 'vencido' ||
       socio.estadoCobranza === 'moroso' ||
       socio.estadoCobranza === 'por_vencer')
-      ? socio.membresia.plan.precio
+      ? socio.precioRenovacion
       : null;
 
   return (
@@ -213,8 +214,18 @@ export default function DetalleSocio() {
                   </dl>
                 )}
                 <p className="mt-4 text-sm text-text-muted">
-                  La renovación pendiente es el precio vigente del plan, como referencia.
+                  La renovación pendiente es lo que paga al renovar, como referencia.
                 </p>
+                {socio.membresia !== null && (
+                  <PrecioEspecial
+                    socioId={id}
+                    membresia={socio.membresia}
+                    alCambiar={(alDia) => {
+                      versionFicha.current += 1;
+                      setActualizado(alDia);
+                    }}
+                  />
+                )}
                 {usuario !== null && usuario.gimnasio !== null && (
                   <BotonWhatsapp socio={socio} gimnasio={usuario.gimnasio.nombre} />
                 )}

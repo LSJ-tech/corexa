@@ -19,6 +19,7 @@ export const ACCIONES_AUDITORIA = {
   SOCIO_CREAR: 'socio.crear',
   SOCIO_EDITAR: 'socio.editar',
   MEMBRESIA_CREAR: 'membresia.crear',
+  PRECIO_ESPECIAL: 'membresia.precio_especial',
   PAGO_REGISTRAR: 'pago.registrar',
   PAGO_ANULAR: 'pago.anular',
   IMPORTACION_EJECUTAR: 'importacion.ejecutar',

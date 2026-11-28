@@ -36,6 +36,8 @@ const COLUMNAS_SOCIOS = [
   'Acepta WhatsApp',
   'Acepta correo',
   'Inscrito el',
+  'Precio especial',
+  'Motivo del precio especial',
 ];
 const COLUMNAS_PAGOS = [
   'RUT',
@@ -89,6 +91,8 @@ interface FilaSocio {
   aceptaWhatsapp: boolean;
   aceptaCorreo: boolean;
   creadoEn: Date;
+  precioEspecial: number | null;
+  motivoPrecioEspecial: string | null;
 }
 
 async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
@@ -96,10 +100,12 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     SELECT s.rut, s.nombre, s.apellido, s.telefono, s.email,
            s.fecha_nacimiento AS "fechaNacimiento", s.activo, p.nombre AS "plan", v.vencimiento,
            v.estado_cobranza AS "estado", s.acepta_whatsapp AS "aceptaWhatsapp",
-           s.acepta_correo AS "aceptaCorreo", s.creado_en AS "creadoEn"
+           s.acepta_correo AS "aceptaCorreo", s.creado_en AS "creadoEn",
+           m.precio_especial AS "precioEspecial", m.motivo_precio_especial AS "motivoPrecioEspecial"
     FROM socios s
     LEFT JOIN v_estado_socios v ON v.socio_id = s.id
     LEFT JOIN planes p ON p.id = v.plan_id
+    LEFT JOIN membresias m ON m.id = v.membresia_id
     ORDER BY lower(s.apellido), lower(s.nombre), s.id`;
   return socios.map((s) => [
     formatearRut(s.rut),
@@ -115,6 +121,8 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     siNo(s.aceptaWhatsapp),
     siNo(s.aceptaCorreo),
     diaEnChile(s.creadoEn),
+    s.precioEspecial,
+    s.motivoPrecioEspecial,
   ]);
 }
 

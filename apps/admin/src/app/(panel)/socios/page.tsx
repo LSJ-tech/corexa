@@ -30,7 +30,7 @@ function textoDias(dias: number | null): string {
 
 /** Estado de cobranza, membresía no activa y renovación pendiente (precio vigente del plan). */
 function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
-  const { estadoCobranza, estadoMembresia, plan } = socio;
+  const { estadoCobranza, estadoMembresia, precioRenovacion } = socio;
   const porRenovar =
     estadoCobranza === 'por_vencer' || estadoCobranza === 'vencido' || estadoCobranza === 'moroso';
   return (
@@ -39,9 +39,9 @@ function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
       {estadoMembresia !== null && estadoMembresia !== 'activa' && (
         <span className="text-sm text-text-strong">Membresía {estadoMembresia}</span>
       )}
-      {porRenovar && plan !== null && (
+      {porRenovar && precioRenovacion !== null && (
         <span className="cifras text-sm font-semibold text-text-titulo">
-          Renovación pendiente: {formatearPesos(plan.precio)}
+          Renovación pendiente: {formatearPesos(precioRenovacion)}
         </span>
       )}
     </span>

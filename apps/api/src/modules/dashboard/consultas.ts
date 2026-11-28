@@ -74,9 +74,11 @@ async function finanzas(
 
 async function renovacionesPendientes(tx: ClienteTx) {
   const [fila] = await tx.$queryRaw<{ socios: bigint; monto: bigint }[]>`
-    SELECT count(*) AS "socios", coalesce(sum(p.precio), 0) AS "monto"
+    SELECT count(*) AS "socios",
+           coalesce(sum(coalesce(m.precio_especial, p.precio)), 0) AS "monto"
     FROM v_estado_socios v
     JOIN planes p ON p.id = v.plan_id
+    JOIN membresias m ON m.id = v.membresia_id
     WHERE v.socio_activo AND v.estado_cobranza IN ('vencido', 'moroso')`;
   return { socios: Number(fila?.socios ?? 0), monto: Number(fila?.monto ?? 0) };
 }
@@ -94,11 +96,13 @@ interface FilaProximo {
 async function vencenPronto(tx: ClienteTx) {
   const filas = await tx.$queryRaw<FilaProximo[]>`
     SELECT s.id::text AS "socioId", s.nombre || ' ' || s.apellido AS "nombre",
-           p.nombre AS "plan", p.precio AS "precio", v.vencimiento,
-           count(*) OVER () AS "total", sum(p.precio) OVER () AS "monto"
+           p.nombre AS "plan", coalesce(m.precio_especial, p.precio) AS "precio", v.vencimiento,
+           count(*) OVER () AS "total",
+           sum(coalesce(m.precio_especial, p.precio)) OVER () AS "monto"
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     JOIN planes p ON p.id = v.plan_id
+    JOIN membresias m ON m.id = v.membresia_id
     WHERE v.socio_activo AND v.estado_membresia = 'activa'
       AND v.dias_para_vencer BETWEEN 0 AND ${DIAS_PROXIMOS}
     ORDER BY v.vencimiento, s.apellido, s.nombre

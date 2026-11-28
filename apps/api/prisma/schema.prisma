@@ -238,16 +238,18 @@ model Socio {
 /// Socio y plan deben ser del mismo gimnasio que la membresía (claves foráneas compuestas).
 /// Máximo una membresía no terminada por socio (índice único parcial, en SQL).
 model Membresia {
-  id            String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gimnasioId    String          @map("gimnasio_id") @db.Uuid
-  socioId       String          @map("socio_id") @db.Uuid
-  planId        String          @map("plan_id") @db.Uuid
-  inicio        DateTime        @db.Date
-  vencimiento   DateTime        @db.Date
-  estado        EstadoMembresia @default(activa)
-  creadoPorId   String          @map("creado_por") @db.Uuid
-  creadoEn      DateTime        @default(now()) @map("creado_en") @db.Timestamptz(6)
-  actualizadoEn DateTime        @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+  id                   String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId           String          @map("gimnasio_id") @db.Uuid
+  socioId              String          @map("socio_id") @db.Uuid
+  planId               String          @map("plan_id") @db.Uuid
+  inicio               DateTime        @db.Date
+  vencimiento          DateTime        @db.Date
+  estado               EstadoMembresia @default(activa)
+  creadoPorId          String          @map("creado_por") @db.Uuid
+  creadoEn             DateTime        @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn        DateTime        @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+  precioEspecial       Int?            @map("precio_especial")
+  motivoPrecioEspecial String?         @map("motivo_precio_especial") @db.VarChar(120)
 
   gimnasio      Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socio         Socio          @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)

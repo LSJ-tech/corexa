@@ -14,6 +14,8 @@ interface FilaSocio {
   planId: string | null;
   planNombre: string | null;
   planPrecio: number | null;
+  /** El especial del socio, o el del plan. */
+  precioRenovacion: number | null;
   vencimiento: Date | null;
   diasParaVencer: number | null;
   estadoMembresia: SocioResumen['estadoMembresia'];
@@ -33,6 +35,7 @@ function aResumen(fila: FilaSocio): SocioResumen {
       fila.planId !== null && fila.planNombre !== null && fila.planPrecio !== null
         ? { id: fila.planId, nombre: fila.planNombre, precio: fila.planPrecio }
         : null,
+    precioRenovacion: fila.precioRenovacion,
     vencimiento: fila.vencimiento === null ? null : dateAFecha(fila.vencimiento),
     diasParaVencer: fila.diasParaVencer,
     estadoMembresia: fila.estadoMembresia,
@@ -75,12 +78,13 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
 
   const condiciones = tx.$queryRaw<FilaSocio[]>`
     SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
-           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", v.vencimiento,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", coalesce(m.precio_especial, p.precio) AS "precioRenovacion", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
            v.estado_cobranza AS "estadoCobranza", count(*) OVER () AS "total"
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     LEFT JOIN planes p ON p.id = v.plan_id
+    LEFT JOIN membresias m ON m.id = v.membresia_id
     WHERE (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
       AND (${estado}::text IS NULL
            OR (${estado}::text = 'sin_membresia' AND v.estado_cobranza IS NULL)
@@ -107,12 +111,13 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
 export async function resumenDeSocio(tx: ClienteTx, socioId: string): Promise<SocioResumen | null> {
   const filas = await tx.$queryRaw<FilaSocio[]>`
     SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
-           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", v.vencimiento,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", coalesce(m.precio_especial, p.precio) AS "precioRenovacion", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
            v.estado_cobranza AS "estadoCobranza"
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     LEFT JOIN planes p ON p.id = v.plan_id
+    LEFT JOIN membresias m ON m.id = v.membresia_id
     WHERE s.id = ${socioId}::uuid`;
   const fila = filas[0];
   return fila === undefined ? null : aResumen(fila);

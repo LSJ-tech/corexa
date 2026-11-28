@@ -205,6 +205,8 @@ export const esquemaSocioResumen = z.object({
   email: z.string().nullable(),
   activo: z.boolean(),
   plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }).nullable(),
+  /** Lo que paga al renovar: su precio especial, o el del plan. */
+  precioRenovacion: z.number().nullable(),
   vencimiento: z.string().nullable(),
   diasParaVencer: z.number().nullable(),
   estadoMembresia: z.enum(ESTADOS_MEMBRESIA).nullable(),
@@ -231,9 +233,17 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
       vencimiento: z.string(),
       estado: z.enum(ESTADOS_MEMBRESIA),
       plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }),
+      precioEspecial: z.object({ monto: z.number(), motivo: z.string() }).nullable(),
     })
     .nullable(),
 });
+
+/** Precio acordado con un socio, en vez del precio del plan. */
+export const esquemaPrecioEspecial = z.strictObject({
+  monto: esquemaPesos.refine((monto) => monto > 0, { error: 'El precio debe ser mayor que cero.' }),
+  motivo: texto(1, 120, 'El motivo'),
+});
+export type DatosPrecioEspecial = z.infer<typeof esquemaPrecioEspecial>;
 
 // --- Dashboard --------------------------------------------------------------
 

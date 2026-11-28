@@ -36,6 +36,10 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
               nombre: membresia.plan.nombre,
               precio: membresia.plan.precio,
             },
+            precioEspecial:
+              membresia.precioEspecial === null || membresia.motivoPrecioEspecial === null
+                ? null
+                : { monto: membresia.precioEspecial, motivo: membresia.motivoPrecioEspecial },
           },
   };
 }

@@ -83,7 +83,9 @@ function FormularioPago({
   alCancelar,
 }: Readonly<PropsFormularioPago>) {
   const hoy = hoyEnChile();
-  const [monto, setMonto] = useState(() => formatearPesos(membresia.plan.precio));
+  // Lo que paga este socio: su precio especial, o el del plan.
+  const aCobrar = membresia.precioEspecial?.monto ?? membresia.plan.precio;
+  const [monto, setMonto] = useState(() => formatearPesos(aCobrar));
   const [medio, setMedio] = useState<string>(MEDIOS_PAGO[0]);
   const [fechaPago, setFechaPago] = useState<string>(hoy);
   const [referencia, setReferencia] = useState('');
@@ -197,7 +199,7 @@ function FormularioPago({
       <div className="rounded-control bg-surface p-3 text-sm text-text-strong">
         <p className="font-semibold text-text-titulo">{membresia.plan.nombre}</p>
         <p className="cifras">Vencimiento actual: {formatearFecha(vencimiento)}</p>
-        <p className="cifras">Renovación pendiente: {formatearPesos(membresia.plan.precio)}</p>
+        <p className="cifras">Renovación pendiente: {formatearPesos(aCobrar)}</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Entrada

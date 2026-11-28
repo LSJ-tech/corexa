@@ -236,7 +236,7 @@ Un ciclo de cobranza corresponde a **un vencimiento específico** (`ciclo_vencim
 ### Política de deuda del MVP
 
 - No hay libro contable de deuda ni pagos parciales.
-- El "monto pendiente" es el **precio vigente del plan** como referencia de renovación, y la interfaz debe decirlo así ("Renovación pendiente: $25.000").
+- El "monto pendiente" es lo que el socio paga al renovar (su **precio especial**, si tiene uno, o el precio vigente del plan), como referencia de renovación, y la interfaz debe decirlo así ("Renovación pendiente: $25.000"). El precio especial lo pone solo el administrador, con motivo y auditado (cambio aprobado por el usuario el 2026-11-28).
 - No mostrar deuda acumulada de varios meses: el sistema no tiene cuotas generadas que la respalden.
 
 ### Registrar un pago (siempre completo)

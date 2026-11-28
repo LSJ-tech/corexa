@@ -62,7 +62,7 @@ export async function listarMorosos(tx: ClienteTx, filtros: FiltrosMorosos): Pro
   const desplazamiento = (filtros.pagina - 1) * MOROSOS_POR_PAGINA;
   const filas = await tx.$queryRaw<FilaMoroso[]>`
     SELECT s.id::text AS "id", s.nombre, s.apellido, s.telefono, s.email,
-           p.id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio",
+           p.id::text AS "planId", p.nombre AS "planNombre", coalesce(vigente.precio_especial, p.precio) AS "planPrecio",
            v.vencimiento, -v.dias_para_vencer AS "diasAtraso",
            s.acepta_whatsapp AS "aceptaWhatsapp",
            u.tipo::text AS "avisoTipo", u.estado::text AS "avisoEstado",
@@ -71,6 +71,7 @@ export async function listarMorosos(tx: ClienteTx, filtros: FiltrosMorosos): Pro
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     JOIN planes p ON p.id = v.plan_id
+    JOIN membresias vigente ON vigente.id = v.membresia_id
     LEFT JOIN LATERAL (
       SELECT r.tipo, r.estado, r.canal, r.fecha_objetivo, r.enviado_en
       FROM membresias m
