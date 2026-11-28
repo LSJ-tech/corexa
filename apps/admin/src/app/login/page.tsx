@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { MarcaCorexa } from '@/components/marca';
+import { PieDevQuad } from '@/components/pie-devquad';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { AlertaFormulario } from '@/components/ui/estados';
@@ -91,9 +92,7 @@ export default function Login() {
             Olvidé mi contraseña
           </Link>
         </form>
-        <p className="mt-6 text-center text-sm text-text-strong">
-          COREXA Gym · Gestión para gimnasios
-        </p>
+        <PieDevQuad />
       </div>
     </main>
   );

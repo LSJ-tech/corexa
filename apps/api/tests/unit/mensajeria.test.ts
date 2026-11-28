@@ -12,6 +12,8 @@ import { CONFIG_MINIMA } from '../apoyo/config.js';
 
 const CLAVE = 're_clave_secreta_de_prueba';
 const TOKEN = 'token-secreto-de-prueba';
+/** Pie que llevan todos los correos. */
+const PIE = '\n\n—\nCOREXA Gym, un producto de DevQuad · https://devquad.cl';
 
 const correo: MensajeSaliente = {
   destino: 'camila@example.com',
@@ -60,7 +62,7 @@ describe('ResendCorreo con imagen incrustada', () => {
     }).enviarCorreo(correoConImagen);
     const cuerpo = JSON.parse(falso.mock.calls[0]?.[1]?.body as string) as Record<string, unknown>;
     expect(cuerpo).toMatchObject({
-      html: correoConImagen.html,
+      html: expect.stringMatching(/^<img src="cid:codigo-qr">.*devquad\.cl/) as string,
       attachments: [
         {
           filename: 'qr.png',
@@ -172,7 +174,7 @@ describe('ResendCorreo', () => {
       from: 'COREXA Gym <avisos@example.com>',
       to: ['camila@example.com'],
       subject: 'Tu plan venció',
-      text: 'Hola Camila, tu plan en Gimnasio Cosmos venció el 05-12-2026. Renuévalo para seguir entrenando sin problemas.',
+      text: `Hola Camila, tu plan en Gimnasio Cosmos venció el 05-12-2026. Renuévalo para seguir entrenando sin problemas.${PIE}`,
     });
   });
 
@@ -372,7 +374,7 @@ describe('correo transaccional (sin plantilla)', () => {
       from: 'COREXA Gym <avisos@example.com>',
       to: ['camila@example.com'],
       subject: simple.asunto,
-      text: simple.texto,
+      text: `${simple.texto}${PIE}`,
     });
   });
 });

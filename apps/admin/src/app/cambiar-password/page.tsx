@@ -4,6 +4,7 @@ import { LARGO_MINIMO_PASSWORD } from '@corexa/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { MarcaCorexa } from '@/components/marca';
+import { PieDevQuad } from '@/components/pie-devquad';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
@@ -118,6 +119,7 @@ export default function CambiarPassword() {
             Cerrar sesión
           </Boton>
         </form>
+        <PieDevQuad />
       </div>
     </main>
   );

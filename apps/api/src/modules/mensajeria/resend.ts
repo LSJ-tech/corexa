@@ -11,6 +11,10 @@ import {
 } from './canal.js';
 
 const URL_RESEND = 'https://api.resend.com/emails';
+/** Pie de todos los correos del sistema. */
+const PIE_TEXTO = '\n\n—\nCOREXA Gym, un producto de DevQuad · https://devquad.cl';
+const PIE_HTML =
+  '<p style="color:#64748b;font-size:12px">COREXA Gym, un producto de <a href="https://devquad.cl">DevQuad</a></p>';
 /** Otra petición con la misma clave de idempotencia sigue en curso. */
 const EN_CURSO = 'concurrent_idempotent_requests';
 
@@ -55,8 +59,8 @@ export class ResendCorreo implements CanalCorreo {
         from: this.opciones.remitente,
         to: [correo.destino],
         subject: correo.asunto,
-        text: correo.texto,
-        ...(correo.html === undefined ? {} : { html: correo.html }),
+        text: `${correo.texto}${PIE_TEXTO}`,
+        ...(correo.html === undefined ? {} : { html: `${correo.html}${PIE_HTML}` }),
         ...(correo.adjuntos === undefined
           ? {}
           : {

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { MarcaCorexa } from './marca';
+import { PieDevQuad } from './pie-devquad';
 
 export const CLASE_ENLACE =
   'inline-flex min-h-11 items-center justify-center text-sm font-medium text-brand-primary hover:underline';
@@ -19,6 +20,7 @@ export function PaginaPublica({
           <h1 className="text-xl font-bold">{titulo}</h1>
           {children}
         </div>
+        <PieDevQuad />
       </div>
     </main>
   );
