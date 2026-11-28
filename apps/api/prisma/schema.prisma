@@ -215,6 +215,7 @@ model Socio {
   telefono              String    @db.VarChar(16)
   email                 String?   @db.VarChar(254)
   fechaNacimiento       DateTime? @map("fecha_nacimiento") @db.Date
+  fechaIngreso          DateTime? @map("fecha_ingreso") @db.Date
   sexo                  String?   @db.VarChar(10)
   aceptaWhatsapp        Boolean   @default(false) @map("acepta_whatsapp")
   aceptaWhatsappEn      DateTime? @map("acepta_whatsapp_en") @db.Timestamptz(6)

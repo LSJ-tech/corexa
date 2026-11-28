@@ -11,7 +11,7 @@ Todo se calcula por gimnasio con RLS; nunca se guarda.
 | Ingresos de 6 meses | Suma por mes calendario de los últimos 6, incluido el actual (parcial) | Solo admin |
 | Pagos por medio | Suma del mes actual por `medio` | Solo admin |
 | Socios activos / inactivos | `socios.activo` | Admin y staff |
-| Nuevos este mes | Socios con `creado_en` (hora de Chile) en el mes actual. Incluye los importados, por eso dice "registrados" | Admin y staff |
+| Nuevos este mes | Socios cuya `fecha_ingreso` (desde cuándo son socios) cae en el mes actual. Sin fecha no cuentan (cambio aprobado el 2026-11-28) | Admin y staff |
 | Estado de cobranza | Socios activos por `v_estado_socios.estado_cobranza` | Admin y staff |
 | Renovaciones pendientes | Socios activos `vencido` o `moroso`: cantidad y suma del precio vigente de su plan. No es deuda acumulada (CLAUDE.md §9) | Admin y staff |
 | Vencen en 7 días | Socios activos con membresía activa y `0 ≤ días_para_vencer ≤ 7`: cantidad, suma del precio y los 5 primeros | Admin y staff |

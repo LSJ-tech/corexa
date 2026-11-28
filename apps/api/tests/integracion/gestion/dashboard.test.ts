@@ -162,6 +162,12 @@ describe('dashboard ejecutivo', () => {
       data: { activo: false },
     });
 
+    // Solo cuenta quien ingresó al gimnasio este mes, no quien se registró en el sistema.
+    await migrador.prisma.socio.update({
+      where: { id: inactivo.socio.id },
+      data: { fechaIngreso: fechaADate(hoyEnChile()) },
+    });
+
     const datos = await resumen(await tokenDe(admin.email));
 
     expect(datos.renovacionesPendientes).toEqual({ socios: 2, monto: 40_000 });
@@ -172,7 +178,7 @@ describe('dashboard ejecutivo', () => {
       sumarDias(hoyEnChile(), 7),
     ]);
     expect(datos.alertas.morososAntiguos).toBe(1);
-    expect(datos.sociosNuevosMes).toBe(6);
+    expect(datos.sociosNuevosMes).toBe(1);
     expect(datos.sociosInactivos).toBe(1);
   });
 

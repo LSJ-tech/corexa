@@ -19,6 +19,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
   return {
     ...resumen,
     sexo: socio.sexo as SocioDetalle['sexo'],
+    fechaIngreso: socio.fechaIngreso === null ? null : dateAFecha(socio.fechaIngreso),
     fechaNacimiento: socio.fechaNacimiento === null ? null : dateAFecha(socio.fechaNacimiento),
     aceptaWhatsapp: socio.aceptaWhatsapp,
     aceptaWhatsappEn: socio.aceptaWhatsappEn?.toISOString() ?? null,

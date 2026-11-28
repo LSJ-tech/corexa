@@ -19,6 +19,7 @@ const datosFila = z.object({
   plan: z.string().nullable(),
   vencimiento: z.string().nullable(),
   activo: z.boolean(),
+  fechaIngreso: z.string().nullable(),
   sexo: z.enum(SEXOS).nullable(),
   aceptaWhatsapp: z.boolean(),
   aceptaCorreo: z.boolean(),

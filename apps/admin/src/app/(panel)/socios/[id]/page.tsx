@@ -257,6 +257,11 @@ export default function DetalleSocio() {
                   <Dato etiqueta="RUT">{formatearRut(socio.rut)}</Dato>
                   <Dato etiqueta="Teléfono">{formatearTelefono(socio.telefono)}</Dato>
                   <Dato etiqueta="Correo">{socio.email ?? 'Sin correo'}</Dato>
+                  {socio.fechaIngreso !== null && (
+                    <Dato etiqueta="Socio desde">
+                      {formatearFecha(socio.fechaIngreso as FechaISO)}
+                    </Dato>
+                  )}
                   {socio.sexo !== null && <Dato etiqueta="Sexo">{TEXTO_SEXO[socio.sexo]}</Dato>}
                   {socio.fechaNacimiento !== null && (
                     <Dato etiqueta="Fecha de nacimiento">

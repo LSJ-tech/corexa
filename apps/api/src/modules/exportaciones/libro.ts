@@ -46,6 +46,7 @@ const COLUMNAS_SOCIOS = [
   'Precio especial',
   'Motivo del precio especial',
   'Sexo',
+  'Fecha de ingreso',
 ];
 const COLUMNAS_PAGOS = [
   'RUT',
@@ -102,11 +103,13 @@ interface FilaSocio {
   precioEspecial: number | null;
   motivoPrecioEspecial: string | null;
   sexo: Sexo | null;
+  fechaIngreso: Date | null;
 }
 
 async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
   const socios = await tx.$queryRaw<FilaSocio[]>`
     SELECT s.rut, s.nombre, s.apellido, s.telefono, s.email, s.sexo,
+           s.fecha_ingreso AS "fechaIngreso",
            s.fecha_nacimiento AS "fechaNacimiento", s.activo, p.nombre AS "plan", v.vencimiento,
            v.estado_cobranza AS "estado", s.acepta_whatsapp AS "aceptaWhatsapp",
            s.acepta_correo AS "aceptaCorreo", s.creado_en AS "creadoEn",
@@ -133,6 +136,7 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     s.precioEspecial,
     s.motivoPrecioEspecial,
     s.sexo === null ? null : TEXTO_SEXO[s.sexo],
+    fecha(s.fechaIngreso),
   ]);
 }
 

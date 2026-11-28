@@ -101,6 +101,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                   gimnasioId,
                   fechaNacimiento:
                     datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
+                  fechaIngreso: datos.fechaIngreso === null ? null : fechaADate(datos.fechaIngreso),
                   aceptaWhatsappEn: datos.aceptaWhatsapp ? ahora : null,
                   aceptaCorreoEn: datos.aceptaCorreo ? ahora : null,
                 },
@@ -207,6 +208,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
               ...datos,
               fechaNacimiento:
                 datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
+              fechaIngreso: datos.fechaIngreso === null ? null : fechaADate(datos.fechaIngreso),
               aceptaWhatsappEn: fechaConsentimiento(datos.aceptaWhatsapp, {
                 acepta: actual.aceptaWhatsapp,
                 en: actual.aceptaWhatsappEn,

@@ -8,6 +8,7 @@ import {
   type FilaRevisada,
   sexoDeTexto,
   type Sexo,
+  hoyEnChile,
 } from '@corexa/shared';
 
 /**
@@ -24,6 +25,7 @@ export const COLUMNAS_IMPORTACION = [
   'Sexo',
   'Teléfono',
   'Correo',
+  'Fecha de ingreso',
   'Plan',
   'Fecha de vencimiento',
   'Activo',
@@ -32,7 +34,7 @@ export const COLUMNAS_IMPORTACION = [
 ] as const;
 
 /** Columnas que una planilla puede no traer. */
-const OPCIONALES: ReadonlySet<string> = new Set(['Activo', 'Sexo']);
+const OPCIONALES: ReadonlySet<string> = new Set(['Activo', 'Sexo', 'Fecha de ingreso']);
 
 export const MAX_BYTES_IMPORTACION = 2 * 1024 * 1024;
 export const MAX_FILAS_IMPORTACION = 2000;
@@ -177,15 +179,30 @@ function leerPlan(
   return bien(plan);
 }
 
-function leerVencimiento(celda: unknown): Leido<FechaISO> {
-  if (estaVacia(celda)) return mal('La fecha de vencimiento es obligatoria.');
+/** Una fecha escrita como texto o como celda de fecha; null si no se entiende. */
+function leerFecha(celda: unknown): FechaISO | null {
   let texto = typeof celda === 'string' ? celda : '';
   // Una celda de fecha llega como medianoche UTC: sus componentes UTC son el día escrito.
   if (celda instanceof Date && !Number.isNaN(celda.getTime())) {
     texto = `${celda.getUTCDate()}-${celda.getUTCMonth() + 1}-${celda.getUTCFullYear()}`;
   }
-  const fecha = parsearFechaChilena(texto);
-  return fecha === null ? mal('Ingresa una fecha válida, por ejemplo 31-12-2026.') : bien(fecha);
+  return parsearFechaChilena(texto);
+}
+
+const MENSAJE_FECHA = 'Ingresa una fecha válida, por ejemplo 31-12-2026.';
+
+function leerVencimiento(celda: unknown): Leido<FechaISO> {
+  if (estaVacia(celda)) return mal('La fecha de vencimiento es obligatoria.');
+  const fecha = leerFecha(celda);
+  return fecha === null ? mal(MENSAJE_FECHA) : bien(fecha);
+}
+
+/** Vacía queda sin dato: no se inventa con la fecha de la carga. */
+function leerFechaIngreso(celda: unknown): Leido<FechaISO | null> {
+  if (estaVacia(celda)) return bien(null);
+  const fecha = leerFecha(celda);
+  if (fecha === null) return mal(MENSAJE_FECHA);
+  return fecha > hoyEnChile() ? mal('La fecha de ingreso no puede ser futura.') : bien(fecha);
 }
 
 /** Vacío o sin la columna: sin dato. */
@@ -246,6 +263,7 @@ function leerFila(
     : anotar('Correo', leerConEsquema(celda('Correo'), esquemaEmail, 'Ingresa un correo válido.'));
   const activo = anotar('Activo', leerActivo(celda('Activo')));
   const sexo = anotar('Sexo', leerSexo(celda('Sexo')));
+  const fechaIngreso = anotar('Fecha de ingreso', leerFechaIngreso(celda('Fecha de ingreso')));
   // Un inactivo puede venir sin plan ni fecha (los dos); si trae uno, se exige el otro.
   const sinPlan =
     activo === false && estaVacia(celda('Plan')) && estaVacia(celda('Fecha de vencimiento'));
@@ -295,6 +313,7 @@ function leerFila(
           vencimiento,
           activo,
           sexo,
+          fechaIngreso,
           aceptaWhatsapp,
           aceptaCorreo,
         }

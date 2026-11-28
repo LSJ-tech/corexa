@@ -137,7 +137,7 @@ async function alertas(tx: ClienteTx) {
 async function nuevosDelMes(tx: ClienteTx, hoy: FechaISO): Promise<number> {
   const [fila] = await tx.$queryRaw<{ cantidad: bigint }[]>`
     SELECT count(*) AS "cantidad" FROM socios
-    WHERE (creado_en AT TIME ZONE 'America/Santiago')::date >= ${primerDiaDelMes(hoy)}::date`;
+    WHERE fecha_ingreso BETWEEN ${primerDiaDelMes(hoy)}::date AND ${hoy}::date`;
   return Number(fila?.cantidad ?? 0);
 }
 

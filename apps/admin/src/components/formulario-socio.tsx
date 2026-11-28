@@ -24,6 +24,7 @@ interface DatosFormulario {
   email: string;
   fechaNacimiento: string;
   sexo: string;
+  fechaIngreso: string;
   aceptaWhatsapp: boolean;
   aceptaCorreo: boolean;
   activo: boolean;
@@ -56,6 +57,8 @@ export function FormularioSocio({
     email: socio?.email ?? '',
     fechaNacimiento: socio?.fechaNacimiento ?? '',
     sexo: socio?.sexo ?? '',
+    // En el alta parte con hoy; al editar, lo que tenga.
+    fechaIngreso: socio === undefined ? hoyEnChile() : (socio.fechaIngreso ?? ''),
     aceptaWhatsapp: socio?.aceptaWhatsapp ?? false,
     aceptaCorreo: socio?.aceptaCorreo ?? false,
     activo: socio?.activo ?? true,
@@ -81,6 +84,7 @@ export function FormularioSocio({
       email: datos.email.trim() === '' ? null : datos.email,
       fechaNacimiento: datos.fechaNacimiento === '' ? null : datos.fechaNacimiento,
       sexo: datos.sexo === '' ? null : datos.sexo,
+      fechaIngreso: datos.fechaIngreso === '' ? null : datos.fechaIngreso,
       aceptaWhatsapp: datos.aceptaWhatsapp,
       aceptaCorreo: datos.aceptaCorreo,
     };
@@ -165,6 +169,16 @@ export function FormularioSocio({
           error={errores.fechaNacimiento}
           onChange={(e) => {
             cambiar('fechaNacimiento', e.target.value);
+          }}
+        />
+        <Entrada
+          etiqueta="Fecha de ingreso al gimnasio"
+          type="date"
+          max={hoyEnChile()}
+          value={datos.fechaIngreso}
+          error={errores.fechaIngreso}
+          onChange={(e) => {
+            cambiar('fechaIngreso', e.target.value);
           }}
         />
         <Selector

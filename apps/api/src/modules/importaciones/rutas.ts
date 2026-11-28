@@ -147,6 +147,7 @@ async function crearSocios(
       aceptaCorreoEn: fila.aceptaCorreo ? ahora : null,
       activo: fila.activo,
       sexo: fila.sexo,
+      fechaIngreso: fila.fechaIngreso === null ? null : new Date(fila.fechaIngreso),
     })),
     select: { id: true, rut: true },
   });

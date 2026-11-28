@@ -64,6 +64,7 @@ describe('una fila válida', () => {
         vencimiento: '2026-12-31',
         activo: true,
         sexo: null,
+        fechaIngreso: null,
         aceptaWhatsapp: true,
         aceptaCorreo: false,
       },
@@ -146,12 +147,21 @@ describe('socios activos e inactivos', () => {
     expect(primera({ Sexo: valor }).datos?.sexo).toBe(esperado);
   });
 
+  it('lee la fecha de ingreso; vacía queda sin dato y no puede ser futura', () => {
+    expect(primera({ 'Fecha de ingreso': '15-03-2024' }).datos?.fechaIngreso).toBe('2024-03-15');
+    expect(primera({ 'Fecha de ingreso': null }).datos?.fechaIngreso).toBeNull();
+    const futura = primera({ 'Fecha de ingreso': '01-01-2090' });
+    expect(futura.errores.map((error) => error.columna)).toEqual(['Fecha de ingreso']);
+  });
+
   it('un sexo que no reconoce es un error', () => {
     expect(primera({ Sexo: 'zz' }).errores.map((error) => error.columna)).toEqual(['Sexo']);
   });
 
-  it('una planilla sin las columnas Activo y Sexo sigue sirviendo', () => {
-    const queda = ENCABEZADOS.map((columna) => columna !== 'Activo' && columna !== 'Sexo');
+  it('una planilla sin las columnas opcionales sigue sirviendo', () => {
+    const queda = ENCABEZADOS.map(
+      (columna) => !['Activo', 'Sexo', 'Fecha de ingreso'].includes(columna),
+    );
     const sin = ENCABEZADOS.filter((_, i) => queda[i]);
     const datos = fila().filter((_, i) => queda[i]);
     const resultado = validarImportacion([sin, datos], contexto);

@@ -9,6 +9,7 @@ export const ENCABEZADOS = [
   'Sexo',
   'Teléfono',
   'Correo',
+  'Fecha de ingreso',
   'Plan',
   'Fecha de vencimiento',
   'Activo',

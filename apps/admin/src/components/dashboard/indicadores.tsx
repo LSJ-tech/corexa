@@ -58,7 +58,7 @@ export function Indicadores({ datos }: Readonly<{ datos: ResumenDashboard }>) {
       <Indicador
         titulo="Socios activos"
         valor={String(datos.sociosActivos)}
-        detalle={plural(datos.sociosNuevosMes, 'registrado este mes', 'registrados este mes')}
+        detalle={plural(datos.sociosNuevosMes, 'ingresó este mes', 'ingresaron este mes')}
         color="text-estado-al-dia"
         href="/socios"
       />
