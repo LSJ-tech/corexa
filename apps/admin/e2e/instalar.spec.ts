@@ -14,7 +14,9 @@ const ofrecerInstalacion = (page: Page) =>
     window.dispatchEvent(evento);
   });
 
-test('sugiere instalar, abre la instalación y respeta el "Ahora no"', async ({ page }) => {
+test('sugiere instalar, abre la instalación y respeta el "Ahora no" por ese día', async ({
+  page,
+}) => {
   await entrarComoAdmin(page);
   const aviso = page.getByRole('region', { name: 'Instalar la aplicación' });
   await expect(aviso).toHaveCount(0);
@@ -33,4 +35,12 @@ test('sugiere instalar, abre la instalación y respeta el "Ahora no"', async ({ 
   await expect(aviso).toHaveCount(0);
   await ofrecerInstalacion(page);
   await expect(aviso).toHaveCount(0);
+
+  // Como si el "Ahora no" hubiera sido ayer.
+  await page.evaluate(() => {
+    const ayer = new Date(Date.now() - 86_400_000).toDateString();
+    localStorage.setItem('corexa-instalar-descartado', ayer);
+  });
+  await ofrecerInstalacion(page);
+  await expect(aviso).toBeVisible();
 });

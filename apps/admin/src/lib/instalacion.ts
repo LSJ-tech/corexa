@@ -11,7 +11,6 @@ interface PedidoDeInstalacion extends Event {
 
 /** Solo es una preferencia de este aparato; no guarda nada de la cuenta. */
 const CLAVE_DESCARTE = 'corexa-instalar-descartado';
-const DIAS_SIN_MOSTRAR = 30;
 
 let pedido: PedidoDeInstalacion | null = null;
 const oyentes = new Set<() => void>();
@@ -52,8 +51,8 @@ function esApple(): boolean {
 
 function descartada(): boolean {
   try {
-    const cuando = Number(localStorage.getItem(CLAVE_DESCARTE));
-    return Date.now() - cuando < DIAS_SIN_MOSTRAR * 86_400_000;
+    // "Ahora no" vale por ese día: al siguiente se vuelve a sugerir.
+    return localStorage.getItem(CLAVE_DESCARTE) === new Date().toDateString();
   } catch {
     // Navegación privada sin almacenamiento: no se insiste.
     return true;
@@ -75,7 +74,7 @@ export function suscribirse(oyente: () => void): () => void {
 
 export function descartarSugerencia(): void {
   try {
-    localStorage.setItem(CLAVE_DESCARTE, String(Date.now()));
+    localStorage.setItem(CLAVE_DESCARTE, new Date().toDateString());
   } catch {
     // Sin almacenamiento no hay nada que recordar.
   }
