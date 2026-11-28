@@ -9,6 +9,7 @@ export const ACCIONES_AUDITORIA = {
   RESTABLECER_PASSWORD: 'usuario.restablecer_password',
   GIMNASIO_CREAR: 'gimnasio.crear',
   GIMNASIO_CAMBIAR_ESTADO: 'gimnasio.cambiar_estado',
+  GIMNASIO_ELIMINAR: 'gimnasio.eliminar',
   USUARIO_CREAR: 'usuario.crear',
   USUARIO_EDITAR: 'usuario.editar',
   PLAN_CREAR: 'plan.crear',

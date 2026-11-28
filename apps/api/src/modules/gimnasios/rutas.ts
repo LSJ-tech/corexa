@@ -15,13 +15,16 @@ import {
   type ClienteBD,
   type ContextoBD,
 } from '../../lib/db/index.js';
+import type { Config } from '../../config/env.js';
 import { conflicto, noEncontrado } from '../../lib/errores.js';
 import { generarPasswordTemporal, hashearPassword } from '../../lib/password.js';
 import { identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import type { Canales } from '../mensajeria/fabrica.js';
 import { aUsuario, SELECCION_USUARIO } from '../usuarios/mapeo.js';
+import { enviarBienvenida } from './bienvenida.js';
 
 /**
  * Gestión de gimnasios: solo el superadmin. Cada operación usa el contexto explícito de
@@ -45,7 +48,7 @@ function aGimnasio(fila: {
   return { ...fila, creadoEn: fila.creadoEn.toISOString() };
 }
 
-export function rutasGimnasios(prisma: ClienteBD) {
+export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Config) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const soloSuperadmin = requierePermiso('gimnasios.gestionar');
@@ -116,7 +119,16 @@ export function rutasGimnasios(prisma: ClienteBD) {
               return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin) };
             },
           );
-          return await reply.status(201).send({ ...creado, passwordTemporal });
+          // Después de confirmar: si el correo falla, el gimnasio ya existe y la contraseña
+          // se muestra igual al superadmin.
+          const correo = await enviarBienvenida(canales, config, {
+            usuarioId: creado.admin.id,
+            nombre: creado.admin.nombre,
+            email: creado.admin.email,
+            gimnasio: creado.gimnasio.nombre,
+            passwordTemporal,
+          });
+          return await reply.status(201).send({ ...creado, passwordTemporal, correo });
         } catch (error) {
           if (esViolacionDeUnicidad(error)) throw conflicto('Ya existe un usuario con ese correo.');
           throw error;
@@ -158,6 +170,37 @@ export function rutasGimnasios(prisma: ClienteBD) {
           return actualizado;
         });
         return { gimnasio: aGimnasio(gimnasio) };
+      },
+    );
+
+    app.delete(
+      '/:id',
+      { preHandler: soloSuperadmin, schema: { params: esquemaParamId } },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        const { id } = request.params;
+        await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+          const actual = await tx.gimnasio.findUnique({ where: { id } });
+          const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
+            SELECT eliminar_gimnasio_vacio() AS resultado`;
+          if (actual === null || fila?.resultado === 'no_existe') {
+            throw noEncontrado('No encontramos ese gimnasio.');
+          }
+          if (fila?.resultado !== 'eliminado') {
+            throw conflicto(
+              'Este gimnasio tiene socios, así que no se puede eliminar. Puedes desactivarlo.',
+            );
+          }
+          await registrarAuditoria(tx, {
+            gimnasioId: id,
+            usuarioId: identidad.usuarioId,
+            accion: ACCIONES_AUDITORIA.GIMNASIO_ELIMINAR,
+            entidad: 'gimnasio',
+            entidadId: id,
+            datos: { nombre: actual.nombre },
+          });
+        });
+        return reply.status(204).send();
       },
     );
 

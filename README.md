@@ -326,6 +326,13 @@ La clave nunca va al repositorio, a un chat ni a un log.
 
 3. Solo entonces: en Render → `corexa-api` → Environment, agregar `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` y `WHATSAPP_API_VERSION`; y cambiar `WHATSAPP_MODO` de `apagado` a `real` **en [render.yaml](render.yaml)** (con un commit), no en el panel de Render: el archivo fija ese valor y una sincronización del Blueprint pisaría el cambio. Fuera de Render, `WHATSAPP_MODO=real` va en las variables de entorno. **El sistema no verifica que las plantillas existan ni que estén aprobadas:** si no lo están, los envíos fallan. La integración se probó solo con respuestas simuladas, nunca contra Meta.
 
+## Alta y baja de gimnasios
+
+Solo el superadmin.
+
+- **Al crear un gimnasio**, su administrador recibe por correo la contraseña temporal y el enlace de ingreso, y debe cambiarla al entrar. La contraseña se muestra además en pantalla, junto con qué pasó con el correo: enviado, modo simulado, dirección fuera de `CORREO_SOLO_A` o envío fallido. Para que llegue de verdad hacen falta `CORREO_MODO=real` y sus variables.
+- **Eliminar** solo es posible si el gimnasio **no tiene socios**: borra el gimnasio, sus usuarios, sesiones y planes, y no se puede deshacer. Con socios, se desactiva. La auditoría se conserva.
+
 ## Panel
 
 Next.js (App Router), sin datos en el servidor: el access token vive en memoria del navegador y la sesión se recupera con la cookie al abrir la página. Los design tokens están en [apps/admin/src/app/globals.css](apps/admin/src/app/globals.css) y los componentes base en [apps/admin/src/components/ui](apps/admin/src/components/ui). Los formularios validan con los mismos esquemas de `packages/shared` que la API.

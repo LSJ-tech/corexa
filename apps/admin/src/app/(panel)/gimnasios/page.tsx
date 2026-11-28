@@ -5,6 +5,7 @@ import {
   esquemaGimnasio,
   esquemaGimnasioCreado,
   formatearTelefono,
+  type EnvioBienvenida,
   type Gimnasio,
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
@@ -21,10 +22,23 @@ import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
+const AVISO_CORREO: Record<EnvioBienvenida, string> = {
+  enviado: 'También se la enviamos por correo.',
+  simulado: 'El correo está en modo simulado: no se envió nada. Entrégala tú.',
+  no_permitido: 'No se envió por correo: la dirección no está en la lista de prueba. Entrégala tú.',
+  fallido: 'No pudimos enviar el correo. Entrégala tú.',
+};
+
+interface Temporal {
+  email: string;
+  password: string;
+  avisoCorreo: string;
+}
+
 function FormularioGimnasio({
   alCrear,
   alCancelar,
-}: Readonly<{ alCrear: (email: string, password: string) => void; alCancelar: () => void }>) {
+}: Readonly<{ alCrear: (temporal: Temporal) => void; alCancelar: () => void }>) {
   const [datos, setDatos] = useState({
     nombre: '',
     telefono: '',
@@ -59,7 +73,11 @@ function FormularioGimnasio({
         cuerpo: resultado.datos,
         esquema: esquemaGimnasioCreado,
       });
-      alCrear(creado.admin.email, creado.passwordTemporal);
+      alCrear({
+        email: creado.admin.email,
+        password: creado.passwordTemporal,
+        avisoCorreo: AVISO_CORREO[creado.correo],
+      });
     } catch (error_) {
       const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
@@ -135,7 +153,8 @@ function FormularioGimnasio({
 export default function PaginaGimnasios() {
   const { avisar } = useAvisos();
   const [creando, setCreando] = useState(false);
-  const [temporal, setTemporal] = useState<{ email: string; password: string } | null>(null);
+  const [temporal, setTemporal] = useState<Temporal | null>(null);
+  const [eliminando, setEliminando] = useState<Gimnasio | null>(null);
   const [cambiando, setCambiando] = useState<Gimnasio | null>(null);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/gimnasios', { esquema: z.object({ gimnasios: z.array(esquemaGimnasio) }) }),
@@ -162,6 +181,18 @@ export default function PaginaGimnasios() {
       avisar(erroresDeApi(error_).general ?? 'No se pudo guardar.', 'error');
     } finally {
       setCambiando(null);
+    }
+  }
+
+  async function eliminar(gimnasio: Gimnasio) {
+    try {
+      await pedir(`/v1/gimnasios/${gimnasio.id}`, { metodo: 'DELETE' });
+      avisar(`${gimnasio.nombre} se eliminó.`);
+      recargar();
+    } catch (error_) {
+      avisar(erroresDeApi(error_).general ?? 'No se pudo eliminar.', 'error');
+    } finally {
+      setEliminando(null);
     }
   }
 
@@ -209,6 +240,15 @@ export default function PaginaGimnasios() {
                 >
                   {gimnasio.activo ? 'Desactivar' : 'Activar'}
                 </Boton>
+                <Boton
+                  variante="secundario"
+                  onClick={() => {
+                    setEliminando(gimnasio);
+                  }}
+                >
+                  <span>Eliminar</span>
+                  <span className="sr-only"> {gimnasio.nombre}</span>
+                </Boton>
               </div>
             </li>
           ))}
@@ -227,9 +267,9 @@ export default function PaginaGimnasios() {
             alCancelar={() => {
               setCreando(false);
             }}
-            alCrear={(email, password) => {
+            alCrear={(nuevo) => {
               setCreando(false);
-              setTemporal({ email, password });
+              setTemporal(nuevo);
               recargar();
             }}
           />
@@ -241,6 +281,39 @@ export default function PaginaGimnasios() {
           setTemporal(null);
         }}
       />
+      <Dialogo
+        abierto={eliminando !== null}
+        titulo="¿Eliminar este gimnasio?"
+        alCerrar={() => {
+          setEliminando(null);
+        }}
+      >
+        {eliminando !== null && (
+          <>
+            <p className="mb-6 text-text-strong">
+              Se borrarán {eliminando.nombre}, su administrador, sus usuarios y sus planes. Solo se
+              puede si no tiene socios. <strong>No se puede deshacer.</strong>
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Boton
+                variante="secundario"
+                onClick={() => {
+                  setEliminando(null);
+                }}
+              >
+                Cancelar
+              </Boton>
+              <Boton
+                onClick={() => {
+                  void eliminar(eliminando);
+                }}
+              >
+                Eliminar gimnasio
+              </Boton>
+            </div>
+          </>
+        )}
+      </Dialogo>
       <Dialogo
         abierto={cambiando !== null}
         titulo={

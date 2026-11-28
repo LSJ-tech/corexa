@@ -8,7 +8,10 @@ import { Dialogo } from '@/components/ui/dialogo';
 export function PasswordTemporal({
   datos,
   alCerrar,
-}: Readonly<{ datos: { email: string; password: string } | null; alCerrar: () => void }>) {
+}: Readonly<{
+  datos: { email: string; password: string; avisoCorreo?: string } | null;
+  alCerrar: () => void;
+}>) {
   const [copiado, setCopiado] = useState(false);
   return (
     <Dialogo abierto={datos !== null} titulo="Contraseña temporal" alCerrar={alCerrar}>
@@ -18,6 +21,9 @@ export function PasswordTemporal({
             Entrégale esta contraseña a <strong>{datos.email}</strong>. Deberá cambiarla la primera
             vez que entre. <strong>No se vuelve a mostrar.</strong>
           </p>
+          {datos.avisoCorreo !== undefined && (
+            <p className="text-sm text-text-strong">{datos.avisoCorreo}</p>
+          )}
           <p className="cifras rounded-control bg-surface px-4 py-3 text-center font-mono text-xl font-bold tracking-wider text-text-titulo select-all">
             {datos.password}
           </p>

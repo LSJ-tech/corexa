@@ -111,7 +111,7 @@ export function renovarSesion(): Promise<RespuestaSesion | null> {
 }
 
 interface OpcionesPedido<T> {
-  metodo?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+  metodo?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Se envía como JSON; un FormData (archivos) va tal cual. */
   cuerpo?: unknown;
   /** Esquema de packages/shared para validar la respuesta. */

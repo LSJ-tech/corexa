@@ -103,7 +103,6 @@ model Gimnasio {
   membresias    Membresia[]
   pagos         Pago[]
   importaciones Importacion[]
-  auditoria     Auditoria[]
   recordatorios Recordatorio[]
 
   @@map("gimnasios")
@@ -132,7 +131,6 @@ model Usuario {
   pagosRegistrados   Pago[]        @relation("PagoRegistradoPor")
   pagosAnulados      Pago[]        @relation("PagoAnuladoPor")
   importaciones      Importacion[]
-  auditoria          Auditoria[]
 
   @@index([gimnasioId])
   @@map("usuarios")
@@ -259,9 +257,6 @@ model Auditoria {
   entidadId  String?  @map("entidad_id") @db.Uuid
   datos      Json     @default("{}")
   creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
-
-  gimnasio Gimnasio? @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  usuario  Usuario?  @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([gimnasioId, creadoEn(sort: Desc)])
   @@index([entidad, entidadId])

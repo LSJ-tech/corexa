@@ -96,7 +96,9 @@ export async function construirApp({
   await app.register(rutasRecuperacion(servicioRecuperacion, segundoPlano, opciones.config), {
     prefix: '/v1/auth',
   });
-  await app.register(rutasGimnasios(prisma), { prefix: '/v1/gimnasios' });
+  await app.register(rutasGimnasios(prisma, canales, opciones.config), {
+    prefix: '/v1/gimnasios',
+  });
   await app.register(rutasUsuarios(prisma), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(rutasSocios(prisma), { prefix: '/v1/socios' });

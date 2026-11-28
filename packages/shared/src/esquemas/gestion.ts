@@ -83,10 +83,15 @@ export const esquemaUsuarioCreado = z.object({
   passwordTemporal: z.string(),
 });
 
+/** Qué pasó con el correo de bienvenida al administrador. */
+export const ENVIOS_BIENVENIDA = ['enviado', 'simulado', 'no_permitido', 'fallido'] as const;
+export type EnvioBienvenida = (typeof ENVIOS_BIENVENIDA)[number];
+
 export const esquemaGimnasioCreado = z.object({
   gimnasio: esquemaGimnasio,
   admin: esquemaUsuario,
   passwordTemporal: z.string(),
+  correo: z.enum(ENVIOS_BIENVENIDA),
 });
 
 // --- Planes -----------------------------------------------------------------

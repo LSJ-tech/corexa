@@ -1,0 +1,24 @@
+import { expect, test } from '@playwright/test';
+import { entrar } from './datos';
+
+test('el superadmin crea un gimnasio y lo elimina', async ({ page }) => {
+  const nombre = `Gimnasio a borrar ${Date.now()}`;
+  await entrar(page, 'superadmin@example.com');
+  await page.getByRole('button', { name: 'Nuevo gimnasio' }).click();
+  const alta = page.getByRole('dialog');
+  await alta.getByLabel('Nombre del gimnasio').fill(nombre);
+  await alta.getByLabel('Teléfono').fill('2 2345 6789');
+  await alta.getByLabel('Nombre', { exact: true }).fill('Ana Admin');
+  await alta.getByLabel('Correo').fill(`admin.${Date.now()}@example.com`);
+  await alta.getByRole('button', { name: 'Crear gimnasio' }).click();
+
+  await expect(page.getByText('El correo está en modo simulado')).toBeVisible();
+  await page.getByRole('button', { name: 'Listo' }).click();
+
+  await page.getByRole('button', { name: `Eliminar ${nombre}` }).click();
+  const confirmacion = page.getByRole('dialog');
+  await confirmacion.getByRole('button', { name: 'Eliminar gimnasio', exact: true }).click();
+
+  await expect(page.getByText(`${nombre} se eliminó.`)).toBeVisible();
+  await expect(page.getByRole('button', { name: `Eliminar ${nombre}` })).toHaveCount(0);
+});
