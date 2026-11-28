@@ -485,7 +485,18 @@ describe('dashboard y estado de cobranza', () => {
     const respuesta = await pedir('GET', '/v1/dashboard', g.tokenStaff);
     expect(respuesta.json()).toMatchObject({
       sociosActivos: 2,
+      sociosInactivos: 0,
       porEstado: { al_dia: 1, moroso: 1, vencido: 0 },
+    });
+
+    // Un socio desactivado sale de los activos y se cuenta aparte.
+    const socio = await migrador.prisma.socio.findFirstOrThrow({
+      where: { gimnasioId: g.gimnasio.id },
+    });
+    await migrador.prisma.socio.update({ where: { id: socio.id }, data: { activo: false } });
+    expect((await pedir('GET', '/v1/dashboard', g.tokenStaff)).json()).toMatchObject({
+      sociosActivos: 1,
+      sociosInactivos: 1,
     });
   });
 

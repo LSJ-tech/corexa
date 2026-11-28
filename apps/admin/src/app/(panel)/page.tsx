@@ -42,7 +42,7 @@ export default function Dashboard() {
     <>
       <EncabezadoPagina
         titulo="Dashboard"
-        descripcion="Estado de cobranza de los socios activos, calculado al día de hoy."
+        descripcion="Estado de cobranza de los socios activos, calculado al día de hoy. Los inactivos se cuentan aparte."
       />
       {cargando && <Esqueleto filas={3} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
@@ -67,6 +67,15 @@ export default function Dashboard() {
                 </span>
               </Link>
             ))}
+            <Link
+              href="/socios?activo=no"
+              className="flex flex-col items-start gap-3 rounded-tarjeta bg-white p-4 shadow-tarjeta transition-shadow hover:shadow-flotante"
+            >
+              <EtiquetaEstado estado="inactivo" />
+              <span className="cifras font-display text-3xl font-bold text-text-titulo">
+                {datos.sociosInactivos}
+              </span>
+            </Link>
           </div>
         </div>
       )}

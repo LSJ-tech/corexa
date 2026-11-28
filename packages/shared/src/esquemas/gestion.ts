@@ -218,6 +218,7 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
 
 export const esquemaResumenDashboard = z.object({
   sociosActivos: z.number(),
+  sociosInactivos: z.number(),
   porEstado: z.object({
     al_dia: z.number(),
     por_vencer: z.number(),

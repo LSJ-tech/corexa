@@ -139,5 +139,6 @@ export async function contarPorEstado(tx: ClienteTx) {
     porEstado[clave] = Number(fila.cantidad);
     total += Number(fila.cantidad);
   }
-  return { sociosActivos: total, porEstado };
+  const sociosInactivos = await tx.socio.count({ where: { activo: false } });
+  return { sociosActivos: total, sociosInactivos, porEstado };
 }

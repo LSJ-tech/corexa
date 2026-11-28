@@ -17,6 +17,9 @@ import { conflicto, errorDeValidacion, noEncontrado, prohibido } from '../../lib
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import type { SegundoPlano } from '../../lib/segundo-plano.js';
+import type { Canales } from '../mensajeria/fabrica.js';
+import { enviarBienvenidaSocio } from './bienvenida.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
 import { contarPorEstado, listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
@@ -36,7 +39,7 @@ function fechaConsentimiento(
  * Socios del gimnasio: crear (con su membresía inicial), listar con búsqueda y filtros,
  * ver el detalle y editar. Admin y staff. Un socio nunca se borra: se desactiva.
  */
-export function rutasSocios(prisma: ClienteBD) {
+export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: SegundoPlano) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const permiso = requierePermiso('socios.gestionar');
@@ -83,52 +86,88 @@ export function rutasSocios(prisma: ClienteBD) {
         const ahora = new Date();
 
         try {
-          const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
-            const plan = await tx.plan.findUnique({ where: { id: membresia.planId } });
-            if (plan === null || !plan.activo) {
-              throw errorDeValidacion([
-                { campo: 'membresia.planId', mensaje: 'Elige un plan activo.' },
-              ]);
-            }
-            const creado = await tx.socio.create({
-              data: {
-                ...datos,
+          const { socio, bienvenida } = await enContexto(
+            prisma,
+            contextoDe(identidad),
+            async (tx) => {
+              const plan = await tx.plan.findUnique({ where: { id: membresia.planId } });
+              if (plan === null || !plan.activo) {
+                throw errorDeValidacion([
+                  { campo: 'membresia.planId', mensaje: 'Elige un plan activo.' },
+                ]);
+              }
+              const creado = await tx.socio.create({
+                data: {
+                  ...datos,
+                  gimnasioId,
+                  fechaNacimiento:
+                    datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
+                  aceptaWhatsappEn: datos.aceptaWhatsapp ? ahora : null,
+                  aceptaCorreoEn: datos.aceptaCorreo ? ahora : null,
+                },
+              });
+              const vencimiento = sumarDias(membresia.inicio, plan.duracionDias);
+              const nueva = await tx.membresia.create({
+                data: {
+                  gimnasioId,
+                  socioId: creado.id,
+                  planId: plan.id,
+                  creadoPorId: identidad.usuarioId,
+                  inicio: fechaADate(membresia.inicio),
+                  vencimiento: fechaADate(vencimiento),
+                },
+              });
+              await registrarAuditoria(tx, {
                 gimnasioId,
-                fechaNacimiento:
-                  datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
-                aceptaWhatsappEn: datos.aceptaWhatsapp ? ahora : null,
-                aceptaCorreoEn: datos.aceptaCorreo ? ahora : null,
-              },
-            });
-            const vencimiento = sumarDias(membresia.inicio, plan.duracionDias);
-            const nueva = await tx.membresia.create({
-              data: {
+                usuarioId: identidad.usuarioId,
+                accion: ACCIONES_AUDITORIA.SOCIO_CREAR,
+                entidad: 'socio',
+                entidadId: creado.id,
+                datos: { rut: creado.rut, nombre: `${creado.nombre} ${creado.apellido}` },
+              });
+              await registrarAuditoria(tx, {
                 gimnasioId,
-                socioId: creado.id,
-                planId: plan.id,
-                creadoPorId: identidad.usuarioId,
-                inicio: fechaADate(membresia.inicio),
-                vencimiento: fechaADate(vencimiento),
-              },
-            });
-            await registrarAuditoria(tx, {
-              gimnasioId,
-              usuarioId: identidad.usuarioId,
-              accion: ACCIONES_AUDITORIA.SOCIO_CREAR,
-              entidad: 'socio',
-              entidadId: creado.id,
-              datos: { rut: creado.rut, nombre: `${creado.nombre} ${creado.apellido}` },
-            });
-            await registrarAuditoria(tx, {
-              gimnasioId,
-              usuarioId: identidad.usuarioId,
-              accion: ACCIONES_AUDITORIA.MEMBRESIA_CREAR,
-              entidad: 'membresia',
-              entidadId: nueva.id,
-              datos: { socioId: creado.id, planId: plan.id, inicio: membresia.inicio, vencimiento },
-            });
-            return detalleExistente(tx, creado.id);
-          });
+                usuarioId: identidad.usuarioId,
+                accion: ACCIONES_AUDITORIA.MEMBRESIA_CREAR,
+                entidad: 'membresia',
+                entidadId: nueva.id,
+                datos: {
+                  socioId: creado.id,
+                  planId: plan.id,
+                  inicio: membresia.inicio,
+                  vencimiento,
+                },
+              });
+              const gimnasio = await tx.gimnasio.findUniqueOrThrow({
+                where: { id: gimnasioId },
+                select: { nombre: true },
+              });
+              return {
+                socio: await detalleExistente(tx, creado.id),
+                bienvenida:
+                  creado.aceptaCorreo && creado.email !== null
+                    ? {
+                        socioId: creado.id,
+                        nombre: creado.nombre,
+                        email: creado.email,
+                        gimnasio: gimnasio.nombre,
+                        plan: plan.nombre,
+                        vencimiento,
+                      }
+                    : null,
+              };
+            },
+          );
+          // Ya confirmado: el correo no demora la respuesta ni puede hacerla fallar.
+          if (bienvenida !== null) {
+            const { socioId } = bienvenida;
+            const avisar = (error: string) => {
+              request.log.warn({ error, socioId }, 'no se pudo enviar la bienvenida');
+            };
+            segundoPlano.lanzar(async () => {
+              if (!(await enviarBienvenidaSocio(canales, bienvenida))) avisar('envío fallido');
+            }, avisar);
+          }
           return await reply.status(201).send({ socio });
         } catch (error) {
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_RUT_REPETIDO);

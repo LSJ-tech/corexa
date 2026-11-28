@@ -525,6 +525,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - `pnpm dev`: la API usa `node --watch --import tsx`, porque en Windows `tsx watch` se colgaba con Prisma 7 al leer stdin.
 - **SonarCloud (2026-11-27):** se resolvieron los 53 avisos de calidad (30fc42c) sin cambiar comportamiento. Convención: los recorridos que deben ir de a uno usan `enSerie` (`apps/api/src/lib/serie.ts`), no `await` dentro de un ciclo. Los avisos se pueden leer con el secreto `SONAR_TOKEN` de GitHub Actions desde una rama temporal.
 - **Alta y baja de gimnasios (2026-11-27, pedido del usuario):** el administrador nuevo recibe la contraseña temporal por correo (se sigue mostrando al superadmin). El superadmin puede eliminar un gimnasio sin socios, mediante `eliminar_gimnasio_vacio()` (SECURITY DEFINER; la aplicación sigue sin permiso de DELETE). Para ello `auditoria` dejó de tener llaves foráneas a gimnasios y usuarios: se conserva íntegra, con los ids como referencia histórica. El usuario descartó el borrado de socios. Los usuarios staff nuevos no reciben correo.
+- **Bienvenida al socio (2026-11-27, aprobada por el usuario):** correo al inscribir a mano a quien aceptó correo; no al importar. No es un aviso de cobranza: no se registra en `recordatorios` ni usa las plantillas de §13, y no se reintenta.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.
