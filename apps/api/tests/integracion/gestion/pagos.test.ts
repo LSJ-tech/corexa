@@ -154,7 +154,7 @@ describe('reenvío del mismo pago (claveEnvio)', () => {
       pagar(socioId, { claveEnvio }),
       pagar(socioId, { claveEnvio }),
     ]);
-    expect(respuestas.map((r) => r.statusCode).sort()).toEqual([200, 201]);
+    expect(respuestas.map((r) => r.statusCode).sort((a, b) => a - b)).toEqual([200, 201]);
     expect(await cuantos(membresiaId)).toBe(1);
   });
 
