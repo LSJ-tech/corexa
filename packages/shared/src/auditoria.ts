@@ -23,6 +23,7 @@ export const ACCIONES_AUDITORIA = {
   IMPORTACION_EJECUTAR: 'importacion.ejecutar',
   CONFIGURACION_EDITAR: 'configuracion.editar',
   EXPORTACION_SOCIOS: 'exportacion.socios',
+  EXPORTACION_ASISTENCIA: 'exportacion.asistencia',
   ASISTENCIA_MANUAL: 'asistencia.registrar_manual',
   ASISTENCIA_ACTIVAR_TABLET: 'asistencia.activar_tablet',
   ASISTENCIA_REVOCAR_TABLET: 'asistencia.revocar_tablet',

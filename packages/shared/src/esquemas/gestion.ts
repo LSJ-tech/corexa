@@ -258,6 +258,8 @@ const esquemaFinanzas = z.object({
 /** Fórmulas en docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md. */
 export const esquemaResumenDashboard = z.object({
   hoy: z.string(),
+  /** `hoy` es null mientras el gimnasio no haya registrado ningún ingreso. */
+  asistencia: z.object({ hoy: z.number().nullable(), conDeudaHoy: z.number() }),
   sociosActivos: z.number(),
   sociosInactivos: z.number(),
   sociosNuevosMes: z.number(),

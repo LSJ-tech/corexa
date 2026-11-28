@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { ALERTAS_ASISTENCIA, ORIGENES_ASISTENCIA } from '../asistencia.js';
+import { diferenciaEnDias, hoyEnChile, sumarDias } from '../fechas.js';
+import { esquemaFecha } from './campos.js';
 import { ENVIOS_BIENVENIDA, ESTADOS_COBRANZA } from './gestion.js';
 
 /** Esquemas de la asistencia (diseño 2026-11-28). */
@@ -86,6 +88,51 @@ export const esquemaCodigoSocio = z.object({
 export const esquemaCodigoEnviado = z.object({ correo: z.enum(ENVIOS_BIENVENIDA) });
 export const esquemaCodigosEncolados = z.object({ encolados: z.number() });
 
+// --- Reportes ---------------------------------------------------------------
+
+export const DIAS_MAXIMOS_REPORTE = 366;
+const DIAS_POR_DEFECTO = 30;
+
+/** Rango de un reporte; sin fechas, los últimos 30 días. */
+export const esquemaRangoAsistencia = z
+  .strictObject({ desde: esquemaFecha.optional(), hasta: esquemaFecha.optional() })
+  .transform((rango) => {
+    const hasta = rango.hasta ?? hoyEnChile();
+    return { desde: rango.desde ?? sumarDias(hasta, 1 - DIAS_POR_DEFECTO), hasta };
+  })
+  .refine(
+    ({ desde, hasta }) => {
+      const dias = diferenciaEnDias(hasta, desde);
+      return dias >= 0 && dias < DIAS_MAXIMOS_REPORTE;
+    },
+    { error: 'Elige un rango de fechas de hasta un año.', path: ['desde'] },
+  );
+
+const socioDelReporte = { socioId: z.string(), nombre: z.string(), apellido: z.string() };
+
+export const esquemaReporteAsistencia = z.object({
+  desde: z.string(),
+  hasta: z.string(),
+  porDia: z.array(z.object({ fecha: z.string(), ingresos: z.number() })),
+  /** Promedio por hora de Chile entre los días con ingresos. */
+  porHora: z.array(z.object({ hora: z.number(), promedio: z.number() })),
+  frecuencia: z.object({
+    promedio: z.number(),
+    socios: z.array(z.object({ ...socioDelReporte, visitas: z.number(), ultima: z.string() })),
+  }),
+  sinVenir: z.array(z.object({ ...socioDelReporte, ultima: z.string().nullable() })),
+  conAlerta: z.array(
+    z.object({
+      ...socioDelReporte,
+      id: z.string(),
+      registradoEn: z.string(),
+      fecha: z.string(),
+      alerta: z.enum(ALERTAS_ASISTENCIA),
+    }),
+  ),
+});
+
+export type ReporteAsistencia = z.infer<typeof esquemaReporteAsistencia>;
 export type CodigoSocio = z.infer<typeof esquemaCodigoSocio>;
 export type Dispositivo = z.infer<typeof esquemaDispositivo>;
 export type RespuestaTablet = z.infer<typeof esquemaRespuestaTablet>;

@@ -64,7 +64,7 @@ function celda(value: Valor) {
   return typeof value === 'number' ? { value, type: Number } : { value, type: String };
 }
 
-function hoja(sheet: string, encabezados: string[], filas: Valor[][]) {
+export function hoja(sheet: string, encabezados: string[], filas: Valor[][]) {
   return {
     sheet,
     data: [
@@ -141,6 +141,53 @@ async function filasDePagos(tx: ClienteTx): Promise<Valor[][]> {
     p.motivoAnulacion,
     diaEnChile(p.anuladoEn),
   ]);
+}
+
+const ORIGENES: Record<string, string> = { tablet: 'Tablet', recepcion: 'Recepción' };
+const ALERTAS: Record<string, string> = {
+  con_deuda: 'Con deuda',
+  congelado: 'Congelado',
+  sin_plan: 'Sin plan',
+  inactivo: 'Inactivo',
+};
+
+/** Ingresos de un rango de fechas, con la hora de Chile. */
+export async function filasDeAsistencia(
+  tx: ClienteTx,
+  rango: { desde: string; hasta: string },
+): Promise<Valor[][]> {
+  const filas = await tx.$queryRaw<
+    {
+      fecha: Date;
+      hora: string;
+      rut: string;
+      nombre: string;
+      apellido: string;
+      origen: string;
+      estado: string;
+      alerta: string | null;
+    }[]
+  >`
+    SELECT a.fecha, to_char(a.registrado_en AT TIME ZONE 'America/Santiago', 'HH24:MI') AS "hora",
+           s.rut, s.nombre, s.apellido, a.origen, a.estado_cobranza AS "estado", a.alerta
+    FROM asistencias a JOIN socios s ON s.id = a.socio_id
+    WHERE a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
+    ORDER BY a.registrado_en, a.id`;
+  return filas.map((f) => [
+    fecha(f.fecha),
+    f.hora,
+    formatearRut(f.rut),
+    f.nombre,
+    f.apellido,
+    ORIGENES[f.origen] ?? f.origen,
+    ESTADOS[f.estado] ?? 'Sin plan',
+    f.alerta === null ? null : (ALERTAS[f.alerta] ?? f.alerta),
+  ]);
+}
+
+export function libroDeAsistencia(filas: Valor[][]): Promise<Buffer> {
+  const columnas = ['Fecha', 'Hora', 'RUT', 'Nombre', 'Apellido', 'Origen', 'Estado', 'Alerta'];
+  return writeXlsxFile([hoja('Asistencia', columnas, filas)]).toBuffer();
 }
 
 export async function datosDeExportacion(tx: ClienteTx) {

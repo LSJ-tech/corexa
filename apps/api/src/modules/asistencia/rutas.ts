@@ -6,6 +6,8 @@ import {
   esquemaIngresoRegistrado,
   esquemaIngresosDeHoy,
   esquemaParamId,
+  esquemaRangoAsistencia,
+  esquemaReporteAsistencia,
   esquemaRegistrarIngreso,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
@@ -15,6 +17,7 @@ import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { reporteDeAsistencia } from './reportes.js';
 import { historialDeAsistencia, ingresosDeHoy, registrarIngreso } from './servicio.js';
 
 const socioInactivo = () =>
@@ -100,6 +103,21 @@ export function rutasAsistencia(prisma: ClienteBD) {
             soloConAlerta: request.query.alerta === 'si',
             ahora: new Date(),
           }),
+        ),
+    );
+
+    app.get(
+      '/asistencia/reportes',
+      {
+        preHandler: requierePermiso('reportes.ver'),
+        schema: {
+          querystring: esquemaRangoAsistencia,
+          response: { 200: esquemaReporteAsistencia },
+        },
+      },
+      async (request) =>
+        enContexto(prisma, contextoDe(identidadDe(request)), (tx) =>
+          reporteDeAsistencia(tx, request.query, new Date()),
         ),
     );
 

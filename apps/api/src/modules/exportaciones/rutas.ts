@@ -1,11 +1,12 @@
-import { ACCIONES_AUDITORIA, hoyEnChile } from '@corexa/shared';
+import { ACCIONES_AUDITORIA, esquemaRangoAsistencia, hoyEnChile } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
+import type { ProveedorZod } from '../../plugins/zod.js';
 import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { datosDeExportacion, libroExcel } from './libro.js';
+import { datosDeExportacion, filasDeAsistencia, libroDeAsistencia, libroExcel } from './libro.js';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -35,6 +36,40 @@ export function rutasExportaciones(prisma: ClienteBD) {
         .header('cache-control', 'no-store')
         .send(await libroExcel(datos));
     });
+    app.withTypeProvider<ProveedorZod>().get(
+      '/asistencia',
+      {
+        preHandler: requierePermiso('reportes.ver'),
+        schema: { querystring: esquemaRangoAsistencia },
+      },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        const { usuarioId, gimnasioId } = identidad;
+        if (gimnasioId === null) throw prohibido();
+        const rango = request.query;
+        const filas = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+          const leidas = await filasDeAsistencia(tx, rango);
+          await registrarAuditoria(tx, {
+            gimnasioId,
+            usuarioId,
+            accion: ACCIONES_AUDITORIA.EXPORTACION_ASISTENCIA,
+            entidad: 'gimnasio',
+            entidadId: gimnasioId,
+            datos: { ingresos: leidas.length },
+          });
+          return leidas;
+        });
+        return reply
+          .type(TIPO_XLSX)
+          .header(
+            'content-disposition',
+            `attachment; filename="asistencia-${rango.desde}-${rango.hasta}.xlsx"`,
+          )
+          .header('cache-control', 'no-store')
+          .send(await libroDeAsistencia(filas));
+      },
+    );
+
     listo();
   };
 }

@@ -9,6 +9,7 @@ import {
   type FechaISO,
   type ResumenDashboard,
 } from '@corexa/shared';
+import { asistenciaDeHoy } from '../asistencia/reportes.js';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { contarPorEstado } from '../socios/consultas.js';
 
@@ -150,5 +151,6 @@ export async function resumenDashboard(
     vencenEnSieteDias: await vencenPronto(tx),
     alertas: await alertas(tx),
     finanzas: opciones.conFinanzas ? await finanzas(tx, hoy) : null,
+    asistencia: await asistenciaDeHoy(tx, new Date()),
   };
 }
