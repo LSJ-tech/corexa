@@ -10,6 +10,7 @@ import {
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
+import { EditarGimnasio, type GimnasioEditado } from '@/components/gimnasios/editar-gimnasio';
 import { PasswordTemporal } from '@/components/password-temporal';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
@@ -156,6 +157,7 @@ export default function PaginaGimnasios() {
   const [temporal, setTemporal] = useState<Temporal | null>(null);
   const [eliminando, setEliminando] = useState<Gimnasio | null>(null);
   const [cambiando, setCambiando] = useState<Gimnasio | null>(null);
+  const [editando, setEditando] = useState<Gimnasio | null>(null);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/gimnasios', { esquema: z.object({ gimnasios: z.array(esquemaGimnasio) }) }),
     'gimnasios',
@@ -164,6 +166,19 @@ export default function PaginaGimnasios() {
   useEffect(() => {
     document.title = 'Gimnasios · COREXA Gym';
   }, []);
+
+  function guardado({ gimnasio, admin, passwordTemporal, correo }: GimnasioEditado) {
+    setEditando(null);
+    avisar(`${gimnasio.nombre} se actualizó.`);
+    if (passwordTemporal !== null && correo !== null) {
+      setTemporal({
+        email: admin.email,
+        password: passwordTemporal,
+        avisoCorreo: AVISO_CORREO[correo],
+      });
+    }
+    recargar();
+  }
 
   async function cambiarEstado(gimnasio: Gimnasio) {
     try {
@@ -233,6 +248,15 @@ export default function PaginaGimnasios() {
               <div className="flex items-center gap-3">
                 {!gimnasio.activo && <EtiquetaEstado estado="inactivo" />}
                 <Boton
+                  variante="secundario"
+                  onClick={() => {
+                    setEditando(gimnasio);
+                  }}
+                >
+                  <span>Editar</span>
+                  <span className="sr-only"> {gimnasio.nombre}</span>
+                </Boton>
+                <Boton
                   variante={gimnasio.activo ? 'secundario' : 'primario'}
                   onClick={() => {
                     setCambiando(gimnasio);
@@ -271,6 +295,23 @@ export default function PaginaGimnasios() {
               setCreando(false);
               setTemporal(nuevo);
               recargar();
+            }}
+          />
+        )}
+      </Dialogo>
+      <Dialogo
+        abierto={editando !== null}
+        titulo="Editar gimnasio"
+        alCerrar={() => {
+          setEditando(null);
+        }}
+      >
+        {editando !== null && (
+          <EditarGimnasio
+            gimnasioId={editando.id}
+            alGuardar={guardado}
+            alCancelar={() => {
+              setEditando(null);
             }}
           />
         )}

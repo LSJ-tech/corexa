@@ -45,6 +45,14 @@ export const esquemaGimnasio = z.object({
   creadoEn: z.string(),
 });
 
+/** Corrección de datos por el superadmin: se envía el formulario completo. */
+export const esquemaEditarGimnasio = z.strictObject({
+  nombre: texto(2, 120, 'El nombre'),
+  telefono: esquemaTelefono,
+  rut: esquemaRut.nullable(),
+  admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmail }),
+});
+
 // --- Usuarios del gimnasio --------------------------------------------------
 
 export const esquemaCrearUsuario = z.strictObject({
@@ -92,6 +100,19 @@ export const esquemaGimnasioCreado = z.object({
   admin: esquemaUsuario,
   passwordTemporal: z.string(),
   correo: z.enum(ENVIOS_BIENVENIDA),
+});
+
+export const esquemaDetalleGimnasio = z.object({
+  gimnasio: esquemaGimnasio,
+  admin: esquemaUsuario.nullable(),
+});
+
+/** La contraseña y el correo solo vienen si cambió el correo del administrador. */
+export const esquemaGimnasioEditado = z.object({
+  gimnasio: esquemaGimnasio,
+  admin: esquemaUsuario,
+  passwordTemporal: z.string().nullable(),
+  correo: z.enum(ENVIOS_BIENVENIDA).nullable(),
 });
 
 // --- Planes -----------------------------------------------------------------
@@ -317,6 +338,7 @@ export const esquemaConfiguracionEntrada = z.strictObject({
 export const esquemaConfiguracion = z.object({ diasAviso: z.number(), diasGracia: z.number() });
 
 export type DatosCrearGimnasio = z.infer<typeof esquemaCrearGimnasio>;
+export type DatosEditarGimnasio = z.infer<typeof esquemaEditarGimnasio>;
 export type Gimnasio = z.infer<typeof esquemaGimnasio>;
 export type GimnasioCreado = z.infer<typeof esquemaGimnasioCreado>;
 export type DatosCrearUsuario = z.infer<typeof esquemaCrearUsuario>;

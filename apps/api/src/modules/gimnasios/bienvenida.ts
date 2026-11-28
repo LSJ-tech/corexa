@@ -8,6 +8,8 @@ export interface DatosBienvenida {
   email: string;
   gimnasio: string;
   passwordTemporal: string;
+  /** Distingue un reenvío (contraseña nueva) del primer correo de la cuenta. */
+  envio?: string;
 }
 
 /**
@@ -34,7 +36,9 @@ export async function enviarBienvenida(
         '',
         'Al entrar te pediremos cambiarla. Si no esperabas este correo, ignóralo.',
       ].join('\n'),
-      claveIdempotencia: `bienvenida:${datos.usuarioId}`,
+      claveIdempotencia: ['bienvenida', datos.usuarioId, datos.envio]
+        .filter((parte) => parte !== undefined)
+        .join(':'),
     });
     if (!resultado.ok) return 'fallido';
   } catch {

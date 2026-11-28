@@ -2,9 +2,13 @@ import {
   ACCIONES_AUDITORIA,
   esquemaCambioEstado,
   esquemaCrearGimnasio,
+  esquemaDetalleGimnasio,
+  esquemaEditarGimnasio,
+  esquemaGimnasioEditado,
   esquemaGimnasio,
   esquemaGimnasioCreado,
   esquemaParamId,
+  type DatosEditarGimnasio,
   type Gimnasio,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
@@ -13,6 +17,7 @@ import {
   enContexto,
   esViolacionDeUnicidad,
   type ClienteBD,
+  type ClienteTx,
   type ContextoBD,
 } from '../../lib/db/index.js';
 import type { Config } from '../../config/env.js';
@@ -46,6 +51,65 @@ function aGimnasio(fila: {
   creadoEn: Date;
 }): Gimnasio {
   return { ...fila, creadoEn: fila.creadoEn.toISOString() };
+}
+
+function administradorDe(tx: ClienteTx, gimnasioId: string) {
+  return tx.usuario.findFirst({
+    where: { gimnasioId, rol: 'admin' },
+    orderBy: { id: 'asc' },
+    select: SELECCION_USUARIO,
+  });
+}
+
+/**
+ * Corrige los datos del gimnasio y de su administrador. Si cambia el correo, la contraseña
+ * se reemplaza y se cierran las sesiones: quien recibió la anterior por error no puede entrar.
+ */
+function editarGimnasio(
+  prisma: ClienteBD,
+  identidad: Identidad,
+  id: string,
+  cambios: DatosEditarGimnasio,
+  passwordHash: string,
+) {
+  return enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+    const antes = await tx.gimnasio.findUnique({ where: { id } });
+    const adminAntes = antes && (await administradorDe(tx, id));
+    if (antes === null || adminAntes === null) {
+      throw noEncontrado('No encontramos ese gimnasio.');
+    }
+    const { admin: datosAdmin, ...datosGimnasio } = cambios;
+    const cambioElCorreo = adminAntes.email !== datosAdmin.email;
+    const gimnasio = await tx.gimnasio.update({ where: { id }, data: datosGimnasio });
+    const admin = await tx.usuario.update({
+      where: { id: adminAntes.id },
+      data: {
+        ...datosAdmin,
+        ...(cambioElCorreo
+          ? { passwordHash, debeCambiarPassword: true, intentosFallidos: 0, bloqueadoHasta: null }
+          : {}),
+      },
+      select: SELECCION_USUARIO,
+    });
+    if (cambioElCorreo) {
+      await tx.$queryRaw`SELECT revocar_sesiones_de_usuario(${admin.id}::uuid, 'cambio_password'::motivo_revocacion)`;
+    }
+    await registrarAuditoria(tx, {
+      gimnasioId: id,
+      usuarioId: identidad.usuarioId,
+      accion: ACCIONES_AUDITORIA.GIMNASIO_EDITAR,
+      entidad: 'gimnasio',
+      entidadId: id,
+      datos: {
+        nombre: { antes: antes.nombre, despues: gimnasio.nombre },
+        telefono: { antes: antes.telefono, despues: gimnasio.telefono },
+        rut: { antes: antes.rut, despues: gimnasio.rut },
+        adminNombre: { antes: adminAntes.nombre, despues: admin.nombre },
+        adminEmail: { antes: adminAntes.email, despues: admin.email },
+      },
+    });
+    return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin), cambioElCorreo };
+  });
 }
 
 export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Config) {
@@ -133,6 +197,61 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
           if (esViolacionDeUnicidad(error)) throw conflicto('Ya existe un usuario con ese correo.');
           throw error;
         }
+      },
+    );
+
+    app.get(
+      '/:id',
+      {
+        preHandler: soloSuperadmin,
+        schema: { params: esquemaParamId, response: { 200: esquemaDetalleGimnasio } },
+      },
+      async (request) => {
+        const { id } = request.params;
+        return enContexto(prisma, contextoSuperadmin(identidadDe(request), id), async (tx) => {
+          const gimnasio = await tx.gimnasio.findUnique({ where: { id } });
+          if (gimnasio === null) throw noEncontrado('No encontramos ese gimnasio.');
+          const admin = await administradorDe(tx, id);
+          return { gimnasio: aGimnasio(gimnasio), admin: admin && aUsuario(admin) };
+        });
+      },
+    );
+
+    app.patch(
+      '/:id',
+      {
+        preHandler: soloSuperadmin,
+        schema: {
+          params: esquemaParamId,
+          body: esquemaEditarGimnasio,
+          response: { 200: esquemaGimnasioEditado },
+        },
+      },
+      async (request) => {
+        const identidad = identidadDe(request);
+        const { id } = request.params;
+        const cambios = request.body;
+        // Se prepara antes: calcular el hash dentro de la transacción la alargaría.
+        const nueva = generarPasswordTemporal();
+        const nuevaHash = await hashearPassword(nueva);
+        let editado;
+        try {
+          editado = await editarGimnasio(prisma, identidad, id, cambios, nuevaHash);
+        } catch (error) {
+          if (esViolacionDeUnicidad(error)) throw conflicto('Ya existe un usuario con ese correo.');
+          throw error;
+        }
+        const { gimnasio, admin, cambioElCorreo } = editado;
+        if (!cambioElCorreo) return { gimnasio, admin, passwordTemporal: null, correo: null };
+        const correo = await enviarBienvenida(canales, config, {
+          usuarioId: admin.id,
+          nombre: admin.nombre,
+          email: admin.email,
+          gimnasio: gimnasio.nombre,
+          passwordTemporal: nueva,
+          envio: String(Date.now()),
+        });
+        return { gimnasio, admin, passwordTemporal: nueva, correo };
       },
     );
 
