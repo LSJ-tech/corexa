@@ -1,20 +1,29 @@
 /**
- * Nombre de la marca en texto. Los logotipos oficiales (brand/*.svg) aún no están en el
- * repositorio y no se crean ni se redibujan aquí: cuando lleguen, este componente debe
- * mostrar corexa-logo-horizontal.svg (fondo claro) o su versión para fondo oscuro.
+ * Logotipo oficial (brand/*.svg, copiado sin redibujar a public/brand). Con `producto`
+ * agrega "Gym" bajo la palabra "corexa".
  */
 export function MarcaCorexa({
   producto = false,
   oscuro = false,
 }: Readonly<{ producto?: boolean; oscuro?: boolean }>) {
+  const archivo = oscuro ? 'corexa-logo-horizontal-oscuro' : 'corexa-logo-horizontal';
   return (
-    <span className="inline-flex items-baseline gap-1.5 font-display font-extrabold tracking-tight">
-      <span className={oscuro ? 'text-white' : 'text-brand-deep'}>COREXA</span>
+    <span className="inline-flex flex-col items-start leading-none">
+      {/* eslint-disable-next-line @next/next/no-img-element -- SVG local: no hay nada que optimizar */}
+      <img
+        src={`/brand/${archivo}.svg`}
+        alt={producto ? 'COREXA Gym' : 'COREXA'}
+        width={152}
+        height={56}
+        // El archivo trae espacio libre a la derecha: se recorta para que quede centrado.
+        className="h-14 w-38 object-cover object-left"
+      />
       {producto && (
         <span
-          className={
-            oscuro ? 'font-semibold text-brand-accent' : 'font-semibold text-brand-primary'
-          }
+          aria-hidden="true"
+          className={`-mt-3 pl-13 font-display text-xs font-bold tracking-[0.3em] uppercase ${
+            oscuro ? 'text-brand-accent' : 'text-brand-primary'
+          }`}
         >
           Gym
         </span>

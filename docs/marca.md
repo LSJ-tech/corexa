@@ -23,8 +23,8 @@ Tono de los textos de la interfaz: claro, cercano y profesional, en español de 
 | Token | Color | Uso |
 | --- | --- | --- |
 | `brand-deep` | `#101828` | Identidad, navegación lateral, encabezados, fondo del isotipo |
-| `brand-primary` | `#2563EB` | Color principal de interacción: botones primarios, enlaces, foco, selección |
-| `brand-accent` | `#06B6D4` | Acentos gráficos e indicadores. **No usar para texto sobre fondo blanco** (contraste insuficiente) |
+| `brand-primary` | `#7C3AED` | Color principal de interacción: botones primarios, enlaces, foco, selección |
+| `brand-accent` | `#A78BFA` | Acentos e indicadores sobre `brand-deep`. **No usar para texto sobre fondo blanco** (contraste insuficiente) |
 | `white` | `#FFFFFF` | Fondo de superficies y tarjetas |
 | `surface` | `#F1F5F9` | Fondo general de la aplicación, filas alternas |
 | `text-strong` | `#334155` | Texto secundario y etiquetas |
@@ -43,6 +43,11 @@ Tono de los textos de la interfaz: claro, cercano y profesional, en español de 
 Definir los tonos exactos de los colores semánticos en la propuesta visual, cumpliendo contraste WCAG AA para texto (4,5:1) sobre los fondos donde se usen.
 
 Evitar: gradientes excesivos (el único gradiente permitido es el del isotipo), colores demasiado saturados, interfaces recargadas, decoración que dificulte la operación diaria.
+
+**Cambio de azul a morado (2026-11-28):** el usuario entregó el logotipo definitivo, morado
+(`#8B5CF6` y `#C4B5FD`), y delegó la decisión. El sistema pasa a morado; los botones usan `#7C3AED`
+para que el texto blanco cumpla contraste (5,7:1). Donde este documento hable de azul y cian, manda
+esta nota.
 
 ## 4. Tipografía
 
@@ -63,6 +68,11 @@ Archivos oficiales en `brand/` (proporcionados por el dueño del producto; **no 
 | `corexa-logo-vertical.svg` | Logotipo vertical (pantalla de carga, documentos, redes) |
 | `corexa-logo-monocromatico.svg` | Una sola tinta (impresión, sellos, fondos donde el color no funciona) |
 | `corexa-isotipo.svg` | Isotipo solo: favicon, íconos PWA, avatar, espacios reducidos |
+
+**Estado (2026-11-28):** del usuario llegó `corexa-logo-horizontal-oscuro.svg` (texto claro). Con su
+autorización se derivaron `corexa-logo-horizontal.svg` (solo cambia el color del texto a `#101828`) y
+`corexa-isotipo.svg` (el símbolo sin cambios sobre un cuadrado `brand-deep`). Faltan el vertical y el
+monocromático. La descripción del isotipo de abajo es anterior al logotipo entregado.
 
 Concepto del isotipo: una "C" trazada como arco continuo que envuelve un **núcleo** (el "core" del negocio), con un nodo de conexión en su extremo, sobre un cuadrado redondeado azul profundo. El gradiente azul → cian representa integración y tecnología. Se lee bien desde 16 px.
 

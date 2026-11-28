@@ -27,7 +27,7 @@ function Barras({ meses }: Readonly<{ meses: Finanzas['meses'] }>) {
           <div key={m.mes} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
             <span className="cifras text-xs text-text-strong">{pesosCortos(m.monto)}</span>
             <div
-              className={`w-full rounded-t-lg ${i === meses.length - 1 ? 'bg-brand-primary' : 'bg-blue-200'}`}
+              className={`w-full rounded-t-lg ${i === meses.length - 1 ? 'bg-brand-primary' : 'bg-violet-200'}`}
               style={{ height: `${Math.round((m.monto / maximo) * 85)}%` }}
             />
           </div>
