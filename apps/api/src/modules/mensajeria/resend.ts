@@ -17,6 +17,7 @@ const PIE_HTML =
   '<p style="color:#64748b;font-size:12px">COREXA Gym, un producto de <a href="https://devquad.cl">DevQuad</a></p>';
 /** Otra petición con la misma clave de idempotencia sigue en curso. */
 const EN_CURSO = 'concurrent_idempotent_requests';
+const SIN_CUPO = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded']);
 
 /**
  * Correo por la API HTTP de Resend (Render bloquea SMTP). La cabecera Idempotency-Key
@@ -107,6 +108,7 @@ export class ResendCorreo implements CanalCorreo {
       error: `Resend respondió ${estado}${detalle}`,
       reintentable: esEstadoTransitorio(estado) || codigo === EN_CURSO,
       ...(incierto ? { incierto } : {}),
+      ...(codigo !== null && SIN_CUPO.has(codigo) ? { sinCupo: true } : {}),
     };
   }
 }

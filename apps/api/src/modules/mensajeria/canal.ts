@@ -20,6 +20,8 @@ export interface EnvioFallido {
   reintentable: boolean;
   /** El mensaje pudo haber llegado (sin respuesta, 5xx). Ausente: es seguro que no salió. */
   incierto?: boolean;
+  /** Se agotó el cupo del proveedor: no tiene sentido seguir intentando hoy. */
+  sinCupo?: boolean;
 }
 
 export type ResultadoEnvio = { ok: true; proveedorId: string } | EnvioFallido;

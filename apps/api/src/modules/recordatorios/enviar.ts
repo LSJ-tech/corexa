@@ -54,8 +54,14 @@ export type MotivoOmision =
   | 'ya no corresponde'
   | 'pago anulado';
 
-/** `sin_cambios`: la fila no estaba para enviar (otro la tomó, ya terminó o aún no toca). */
-export type ResultadoRecordatorio = 'enviado' | 'fallido' | 'omitido' | 'sin_cambios';
+/**
+ * `sin_cambios`: la fila no estaba para enviar (otro la tomó, ya terminó o aún no toca).
+ * `sin_cupo`: el proveedor no acepta más por ahora; queda pendiente sin gastar el intento.
+ */
+export type ResultadoRecordatorio = 'enviado' | 'fallido' | 'omitido' | 'sin_cambios' | 'sin_cupo';
+
+/** Un "recibimos tu pago" más viejo que esto ya no se envía. */
+const PLAZO_AVISO_DE_PAGO_MS = 72 * 60 * 60_000;
 
 export type Reloj = () => Date;
 
@@ -146,6 +152,7 @@ async function prepararVariables(
   if (!gimnasio.activo || !socio.activo || membresia.estado !== 'activa') return noCorresponde;
 
   if (fila.tipo === 'pago_recibido') {
+    if (ahora.getTime() - fila.creadoEn.getTime() > PLAZO_AVISO_DE_PAGO_MS) return noCorresponde;
     const pagoId = pagoDeLaClave(fila.claveIdempotencia);
     const pago =
       pagoId === null
@@ -312,7 +319,10 @@ async function pasarARespaldo(
 }
 
 /** Envía por el canal preferido y, si falla, por el respaldo autorizado. */
-async function despachar(envio: Envio, tomada: Tomada): Promise<'enviado' | 'fallido'> {
+async function despachar(
+  envio: Envio,
+  tomada: Tomada,
+): Promise<'enviado' | 'fallido' | 'sin_cupo'> {
   const enviarPor = ({ canal, destino }: Destinatario) =>
     llamar(envio.canales[canal], {
       destino,
@@ -335,6 +345,20 @@ async function despachar(envio: Envio, tomada: Tomada): Promise<'enviado' | 'fal
   });
 
   const ahora = envio.reloj();
+  // Sin cupo y sin dudas de que algo haya salido: se devuelve a la fila, como si no se
+  // hubiera intentado, para que salga cuando haya cupo.
+  if (!resultado.ok && resultado.sinCupo === true && !incierto) {
+    const error = resultado.error.slice(0, 300);
+    await enContexto(envio.prisma, contextoDeSistema(tomada.gimnasioId), (tx) =>
+      anotar(tx, tomada, ahora, {
+        estado: 'pendiente',
+        intentos: tomada.intentos - 1,
+        canal: usado.canal,
+        error,
+      }),
+    );
+    return 'sin_cupo';
+  }
   const data = resultado.ok
     ? {
         estado: 'enviado' as const,

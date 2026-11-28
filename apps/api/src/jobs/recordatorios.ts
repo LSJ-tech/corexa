@@ -41,6 +41,8 @@ async function main(): Promise<void> {
       ahora: new Date(),
       bloquear: () => bd.intentarBloqueo(`job:${NOMBRE_JOB}`),
       registrar,
+      // Resend limita las solicitudes por segundo.
+      pausar: () => new Promise((listo) => setTimeout(listo, 500)),
     });
     if (estado === 'fallida') process.exitCode = 1;
   } finally {

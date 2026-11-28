@@ -306,6 +306,19 @@ Se ejecuta una vez y termina (código 1 si hubo fallas internas). Solo envía en
 - Las mismas variables que `corexa-api`, con los mismos valores: `DATABASE_MIGRATION_URL`, `DATABASE_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS`, `APP_URL`, `CORREO_MODO`, `CORREO_REMITENTE`, `RESEND_API_KEY`, `CORREO_SOLO_A` y `WHATSAPP_MODO` (y las de WhatsApp cuando existan). Las que generó Render se copian del servicio, no se generan de nuevo.
 - La tarea no prepara roles ni migra: la API debe haber arrancado antes con la misma versión.
 
+### Encender los avisos en Render (cuando los servicios estén en plan pago)
+
+Agregar a `render.yaml` un Cron Job (se cobra aparte) con las mismas variables de `corexa-api`:
+
+- Programación: `0 11-15 * * *` (UTC; el job solo envía entre 09:00 y 20:59 de Chile).
+- Build: el mismo de `corexa-api`.
+- Comando: `node apps/api/dist/jobs/recordatorios.js`, con `DATABASE_URL` del rol de la aplicación
+  (revisar `apps/api/scripts/render/arrancar.sh`, que la deriva al arrancar la API).
+
+Antes de encenderlo, confirmar `CORREO_MODO=real` y probar con un gimnasio de prueba: el primer día
+envía los avisos que correspondan a todos los socios que autorizaron correo. Si se agota el cupo
+diario de Resend, la tarea se detiene y los pendientes salen en la siguiente ejecución con cupo.
+
 ### Configurar Resend (correo)
 
 1. En [Resend](https://resend.com), verificar el dominio del remitente (`devquad.cl` ya está verificado) y crear una clave de API solo de envío.

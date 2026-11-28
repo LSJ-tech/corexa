@@ -48,9 +48,11 @@ export interface OpcionesJob {
   /** Bloqueo contra ejecuciones simultáneas; null si ya lo tiene otra. */
   bloquear: () => Promise<LiberarBloqueo | null>;
   registrar?: Registrar;
+  /** Espera entre un envío y el siguiente, para respetar el límite del proveedor. */
+  pausar?: () => Promise<void>;
 }
 
-type Contexto = OpcionesJob & { reloj: Reloj };
+type Contexto = OpcionesJob & { reloj: Reloj; cupo: { agotado: boolean } };
 
 async function procesarGimnasio(
   contexto: Contexto,
@@ -70,8 +72,14 @@ async function procesarGimnasio(
     try {
       const resultado = await enviarRecordatorio({ prisma, canales, ahora: momento, reloj }, fila);
       if (resultado === 'sin_cambios') return true;
+      if (resultado === 'sin_cupo') {
+        contexto.cupo.agotado = true;
+        registrar?.({ evento: 'sin_cupo', gimnasioId });
+        return false;
+      }
       resumen[`${resultado}s`] += 1;
       registrar?.({ evento: 'recordatorio', gimnasioId, recordatorioId: fila.id, resultado });
+      if (resultado !== 'omitido') await contexto.pausar?.();
     } catch (error) {
       // Un aviso con problemas no detiene a los demás.
       resumen.errores += 1;
@@ -90,6 +98,7 @@ async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> 
   const gimnasios = await gimnasiosParaJob(contexto.prisma);
   resumen.gimnasios = gimnasios.length;
   await enSerie(gimnasios, async ({ id }) => {
+    if (contexto.cupo.agotado) return false;
     if (!enVentanaDeEnvio(contexto.reloj())) {
       contexto.registrar?.({ evento: 'ventana_cerrada' });
       return false;
@@ -143,9 +152,14 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
   const liberar = await opciones.bloquear();
   if (liberar === null) return cerrar('bloqueada');
   try {
+    // Con el bloqueo tomado, otra ejecución "en curso" es de un proceso que murió.
+    await prisma.ejecucionJob.updateMany({
+      where: { nombre: NOMBRE_JOB, estado: 'en_curso', id: { not: id } },
+      data: { estado: 'fallida', terminadoEn: reloj() },
+    });
     if (!enVentanaDeEnvio(reloj())) return await cerrar('fuera_de_ventana');
     try {
-      await recorrer({ ...opciones, reloj }, resumen);
+      await recorrer({ ...opciones, reloj, cupo: { agotado: false } }, resumen);
     } catch (error) {
       resumen.errores += 1;
       registrar?.({ evento: 'error_job', error: tipoDeError(error) });
