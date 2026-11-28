@@ -16,19 +16,19 @@ import {
  * (docs/superpowers/specs/2026-11-27-sprint-2-politicas.md, sección 2).
  */
 
-/** Encabezados de la plantilla, en el orden del sprint. */
+/** Encabezados de la plantilla: quién es, contacto, plan y lo que autoriza. */
 export const COLUMNAS_IMPORTACION = [
   'RUT',
   'Nombre',
   'Apellido',
+  'Sexo',
   'Teléfono',
   'Correo',
   'Plan',
   'Fecha de vencimiento',
+  'Activo',
   'Acepta WhatsApp',
   'Acepta correo',
-  'Activo',
-  'Sexo',
 ] as const;
 
 /** Columnas que una planilla puede no traer. */
