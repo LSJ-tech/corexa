@@ -97,6 +97,33 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
   const puedeRecibir = (socio: SocioConCodigo) =>
     socio.activo && socio.aceptaCorreo && socio.email !== null;
 
+  /** Manda el código a cada pendiente, de a uno y espaciado, y audita las cantidades. */
+  async function enviarATodos(
+    quien: { gimnasioId: string; usuarioId: string },
+    contexto: ContextoBD,
+    pendientes: SocioConCodigo[],
+  ): Promise<void> {
+    const pausa = config.NODE_ENV === 'test' ? 0 : PAUSA_ENTRE_ENVIOS_MS;
+    const cuenta = { encolados: pendientes.length, enviados: 0, fallidos: 0 };
+    await enSerie(pendientes, async (socio) => {
+      // La misma clave por código: dos clics seguidos no duplican el correo.
+      const huella = createHash('sha256').update(socio.codigoAcceso).digest('hex');
+      const clave = `qr:${socio.id}:${huella.slice(0, 16)}`;
+      const resultado = await enviarCodigo(contexto, socio, clave).catch(() => 'fallido' as const);
+      if (resultado === 'fallido') cuenta.fallidos += 1;
+      else if (resultado !== 'no_permitido') cuenta.enviados += 1;
+      await new Promise((listo) => setTimeout(listo, pausa));
+      return true;
+    });
+    await enContexto(prisma, contexto, (tx) =>
+      auditar(tx, quien, ACCIONES_AUDITORIA.ASISTENCIA_ENVIO_MASIVO, {
+        entidad: 'gimnasio',
+        entidadId: quien.gimnasioId,
+        datos: cuenta,
+      }),
+    );
+  }
+
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const registrar = requierePermiso('asistencia.registrar');
@@ -192,31 +219,8 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
             orderBy: { id: 'asc' },
           }),
         );
-        const pausa = config.NODE_ENV === 'test' ? 0 : PAUSA_ENTRE_ENVIOS_MS;
-
         segundoPlano.lanzar(
-          async () => {
-            const cuenta = { encolados: pendientes.length, enviados: 0, fallidos: 0 };
-            await enSerie(pendientes, async (socio) => {
-              // La misma clave por código: dos clics seguidos no duplican el correo.
-              const huella = createHash('sha256').update(socio.codigoAcceso).digest('hex');
-              const clave = `qr:${socio.id}:${huella.slice(0, 16)}`;
-              const resultado = await enviarCodigo(contexto, socio, clave).catch(
-                () => 'fallido' as const,
-              );
-              if (resultado === 'fallido') cuenta.fallidos += 1;
-              else if (resultado !== 'no_permitido') cuenta.enviados += 1;
-              await new Promise((listo) => setTimeout(listo, pausa));
-              return true;
-            });
-            await enContexto(prisma, contexto, (tx) =>
-              auditar(tx, { gimnasioId, usuarioId }, ACCIONES_AUDITORIA.ASISTENCIA_ENVIO_MASIVO, {
-                entidad: 'gimnasio',
-                entidadId: gimnasioId,
-                datos: cuenta,
-              }),
-            );
-          },
+          () => enviarATodos({ gimnasioId, usuarioId }, contexto, pendientes),
           (error) => {
             request.log.warn({ error }, 'falló el envío de códigos QR');
           },

@@ -1,5 +1,5 @@
 {
-  "extends": "@corexa/config-typescript/nextjs.json",
+  "extends": "../../packages/config-typescript/nextjs.json",
   "compilerOptions": {
     "types": ["node"],
     "paths": {

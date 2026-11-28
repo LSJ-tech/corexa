@@ -115,10 +115,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
         </header>
 
         {usuario.soporte && (
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-2 bg-estado-por-vencer-fondo px-4 py-2 text-sm font-semibold text-estado-por-vencer lg:px-8 print:hidden"
-          >
+          <output className="flex flex-wrap items-center justify-between gap-2 bg-estado-por-vencer-fondo px-4 py-2 text-sm font-semibold text-estado-por-vencer lg:px-8 print:hidden">
             <span>Estás en {usuario.gimnasio?.nombre} como soporte</span>
             <button
               type="button"
@@ -132,7 +129,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
             >
               Salir
             </button>
-          </div>
+          </output>
         )}
 
         <InstalarApp />

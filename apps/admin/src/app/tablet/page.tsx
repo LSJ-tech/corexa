@@ -124,9 +124,7 @@ export default function PaginaTablet() {
           <div
             className={`absolute inset-0 flex items-center justify-center rounded-tarjeta p-6 ${COLORES[estado.respuesta.tono]}`}
           >
-            <p role="status" className="text-3xl font-bold sm:text-4xl">
-              {estado.respuesta.mensaje}
-            </p>
+            <output className="text-3xl font-bold sm:text-4xl">{estado.respuesta.mensaje}</output>
           </div>
         )}
       </div>
@@ -134,9 +132,7 @@ export default function PaginaTablet() {
         <p className="text-2xl font-semibold">Muestra tu código QR a la cámara</p>
       )}
       {estado.tipo !== 'listo' && estado.tipo !== 'resultado' && (
-        <p role="status" className="max-w-md text-2xl font-semibold">
-          {MENSAJES[estado.tipo]}
-        </p>
+        <output className="block max-w-md text-2xl font-semibold">{MENSAJES[estado.tipo]}</output>
       )}
     </main>
   );

@@ -20,6 +20,12 @@ import { useConsulta } from '@/lib/usar-consulta';
 
 const lista = z.object({ dispositivos: z.array(esquemaDispositivo) });
 
+function textoDeEnvio(encolados: number): string {
+  if (encolados === 0) return 'Todos los socios con correo ya recibieron su código.';
+  const socios = encolados === 1 ? 'socio' : 'socios';
+  return `Estamos enviando el código a ${String(encolados)} ${socios}.`;
+}
+
 const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString('es-CL', { timeZone: 'America/Santiago', hour12: false });
 
@@ -78,11 +84,7 @@ export function Tablets() {
         metodo: 'POST',
         esquema: esquemaCodigosEncolados,
       });
-      avisar(
-        encolados === 0
-          ? 'Todos los socios con correo ya recibieron su código.'
-          : `Estamos enviando el código a ${String(encolados)} ${encolados === 1 ? 'socio' : 'socios'}.`,
-      );
+      avisar(textoDeEnvio(encolados));
     } catch (error_) {
       avisar(erroresDeApi(error_).general ?? 'No se pudo enviar.', 'error');
     } finally {

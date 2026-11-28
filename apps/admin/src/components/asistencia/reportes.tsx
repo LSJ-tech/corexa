@@ -39,12 +39,13 @@ function Barras({
       </Tarjeta>
     );
   }
+  const valores = datos.map((d) => [d.etiqueta, d.valor].join(': ')).join('; ');
   return (
     <Tarjeta className="min-w-0">
       <h2 className="mb-3 text-base font-bold">{titulo}</h2>
       <div
         role="img"
-        aria-label={`${titulo}. ${datos.map((d) => `${d.etiqueta}: ${String(d.valor)}`).join('; ')}`}
+        aria-label={`${titulo}. ${valores}`}
         className="flex h-40 items-end gap-0.5 border-b border-borde"
       >
         {datos.map((d) => (

@@ -126,13 +126,14 @@ function FormularioPago({
     // Sin la duración no se ve el nuevo vencimiento: no se confirma a ciegas.
     if (enCurso.current || duracionDias === undefined) return;
     setGeneral(null);
+    claveEnvio.current ??= crypto.randomUUID();
     const resultado = validar(esquemaRegistrarPago, {
       monto: parsearPesos(monto) ?? Number.NaN,
       medio,
       fechaPago,
       referencia: referencia.trim() === '' ? null : referencia,
       confirmarPagoRepetido,
-      claveEnvio: (claveEnvio.current ??= crypto.randomUUID()),
+      claveEnvio: claveEnvio.current,
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
