@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MarcaCorexa } from '@/components/marca';
+import { MenuLateral } from '@/components/menu-lateral';
 import { Esqueleto } from '@/components/ui/estados';
 import { MENU } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
@@ -43,28 +44,14 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
     .map((item) => item.ruta)
     .filter((destino) => ruta === destino || (destino !== '/' && ruta.startsWith(`${destino}/`)))
     .sort((a, b) => b.length - a.length);
-  const activo = (destino: string) => destino === rutaActiva;
-
   const menu = (
-    <nav aria-label="Principal" className="flex flex-col gap-1">
-      {items.map((item) => (
-        <Link
-          key={item.ruta}
-          href={item.ruta}
-          aria-current={activo(item.ruta) ? 'page' : undefined}
-          onClick={() => {
-            setMenuAbierto(false);
-          }}
-          className={`flex min-h-11 items-center rounded-control px-3 text-sm font-medium transition-colors ${
-            activo(item.ruta)
-              ? 'bg-white/10 text-white'
-              : 'text-menu-atenuado hover:bg-white/5 hover:text-white'
-          }`}
-        >
-          {item.texto}
-        </Link>
-      ))}
-    </nav>
+    <MenuLateral
+      items={items}
+      rutaActiva={rutaActiva}
+      alElegir={() => {
+        setMenuAbierto(false);
+      }}
+    />
   );
 
   const pie = (
@@ -88,7 +75,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       {/* Menú lateral fijo en escritorio */}
-      <aside className="hidden bg-brand-deep px-4 py-6 lg:flex lg:min-h-dvh lg:flex-col lg:gap-8">
+      <aside className="hidden bg-brand-deep px-4 py-6 lg:flex lg:min-h-dvh lg:flex-col lg:gap-6">
         <Link href="/" className="px-3 text-xl">
           <MarcaCorexa producto oscuro />
         </Link>
@@ -142,7 +129,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
               setMenuAbierto(false);
             }}
           />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col gap-8 bg-brand-deep px-4 py-6 shadow-flotante">
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col gap-6 overflow-y-auto bg-brand-deep px-4 py-6 shadow-flotante">
             <span className="px-3 text-xl">
               <MarcaCorexa producto oscuro />
             </span>

@@ -216,9 +216,30 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
 
 // --- Dashboard --------------------------------------------------------------
 
+const cantidadYMonto = { socios: z.number(), monto: z.number() };
+
+/** Dinero del gimnasio: solo para quien puede ver reportes (admin). */
+const esquemaFinanzas = z.object({
+  ingresosMes: z.number(),
+  ingresosMismoPeriodoAnterior: z.number(),
+  /** En %, con un decimal; null si el período anterior no tuvo ingresos. */
+  variacion: z.number().nullable(),
+  /** Últimos 6 meses, del más antiguo al actual. `mes` es el día 1 de cada mes. */
+  meses: z.array(z.object({ mes: z.string(), monto: z.number() })),
+  porMedio: z.object({
+    efectivo: z.number(),
+    transferencia: z.number(),
+    tarjeta: z.number(),
+    link: z.number(),
+  }),
+});
+
+/** Fórmulas en docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md. */
 export const esquemaResumenDashboard = z.object({
+  hoy: z.string(),
   sociosActivos: z.number(),
   sociosInactivos: z.number(),
+  sociosNuevosMes: z.number(),
   porEstado: z.object({
     al_dia: z.number(),
     por_vencer: z.number(),
@@ -227,6 +248,21 @@ export const esquemaResumenDashboard = z.object({
     congelado: z.number(),
     sin_membresia: z.number(),
   }),
+  renovacionesPendientes: z.object(cantidadYMonto),
+  vencenEnSieteDias: z.object({
+    ...cantidadYMonto,
+    proximos: z.array(
+      z.object({
+        socioId: z.string(),
+        nombre: z.string(),
+        plan: z.string(),
+        precio: z.number(),
+        vencimiento: z.string(),
+      }),
+    ),
+  }),
+  alertas: z.object({ morososAntiguos: z.number(), avisosFallidos: z.number() }),
+  finanzas: esquemaFinanzas.nullable(),
 });
 
 // --- Morosos ----------------------------------------------------------------

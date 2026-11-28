@@ -5,7 +5,6 @@ import {
   esquemaFiltrosSocios,
   esquemaListaSocios,
   esquemaParamId,
-  esquemaResumenDashboard,
   esquemaSocioDetalle,
   fechaADate,
   sumarDias,
@@ -21,7 +20,7 @@ import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
-import { contarPorEstado, listarSocios } from './consultas.js';
+import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 
 const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
@@ -226,22 +225,6 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
       },
     );
 
-    listo();
-  };
-}
-
-/** Dashboard: socios activos por estado de cobranza, calculado desde datos reales. */
-export function rutasDashboard(prisma: ClienteBD) {
-  return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
-    const app = instancia.withTypeProvider<ProveedorZod>();
-    app.get(
-      '/',
-      {
-        preHandler: requierePermiso('socios.gestionar'),
-        schema: { response: { 200: esquemaResumenDashboard } },
-      },
-      async (request) => enContexto(prisma, contextoDe(identidadDe(request)), contarPorEstado),
-    );
     listo();
   };
 }

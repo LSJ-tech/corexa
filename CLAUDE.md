@@ -2,6 +2,8 @@
 
 > Este archivo contiene las reglas que aplican a TODAS las sesiones de desarrollo.
 > El alcance de cada sprint está en `docs/sprints/`. Claude Code solo puede modificar la sección **"Estado del proyecto"** al final de este archivo; cualquier cambio a las reglas requiere aprobación explícita.
+>
+> **Documento rector (desde 2026-11-27, decisión del usuario):** `docs/actualizacion.md` (transformación a ERP SaaS comercial) es la regla del proyecto. Donde contradiga a este archivo, manda ese documento, con dos excepciones: las reglas de seguridad y aislamiento (§6, §7, §11) se mantienen, y la política de deuda (§9) sigue vigente hasta diseñar un registro de cuotas que respalde "pagos pendientes" o "deuda acumulada". La auditoría inicial está en `docs/auditoria-2026-11-27.md`.
 
 ---
 
@@ -390,9 +392,9 @@ Que el frontend muestre datos al hacer clic no significa que esté terminado.
 
 ---
 
-## 19. Fuera del MVP
+## 19. Alcance (actualizado el 2026-11-27)
 
-No construir todavía (pero no bloquear su incorporación futura): caja, ventas, gastos, contabilidad, inventario, QR, control de acceso, reservas, clases, portal de socios, app de socios, links de pago, chatbot, integraciones bancarias, gestión avanzada de staff, multi-sucursal, registro contable de cuotas, pagos parciales, flujo de congelamiento, analítica avanzada, inteligencia artificial, facturación de la suscripción SaaS.
+La lista anterior de "fuera del MVP" quedó reemplazada por `docs/actualizacion.md`: caja, asistencia, control de acceso y QR, clases y reservas, multisucursal, roles nuevos, congelamiento, retención, reportes y suscripciones SaaS entran al roadmap por fases. Cada módulo nuevo se diseña antes de implementarlo (Opus) y se aprueba con el usuario. Siguen fuera hasta nueva decisión: cobros reales de la suscripción, integraciones bancarias, inventario y contabilidad completa.
 
 ---
 
@@ -526,6 +528,9 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 - **SonarCloud (2026-11-27):** se resolvieron los 53 avisos de calidad (30fc42c) sin cambiar comportamiento. Convención: los recorridos que deben ir de a uno usan `enSerie` (`apps/api/src/lib/serie.ts`), no `await` dentro de un ciclo. Los avisos se pueden leer con el secreto `SONAR_TOKEN` de GitHub Actions desde una rama temporal.
 - **Alta y baja de gimnasios (2026-11-27, pedido del usuario):** el administrador nuevo recibe la contraseña temporal por correo (se sigue mostrando al superadmin). El superadmin puede eliminar un gimnasio sin socios, mediante `eliminar_gimnasio_vacio()` (SECURITY DEFINER; la aplicación sigue sin permiso de DELETE). Para ello `auditoria` dejó de tener llaves foráneas a gimnasios y usuarios: se conserva íntegra, con los ids como referencia histórica. El usuario descartó el borrado de socios. Los usuarios staff nuevos no reciben correo.
 - **Bienvenida al socio (2026-11-27, aprobada por el usuario):** correo al inscribir a mano a quien aceptó correo; no al importar. No es un aviso de cobranza: no se registra en `recordatorios` ni usa las plantillas de §13, y no se reintenta.
+- **Transformación a ERP SaaS (2026-11-27):** el usuario adoptó `docs/actualizacion.md` como regla del proyecto. Fase 1 (auditoría) hecha: `docs/auditoria-2026-11-27.md`. Pendiente de la reunión con el dueño de Cosmos (2026-11-28): si habrá varias sucursales (cambio de arquitectura que debe decidirse antes de asistencia, caja y reportes), y si se pasa la base a un plan de pago con respaldos.
+- **Etapa 1 de la transformación (2026-11-27), parte sin dependencia de la reunión:** el panel envía cabeceras de seguridad (CSP `frame-ancestors`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`; sin `script-src`, que requiere nonces) y `pnpm dev` ya no arranca `apps/socios`. Pendientes de la etapa: base con respaldos (decisión del usuario) y verificar qué IP ve la API detrás del proxy.
+- **Dashboard ejecutivo (2026-11-27, boceto aprobado):** indicadores y gráfico con datos reales, fórmulas en `docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md`; el dinero ingresado solo lo envía la API a quien tiene `reportes.ver`. Menú agrupado con iconos. Falta la asistencia (módulo no construido). Decisiones del implementador (el usuario delegó): renovaciones pendientes visibles también para staff (ya las ve por socio); "registrados este mes" incluye importados; sin pagos se muestra un mensaje en vez del gráfico.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.

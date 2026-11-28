@@ -8,6 +8,11 @@ test('el admin entra, crea un plan, registra un socio y lo encuentra por RUT', a
 
   await entrarComoAdmin(page);
   await expect(page.getByText('Socios activos', { exact: true })).toBeVisible();
+  // El admin ve el dinero: indicador, gráfico y pagos por medio.
+  await expect(
+    page.getByRole('heading', { name: 'Ingresos de los últimos 6 meses' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: /por medio$/ })).toBeVisible();
   await expect(page.getByText('Gimnasio Cosmos ·')).toBeVisible();
 
   // Crear plan

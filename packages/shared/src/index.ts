@@ -8,6 +8,7 @@ export * from './esquemas/importaciones.js';
 export * from './esquemas/pagos.js';
 export * from './fechas.js';
 export * from './moneda.js';
+export * from './periodos.js';
 export * from './pagos.js';
 export * from './permisos.js';
 export * from './plantillas.js';

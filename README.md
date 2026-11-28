@@ -13,9 +13,11 @@ docker compose up -d   # PostgreSQL
 pnpm dev               # API + panel
 ```
 
+La app móvil de socios todavía es un esqueleto y no arranca con `pnpm dev`. Cuando se necesite: `pnpm --filter @corexa/socios dev`.
+
 Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contraseña de `SEED_PASSWORD` de tu `.env`. Desde el panel puedes:
 
-- **Dashboard:** ver cuántos socios están al día, por vencer, vencidos, morosos o congelados.
+- **Resumen del gimnasio:** indicadores (ingresos del mes frente al mismo período anterior, socios activos y registrados, renovaciones pendientes y vencimientos en 7 días), estado de cobranza, próximos vencimientos y alertas. El dinero ingresado, el gráfico de 6 meses y los pagos por medio solo los ve el administrador. Fórmulas en [docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md](docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md).
 - **Socios:** buscar por nombre, RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
 - **Pagos:** en la ficha del socio, registrar un pago, ver el historial y (admin) anular el último.
 - **Morosos:** quién pasó los días de gracia, cuánto lleva, la renovación pendiente y el último aviso.

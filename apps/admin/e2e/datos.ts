@@ -26,7 +26,7 @@ export async function entrar(
 
 export async function entrarComoAdmin(page: Page): Promise<void> {
   await entrar(page, ADMIN_COSMOS);
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resumen del gimnasio' })).toBeVisible();
 }
 
 /** En celular el menú está cerrado: primero se abre. */
