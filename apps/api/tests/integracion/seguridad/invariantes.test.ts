@@ -78,7 +78,9 @@ describe('estructura de seguridad', () => {
 
     expect(tablas.map((t) => t.tabla).sort()).toEqual(
       [
+        'asistencias',
         'auditoria',
+        'dispositivos_asistencia',
         'importaciones',
         'membresias',
         'pagos',
@@ -113,7 +115,7 @@ describe('estructura de seguridad', () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND a.attname = 'gimnasio_id' AND NOT a.attisdropped`;
-    expect(columnas).toHaveLength(8);
+    expect(columnas).toHaveLength(10);
     expect(columnas.filter((c) => c.puede).map((c) => c.tabla)).toEqual([]);
   });
 

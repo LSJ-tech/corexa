@@ -14,6 +14,10 @@ const TABLA: Record<Permiso, { admin: boolean; staff: boolean }> = {
   'importaciones.ejecutar': { admin: true, staff: false },
   'reportes.ver': { admin: true, staff: false },
   'configuracion.gestionar': { admin: true, staff: false },
+  // Diseño de asistencia (2026-11-28), §4.7.
+  'asistencia.registrar': { admin: true, staff: true },
+  'asistencia.ver': { admin: true, staff: true },
+  'asistencia.dispositivos': { admin: true, staff: false },
 };
 
 describe('permisos', () => {

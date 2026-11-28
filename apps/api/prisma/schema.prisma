@@ -104,6 +104,8 @@ model Gimnasio {
   pagos         Pago[]
   importaciones Importacion[]
   recordatorios Recordatorio[]
+  dispositivos  DispositivoAsistencia[]
+  asistencias   Asistencia[]
 
   @@map("gimnasios")
 }
@@ -124,13 +126,16 @@ model Usuario {
   creadoEn            DateTime   @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn       DateTime   @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
-  gimnasio           Gimnasio?           @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  sesiones           Sesion[]
-  tokensRecuperacion TokenRecuperacion[]
-  membresiasCreadas  Membresia[]
-  pagosRegistrados   Pago[]        @relation("PagoRegistradoPor")
-  pagosAnulados      Pago[]        @relation("PagoAnuladoPor")
-  importaciones      Importacion[]
+  gimnasio               Gimnasio?               @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sesiones               Sesion[]
+  tokensRecuperacion     TokenRecuperacion[]
+  membresiasCreadas      Membresia[]
+  pagosRegistrados       Pago[]                  @relation("PagoRegistradoPor")
+  pagosAnulados          Pago[]                  @relation("PagoAnuladoPor")
+  importaciones          Importacion[]
+  dispositivosCreados    DispositivoAsistencia[] @relation("DispositivoCreadoPor")
+  dispositivosRevocados  DispositivoAsistencia[] @relation("DispositivoRevocadoPor")
+  asistenciasRegistradas Asistencia[]
 
   @@index([gimnasioId])
   @@map("usuarios")
@@ -196,24 +201,29 @@ model Plan {
 
 /// RUT normalizado ("12345678-5") y teléfono en E.164 ("+56912345678").
 model Socio {
-  id               String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gimnasioId       String    @map("gimnasio_id") @db.Uuid
-  rut              String    @db.VarChar(10)
-  nombre           String    @db.VarChar(80)
-  apellido         String    @db.VarChar(80)
-  telefono         String    @db.VarChar(16)
-  email            String?   @db.VarChar(254)
-  fechaNacimiento  DateTime? @map("fecha_nacimiento") @db.Date
-  aceptaWhatsapp   Boolean   @default(false) @map("acepta_whatsapp")
-  aceptaWhatsappEn DateTime? @map("acepta_whatsapp_en") @db.Timestamptz(6)
-  aceptaCorreo     Boolean   @default(false) @map("acepta_correo")
-  aceptaCorreoEn   DateTime? @map("acepta_correo_en") @db.Timestamptz(6)
-  activo           Boolean   @default(true)
-  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
-  actualizadoEn    DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+  id                    String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId            String    @map("gimnasio_id") @db.Uuid
+  rut                   String    @db.VarChar(10)
+  nombre                String    @db.VarChar(80)
+  apellido              String    @db.VarChar(80)
+  telefono              String    @db.VarChar(16)
+  email                 String?   @db.VarChar(254)
+  fechaNacimiento       DateTime? @map("fecha_nacimiento") @db.Date
+  aceptaWhatsapp        Boolean   @default(false) @map("acepta_whatsapp")
+  aceptaWhatsappEn      DateTime? @map("acepta_whatsapp_en") @db.Timestamptz(6)
+  aceptaCorreo          Boolean   @default(false) @map("acepta_correo")
+  aceptaCorreoEn        DateTime? @map("acepta_correo_en") @db.Timestamptz(6)
+  activo                Boolean   @default(true)
+  creadoEn              DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn         DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+  /// Contenido secreto del QR del socio; se genera en la base y se puede regenerar.
+  codigoAcceso          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_acceso") @db.VarChar(22)
+  codigoAccesoCreadoEn  DateTime  @default(now()) @map("codigo_acceso_creado_en") @db.Timestamptz(6)
+  codigoAccesoEnviadoEn DateTime? @map("codigo_acceso_enviado_en") @db.Timestamptz(6)
 
-  gimnasio   Gimnasio    @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  membresias Membresia[]
+  gimnasio    Gimnasio     @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresias  Membresia[]
+  asistencias Asistencia[]
 
   @@unique([gimnasioId, rut])
   @@unique([gimnasioId, id])
@@ -234,17 +244,65 @@ model Membresia {
   creadoEn      DateTime        @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn DateTime        @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
-  gimnasio  Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  socio     Socio    @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
-  plan      Plan     @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
-  creadoPor Usuario  @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  pagos     Pago[]
+  gimnasio      Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  socio         Socio          @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan          Plan           @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor     Usuario        @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  pagos         Pago[]
   recordatorios Recordatorio[]
+  asistencias   Asistencia[]
 
   @@unique([gimnasioId, id])
   @@index([gimnasioId, vencimiento])
   @@index([socioId])
   @@map("membresias")
+}
+
+/// Tablet de entrada. No se borra: se revoca. Del token solo se guarda el hash.
+model DispositivoAsistencia {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String    @map("gimnasio_id") @db.Uuid
+  nombre        String    @db.VarChar(60)
+  tokenHash     String    @unique @map("token_hash") @db.Char(64)
+  creadoPorId   String    @map("creado_por") @db.Uuid
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  ultimoUsoEn   DateTime? @map("ultimo_uso_en") @db.Timestamptz(6)
+  revocadoEn    DateTime? @map("revocado_en") @db.Timestamptz(6)
+  revocadoPorId String?   @map("revocado_por") @db.Uuid
+
+  gimnasio    Gimnasio     @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor   Usuario      @relation("DispositivoCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revocadoPor Usuario?     @relation("DispositivoRevocadoPor", fields: [revocadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  asistencias Asistencia[]
+
+  @@unique([gimnasioId, id])
+  @@map("dispositivos_asistencia")
+}
+
+/// Un ingreso. La aplicación solo inserta y lee. `fecha` es el día en Chile.
+model Asistencia {
+  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId      String   @map("gimnasio_id") @db.Uuid
+  socioId         String   @map("socio_id") @db.Uuid
+  membresiaId     String?  @map("membresia_id") @db.Uuid
+  registradoEn    DateTime @map("registrado_en") @db.Timestamptz(6)
+  fecha           DateTime @db.Date
+  origen          String   @db.VarChar(10)
+  dispositivoId   String?  @map("dispositivo_id") @db.Uuid
+  registradoPorId String?  @map("registrado_por") @db.Uuid
+  estadoCobranza  String   @map("estado_cobranza") @db.VarChar(12)
+  alerta          String?  @db.VarChar(12)
+  creadoEn        DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  gimnasio      Gimnasio               @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  socio         Socio                  @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  membresia     Membresia?             @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  dispositivo   DispositivoAsistencia? @relation(fields: [gimnasioId, dispositivoId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  registradoPor Usuario?               @relation(fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, fecha])
+  @@index([gimnasioId, socioId, registradoEn(sort: Desc)])
+  @@map("asistencias")
 }
 
 /// Inmutable: la aplicación solo puede insertar y leer (permisos en SQL).

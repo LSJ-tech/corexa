@@ -22,6 +22,11 @@ export const PERMISOS = {
   'importaciones.ejecutar': ['admin'],
   'reportes.ver': ['admin'],
   'configuracion.gestionar': ['admin'],
+  /** Registrar a mano un ingreso, y ver o cambiar el QR de un socio. */
+  'asistencia.registrar': ['admin', 'staff'],
+  'asistencia.ver': ['admin', 'staff'],
+  /** Activar y desactivar tablets de entrada, y enviar los QR a todos. */
+  'asistencia.dispositivos': ['admin'],
 } as const satisfies Record<string, readonly Rol[]>;
 
 export type Permiso = keyof typeof PERMISOS;
