@@ -17,6 +17,7 @@ import {
   pedir,
   renovarSesion,
 } from './api';
+import './instalacion';
 
 type EstadoSesion = 'cargando' | 'anonimo' | 'autenticado';
 

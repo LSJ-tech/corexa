@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { InstalarApp } from '@/components/instalar-app';
 import { MarcaCorexa } from '@/components/marca';
 import { MenuLateral } from '@/components/menu-lateral';
 import { Esqueleto } from '@/components/ui/estados';
@@ -133,6 +134,8 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
             </button>
           </div>
         )}
+
+        <InstalarApp />
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
           {children}
