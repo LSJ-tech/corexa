@@ -18,6 +18,8 @@ export const esquemaRegistrarPago = z.strictObject({
     .default(null),
   /** Registrar aunque el socio ya tenga un pago válido con la misma fecha. */
   confirmarPagoRepetido: z.boolean().default(false),
+  /** Identifica un envío del formulario: reenviarlo no registra otro pago. */
+  claveEnvio: z.uuid({ error: 'Identificador inválido.' }).optional(),
 });
 
 export const esquemaAnularPago = z.strictObject({

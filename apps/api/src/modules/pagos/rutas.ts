@@ -8,8 +8,8 @@ import {
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { enContexto, type ClienteBD } from '../../lib/db/index.js';
-import { prohibido } from '../../lib/errores.js';
+import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
+import { conflicto, prohibido } from '../../lib/errores.js';
 import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
@@ -17,7 +17,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import { detalleExistente } from '../socios/detalle.js';
-import { anularPago, historialDeSocio, registrarPago } from './servicio.js';
+import { anularPago, historialDeSocio, MENSAJE_CLAVE_USADA, registrarPago } from './servicio.js';
 
 /**
  * Pagos: registrar y ver el historial (admin y staff), anular (solo admin). Un pago
@@ -49,7 +49,8 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
         schema: {
           params: esquemaParamId,
           body: esquemaRegistrarPago,
-          response: { 201: respuestaPago },
+          // 200: el envío ya estaba registrado.
+          response: { 200: respuestaPago, 201: respuestaPago },
         },
       },
       async (request, reply) => {
@@ -69,7 +70,12 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
             });
             return { ...registrado, socio: await detalleExistente(tx, socioId) };
           },
-        );
+        ).catch((error: unknown) => {
+          // La misma clave llegó a la vez para otro socio: la base solo deja una.
+          if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_CLAVE_USADA);
+          throw error;
+        });
+        if (avisoId === null) return reply.status(200).send(resultado);
         // Ya confirmado: el envío no demora la respuesta ni puede hacerla fallar.
         segundoPlano.lanzar(
           () =>

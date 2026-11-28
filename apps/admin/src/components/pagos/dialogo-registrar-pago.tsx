@@ -92,12 +92,15 @@ function FormularioPago({
   const [avisoRepetido, setAvisoRepetido] = useState<string | null>(null);
   // La API no es idempotente: un doble envío confirmado registraría dos pagos.
   const enCurso = useRef(false);
+  // Identifica estos datos ante la API: si el envío llega dos veces, hay un solo pago.
+  const claveEnvio = useRef<string | null>(null);
   // Cuenta los cambios de datos, para no ofrecer confirmar algo distinto de lo enviado.
   const edicion = useRef(0);
 
   /** Cambiar un dato del pago anula la confirmación pendiente. */
   function cambiar(fijar: (valor: string) => void, valor: string) {
     edicion.current += 1;
+    claveEnvio.current = null;
     setAvisoRepetido(null);
     fijar(valor);
   }
@@ -127,6 +130,7 @@ function FormularioPago({
       fechaPago,
       referencia: referencia.trim() === '' ? null : referencia,
       confirmarPagoRepetido,
+      claveEnvio: (claveEnvio.current ??= crypto.randomUUID()),
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);

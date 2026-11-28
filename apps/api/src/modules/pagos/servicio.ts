@@ -64,10 +64,40 @@ interface MembresiaBloqueada {
   vencimiento: Date;
 }
 
+export const MENSAJE_CLAVE_USADA =
+  'Este envío ya se había usado con otros datos. Revisa el historial de pagos.';
+
+/**
+ * El pago que ya se registró con esta clave, o null. Va después del bloqueo de la
+ * membresía: de dos envíos simultáneos, el segundo ya ve al primero.
+ */
+async function pagoYaEnviado(
+  tx: ClienteTx,
+  p: { socioId: string; datos: DatosRegistrarPago },
+): Promise<Pago | null> {
+  const { claveEnvio, monto, medio, fechaPago, referencia } = p.datos;
+  if (claveEnvio === undefined) return null;
+  const fila = await tx.pago.findFirst({
+    where: { claveEnvio },
+    include: { ...incluirRegistrador, membresia: { select: { socioId: true } } },
+  });
+  if (fila === null) return null;
+  const pago = aPago(fila);
+  const mismo =
+    fila.membresia.socioId === p.socioId &&
+    pago.monto === monto &&
+    pago.medio === medio &&
+    pago.fechaPago === fechaPago &&
+    pago.referencia === referencia;
+  if (!mismo) throw conflicto(MENSAJE_CLAVE_USADA);
+  if (pago.anulado) throw conflicto('Ese pago ya se registró y después se anuló.');
+  return pago;
+}
+
 export async function registrarPago(
   tx: ClienteTx,
   p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
-): Promise<{ pago: Pago; avisoId: string }> {
+): Promise<{ pago: Pago; avisoId: string | null }> {
   // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
   const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
     SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento
@@ -80,8 +110,12 @@ export async function registrarPago(
     throw conflicto('Este socio no tiene un plan vigente al que sumar el pago');
   }
 
+  // Un reenvío del mismo formulario no registra otro pago ni vuelve a avisar.
+  const enviado = await pagoYaEnviado(tx, p);
+  if (enviado !== null) return { pago: enviado, avisoId: null };
+
   const ultimo = await ultimoPagoValido(tx, membresia.id);
-  const { fechaPago, monto, medio, referencia, confirmarPagoRepetido } = p.datos;
+  const { fechaPago, monto, medio, referencia, confirmarPagoRepetido, claveEnvio } = p.datos;
   const mensaje = validarFechaPago({
     fechaPago,
     hoy: hoyEnChile(),
@@ -129,6 +163,7 @@ export async function registrarPago(
       registradoPorId: p.usuarioId,
       vencimientoAnterior: membresia.vencimiento,
       vencimientoNuevo: fechaADate(nuevo),
+      claveEnvio: claveEnvio ?? null,
     },
     include: incluirRegistrador,
   });

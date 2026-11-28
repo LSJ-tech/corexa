@@ -245,7 +245,7 @@ export default function PaginaGimnasios() {
                   {gimnasio.diasGracia} días
                 </span>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 {!gimnasio.activo && <EtiquetaEstado estado="inactivo" />}
                 <Boton
                   variante="secundario"

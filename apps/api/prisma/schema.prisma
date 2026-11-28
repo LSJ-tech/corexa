@@ -281,12 +281,14 @@ model Pago {
   anuladoPorId        String?   @map("anulado_por") @db.Uuid
   anuladoEn           DateTime? @map("anulado_en") @db.Timestamptz(6)
   creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  claveEnvio          String?   @map("clave_envio") @db.Uuid
 
   gimnasio      Gimnasio  @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membresia     Membresia @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   registradoPor Usuario   @relation("PagoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   anuladoPor    Usuario?  @relation("PagoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  @@unique([gimnasioId, claveEnvio])
   @@index([gimnasioId, membresiaId, id])
   @@map("pagos")
 }

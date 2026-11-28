@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
   CODIGOS_ERROR,
@@ -129,6 +130,54 @@ async function pagoCreado(socioId: string, extra: Record<string, unknown> = {}) 
 
 const mensajeDe = (respuesta: Awaited<ReturnType<typeof pedir>>) =>
   respuesta.json<{ error: { mensaje: string } }>().error.mensaje;
+
+describe('reenvío del mismo pago (claveEnvio)', () => {
+  const cuantos = (membresiaId: string) => migrador.prisma.pago.count({ where: { membresiaId } });
+
+  it('responde 200 con el pago ya registrado, sin extender otra vez ni avisar de nuevo', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    const claveEnvio = randomUUID();
+    const primero = await pagar(socioId, { claveEnvio });
+    const segundo = await pagar(socioId, { claveEnvio });
+
+    expect([primero.statusCode, segundo.statusCode]).toEqual([201, 200]);
+    expect(segundo.json<{ pago: Pago }>().pago.id).toBe(primero.json<{ pago: Pago }>().pago.id);
+    expect(await cuantos(membresiaId)).toBe(1);
+    expect(await vencimientoDe(membresiaId)).toBe(dia(40));
+    expect(await migrador.prisma.recordatorio.count({ where: { membresiaId } })).toBe(1);
+  });
+
+  it('dos envíos simultáneos con la misma clave registran un solo pago', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    const claveEnvio = randomUUID();
+    const respuestas = await Promise.all([
+      pagar(socioId, { claveEnvio }),
+      pagar(socioId, { claveEnvio }),
+    ]);
+    expect(respuestas.map((r) => r.statusCode).sort()).toEqual([200, 201]);
+    expect(await cuantos(membresiaId)).toBe(1);
+  });
+
+  it('con la misma clave y otros datos, otro socio o un pago anulado responde 409', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    const otro = await socioQueVenceEn(10);
+    const claveEnvio = randomUUID();
+    const { pago } = await pagoCreado(socioId, { claveEnvio });
+
+    expect((await pagar(socioId, { claveEnvio, monto: 1_000 })).statusCode).toBe(409);
+    expect((await pagar(otro.socioId, { claveEnvio })).statusCode).toBe(409);
+    expect((await anular(pago.id)).statusCode).toBe(200);
+    expect((await pagar(socioId, { claveEnvio })).statusCode).toBe(409);
+    expect(await cuantos(membresiaId)).toBe(1);
+    expect(await cuantos(otro.membresiaId)).toBe(0);
+  });
+
+  it('dos claves distintas siguen pidiendo confirmar el pago repetido', async () => {
+    const { socioId } = await socioQueVenceEn(10);
+    await pagoCreado(socioId, { claveEnvio: randomUUID() });
+    expect((await pagar(socioId, { claveEnvio: randomUUID() })).statusCode).toBe(409);
+  });
+});
 
 describe('registrar un pago', () => {
   it.each([

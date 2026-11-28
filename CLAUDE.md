@@ -531,6 +531,12 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 - **Transformación a ERP SaaS (2026-11-27):** el usuario adoptó `docs/actualizacion.md` como regla del proyecto. Fase 1 (auditoría) hecha: `docs/auditoria-2026-11-27.md`. Pendiente de la reunión con el dueño de Cosmos (2026-11-28): si habrá varias sucursales (cambio de arquitectura que debe decidirse antes de asistencia, caja y reportes), y si se pasa la base a un plan de pago con respaldos.
 - **Etapa 1 de la transformación (2026-11-27), parte sin dependencia de la reunión:** el panel envía cabeceras de seguridad (CSP `frame-ancestors`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`; sin `script-src`, que requiere nonces) y `pnpm dev` ya no arranca `apps/socios`. Pendientes de la etapa: base con respaldos (decisión del usuario) y verificar qué IP ve la API detrás del proxy.
 - **Dashboard ejecutivo (2026-11-27, boceto aprobado):** indicadores y gráfico con datos reales, fórmulas en `docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md`; el dinero ingresado solo lo envía la API a quien tiene `reportes.ver`. Menú agrupado con iconos. Falta la asistencia (módulo no construido). Decisiones del implementador (el usuario delegó): renovaciones pendientes visibles también para staff (ya las ve por socio); "registrados este mes" incluye importados; sin pagos se muestra un mensaje en vez del gráfico.
+- **Mejoras cortas (2026-11-28, aprobadas por el usuario):** diseño en `docs/superpowers/specs/2026-11-28-mejoras-cortas.md`. El usuario autorizó commit y push de cada una.
+  - Descarga de socios y pagos en Excel (permiso `reportes.ver`), auditada solo con cantidades.
+  - El superadmin edita nombre, teléfono y RUT del gimnasio, y nombre y correo del administrador. Si cambia el correo se reemplaza la contraseña, se cierran las sesiones y se envía la bienvenida.
+  - Pagos idempotentes con `claveEnvio` (columna `pagos.clave_envio`, única por gimnasio): el reenvío responde 200 con el mismo pago. La clave es opcional en la API.
+  - Verificado en local: lint, typecheck, 408 tests unitarios, 347 de integración, 11 E2E y `db:drift` sin diferencias.
+  - Sin hacer: logotipo (faltan los SVG en `brand/`).
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.
@@ -538,10 +544,8 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Búsqueda de socios sin distinguir tildes (extensión `unaccent` o una columna normalizada).
   - Duración máxima absoluta de una familia de sesiones (hoy el refresh dura 7 días sin uso, sin tope total).
   - Íconos de la PWA y logotipo en el panel cuando lleguen los SVG oficiales.
-  - Editar los datos de un gimnasio (nombre, teléfono, RUT) por el superadmin, y el nombre y correo de su administrador, con auditoría. Hoy solo se puede activar o desactivar el gimnasio. Lo pidió el usuario el 2026-11-27, al crear el primer gimnasio en la demo.
   - Asistente digital para el dueño: primero un resumen del día sin IA; después, preguntas en lenguaje natural con IA. Pedido por el usuario el 2026-11-27. Fuera del MVP (§19).
   - Probar la importación con el Excel real de Cosmos, porque puede chocar con los límites: fila 20.000, columna 100 y 10 MB descomprimidos (valen para todas las hojas y para rangos con formato), y celdas de hasta 1.000 caracteres (solo en las filas que se leen, las de la primera hoja).
-  - Idempotencia real en el registro de pagos (el aviso de pago con la misma fecha cubre el reenvío, pero dos llamadas confirmadas crean dos pagos).
   - Trigger en la base que impida revertir una anulación (hoy lo impide solo la API).
   - Activar el Cron Job de recordatorios (plan de pago de Render).
   - Verificar en Meta el estado de las plantillas antes de enviar y probar la integración real de WhatsApp.
