@@ -252,6 +252,9 @@ export const esquemaCongelar = z.strictObject({
   motivo: texto(1, 120, 'El motivo'),
 });
 
+/** Plan para un socio que no tiene ninguno vigente. */
+export const esquemaAsignarPlan = z.strictObject({ planId: id, inicio: esquemaFecha });
+
 // --- Dashboard --------------------------------------------------------------
 
 const cantidadYMonto = { socios: z.number(), monto: z.number() };

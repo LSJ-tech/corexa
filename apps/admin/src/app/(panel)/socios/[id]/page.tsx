@@ -25,6 +25,7 @@ import {
 } from '@/components/pagos/dialogo-registrar-pago';
 import { HistorialDePagos } from '@/components/pagos/historial-pagos';
 import { useAvisos } from '@/components/ui/avisos';
+import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
 import { Congelamiento } from '@/components/socios/congelamiento';
@@ -199,7 +200,16 @@ export default function DetalleSocio() {
                   )}
                 </div>
                 {socio.membresia === null ? (
-                  <p className="text-text-strong">Este socio no tiene una membresía vigente.</p>
+                  <>
+                    <p className="text-text-strong">Este socio no tiene una membresía vigente.</p>
+                    <AsignarPlan
+                      socioId={id}
+                      alAsignar={(alDia) => {
+                        versionFicha.current += 1;
+                        setActualizado(alDia);
+                      }}
+                    />
+                  </>
                 ) : (
                   <dl className="grid grid-cols-2 gap-4">
                     <Dato etiqueta="Plan">{socio.membresia.plan.nombre}</Dato>

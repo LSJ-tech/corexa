@@ -12,6 +12,7 @@ export const ENCABEZADOS = [
   'Fecha de vencimiento',
   'Acepta WhatsApp',
   'Acepta correo',
+  'Activo',
 ];
 
 export type Celda = string | number | boolean | Date | null;

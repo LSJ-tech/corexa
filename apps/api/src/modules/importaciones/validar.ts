@@ -25,7 +25,11 @@ export const COLUMNAS_IMPORTACION = [
   'Fecha de vencimiento',
   'Acepta WhatsApp',
   'Acepta correo',
+  'Activo',
 ] as const;
+
+/** Columnas que una planilla puede no traer. */
+const OPCIONALES: ReadonlySet<string> = new Set(['Activo']);
 
 export const MAX_BYTES_IMPORTACION = 2 * 1024 * 1024;
 export const MAX_FILAS_IMPORTACION = 2000;
@@ -122,7 +126,9 @@ function ubicarColumnas(
     if (posiciones.has(columna)) return mal(`La columna "${titulo}" está repetida.`);
     posiciones.set(columna, indice);
   }
-  const falta = COLUMNAS_IMPORTACION.find((columna) => !posiciones.has(columna));
+  const falta = COLUMNAS_IMPORTACION.find(
+    (columna) => !posiciones.has(columna) && !OPCIONALES.has(columna),
+  );
   return falta === undefined ? bien(posiciones) : mal(`Falta la columna "${falta}".`);
 }
 
@@ -179,6 +185,15 @@ function leerVencimiento(celda: unknown): Leido<FechaISO> {
   return fecha === null ? mal('Ingresa una fecha válida, por ejemplo 31-12-2026.') : bien(fecha);
 }
 
+/** Vacío o sin la columna cuenta como activo. */
+function leerActivo(celda: unknown): Leido<boolean> {
+  if (estaVacia(celda)) return bien(true);
+  if (typeof celda === 'boolean') return bien(celda);
+  const texto = typeof celda === 'string' ? simplificar(celda) : '';
+  if (texto === 'si') return bien(true);
+  return texto === 'no' ? bien(false) : mal('Escribe "Sí" o "No" (o deja la celda vacía).');
+}
+
 /** Vacío cuenta como "No": el consentimiento nunca se presume. */
 function leerConsentimiento(celda: unknown): Leido<boolean> {
   if (estaVacia(celda)) return bien(false);
@@ -219,11 +234,14 @@ function leerFila(
   const email = sinCorreo
     ? null
     : anotar('Correo', leerConEsquema(celda('Correo'), esquemaEmail, 'Ingresa un correo válido.'));
-  const plan = anotar('Plan', leerPlan(celda('Plan'), planes));
-  const vencimiento = anotar(
-    'Fecha de vencimiento',
-    leerVencimiento(celda('Fecha de vencimiento')),
-  );
+  const activo = anotar('Activo', leerActivo(celda('Activo')));
+  // Un inactivo puede venir sin plan ni fecha (los dos); si trae uno, se exige el otro.
+  const sinPlan =
+    activo === false && estaVacia(celda('Plan')) && estaVacia(celda('Fecha de vencimiento'));
+  const plan = sinPlan ? null : anotar('Plan', leerPlan(celda('Plan'), planes));
+  const vencimiento = sinPlan
+    ? null
+    : anotar('Fecha de vencimiento', leerVencimiento(celda('Fecha de vencimiento')));
   const aceptaWhatsapp = anotar('Acepta WhatsApp', leerConsentimiento(celda('Acepta WhatsApp')));
   if (aceptaWhatsapp === true && telefono !== null && !esCelular(telefono)) {
     errores.push({
@@ -245,8 +263,8 @@ function leerFila(
     nombre !== null &&
     apellido !== null &&
     telefono !== null &&
-    plan !== null &&
-    vencimiento !== null &&
+    activo !== null &&
+    (sinPlan || (plan !== null && vencimiento !== null)) &&
     aceptaWhatsapp !== null &&
     aceptaCorreo !== null;
 
@@ -261,9 +279,10 @@ function leerFila(
           apellido,
           telefono,
           email,
-          planId: plan.id,
-          plan: plan.nombre,
+          planId: plan?.id ?? null,
+          plan: plan?.nombre ?? null,
           vencimiento,
+          activo,
           aceptaWhatsapp,
           aceptaCorreo,
         }

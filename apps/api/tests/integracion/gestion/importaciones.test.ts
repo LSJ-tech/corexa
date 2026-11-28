@@ -617,3 +617,32 @@ describe('permisos y aislamiento', () => {
     expect((await sociosDe(a.id)).map((s) => s.rut)).toEqual([rut]);
   });
 });
+
+describe('importar socios inactivos', () => {
+  it('quedan inactivos, con su plan si lo traen o sin plan si no', async () => {
+    const g = await nuevoGimnasio();
+    const archivo = await excel(
+      fila(g.plan.nombre, { Nombre: 'Activa' }),
+      fila(g.plan.nombre, { Nombre: 'Antigua', Activo: 'No' }),
+      fila(g.plan.nombre, {
+        Nombre: 'Olvidada',
+        Activo: 'No',
+        Plan: null,
+        'Fecha de vencimiento': null,
+      }),
+    );
+    const respuesta = await importar(g.tokenAdmin, { archivo }, revision(3));
+    expect(respuesta.statusCode).toBe(201);
+
+    const socios = await migrador.prisma.socio.findMany({
+      where: { gimnasioId: g.id },
+      include: { membresias: true },
+      orderBy: { nombre: 'asc' },
+    });
+    expect(socios.map((s) => [s.nombre, s.activo, s.membresias.length])).toEqual([
+      ['Activa', true, 1],
+      ['Antigua', false, 1],
+      ['Olvidada', false, 0],
+    ]);
+  });
+});

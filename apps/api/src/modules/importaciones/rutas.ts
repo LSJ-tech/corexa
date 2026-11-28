@@ -145,23 +145,27 @@ async function crearSocios(
       aceptaWhatsappEn: fila.aceptaWhatsapp ? ahora : null,
       aceptaCorreo: fila.aceptaCorreo,
       aceptaCorreoEn: fila.aceptaCorreo ? ahora : null,
+      activo: fila.activo,
     })),
     select: { id: true, rut: true },
   });
   const idPorRut = new Map(creados.map((socio) => [socio.rut, socio.id]));
 
   await tx.membresia.createMany({
-    data: filas.map((fila) => {
+    // Un inactivo sin plan queda solo como socio.
+    data: filas.flatMap((fila) => {
+      const { planId } = fila;
+      if (planId === null) return [];
       const socioId = idPorRut.get(fila.rut);
-      const duracion = duraciones.get(fila.planId);
-      const vencimiento = parsearFechaISO(fila.vencimiento);
+      const duracion = duraciones.get(planId);
+      const vencimiento = fila.vencimiento === null ? null : parsearFechaISO(fila.vencimiento);
       if (socioId === undefined || duracion === undefined || vencimiento === null) {
         throw new Error('La fila validada no calza con lo guardado.');
       }
       return {
         gimnasioId,
         socioId,
-        planId: fila.planId,
+        planId,
         creadoPorId: usuarioId,
         inicio: fechaADate(sumarDias(vencimiento, -duracion)),
         vencimiento: fechaADate(vencimiento),

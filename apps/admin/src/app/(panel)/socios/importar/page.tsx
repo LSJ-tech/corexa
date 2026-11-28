@@ -45,6 +45,15 @@ function textoResumen({ resumen, errorArchivo }: VistaPreviaImportacion): string
   return `Archivo revisado: ${resumen.validas} se importarán, ${resumen.errores} con errores y ${resumen.existentes} ya existen.`;
 }
 
+/** Cuántos quedarán activos e inactivos, antes de confirmar. */
+function notaDeValidas(validas: FilaRevisada[]): string {
+  const inactivos = validas.filter((f) => f.datos?.activo === false).length;
+  const reparto = `${validas.length - inactivos} activos y ${inactivos} inactivos.`;
+  return validas.length > MAX_VALIDAS_VISIBLES
+    ? `${reparto} Mostrando las primeras ${MAX_VALIDAS_VISIBLES} de ${validas.length}.`
+    : reparto;
+}
+
 function datosDeFila({ datos }: FilaRevisada): string {
   if (datos === null) return '';
   return `${datos.nombre} ${datos.apellido} · ${formatearRut(datos.rut)}`;
@@ -92,13 +101,7 @@ function Grupos({ filas }: Readonly<{ filas: FilaRevisada[] }>) {
           </li>
         ))}
       </Grupo>
-      <Grupo
-        titulo="Se importarán"
-        total={validas.length}
-        {...(validas.length > MAX_VALIDAS_VISIBLES
-          ? { nota: `Mostrando las primeras ${MAX_VALIDAS_VISIBLES} de ${validas.length}.` }
-          : {})}
-      >
+      <Grupo titulo="Se importarán" total={validas.length} nota={notaDeValidas(validas)}>
         {validas.slice(0, MAX_VALIDAS_VISIBLES).map((fila) => (
           <li key={fila.fila} className="py-2">
             <p className="cifras break-words font-medium text-text-titulo">
@@ -106,7 +109,10 @@ function Grupos({ filas }: Readonly<{ filas: FilaRevisada[] }>) {
             </p>
             {fila.datos !== null && (
               <p className="cifras text-text-muted">
-                {fila.datos.plan} · vence {formatearFecha(fila.datos.vencimiento as FechaISO)}
+                {fila.datos.plan === null || fila.datos.vencimiento === null
+                  ? 'Sin plan'
+                  : `${fila.datos.plan} · vence ${formatearFecha(fila.datos.vencimiento as FechaISO)}`}
+                {!fila.datos.activo && ' · Inactivo'}
               </p>
             )}
           </li>

@@ -40,7 +40,7 @@ const primera = (cambios: Record<string, Celda> = {}) => {
 };
 
 describe('límites y columnas', () => {
-  it('usa los límites aprobados y las 9 columnas del sprint en orden', () => {
+  it('usa los límites aprobados y las columnas de la plantilla en orden', () => {
     expect(MAX_BYTES_IMPORTACION).toBe(2 * 1024 * 1024);
     expect(MAX_FILAS_IMPORTACION).toBe(2000);
     expect([...COLUMNAS_IMPORTACION]).toEqual(ENCABEZADOS);
@@ -62,6 +62,7 @@ describe('una fila válida', () => {
         planId: 'plan-mensual',
         plan: 'Plan Mensual',
         vencimiento: '2026-12-31',
+        activo: true,
         aceptaWhatsapp: true,
         aceptaCorreo: false,
       },
@@ -102,6 +103,44 @@ describe('una fila válida', () => {
     ['texto con barras', '5/1/2026'],
   ])('lee la fecha desde %s, aunque esté en el pasado', (_caso, valor) => {
     expect(primera({ 'Fecha de vencimiento': valor }).datos?.vencimiento).toBe('2026-01-05');
+  });
+});
+
+describe('socios activos e inactivos', () => {
+  it.each([
+    ['Sí', true],
+    ['', true],
+    ['No', false],
+    [false, false],
+  ])('lee Activo %j', (valor, esperado) => {
+    expect(primera({ Activo: valor }).datos?.activo).toBe(esperado);
+  });
+
+  it('un inactivo puede venir sin plan ni fecha', () => {
+    const revisada = primera({ Activo: 'No', Plan: null, 'Fecha de vencimiento': null });
+    expect(revisada.errores).toEqual([]);
+    expect(revisada.datos).toMatchObject({ activo: false, planId: null, vencimiento: null });
+  });
+
+  it('si trae solo el plan o solo la fecha, o un activo sin ellos, es un error', () => {
+    const columnas = (cambios: Record<string, Celda>) =>
+      primera(cambios).errores.map((error) => error.columna);
+    expect(columnas({ Activo: 'No', Plan: null })).toEqual(['Plan']);
+    expect(columnas({ Activo: 'No', 'Fecha de vencimiento': null })).toEqual([
+      'Fecha de vencimiento',
+    ]);
+    expect(columnas({ Plan: null, 'Fecha de vencimiento': null })).toEqual([
+      'Plan',
+      'Fecha de vencimiento',
+    ]);
+    expect(columnas({ Activo: 'quizás' })).toEqual(['Activo']);
+  });
+
+  it('una planilla sin la columna Activo sigue sirviendo', () => {
+    const sin = ENCABEZADOS.slice(0, -1);
+    const resultado = validarImportacion([sin, fila().slice(0, -1)], contexto);
+    expect(resultado.errorArchivo).toBeNull();
+    expect(resultado.filas[0]?.datos?.activo).toBe(true);
   });
 });
 

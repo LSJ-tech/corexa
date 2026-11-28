@@ -13,9 +13,11 @@ const datosFila = z.object({
   apellido: z.string(),
   telefono: z.string(),
   email: z.string().nullable(),
-  planId: z.string(),
-  plan: z.string(),
-  vencimiento: z.string(),
+  /** Nulos solo en un socio inactivo importado sin plan. */
+  planId: z.string().nullable(),
+  plan: z.string().nullable(),
+  vencimiento: z.string().nullable(),
+  activo: z.boolean(),
   aceptaWhatsapp: z.boolean(),
   aceptaCorreo: z.boolean(),
 });
