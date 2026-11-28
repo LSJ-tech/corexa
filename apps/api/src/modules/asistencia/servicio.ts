@@ -1,0 +1,141 @@
+import {
+  alertaDeIngreso,
+  dateAFecha,
+  fechaADate,
+  hoyEnChile,
+  MINUTOS_ANTIRREBOTE,
+  primerDiaDelMes,
+  sumarMeses,
+  type Asistencia,
+  type EstadoCobranza,
+  type HistorialAsistencia,
+  type IngresosDeHoy,
+  type OrigenAsistencia,
+} from '@corexa/shared';
+import type { ClienteTx } from '../../lib/db/index.js';
+import { noEncontrado } from '../../lib/errores.js';
+
+/**
+ * Registro y consulta de ingresos. Todo corre dentro de una transacción con contexto:
+ * RLS limita cada consulta al gimnasio.
+ */
+
+interface FilaAsistencia {
+  id: string;
+  registradoEn: Date;
+  fecha: Date;
+  origen: string;
+  estadoCobranza: string;
+  alerta: string | null;
+}
+
+function aAsistencia(fila: FilaAsistencia): Asistencia {
+  return {
+    id: fila.id,
+    registradoEn: fila.registradoEn.toISOString(),
+    fecha: dateAFecha(fila.fecha),
+    origen: fila.origen as Asistencia['origen'],
+    estadoCobranza: fila.estadoCobranza as Asistencia['estadoCobranza'],
+    alerta: fila.alerta as Asistencia['alerta'],
+  };
+}
+
+export interface DatosIngreso {
+  gimnasioId: string;
+  socioId: string;
+  origen: OrigenAsistencia;
+  /** Solo con origen "tablet". */
+  dispositivoId?: string;
+  /** Solo con origen "recepcion". */
+  usuarioId?: string;
+  ahora: Date;
+}
+
+/**
+ * Registra el ingreso, salvo que el socio ya tenga uno hace menos de 10 minutos. El
+ * bloqueo por socio hace que de dos lecturas simultáneas la segunda vea a la primera.
+ * Quien llama decide qué hacer con un socio inactivo.
+ */
+export async function registrarIngreso(
+  tx: ClienteTx,
+  p: DatosIngreso,
+): Promise<{ asistencia: Asistencia; repetido: boolean }> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${p.socioId}, 0))`;
+
+  const socio = await tx.socio.findUnique({ where: { id: p.socioId }, select: { activo: true } });
+  if (socio === null) throw noEncontrado('No encontramos ese socio.');
+
+  const limite = new Date(p.ahora.getTime() - MINUTOS_ANTIRREBOTE * 60_000);
+  const reciente = await tx.asistencia.findFirst({
+    where: { socioId: p.socioId, registradoEn: { gt: limite, lte: p.ahora } },
+    orderBy: { registradoEn: 'desc' },
+  });
+  if (reciente !== null) return { asistencia: aAsistencia(reciente), repetido: true };
+
+  const [estado] = await tx.$queryRaw<
+    { membresiaId: string | null; estadoCobranza: EstadoCobranza | null }[]
+  >`SELECT membresia_id::text AS "membresiaId", estado_cobranza AS "estadoCobranza"
+    FROM v_estado_socios WHERE socio_id = ${p.socioId}::uuid`;
+  const estadoCobranza = estado?.estadoCobranza ?? null;
+
+  const creada = await tx.asistencia.create({
+    data: {
+      gimnasioId: p.gimnasioId,
+      socioId: p.socioId,
+      membresiaId: estado?.membresiaId ?? null,
+      registradoEn: p.ahora,
+      fecha: fechaADate(hoyEnChile(p.ahora)),
+      origen: p.origen,
+      dispositivoId: p.dispositivoId ?? null,
+      registradoPorId: p.usuarioId ?? null,
+      estadoCobranza: estadoCobranza ?? 'sin_plan',
+      alerta: alertaDeIngreso({ estadoCobranza, activo: socio.activo }),
+    },
+  });
+  return { asistencia: aAsistencia(creada), repetido: false };
+}
+
+export async function ingresosDeHoy(
+  tx: ClienteTx,
+  p: { soloConAlerta: boolean; ahora: Date },
+): Promise<IngresosDeHoy> {
+  const fecha = hoyEnChile(p.ahora);
+  const filas = await tx.asistencia.findMany({
+    where: { fecha: fechaADate(fecha), ...(p.soloConAlerta ? { alerta: { not: null } } : {}) },
+    orderBy: [{ registradoEn: 'desc' }, { id: 'desc' }],
+    include: { socio: { select: { id: true, nombre: true, apellido: true } } },
+  });
+  return {
+    fecha,
+    ingresos: filas.map((fila) => ({
+      ...aAsistencia(fila),
+      socioId: fila.socio.id,
+      nombre: fila.socio.nombre,
+      apellido: fila.socio.apellido,
+    })),
+  };
+}
+
+export async function historialDeAsistencia(
+  tx: ClienteTx,
+  p: { socioId: string; ahora: Date },
+): Promise<HistorialAsistencia> {
+  const socio = await tx.socio.findUnique({ where: { id: p.socioId }, select: { id: true } });
+  if (socio === null) throw noEncontrado('No encontramos ese socio.');
+
+  const hoy = hoyEnChile(p.ahora);
+  const esteMes = fechaADate(primerDiaDelMes(hoy));
+  const anterior = fechaADate(sumarMeses(hoy, -1));
+  const contar = (fecha: { gte: Date; lt?: Date }) =>
+    tx.asistencia.count({ where: { socioId: p.socioId, fecha } });
+  const ultimos = await tx.asistencia.findMany({
+    where: { socioId: p.socioId },
+    orderBy: { registradoEn: 'desc' },
+    take: 20,
+  });
+  return {
+    esteMes: await contar({ gte: esteMes }),
+    mesAnterior: await contar({ gte: anterior, lt: esteMes }),
+    ultimos: ultimos.map(aAsistencia),
+  };
+}

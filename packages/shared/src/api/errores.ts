@@ -12,6 +12,8 @@ export const CODIGOS_ERROR = {
   CONFLICTO: 'CONFLICTO',
   /** Ya hay un pago con esa fecha: se puede registrar confirmándolo. */
   PAGO_REPETIDO: 'PAGO_REPETIDO',
+  /** El socio está inactivo: se puede registrar su ingreso confirmándolo. */
+  SOCIO_INACTIVO: 'SOCIO_INACTIVO',
   DEMASIADAS_SOLICITUDES: 'DEMASIADAS_SOLICITUDES',
   ERROR_INTERNO: 'ERROR_INTERNO',
 } as const;
