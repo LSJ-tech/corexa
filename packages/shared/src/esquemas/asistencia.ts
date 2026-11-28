@@ -42,6 +42,38 @@ export const esquemaHistorialAsistencia = z.object({
   ultimos: z.array(esquemaAsistencia),
 });
 
+// --- Tablets de entrada -----------------------------------------------------
+
+export const esquemaNuevoDispositivo = z.strictObject({
+  nombre: z
+    .string()
+    .trim()
+    .min(1, { error: 'Ponle un nombre a la tablet.' })
+    .max(60, { error: 'El nombre es demasiado largo.' }),
+});
+
+export const esquemaDispositivo = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  creadoEn: z.string(),
+  ultimoUsoEn: z.string().nullable(),
+  revocadoEn: z.string().nullable(),
+});
+
+export const esquemaEstadoTablet = z.object({ gimnasio: z.string() });
+
+/** El texto completo que leyó la cámara. */
+export const esquemaLecturaQr = z.strictObject({ codigo: z.string().max(200) });
+
+export const esquemaRespuestaTablet = z.object({
+  resultado: z.enum(['registrado', 'no_registrado']),
+  tono: z.enum(['verde', 'ambar', 'gris']),
+  mensaje: z.string(),
+  repetido: z.boolean(),
+});
+
+export type Dispositivo = z.infer<typeof esquemaDispositivo>;
+export type RespuestaTablet = z.infer<typeof esquemaRespuestaTablet>;
 export type Asistencia = z.infer<typeof esquemaAsistencia>;
 export type IngresoRegistrado = z.infer<typeof esquemaIngresoRegistrado>;
 export type IngresosDeHoy = z.infer<typeof esquemaIngresosDeHoy>;

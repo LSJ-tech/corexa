@@ -4,7 +4,7 @@ import type { ClienteTx } from './transaccion.js';
 /**
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
- * tarea de recordatorios, que no tiene usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
+ * tarea de recordatorios y la tablet de entrada, que no tienen usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
  * necesario. Cualquier otra consulta va por `enContexto`.
  */
 
@@ -57,6 +57,17 @@ export async function buscarSesionPorHash(
            gimnasio_id::text AS "gimnasioId", usuario_activo AS "usuarioActivo",
            gimnasio_activo AS "gimnasioActivo"
     FROM auth_sesion_por_hash(${hashRefresh})`;
+  return filas[0] ?? null;
+}
+
+/** La tablet de un token vigente (no revocada y de un gimnasio activo), o null. */
+export async function buscarDispositivoPorHash(
+  prisma: PrismaClient,
+  tokenHash: string,
+): Promise<{ id: string; gimnasioId: string; creadoPorId: string } | null> {
+  const filas = await prisma.$queryRaw<{ id: string; gimnasioId: string; creadoPorId: string }[]>`
+    SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId"
+    FROM dispositivo_por_token(${tokenHash})`;
   return filas[0] ?? null;
 }
 

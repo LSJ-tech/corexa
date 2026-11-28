@@ -24,6 +24,8 @@ export const ACCIONES_AUDITORIA = {
   CONFIGURACION_EDITAR: 'configuracion.editar',
   EXPORTACION_SOCIOS: 'exportacion.socios',
   ASISTENCIA_MANUAL: 'asistencia.registrar_manual',
+  ASISTENCIA_ACTIVAR_TABLET: 'asistencia.activar_tablet',
+  ASISTENCIA_REVOCAR_TABLET: 'asistencia.revocar_tablet',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

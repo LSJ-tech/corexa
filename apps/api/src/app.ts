@@ -9,6 +9,8 @@ import { rutasRecuperacion } from './modules/auth/rutas-recuperacion.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
 import { rutasConfiguracion } from './modules/configuracion/rutas.js';
+import { rutasDispositivos } from './modules/asistencia/dispositivos.js';
+import { rutasTablet } from './modules/asistencia/rutas-tablet.js';
 import { rutasAsistencia } from './modules/asistencia/rutas.js';
 import { rutasExportaciones } from './modules/exportaciones/rutas.js';
 import { rutasGimnasios } from './modules/gimnasios/rutas.js';
@@ -112,6 +114,10 @@ export async function construirApp({
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });
+  await app.register(rutasDispositivos(prisma, opciones.config), {
+    prefix: '/v1/asistencia/dispositivos',
+  });
+  await app.register(rutasTablet(prisma, opciones.config), { prefix: '/v1/asistencia/tablet' });
 
   return app;
 }
