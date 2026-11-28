@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { BotonExportar } from '@/components/socios/boton-exportar';
 import { Boton } from '@/components/ui/boton';
 import { Entrada, Selector } from '@/components/ui/campo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
@@ -98,12 +99,15 @@ function ListaSocios() {
         titulo="Socios"
         descripcion="Busca por nombre, apellido, RUT o teléfono."
         acciones={
-          <Link
-            href="/socios/nuevo"
-            className="inline-flex min-h-11 items-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover"
-          >
-            Nuevo socio
-          </Link>
+          <>
+            <BotonExportar />
+            <Link
+              href="/socios/nuevo"
+              className="inline-flex min-h-11 items-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover"
+            >
+              Nuevo socio
+            </Link>
+          </>
         }
       />
 
