@@ -175,7 +175,8 @@ describe('acceso de soporte', () => {
     const renovada = await refresh(prueba.app, cookieDe(respuesta) ?? '');
     expect(renovada.statusCode).toBe(200);
     expect(renovada.json<RespuestaSesion>().usuario.soporte).toBe(true);
-    expect(await vence()).toBeLessThanOrEqual(limite);
+    // Renovar no mueve el vencimiento.
+    expect(await vence()).toBe(limite);
   });
 
   it('un gimnasio sin socios al que se entró se puede eliminar', async () => {

@@ -147,13 +147,14 @@ export function crearServicioAuth({
       select: { soporteDeId: true },
     });
     if (soporteDeId === null) return normal;
-    const primera = await tx.sesion.findFirst({
+    // Una sesión de soporte ya abierta conserva su vencimiento: renovar no la alarga.
+    const anterior = await tx.sesion.findFirst({
       where: { usuarioId, familiaId },
-      orderBy: { creadoEn: 'asc' },
-      select: { creadoEn: true },
+      orderBy: { expiraEn: 'asc' },
+      select: { expiraEn: true },
     });
-    const inicio = primera?.creadoEn ?? ahora();
-    const limite = new Date(inicio.getTime() + HORAS_DE_SOPORTE * 3_600_000);
+    if (anterior !== null) return anterior.expiraEn;
+    const limite = enSegundos(HORAS_DE_SOPORTE * 3_600);
     return limite < normal ? limite : normal;
   }
 
