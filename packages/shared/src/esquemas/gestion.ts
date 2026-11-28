@@ -234,6 +234,7 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
       estado: z.enum(ESTADOS_MEMBRESIA),
       plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }),
       precioEspecial: z.object({ monto: z.number(), motivo: z.string() }).nullable(),
+      congelamiento: z.object({ desde: z.string(), motivo: z.string() }).nullable(),
     })
     .nullable(),
 });
@@ -244,6 +245,12 @@ export const esquemaPrecioEspecial = z.strictObject({
   motivo: texto(1, 120, 'El motivo'),
 });
 export type DatosPrecioEspecial = z.infer<typeof esquemaPrecioEspecial>;
+
+/** Congelar una membresía desde una fecha (hoy o anterior). */
+export const esquemaCongelar = z.strictObject({
+  desde: esquemaFecha,
+  motivo: texto(1, 120, 'El motivo'),
+});
 
 // --- Dashboard --------------------------------------------------------------
 

@@ -57,7 +57,10 @@ function ultimoPagoValido(tx: ClienteTx, membresiaId: string) {
   });
 }
 
+const MENSAJE_CONGELADA = 'La membresía está congelada. Reactívala antes de continuar.';
+
 interface MembresiaBloqueada {
+  estado: string;
   id: string;
   socioId: string;
   planId: string;
@@ -100,7 +103,8 @@ export async function registrarPago(
 ): Promise<{ pago: Pago; avisoId: string | null }> {
   // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
   const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
-    SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento
+    SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento,
+           estado::text AS "estado"
     FROM membresias
     WHERE socio_id = ${p.socioId}::uuid AND estado <> 'terminada'
     FOR UPDATE`;
@@ -109,6 +113,8 @@ export async function registrarPago(
     if (socio === null) throw noEncontrado('No encontramos ese socio.');
     throw conflicto('Este socio no tiene un plan vigente al que sumar el pago');
   }
+
+  if (membresia.estado === 'congelada') throw conflicto(MENSAJE_CONGELADA);
 
   // Un reenvío del mismo formulario no registra otro pago ni vuelve a avisar.
   const enviado = await pagoYaEnviado(tx, p);
@@ -212,7 +218,7 @@ export async function anularPago(
 ): Promise<{ pago: Pago; socioId: string }> {
   // La membresía de un pago nunca cambia, así que se puede bloquear a partir de él.
   const [membresia] = await tx.$queryRaw<Omit<MembresiaBloqueada, 'planId'>[]>`
-    SELECT id::text AS "id", socio_id::text AS "socioId", vencimiento
+    SELECT id::text AS "id", socio_id::text AS "socioId", vencimiento, estado::text AS "estado"
     FROM membresias
     WHERE id = (SELECT membresia_id FROM pagos WHERE id = ${p.pagoId}::uuid)
     FOR UPDATE`;
@@ -221,6 +227,7 @@ export async function anularPago(
   if (membresia === undefined || pago === null) throw noEncontrado('No encontramos ese pago.');
   // La base no impide volver a escribir un pago anulado: lo impide este control.
   if (pago.anulado) throw conflicto('Este pago ya está anulado');
+  if (membresia.estado === 'congelada') throw conflicto(MENSAJE_CONGELADA);
 
   const ultimo = await ultimoPagoValido(tx, membresia.id);
   if (ultimo !== null && ultimo.id !== pago.id) {

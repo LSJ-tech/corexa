@@ -21,6 +21,7 @@ import { rutasMorosos } from './modules/morosos/rutas.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
 import { rutasPlanes } from './modules/planes/rutas.js';
 import { rutasDashboard } from './modules/dashboard/rutas.js';
+import { rutasCongelamiento } from './modules/socios/congelar.js';
 import { rutasPrecioEspecial } from './modules/socios/precio-especial.js';
 import { rutasSocios } from './modules/socios/rutas.js';
 import { rutasUsuarios } from './modules/usuarios/rutas.js';
@@ -110,6 +111,7 @@ export async function construirApp({
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(rutasSocios(prisma, canales, segundoPlano), { prefix: '/v1/socios' });
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });
+  await app.register(rutasCongelamiento(prisma), { prefix: '/v1/socios' });
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });

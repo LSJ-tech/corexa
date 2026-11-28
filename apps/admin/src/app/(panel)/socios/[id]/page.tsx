@@ -27,6 +27,7 @@ import { HistorialDePagos } from '@/components/pagos/historial-pagos';
 import { useAvisos } from '@/components/ui/avisos';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
+import { Congelamiento } from '@/components/socios/congelamiento';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -148,7 +149,7 @@ export default function DetalleSocio() {
             acciones={
               !editando && (
                 <>
-                  {puedeRegistrar && socio.membresia !== null && (
+                  {puedeRegistrar && socio.membresia?.estado === 'activa' && (
                     <Boton
                       onClick={() => {
                         setRegistrando(true);
@@ -218,6 +219,16 @@ export default function DetalleSocio() {
                 </p>
                 {socio.membresia !== null && (
                   <PrecioEspecial
+                    socioId={id}
+                    membresia={socio.membresia}
+                    alCambiar={(alDia) => {
+                      versionFicha.current += 1;
+                      setActualizado(alDia);
+                    }}
+                  />
+                )}
+                {socio.membresia !== null && (
+                  <Congelamiento
                     socioId={id}
                     membresia={socio.membresia}
                     alCambiar={(alDia) => {

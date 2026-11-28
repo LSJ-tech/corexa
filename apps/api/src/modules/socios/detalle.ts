@@ -40,6 +40,13 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
               membresia.precioEspecial === null || membresia.motivoPrecioEspecial === null
                 ? null
                 : { monto: membresia.precioEspecial, motivo: membresia.motivoPrecioEspecial },
+            congelamiento:
+              membresia.congeladaDesde === null
+                ? null
+                : {
+                    desde: dateAFecha(membresia.congeladaDesde),
+                    motivo: membresia.motivoCongelamiento ?? '',
+                  },
           },
   };
 }

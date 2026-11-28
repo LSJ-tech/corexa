@@ -251,6 +251,8 @@ model Membresia {
   actualizadoEn        DateTime        @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
   precioEspecial       Int?            @map("precio_especial")
   motivoPrecioEspecial String?         @map("motivo_precio_especial") @db.VarChar(120)
+  congeladaDesde       DateTime?       @map("congelada_desde") @db.Date
+  motivoCongelamiento  String?         @map("motivo_congelamiento") @db.VarChar(120)
 
   gimnasio      Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socio         Socio          @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
