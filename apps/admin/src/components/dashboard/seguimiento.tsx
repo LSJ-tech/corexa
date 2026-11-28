@@ -97,10 +97,21 @@ export function ProximosVencimientos({ datos }: Readonly<{ datos: ResumenDashboa
 
 export function Alertas({ datos }: Readonly<{ datos: ResumenDashboard }>) {
   const { morososAntiguos, avisosFallidos } = datos.alertas;
+  const { conDeudaHoy } = datos.asistencia;
   return (
     <Tarjeta>
       <h2 className="mb-3 text-base font-bold">Requiere tu atención</h2>
       <div className="flex flex-col gap-2 text-sm">
+        {conDeudaHoy > 0 && (
+          <Link
+            href="/asistencia?alerta=si"
+            className="rounded-control bg-estado-vencido-fondo p-3 text-estado-vencido"
+          >
+            {conDeudaHoy === 1
+              ? '1 ingreso con deuda hoy'
+              : `${conDeudaHoy} ingresos con deuda hoy`}
+          </Link>
+        )}
         {morososAntiguos > 0 && (
           <Link
             href="/morosos"
@@ -121,7 +132,7 @@ export function Alertas({ datos }: Readonly<{ datos: ResumenDashboard }>) {
               : `${avisosFallidos} avisos no se pudieron enviar esta semana`}
           </Link>
         )}
-        {morososAntiguos === 0 && avisosFallidos === 0 && (
+        {morososAntiguos === 0 && avisosFallidos === 0 && conDeudaHoy === 0 && (
           <p className="text-text-strong">Nada pendiente por ahora.</p>
         )}
       </div>

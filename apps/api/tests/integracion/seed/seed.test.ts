@@ -146,7 +146,7 @@ describe('seed de desarrollo', () => {
     expect(huella(despues)).toEqual(huella(antes));
   }, 120_000);
 
-  it('se puede volver a sembrar después de registrar pagos e importaciones', async () => {
+  it('se puede volver a sembrar después de registrar pagos, importaciones e ingresos', async () => {
     const gimnasioIds = GIMNASIOS.map((g) => g.id);
     for (const gimnasio of GIMNASIOS) {
       const membresia = await migrador.prisma.membresia.findFirstOrThrow({
@@ -179,6 +179,25 @@ describe('seed de desarrollo', () => {
           creadoPorId: gimnasio.admin.id,
         },
       });
+      const tablet = await migrador.prisma.dispositivoAsistencia.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          nombre: 'Entrada',
+          tokenHash: gimnasio.id.replaceAll('-', '').repeat(2),
+          creadoPorId: gimnasio.admin.id,
+        },
+      });
+      await migrador.prisma.asistencia.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          socioId: membresia.socioId,
+          registradoEn: new Date(),
+          fecha: membresia.inicio,
+          origen: 'tablet',
+          dispositivoId: tablet.id,
+          estadoCobranza: 'al_dia',
+        },
+      });
     }
 
     await expect(sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY })).resolves.toEqual(
@@ -188,6 +207,7 @@ describe('seed de desarrollo', () => {
     const deLosGimnasios = { where: { gimnasioId: { in: gimnasioIds } } };
     await expect(migrador.prisma.pago.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.importacion.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.asistencia.count(deLosGimnasios)).resolves.toBe(0);
   }, 120_000);
 
   it('los datos del seed quedan aislados por gimnasio (RLS)', async () => {

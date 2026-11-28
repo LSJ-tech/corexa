@@ -30,6 +30,14 @@ export const MENU: readonly ItemMenu[] = [
     visible: (rol) => tienePermiso(rol, 'socios.gestionar'),
   },
   {
+    ruta: '/asistencia',
+    texto: 'Asistencia',
+    grupo: 'General',
+    icono:
+      'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M3 10h18M8 2v4M16 2v4M9 15l2 2 4-4',
+    visible: (rol) => tienePermiso(rol, 'asistencia.ver'),
+  },
+  {
     ruta: '/socios/importar',
     texto: 'Importar socios',
     grupo: 'General',

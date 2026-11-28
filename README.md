@@ -332,6 +332,29 @@ La clave nunca va al repositorio, a un chat ni a un log.
 
 Al inscribir un socio a mano que **aceptó correo**, recibe un mensaje con el nombre del gimnasio, su plan y hasta cuándo está vigente (o cuándo venció). La importación desde Excel no envía nada, para no disparar cientos de correos de golpe. Si el correo falla, el socio queda inscrito igual. Requiere `CORREO_MODO=real` para que llegue de verdad.
 
+## Control de asistencia
+
+Los socios registran su ingreso mostrando su código QR a una tablet en la entrada. Diseño en
+`docs/superpowers/specs/2026-11-28-asistencia-design.md`.
+
+**Activar la tablet** (una vez):
+
+1. Abrir el panel **en la tablet** y entrar como administrador.
+2. Ir a Asistencia → Tablets y códigos → "Activar en este equipo". La sesión se cierra y queda la
+   pantalla de ingreso (`/tablet`).
+3. Permitir el uso de la cámara cuando el navegador lo pida.
+4. Fijar la pantalla para que nadie salga de ella: en Android, "Fijar app"; en iPad, "Acceso
+   guiado".
+
+Si la tablet se pierde, se desactiva desde la misma sección. No borrar los datos del navegador de
+la tablet: habría que activarla de nuevo.
+
+**Códigos de los socios:** se ven en la ficha, se imprimen como tarjeta o se envían por correo (la
+bienvenida ya lo incluye). "Cambiar código" invalida el anterior al instante.
+
+Necesita conexión a internet, y la API en un plan de Render que no se suspenda: en el plan gratis la
+primera lectura tras una pausa puede tardar hasta un minuto.
+
 ## Alta y baja de gimnasios
 
 Solo el superadmin.

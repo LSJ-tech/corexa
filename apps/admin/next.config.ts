@@ -29,10 +29,20 @@ const CABECERAS_SEGURIDAD = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
 ];
 
+/** Solo la pantalla de la entrada puede usar la cámara. */
+const CABECERA_CAMARA = [
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+];
+
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  headers: () => Promise.resolve([{ source: '/:ruta*', headers: CABECERAS_SEGURIDAD }]),
+  // Si dos reglas coinciden, manda la última.
+  headers: () =>
+    Promise.resolve([
+      { source: '/:ruta*', headers: CABECERAS_SEGURIDAD },
+      { source: '/tablet', headers: CABECERA_CAMARA },
+    ]),
 };
 
 export default config;

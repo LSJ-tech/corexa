@@ -1,0 +1,90 @@
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { esquemaCodigoSocio } from '@corexa/shared';
+import { expect, test, type Page } from '@playwright/test';
+import QRCode from 'qrcode';
+import { entrarComoAdmin, irAlMenu } from './datos';
+
+/** Video de la cámara falsa de Chromium: muestra el QR que se escriba en este archivo. */
+const VIDEO = join(tmpdir(), 'corexa-e2e-qr.y4m');
+const ANCHO = 640;
+const ALTO = 480;
+
+function escribirVideo(contenido: string): void {
+  const { modules } = QRCode.create(contenido, { errorCorrectionLevel: 'M' });
+  const escala = 10;
+  const lado = modules.size * escala;
+  const luz = Buffer.alloc(ANCHO * ALTO, 255);
+  for (let y = 0; y < lado; y += 1) {
+    for (let x = 0; x < lado; x += 1) {
+      if (modules.data[Math.floor(y / escala) * modules.size + Math.floor(x / escala)]) {
+        luz[(y + (ALTO - lado) / 2) * ANCHO + x + (ANCHO - lado) / 2] = 0;
+      }
+    }
+  }
+  const color = Buffer.alloc((ANCHO / 2) * (ALTO / 2) * 2, 128);
+  const cuadro = Buffer.concat([Buffer.from('FRAME\n'), luz, color]);
+  const cabecera = Buffer.from(`YUV4MPEG2 W${ANCHO} H${ALTO} F10:1 Ip A1:1 C420jpeg\n`);
+  writeFileSync(VIDEO, Buffer.concat([cabecera, cuadro, cuadro]));
+}
+
+test.use({
+  permissions: ['camera'],
+  launchOptions: {
+    args: [
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-video-capture=${VIDEO}`,
+    ],
+  },
+});
+
+const captura = async (page: Page, nombre: string) => {
+  if (process.env.DIR_CAPTURAS === undefined) return;
+  await page.waitForLoadState('networkidle');
+  await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
+  await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/${nombre}.png`, fullPage: true });
+};
+
+test('activar la tablet, leer el QR de un socio y verlo en el panel', async ({ page }) => {
+  await entrarComoAdmin(page);
+  await irAlMenu(page, 'Socios');
+  const codigo = page.waitForResponse((r) => r.url().endsWith('/codigo'));
+  await page.getByRole('link', { name: /Francisca Araya/ }).click();
+  const { contenido, nombre, apellido } = esquemaCodigoSocio.parse(await (await codigo).json());
+  await expect(page.getByRole('img', { name: 'Código QR de acceso' })).toBeVisible();
+  await captura(page, 'a-ficha');
+  await page.getByRole('link', { name: 'Imprimir tarjeta' }).click();
+  await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
+  await captura(page, 'a-tarjeta');
+  escribirVideo(contenido);
+
+  await irAlMenu(page, 'Asistencia');
+  await page.getByRole('link', { name: 'Tablets y códigos' }).click();
+  await page.getByRole('button', { name: 'Activar en este equipo' }).click();
+  await captura(page, 'a-tablets');
+  await page.getByRole('button', { name: 'Activar y cerrar mi sesión' }).click();
+
+  await expect(page).toHaveURL(/\/tablet$/);
+  await expect(page.getByRole('status')).toContainText('¡Te damos la bienvenida, Francisca!', {
+    timeout: 30_000,
+  });
+  await expect(page.getByText(apellido)).toHaveCount(0);
+  await captura(page, 'a-tablet');
+
+  await entrarComoAdmin(page);
+  await expect(page.getByRole('link', { name: /Asistencias de hoy/ })).toContainText('1');
+  await captura(page, 'a-dashboard');
+  await irAlMenu(page, 'Asistencia');
+  await expect(page.getByRole('link', { name: new RegExp(`${nombre} ${apellido}`) })).toContainText(
+    'Tablet',
+  );
+  await captura(page, 'a-hoy');
+  await page.getByRole('link', { name: 'Reportes' }).click();
+  await expect(page.getByRole('heading', { name: 'Ingresos por día' })).toBeVisible();
+  await captura(page, 'a-reportes');
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar Excel' }).click();
+  expect((await descarga).suggestedFilename()).toContain('asistencia-');
+});

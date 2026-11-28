@@ -75,7 +75,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       {/* Menú lateral fijo en escritorio */}
-      <aside className="hidden bg-brand-deep px-4 py-6 lg:flex lg:min-h-dvh lg:flex-col lg:gap-6">
+      <aside className="hidden bg-brand-deep px-4 py-6 lg:flex lg:min-h-dvh lg:flex-col lg:gap-6 print:hidden">
         <Link href="/" className="px-3 text-xl">
           <MarcaCorexa producto oscuro />
         </Link>
@@ -84,7 +84,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-borde bg-white px-4 lg:px-8">
+        <header className="sticky top-0 z-30 flex min-h-14 items-center gap-3 border-b border-borde bg-white px-4 lg:px-8 print:hidden">
           <button
             type="button"
             className="-ml-2 flex size-11 items-center justify-center rounded-control lg:hidden"

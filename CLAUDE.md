@@ -537,6 +537,14 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Pagos idempotentes con `claveEnvio` (columna `pagos.clave_envio`, única por gimnasio): el reenvío responde 200 con el mismo pago. La clave es opcional en la API.
   - Verificado en local: lint, typecheck, 408 tests unitarios, 347 de integración, 11 E2E y `db:drift` sin diferencias.
   - Sin hacer: logotipo (faltan los SVG en `brand/`).
+- **Control de asistencia (2026-11-28, pedido por el dueño de Cosmos; diseño y plan aprobados por el usuario):** `docs/superpowers/specs/2026-11-28-asistencia-design.md`.
+  - Entregado: QR por socio, tablet de entrada (`/tablet`) con cookie HttpOnly revocable, registro manual, alertas, reportes, Excel, Dashboard y envío del código por correo.
+  - Verificado en local: lint, typecheck, build, 427 tests unitarios, 386 de integración, 12 E2E (incluye leer un QR con una cámara simulada) y `db:drift` sin diferencias.
+  - No probado: una tablet real, un iPad, un QR impreso ni el envío real del correo con la imagen por Resend.
+  - Librerías: `qrcode` (generar) y `barcode-detector` + `zxing-wasm` (leer; el `.wasm` lo sirve el panel).
+  - Decisiones al implementar: el límite de 60/min de la tablet es por IP, no por dispositivo (una tablet por gimnasio, y así no se esquiva cambiando la cookie); el envío masivo no se reanuda si la API se reinicia (se vuelve a pulsar y solo envía a quien falta).
+  - Pendiente: precio del módulo con el cliente; plazo de conservación de los registros; anular un ingreso mal hecho.
+- **Marca (2026-11-28):** el usuario entregó el logotipo (morado) y delegó la decisión: la interfaz pasó de azul a morado (`docs/marca.md`).
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.

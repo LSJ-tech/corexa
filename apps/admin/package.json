@@ -13,10 +13,13 @@
   },
   "dependencies": {
     "@corexa/shared": "workspace:*",
+    "barcode-detector": "catalog:",
     "next": "16.4.6",
+    "qrcode": "catalog:",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "zxing-wasm": "catalog:"
   },
   "devDependencies": {
     "@corexa/config-eslint": "workspace:*",
@@ -24,6 +27,7 @@
     "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "catalog:",
+    "@types/qrcode": "catalog:",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "eslint": "catalog:",

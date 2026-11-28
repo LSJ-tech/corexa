@@ -42,7 +42,10 @@ export function Indicadores({ datos }: Readonly<{ datos: ResumenDashboard }>) {
   const { finanzas, renovacionesPendientes, vencenEnSieteDias } = datos;
   const variacion = finanzas === null ? null : textoVariacion(finanzas.variacion);
   return (
-    <section aria-label="Indicadores" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section
+      aria-label="Indicadores"
+      className={`grid gap-3 sm:grid-cols-2 ${finanzas === null ? 'xl:grid-cols-4' : 'xl:grid-cols-5'}`}
+    >
       {finanzas !== null && variacion !== null && (
         <Indicador
           titulo={`Ingresos de ${nombreDeMes(datos.hoy)}`}
@@ -58,6 +61,14 @@ export function Indicadores({ datos }: Readonly<{ datos: ResumenDashboard }>) {
         detalle={plural(datos.sociosNuevosMes, 'registrado este mes', 'registrados este mes')}
         color="text-estado-al-dia"
         href="/socios"
+      />
+      <Indicador
+        titulo="Asistencias de hoy"
+        // Sin ningún registro no se muestra un 0 inventado.
+        valor={datos.asistencia.hoy === null ? '—' : String(datos.asistencia.hoy)}
+        detalle={datos.asistencia.hoy === null ? 'Aún sin registros' : 'Ver los ingresos'}
+        color="text-text-strong"
+        href="/asistencia"
       />
       <Indicador
         titulo="Renovaciones pendientes"

@@ -25,6 +25,8 @@ import {
 } from '@/components/pagos/dialogo-registrar-pago';
 import { HistorialDePagos } from '@/components/pagos/historial-pagos';
 import { useAvisos } from '@/components/ui/avisos';
+import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
+import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
@@ -239,6 +241,13 @@ export default function DetalleSocio() {
                   </Dato>
                 </dl>
               </Tarjeta>
+            </div>
+          )}
+
+          {!editando && (
+            <div className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+              <AsistenciaDelSocio socioId={id} />
+              <CodigoDeAcceso socioId={id} />
             </div>
           )}
 
