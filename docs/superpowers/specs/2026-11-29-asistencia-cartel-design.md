@@ -33,7 +33,8 @@ vista Hoy, Dashboard, reportes y Excel.
 - Que escribir un RUT ajeno revele su nombre, su plan o si debe.
 - Que sirva para probar RUT en masa.
 - Que el cartel de un gimnasio registre en otro.
-- Que las repeticiones inflen los reportes.
+- Que la respuesta revele si un RUT es de un socio del gimnasio.
+- Que un doble toque o un escaneo repetido cuente como dos visitas.
 
 ## 2. Alternativas consideradas
 
@@ -48,9 +49,8 @@ El diseño del 2026-11-28 había descartado un QR en la pared; esta decisión lo
 
 - Quien conozca el RUT de un socio puede marcar por esa persona, incluso desde su casa. La
   asistencia no cobra ni habilita nada, y estos ingresos quedan identificados.
-- Como el mensaje distingue "registrado" de "no encontrado", quien conozca un RUT puede saber si
-  esa persona es socia del gimnasio. Responder siempre "Listo" lo evitaría, pero un RUT mal
-  escrito se perdería sin aviso. Lo frena el límite de intentos (§4.3).
+- Un socio no inscrito o con el RUT cargado mal en el sistema verá la misma respuesta que los
+  demás y no sabrá que no quedó registrado (ver §3).
 
 Comprobar la ubicación u otro dato se puede agregar después si hay abusos.
 
@@ -64,17 +64,30 @@ Escribe tu RUT
 Usamos tu RUT solo para registrar tu ingreso.
 ```
 
-| Caso | Mensaje |
-| --- | --- |
-| Registrado, o ya había marcado hoy | "¡Listo! Tu ingreso quedó registrado." |
-| RUT que no es de un socio activo | "No encontramos ese RUT. Acércate a recepción." |
-| RUT mal escrito | El aviso de formato que ya usa el sistema |
-| Cartel desactivado o QR antiguo | "Este cartel ya no está activo. Acércate a recepción." |
+| Caso | Qué pasa | Mensaje |
+| --- | --- | --- |
+| RUT con dígito verificador incorrecto | No se envía | "Revisa tu RUT, parece mal escrito." |
+| Socio activo | Se registra | **Respuesta única** (abajo) |
+| Socio inactivo | Se registra con alerta "Inactivo" | **Respuesta única** |
+| RUT que no es socio del gimnasio | No se registra nada | **Respuesta única** |
+| Cartel desactivado o QR antiguo | No se registra nada | "Este cartel ya no está activo. Acércate a recepción." |
 
-- *(propuesta)* **No muestra nombre ni estado de pago**, a diferencia de la tablet: aquí basta
-  saber un RUT, y mostrarlo revelaría la deuda de otra persona. El dueño sí ve "Con deuda" en el
-  panel, igual que hoy.
-- *(propuesta)* Un socio inactivo recibe el mismo mensaje que un RUT desconocido.
+**Respuesta única:** "Listo. Si estás inscrito en Gimnasio Cosmos, tu ingreso quedó registrado."
+
+Así, nadie puede usar el cartel para averiguar si una persona es socia, si debe o si está
+inactiva (Ley 21.719). Lo que se pierde es avisar a quien no está inscrito; se compensa así:
+
+- **El dígito verificador se revisa en el celular**, antes de enviar. Atrapa casi todos los
+  errores de tipeo (un número cambiado o dos dígitos vecinos invertidos), así que un RUT mal
+  escrito casi nunca llega como "no encontrado".
+- **Con "Recordar mi RUT"** solo se escribe bien una vez.
+- **El socio inactivo sí queda registrado, con alerta**, y el dueño lo ve en "Ingresos con alerta"
+  y en "Requiere tu atención". En la tablet no se registra; en el cartel sí, porque no se le
+  puede decir que pase por recepción sin revelar su estado.
+- **El dueño ve sus ingresos del día**: quien no aparezca en Hoy no quedó registrado.
+
+- *(propuesta)* **No muestra nombre ni estado de pago**, a diferencia de la tablet: el dueño sí ve
+  "Con deuda" en el panel, igual que hoy.
 - *(propuesta)* Casilla "Recordar mi RUT en este celular", marcada por defecto. Si la deja, la
   próxima vez muestra "Marcar mi ingreso" y "Usar otro RUT". Se guarda solo en ese aparato
   (almacenamiento local del navegador) y la persona puede borrarlo con "Usar otro RUT". No es
@@ -104,19 +117,23 @@ Usamos tu RUT solo para registrar tu ingreso.
   origen. El RUT viaja en el cuerpo y no se escribe en los registros del servidor.
 - El gimnasio sale del código del cartel, nunca de lo que envíe el celular.
 - Usa el mismo servicio que la tablet (estado de cobranza y alerta).
-- *(propuesta)* **Por el cartel, un ingreso al día:** si el socio ya tiene uno hoy, por cualquier
-  medio, no se crea otro. La tablet y recepción siguen con sus 10 minutos. Quien venga dos veces
-  el mismo día marca la segunda en la tablet o en recepción.
+- **Varios ingresos al día** (decisión del usuario: se puede venir en la mañana y en la tarde).
+  *(propuesta)* Por el cartel, un nuevo ingreso cuenta si pasaron **3 horas** desde el anterior del
+  socio, por cualquier medio; antes, se toma como repetido y no se crea otro. Así un escaneo
+  doble, o volver a marcar al rato, no infla los reportes, y una visita en la mañana y otra en la
+  tarde cuentan como dos. La tablet y recepción siguen con sus 10 minutos.
 - El texto "Cartel" se agrega donde hoy aparece el origen: Hoy, la ficha, el Dashboard y el Excel.
 
 ### 4.3 Protección contra adivinar RUT
 
-- *(propuesta)* 30 solicitudes por minuto por IP y, tras 20 RUT no encontrados en 15 minutos
-  desde una IP, esa IP espera 15 minutos con el mensaje "Demasiados intentos. Usa la tablet o
-  acércate a recepción". Se guarda en memoria (una sola instancia).
+- Con la respuesta única ya no se puede averiguar quién es socio; el límite solo frena a quien
+  intente marcar por muchas personas.
+- *(propuesta)* Hasta 40 RUT por IP cada 15 minutos (se cuentan todos, no solo los no
+  encontrados, para que el bloqueo tampoco revele nada). Después responde "Demasiados intentos.
+  Usa la tablet o acércate a recepción". Se guarda en memoria (una sola instancia).
 - El umbral es alto a propósito: los socios conectados al wifi del gimnasio comparten una IP, y
-  muchas compañías móviles también la comparten entre clientes. Uno bajo bloquearía a socios por
-  los errores de tipeo de otros.
+  muchas compañías móviles también la comparten entre clientes.
+- La respuesta tarda lo mismo exista o no el socio, para que el tiempo tampoco lo delate.
 - **Antes de publicar hay que comprobar qué IP ve la API detrás de Render** (pendiente desde el
   Sprint 1B). Si viera la del intermediario, una sola persona bloquearía a todos.
 
@@ -131,7 +148,7 @@ Usamos tu RUT solo para registrar tu ingreso.
 
 - Reglas de seguridad y aislamiento del `CLAUDE.md` (§6, §7 y §11).
 - Pruebas: aislamiento entre gimnasios, cartel desactivado, gimnasio desactivado, socio inactivo,
-  repetición en el día, límite de intentos, permisos y un recorrido completo en celular.
+  respuesta idéntica para socio y no socio, plazo de 3 horas, límite de intentos, permisos y un recorrido completo en celular.
 - Se construye en la rama `asistencia-cartel` y se publica solo con el OK del usuario.
 - *(propuesta)* **Publicarlo después del pago de Render del 2026-12-01:** la migración cambia la
   base de producción y hoy no tiene respaldos. Además, en el plan gratis la primera marca tras una
