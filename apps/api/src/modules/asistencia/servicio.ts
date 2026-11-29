@@ -52,11 +52,15 @@ export interface DatosIngreso {
   dispositivoId?: string;
   /** Solo con origen "recepcion". */
   usuarioId?: string;
+  /** Solo con origen "cartel". */
+  cartelId?: string;
+  /** Plazo en que otra marca es el mismo ingreso; por defecto, el de la tablet. */
+  minutosAntirrebote?: number;
   ahora: Date;
 }
 
 /**
- * Registra el ingreso, salvo que el socio ya tenga uno hace menos de 10 minutos. El
+ * Registra el ingreso, salvo que el socio ya tenga uno dentro del plazo de antirrebote. El
  * bloqueo por socio hace que de dos lecturas simultáneas la segunda vea a la primera.
  * Quien llama decide qué hacer con un socio inactivo.
  */
@@ -69,7 +73,8 @@ export async function registrarIngreso(
   const socio = await tx.socio.findUnique({ where: { id: p.socioId }, select: { activo: true } });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
 
-  const limite = new Date(p.ahora.getTime() - MINUTOS_ANTIRREBOTE * 60_000);
+  const minutos = p.minutosAntirrebote ?? MINUTOS_ANTIRREBOTE;
+  const limite = new Date(p.ahora.getTime() - minutos * 60_000);
   const reciente = await tx.asistencia.findFirst({
     where: { socioId: p.socioId, anuladaEn: null, registradoEn: { gt: limite, lte: p.ahora } },
     orderBy: { registradoEn: 'desc' },
@@ -92,6 +97,7 @@ export async function registrarIngreso(
       origen: p.origen,
       dispositivoId: p.dispositivoId ?? null,
       registradoPorId: p.usuarioId ?? null,
+      cartelId: p.cartelId ?? null,
       estadoCobranza: estadoCobranza ?? 'sin_plan',
       alerta: alertaDeIngreso({ estadoCobranza, activo: socio.activo }),
     },

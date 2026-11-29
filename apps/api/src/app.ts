@@ -10,7 +10,9 @@ import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
 import { rutasConfiguracion } from './modules/configuracion/rutas.js';
 import { rutasCodigo } from './modules/asistencia/rutas-codigo.js';
+import { rutasCarteles } from './modules/asistencia/carteles.js';
 import { rutasDispositivos } from './modules/asistencia/dispositivos.js';
+import { rutasCartel } from './modules/asistencia/rutas-cartel.js';
 import { rutasTablet } from './modules/asistencia/rutas-tablet.js';
 import { rutasAsistencia } from './modules/asistencia/rutas.js';
 import { rutasExportaciones } from './modules/exportaciones/rutas.js';
@@ -125,6 +127,8 @@ export async function construirApp({
     prefix: '/v1/asistencia/dispositivos',
   });
   await app.register(rutasTablet(prisma, opciones.config), { prefix: '/v1/asistencia/tablet' });
+  await app.register(rutasCartel(prisma, opciones.config), { prefix: '/v1/asistencia/cartel' });
+  await app.register(rutasCarteles(prisma), { prefix: '/v1/asistencia/carteles' });
   await app.register(rutasCodigo({ prisma, canales, config: opciones.config, segundoPlano }), {
     prefix: '/v1',
   });
