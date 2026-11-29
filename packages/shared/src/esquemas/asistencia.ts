@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ALERTAS_ASISTENCIA, ORIGENES_ASISTENCIA } from '../asistencia.js';
 import { diferenciaEnDias, hoyEnChile, sumarDias } from '../fechas.js';
-import { esquemaFecha } from './campos.js';
+import { esquemaFecha, esquemaRut } from './campos.js';
 import { ENVIOS_BIENVENIDA, ESTADOS_COBRANZA } from './gestion.js';
 
 /** Esquemas de la asistencia (diseño 2026-11-28). */
@@ -84,6 +84,14 @@ export const esquemaRespuestaTablet = z.object({
   repetido: z.boolean(),
 });
 
+// --- Cartel de entrada ------------------------------------------------------
+
+export const esquemaMarcarCartel = z.strictObject({ rut: esquemaRut });
+export const esquemaRespuestaCartel = z.object({ mensaje: z.string() });
+export const esquemaEstadoCartel = z.object({ gimnasio: z.string() });
+export const esquemaCartel = z.object({ id: z.string(), codigo: z.string(), creadoEn: z.string() });
+export const esquemaCartelActual = z.object({ cartel: esquemaCartel.nullable() });
+
 // --- Código QR del socio ----------------------------------------------------
 
 export const esquemaCodigoSocio = z.object({
@@ -146,6 +154,8 @@ export type ReporteAsistencia = z.infer<typeof esquemaReporteAsistencia>;
 export type CodigoSocio = z.infer<typeof esquemaCodigoSocio>;
 export type Dispositivo = z.infer<typeof esquemaDispositivo>;
 export type RespuestaTablet = z.infer<typeof esquemaRespuestaTablet>;
+export type Cartel = z.infer<typeof esquemaCartel>;
+export type RespuestaCartel = z.infer<typeof esquemaRespuestaCartel>;
 export type Asistencia = z.infer<typeof esquemaAsistencia>;
 export type IngresoRegistrado = z.infer<typeof esquemaIngresoRegistrado>;
 export type IngresosDeHoy = z.infer<typeof esquemaIngresosDeHoy>;

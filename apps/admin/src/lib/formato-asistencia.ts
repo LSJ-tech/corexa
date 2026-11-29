@@ -10,6 +10,7 @@ export const TEXTO_ALERTA: Record<AlertaAsistencia, string> = {
 export const TEXTO_ORIGEN: Record<OrigenAsistencia, string> = {
   tablet: 'Tablet',
   recepcion: 'Recepción',
+  cartel: 'Cartel',
 };
 
 /** Hora de Chile de un instante, "18:05". */

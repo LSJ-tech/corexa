@@ -165,7 +165,11 @@ async function filasDePagos(tx: ClienteTx): Promise<Valor[][]> {
   ]);
 }
 
-const ORIGENES: Record<string, string> = { tablet: 'Tablet', recepcion: 'Recepción' };
+const ORIGENES: Record<string, string> = {
+  tablet: 'Tablet',
+  recepcion: 'Recepción',
+  cartel: 'Cartel',
+};
 const ALERTAS: Record<string, string> = {
   con_deuda: 'Con deuda',
   congelado: 'Congelado',

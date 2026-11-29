@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { alertaDeIngreso, codigoDeQr, contenidoQr } from './asistencia.js';
+import {
+  alertaDeIngreso,
+  codigoDeQr,
+  contenidoQr,
+  esCodigoCartel,
+  mensajeCartel,
+  ORIGENES_ASISTENCIA,
+} from './asistencia.js';
+import { esquemaMarcarCartel } from './esquemas/asistencia.js';
 
 const CODIGO = 'AbCdEfGhIjKlMnOpQr_-12';
 
@@ -36,5 +44,30 @@ describe('alerta de un ingreso', () => {
 
   it('inactivo prevalece sobre cualquier estado', () => {
     expect(alertaDeIngreso({ estadoCobranza: 'al_dia', activo: false })).toBe('inactivo');
+  });
+});
+
+describe('cartel de ingreso', () => {
+  it.each([CODIGO, 'abcdefghijklmnopqrstuv'])('acepta el código %s', (codigo) => {
+    expect(esCodigoCartel(codigo)).toBe(true);
+  });
+
+  it.each(['', CODIGO.slice(1), `${CODIGO}x`, `${CODIGO.slice(1)}/`])('rechaza %j', (codigo) => {
+    expect(esCodigoCartel(codigo)).toBe(false);
+  });
+
+  it('la respuesta es única y no dice si el RUT es de un socio', () => {
+    expect(mensajeCartel('Gimnasio Cosmos')).toBe(
+      'Listo. Si estás inscrito en Gimnasio Cosmos, tu ingreso quedó registrado.',
+    );
+  });
+
+  it('acepta el RUT con puntos y lo normaliza', () => {
+    expect(esquemaMarcarCartel.parse({ rut: '12.345.678-5' }).rut).toBe('12345678-5');
+    expect(esquemaMarcarCartel.safeParse({ rut: '12.345.678-9' }).success).toBe(false);
+  });
+
+  it('el cartel es un origen de asistencia', () => {
+    expect(ORIGENES_ASISTENCIA).toContain('cartel');
   });
 });

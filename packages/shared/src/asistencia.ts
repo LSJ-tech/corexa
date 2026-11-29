@@ -10,16 +10,28 @@ const FORMATO_CODIGO = /^[A-Za-z0-9_-]{22}$/;
 
 /** Dos lecturas dentro de este plazo son un solo ingreso. */
 export const MINUTOS_ANTIRREBOTE = 10;
+/** Por el cartel el plazo es mayor: marcar otra vez al rato no cuenta como otra visita. */
+export const MINUTOS_ANTIRREBOTE_CARTEL = 180;
 /** Días sin venir para aparecer en "socios que dejaron de venir". */
 export const DIAS_SIN_VENIR = 15;
 
-export const ORIGENES_ASISTENCIA = ['tablet', 'recepcion'] as const;
+export const ORIGENES_ASISTENCIA = ['tablet', 'recepcion', 'cartel'] as const;
 export type OrigenAsistencia = (typeof ORIGENES_ASISTENCIA)[number];
 
 export const ALERTAS_ASISTENCIA = ['con_deuda', 'congelado', 'sin_plan', 'inactivo'] as const;
 export type AlertaAsistencia = (typeof ALERTAS_ASISTENCIA)[number];
 
 export const contenidoQr = (codigo: string): string => `${PREFIJO_QR}${codigo}`;
+
+/** El código impreso en el cartel de entrada tiene el mismo formato que el de un socio. */
+export const esCodigoCartel = (texto: string): boolean => FORMATO_CODIGO.test(texto);
+
+/**
+ * La única respuesta a un RUT marcado en el cartel. No dice si es socio, si está inactivo
+ * ni si debe: con solo un RUT no se puede averiguar nada de otra persona.
+ */
+export const mensajeCartel = (gimnasio: string): string =>
+  `Listo. Si estás inscrito en ${gimnasio}, tu ingreso quedó registrado.`;
 
 /** El código dentro de un QR de COREXA, o null si el texto no lo es. */
 export function codigoDeQr(texto: string): string | null {
