@@ -29,6 +29,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { aUsuario, SELECCION_USUARIO } from '../usuarios/mapeo.js';
+import { crearEnlaceInvitacion } from '../auth/recuperacion.js';
 import { enviarBienvenida } from './bienvenida.js';
 
 /**
@@ -190,7 +191,7 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
             nombre: creado.admin.nombre,
             email: creado.admin.email,
             gimnasio: creado.gimnasio.nombre,
-            passwordTemporal,
+            crearEnlace: () => crearEnlaceInvitacion(prisma, config.APP_URL, creado.admin.email),
           });
           return await reply.status(201).send({ ...creado, passwordTemporal, correo });
         } catch (error) {
@@ -248,7 +249,7 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
           nombre: admin.nombre,
           email: admin.email,
           gimnasio: gimnasio.nombre,
-          passwordTemporal: nueva,
+          crearEnlace: () => crearEnlaceInvitacion(prisma, config.APP_URL, admin.email),
           envio: String(Date.now()),
         });
         return { gimnasio, admin, passwordTemporal: nueva, correo };

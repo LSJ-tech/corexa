@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ACCIONES_AUDITORIA } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -68,14 +68,49 @@ const eliminar = (id: string, conUnToken = token) =>
   });
 
 describe('correo de bienvenida al administrador', () => {
-  it('envía la contraseña temporal y el enlace de ingreso, y dice que fue simulado', async () => {
+  const correoPara = (email: string) =>
+    prueba.canales.correo.correos.find((c) => c.destino === email);
+  const tokenDe = (texto = '') => /#token=([A-Za-z0-9_-]+)/.exec(texto)?.[1] ?? '';
+
+  it('envía un botón para crear la contraseña, nunca la contraseña', async () => {
     const { email, cuerpo } = await crearPorApi();
-    const correo = prueba.canales.correo.correos.find((c) => c.destino === email);
-    expect(correo?.texto).toContain(cuerpo.passwordTemporal);
+    const correo = correoPara(email);
+    const token = tokenDe(correo?.texto);
+
+    expect(token).not.toBe('');
+    expect(correo?.html).toContain('Crear mi contraseña');
+    expect(correo?.html).toContain(`${prueba.config.APP_URL}/restablecer#token=${token}`);
     expect(correo?.texto).toContain(`${prueba.config.APP_URL}/login`);
+    expect(correo?.texto).not.toContain(cuerpo.passwordTemporal);
+    expect(correo?.html).not.toContain(cuerpo.passwordTemporal);
     expect(correo?.claveIdempotencia).toBe(`bienvenida:${cuerpo.admin.id}`);
     expect(cuerpo.correo).toBe('simulado');
-    expect(prueba.lineasLog.join('')).not.toContain(cuerpo.passwordTemporal);
+    expect(prueba.lineasLog.join('')).not.toContain(token);
+  });
+
+  it('el enlace sirve 3 días y una sola vez para elegir la contraseña', async () => {
+    const { email } = await crearPorApi();
+    const token = tokenDe(correoPara(email)?.texto);
+    const guardado = await migrador.prisma.tokenRecuperacion.findUniqueOrThrow({
+      where: { tokenHash: createHash('sha256').update(token).digest('hex') },
+    });
+    const horas = (guardado.expiraEn.getTime() - Date.now()) / 3_600_000;
+    expect(horas).toBeGreaterThan(71.9);
+    expect(horas).toBeLessThanOrEqual(72);
+
+    const elegir = () =>
+      prueba.app.inject({
+        method: 'POST',
+        url: '/v1/auth/restablecer-password',
+        remoteAddress: ipNueva(),
+        payload: { token, passwordNueva: 'una-clave-nueva-y-larga-123' },
+      });
+    expect((await elegir()).statusCode).toBe(204);
+    const ingreso = await login(prueba.app, email, 'una-clave-nueva-y-larga-123', ipNueva());
+    expect(ingreso.json<{ usuario: { debeCambiarPassword: boolean } }>().usuario).toMatchObject({
+      debeCambiarPassword: false,
+    });
+    expect((await elegir()).statusCode).not.toBe(204);
   });
 
   it('si el correo falla, el gimnasio igual se crea y se avisa', async () => {

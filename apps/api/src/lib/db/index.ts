@@ -15,6 +15,7 @@ export {
   buscarSesionPorHash,
   buscarTokenRecuperacion,
   consumirTokenRecuperacion,
+  crearTokenInvitacion,
   crearTokenRecuperacion,
   gimnasiosParaJob,
   type Credenciales,

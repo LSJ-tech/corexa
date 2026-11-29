@@ -458,7 +458,7 @@ describe('tokens_recuperacion en la base', () => {
              EXISTS (SELECT 1 FROM aclexplode(p.proacl) x
                      WHERE x.grantee = 0 AND x.privilege_type = 'EXECUTE') AS publica
       FROM pg_proc p WHERE starts_with(p.proname::text, 'recuperacion_')`;
-    expect(funciones).toHaveLength(3);
+    expect(funciones).toHaveLength(4);
     for (const fn of funciones) {
       expect(fn).toMatchObject({ definer: true, publica: false });
       expect(fn.config).toContain('search_path=pg_catalog, public');

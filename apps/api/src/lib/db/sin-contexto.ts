@@ -107,6 +107,17 @@ export async function crearTokenRecuperacion(
   return fila?.creado === true;
 }
 
+/** Como `crearTokenRecuperacion`, para el enlace de un administrador nuevo (72 horas). */
+export async function crearTokenInvitacion(
+  prisma: PrismaClient,
+  email: string,
+  tokenHash: string,
+): Promise<boolean> {
+  const [fila] = await prisma.$queryRaw<{ creado: boolean }[]>`
+    SELECT recuperacion_crear_invitacion(${email}, ${tokenHash}) AS "creado"`;
+  return fila?.creado === true;
+}
+
 /** Dueño de un token que todavía sirve, o null. */
 export async function buscarTokenRecuperacion(
   prisma: PrismaClient,

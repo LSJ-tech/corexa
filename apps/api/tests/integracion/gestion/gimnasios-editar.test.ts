@@ -136,7 +136,8 @@ describe('editar un gimnasio y su administrador', () => {
     });
     expect(conSesionVieja.statusCode).toBe(401);
     const enviado = prueba.canales.correo.correos.find((c) => c.destino === email);
-    expect(enviado?.texto).toContain(passwordTemporal);
+    expect(enviado?.texto).toContain('/restablecer#token=');
+    expect(enviado?.texto).not.toContain(passwordTemporal);
     expect(prueba.lineasLog.join('')).not.toContain(passwordTemporal);
   });
 

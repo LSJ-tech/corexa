@@ -1,15 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { enviarBienvenida } from '../../src/modules/gimnasios/bienvenida.js';
 import type { Canales } from '../../src/modules/mensajeria/fabrica.js';
 import { CanalFake } from '../../src/modules/mensajeria/fake.js';
 
-const DATOS = {
+const ENLACE = 'https://panel.example.com/restablecer#token=abc';
+const CONFIG = { APP_URL: 'https://panel.example.com', CORREO_MODO: 'real' as const };
+
+const datos = (crearEnlace = vi.fn(() => Promise.resolve<string | null>(ENLACE))) => ({
   usuarioId: 'u1',
   nombre: 'Ana',
   email: 'ana@example.com',
   gimnasio: 'Cosmos',
-  passwordTemporal: 'temporal-123',
-};
+  crearEnlace,
+});
 
 function canales(permitido: boolean) {
   const correo = new CanalFake('correo');
@@ -18,17 +21,31 @@ function canales(permitido: boolean) {
 }
 
 describe('enviarBienvenida', () => {
-  it('con correo real y aceptado responde "enviado"', async () => {
+  it('con correo real y aceptado responde "enviado" y manda el botón', async () => {
     const { correo, todos } = canales(true);
-    const config = { APP_URL: 'https://panel.example.com', CORREO_MODO: 'real' as const };
-    await expect(enviarBienvenida(todos, config, DATOS)).resolves.toBe('enviado');
-    expect(correo.correos).toHaveLength(1);
+
+    await expect(enviarBienvenida(todos, CONFIG, datos())).resolves.toBe('enviado');
+
+    const [enviado] = correo.correos;
+    expect(enviado?.texto).toContain(ENLACE);
+    expect(enviado?.html).toContain('Crear mi contraseña');
+    expect(enviado?.html).toContain('https://panel.example.com/brand/icono-192.png');
   });
 
-  it('fuera de CORREO_SOLO_A no envía nada', async () => {
+  it('fuera de CORREO_SOLO_A no envía nada ni crea el enlace', async () => {
     const { correo, todos } = canales(false);
-    const config = { APP_URL: 'https://panel.example.com', CORREO_MODO: 'real' as const };
-    await expect(enviarBienvenida(todos, config, DATOS)).resolves.toBe('no_permitido');
+    const crearEnlace = vi.fn(() => Promise.resolve<string | null>(ENLACE));
+
+    await expect(enviarBienvenida(todos, CONFIG, datos(crearEnlace))).resolves.toBe('no_permitido');
+    expect(correo.correos).toHaveLength(0);
+    expect(crearEnlace).not.toHaveBeenCalled();
+  });
+
+  it('si no se pudo crear el enlace, no envía y avisa que falló', async () => {
+    const { correo, todos } = canales(true);
+    const sinEnlace = vi.fn(() => Promise.resolve<string | null>(null));
+
+    await expect(enviarBienvenida(todos, CONFIG, datos(sinEnlace))).resolves.toBe('fallido');
     expect(correo.correos).toHaveLength(0);
   });
 });

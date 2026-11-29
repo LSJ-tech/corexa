@@ -5,6 +5,7 @@ import type { Config } from '../../config/env.js';
 import {
   buscarTokenRecuperacion,
   consumirTokenRecuperacion,
+  crearTokenInvitacion,
   crearTokenRecuperacion,
   enContexto,
   type ClienteBD,
@@ -14,6 +15,7 @@ import { enlaceNoValido } from '../../lib/errores.js';
 import { hashearPassword } from '../../lib/password.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import type { CorreoSimple } from '../mensajeria/canal.js';
+import { boton, logoDe, nota, paginaCorreo, parrafo } from '../mensajeria/diseno.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { hashDeToken } from './sesion-http.js';
 
@@ -30,8 +32,44 @@ export interface DependenciasRecuperacion {
   log: FastifyBaseLogger;
 }
 
-function correoDeRecuperacion(destino: string, enlace: string, tokenHash: string): CorreoSimple {
+/** El token solo viaja en el fragmento del enlace; la base guarda su SHA-256. */
+const enlaceCon = (appUrl: string, token: string) => `${appUrl}/restablecer#token=${token}`;
+
+/**
+ * Enlace de 72 horas para que un administrador nuevo cree su contraseña; null si la cuenta
+ * o su gimnasio no están activos.
+ */
+export async function crearEnlaceInvitacion(
+  prisma: ClienteBD,
+  appUrl: string,
+  email: string,
+): Promise<string | null> {
+  const token = randomBytes(32).toString('base64url');
+  const creado = await crearTokenInvitacion(prisma, email, hashDeToken(token));
+  return creado ? enlaceCon(appUrl, token) : null;
+}
+
+function correoDeRecuperacion(
+  destino: string,
+  enlace: string,
+  tokenHash: string,
+  appUrl: string,
+): CorreoSimple {
+  const html = paginaCorreo(
+    {
+      gimnasio: null,
+      logoUrl: logoDe(appUrl),
+      titular: 'Cambia tu contraseña',
+      bajada: 'Recibimos una solicitud para tu cuenta en COREXA Gym.',
+    },
+    [
+      parrafo('Para elegir una nueva, usa este botón. Vence en 30 minutos y sirve una sola vez.'),
+      boton('Elegir contraseña nueva', enlace),
+      nota('Si no fuiste tú, ignora este correo: tu contraseña sigue igual.'),
+    ],
+  );
   return {
+    html,
     destino,
     asunto: 'Cambia tu contraseña de COREXA Gym',
     texto: [
@@ -73,9 +111,9 @@ export function crearServicioRecuperacion({
       const tokenHash = hashDeToken(token);
       if (!(await crearTokenRecuperacion(prisma, email, tokenHash))) return;
 
-      const enlace = `${config.APP_URL}/restablecer#token=${token}`;
+      const enlace = enlaceCon(config.APP_URL, token);
       const resultado = await canales.correo.enviarCorreo(
-        correoDeRecuperacion(email, enlace, tokenHash),
+        correoDeRecuperacion(email, enlace, tokenHash, config.APP_URL),
       );
       if (!resultado.ok) {
         log.warn({ error: resultado.error }, 'no salió el correo de recuperación');

@@ -16,7 +16,6 @@ const COLOR = {
 } as const;
 
 const FUENTE = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const MONO = "font-family:Consolas,'SF Mono',Menlo,monospace";
 const MESES = [
   'enero',
   'febrero',
@@ -31,6 +30,9 @@ const MESES = [
   'noviembre',
   'diciembre',
 ];
+
+/** El isotipo que sirve el panel. */
+export const logoDe = (appUrl: string) => `${appUrl}/brand/icono-192.png`;
 
 export function escapar(texto: string): string {
   return texto
@@ -70,24 +72,19 @@ export function boton(texto: string, url: string): string {
   );
 }
 
-/** Datos de acceso como una credencial. `destacado` usa letra de ancho fijo. */
-export function credencial(
-  gimnasio: string,
-  filas: { rotulo: string; valor: string; destacado?: boolean }[],
-): string {
+/** Datos de acceso como una credencial. */
+export function credencial(gimnasio: string, filas: { rotulo: string; valor: string }[]): string {
   const chico = `font-size:12px;color:${COLOR.tenue};margin-bottom:3px`;
   const cabecera =
     bloque('Administras', chico) +
     bloque(escapar(gimnasio), `font-size:18px;font-weight:700;color:${COLOR.navy}`);
-  const datos = filas.map(({ rotulo, valor, destacado }) => {
-    const letra =
-      destacado === true ? `font-size:20px;${MONO};letter-spacing:1px` : 'font-size:16px';
-    const estilo = `${letra};font-weight:700;color:${COLOR.navy};word-break:break-all`;
-    return filaCon(
+  const estilo = `font-size:16px;font-weight:700;color:${COLOR.navy};word-break:break-all`;
+  const datos = filas.map(({ rotulo, valor }) =>
+    filaCon(
       bloque(escapar(rotulo), chico) + bloque(escapar(valor), estilo),
       `padding:13px 18px;border-top:1px solid ${COLOR.borde}`,
-    );
-  });
+    ),
+  );
   return tabla(
     filaCon(cabecera, `padding:16px 18px;background:${COLOR.tinte};border-radius:12px 12px 0 0`) +
       datos.join(''),

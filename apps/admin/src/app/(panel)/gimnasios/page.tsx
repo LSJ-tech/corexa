@@ -26,7 +26,7 @@ import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
 const AVISO_CORREO: Record<EnvioBienvenida, string> = {
-  enviado: 'También se la enviamos por correo.',
+  enviado: 'Le enviamos por correo un botón para crear su contraseña; esta es el respaldo.',
   simulado: 'El correo está en modo simulado: no se envió nada. Entrégala tú.',
   no_permitido: 'No se envió por correo: la dirección no está en la lista de prueba. Entrégala tú.',
   fallido: 'No pudimos enviar el correo. Entrégala tú.',
