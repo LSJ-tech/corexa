@@ -105,6 +105,7 @@ model Gimnasio {
   importaciones Importacion[]
   recordatorios Recordatorio[]
   dispositivos  DispositivoAsistencia[]
+  carteles      CartelAsistencia[]
   asistencias   Asistencia[]
 
   @@map("gimnasios")
@@ -139,6 +140,8 @@ model Usuario {
   usuariosDeSoporte      Usuario[]               @relation("Soporte")
   dispositivosCreados    DispositivoAsistencia[] @relation("DispositivoCreadoPor")
   dispositivosRevocados  DispositivoAsistencia[] @relation("DispositivoRevocadoPor")
+  cartelesCreados        CartelAsistencia[]      @relation("CartelCreadoPor")
+  cartelesDesactivados   CartelAsistencia[]      @relation("CartelDesactivadoPor")
   asistenciasRegistradas Asistencia[]
   asistenciasAnuladas    Asistencia[]            @relation("AsistenciaAnuladaPor")
 
@@ -301,6 +304,7 @@ model Asistencia {
   fecha           DateTime  @db.Date
   origen          String    @db.VarChar(10)
   dispositivoId   String?   @map("dispositivo_id") @db.Uuid
+  cartelId        String?   @map("cartel_id") @db.Uuid
   registradoPorId String?   @map("registrado_por") @db.Uuid
   estadoCobranza  String    @map("estado_cobranza") @db.VarChar(12)
   alerta          String?   @db.VarChar(12)
@@ -313,6 +317,7 @@ model Asistencia {
   socio         Socio                  @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   membresia     Membresia?             @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   dispositivo   DispositivoAsistencia? @relation(fields: [gimnasioId, dispositivoId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  cartel        CartelAsistencia?      @relation(fields: [gimnasioId, cartelId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   registradoPor Usuario?               @relation(fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   anuladaPor    Usuario?               @relation("AsistenciaAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
@@ -430,4 +435,23 @@ model EjecucionJob {
 
   @@index([nombre, iniciadoEn])
   @@map("ejecuciones_job")
+}
+
+/// A lo sumo uno activo por gimnasio (índice único parcial en la migración).
+model CartelAsistencia {
+  id               String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId       String    @map("gimnasio_id") @db.Uuid
+  codigo           String    @unique @db.Char(22)
+  creadoPorId      String    @map("creado_por") @db.Uuid
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  desactivadoEn    DateTime? @map("desactivado_en") @db.Timestamptz(6)
+  desactivadoPorId String?   @map("desactivado_por") @db.Uuid
+
+  gimnasio       Gimnasio     @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor      Usuario      @relation("CartelCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  desactivadoPor Usuario?     @relation("CartelDesactivadoPor", fields: [desactivadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  asistencias    Asistencia[]
+
+  @@unique([gimnasioId, id])
+  @@map("carteles_asistencia")
 }

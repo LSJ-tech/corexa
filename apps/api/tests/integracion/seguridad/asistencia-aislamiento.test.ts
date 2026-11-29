@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { fechaADate, hoyEnChile } from '@corexa/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
+import { buscarCartelPorCodigo } from '../../../src/lib/db/sin-contexto.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import {
   crearGimnasio,
@@ -112,6 +113,101 @@ describe('aislamiento de la asistencia', () => {
         creadoPorId: admin.id,
       },
     });
+    const [fila] = await enContexto(
+      app.prisma,
+      { gimnasioId: gimnasio.id, usuarioId: admin.id, superadmin: true },
+      (tx) => tx.$queryRaw<{ resultado: string }[]>`SELECT eliminar_gimnasio_vacio() AS resultado`,
+    );
+    expect(fila?.resultado).toBe('eliminado');
+  });
+});
+
+const codigoCartel = () => randomBytes(16).toString('base64url');
+
+function crearCartel(gimnasioId: string, creadoPorId: string, desactivado = false) {
+  return migrador.prisma.cartelAsistencia.create({
+    data: {
+      gimnasioId,
+      creadoPorId,
+      codigo: codigoCartel(),
+      ...(desactivado ? { desactivadoEn: new Date(), desactivadoPorId: creadoPorId } : {}),
+    },
+  });
+}
+
+describe('aislamiento del cartel de ingreso', () => {
+  it('un gimnasio no ve ni crea carteles de otro', async () => {
+    const a = await escenario();
+    const b = await escenario();
+    const propio = await crearCartel(a.gimnasio.id, a.admin.id);
+    await crearCartel(b.gimnasio.id, b.admin.id);
+
+    const vistos = await como(a.gimnasio.id, a.admin.id, (tx) => tx.cartelAsistencia.findMany());
+    expect(vistos.map((c) => c.id)).toEqual([propio.id]);
+    await expect(
+      como(a.gimnasio.id, a.admin.id, (tx) =>
+        tx.cartelAsistencia.create({
+          data: { gimnasioId: b.gimnasio.id, creadoPorId: a.admin.id, codigo: codigoCartel() },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('un ingreso por cartel exige un cartel del mismo gimnasio', async () => {
+    const a = await escenario();
+    const b = await escenario();
+    const ajeno = await crearCartel(b.gimnasio.id, b.admin.id);
+    const propio = await crearCartel(a.gimnasio.id, a.admin.id);
+    const ingreso = (cartelId: string | null) =>
+      como(a.gimnasio.id, a.admin.id, (tx) =>
+        tx.asistencia.create({
+          data: {
+            gimnasioId: a.gimnasio.id,
+            socioId: a.socio.id,
+            registradoEn: new Date(),
+            fecha: fechaADate(hoyEnChile()),
+            origen: 'cartel',
+            cartelId,
+            estadoCobranza: 'al_dia',
+          },
+        }),
+      );
+    await expect(ingreso(ajeno.id)).rejects.toThrow();
+    await expect(ingreso(null)).rejects.toThrow();
+    await expect(ingreso(propio.id)).resolves.toMatchObject({ origen: 'cartel' });
+  });
+
+  it('el código solo sirve con el cartel y el gimnasio activos', async () => {
+    const a = await escenario();
+    const vigente = await crearCartel(a.gimnasio.id, a.admin.id);
+    expect(await buscarCartelPorCodigo(app.prisma, vigente.codigo)).toMatchObject({
+      id: vigente.id,
+      gimnasioId: a.gimnasio.id,
+      gimnasio: a.gimnasio.nombre,
+    });
+
+    const b = await escenario();
+    const apagado = await crearCartel(b.gimnasio.id, b.admin.id, true);
+    expect(await buscarCartelPorCodigo(app.prisma, apagado.codigo)).toBeNull();
+
+    await migrador.prisma.gimnasio.update({
+      where: { id: a.gimnasio.id },
+      data: { activo: false },
+    });
+    expect(await buscarCartelPorCodigo(app.prisma, vigente.codigo)).toBeNull();
+  });
+
+  it('cada gimnasio tiene a lo sumo un cartel activo', async () => {
+    const a = await escenario();
+    await crearCartel(a.gimnasio.id, a.admin.id, true);
+    await crearCartel(a.gimnasio.id, a.admin.id);
+    await expect(crearCartel(a.gimnasio.id, a.admin.id)).rejects.toThrow();
+  });
+
+  it('un gimnasio sin socios y con un cartel se puede eliminar', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const admin = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'admin' });
+    await crearCartel(gimnasio.id, admin.id);
     const [fila] = await enContexto(
       app.prisma,
       { gimnasioId: gimnasio.id, usuarioId: admin.id, superadmin: true },

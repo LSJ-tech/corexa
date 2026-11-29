@@ -4,7 +4,7 @@ import type { ClienteTx } from './transaccion.js';
 /**
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
- * tarea de recordatorios y la tablet de entrada, que no tienen usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
+ * tarea de recordatorios, la tablet de entrada y el cartel de ingreso, que no tienen usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
  * necesario. Cualquier otra consulta va por `enContexto`.
  */
 
@@ -68,6 +68,20 @@ export async function buscarDispositivoPorHash(
   const filas = await prisma.$queryRaw<{ id: string; gimnasioId: string; creadoPorId: string }[]>`
     SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId"
     FROM dispositivo_por_token(${tokenHash})`;
+  return filas[0] ?? null;
+}
+
+/** El cartel de ingreso activo de un código, con su gimnasio, o null. */
+export async function buscarCartelPorCodigo(
+  prisma: PrismaClient,
+  codigo: string,
+): Promise<{ id: string; gimnasioId: string; creadoPorId: string; gimnasio: string } | null> {
+  const filas = await prisma.$queryRaw<
+    { id: string; gimnasioId: string; creadoPorId: string; gimnasio: string }[]
+  >`
+    SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId",
+           gimnasio AS "gimnasio"
+    FROM cartel_por_codigo(${codigo})`;
   return filas[0] ?? null;
 }
 
