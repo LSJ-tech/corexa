@@ -1,7 +1,7 @@
 # Cartel de ingreso con QR — diseño
 
 Fecha: 2026-11-29. Pedido por el usuario. Complementa
-`2026-11-28-asistencia-design.md`. **Pendiente de aprobación.**
+`2026-11-28-asistencia-design.md`. Revisado con Opus. **Pendiente de aprobación.**
 
 Las líneas marcadas con *(propuesta)* las decidió Claude: revísalas.
 
@@ -22,6 +22,7 @@ vista Hoy, Dashboard, reportes y Excel.
 
 **No metas**
 
+- Marcar la salida (decisión del usuario: solo entrada; sin torniquete casi nadie la marca).
 - Comprobar la ubicación del celular.
 - Pedir un segundo dato.
 - Funcionar sin internet: sin wifi ni datos no se registra nada.
@@ -43,8 +44,14 @@ vista Hoy, Dashboard, reportes y Excel.
 
 El diseño del 2026-11-28 había descartado un QR en la pared; esta decisión lo revierte.
 
-**Riesgo aceptado:** quien conozca el RUT de un socio puede marcar por esa persona, incluso
-desde su casa. La asistencia no cobra ni habilita nada, y estos ingresos quedan identificados.
+**Riesgos aceptados:**
+
+- Quien conozca el RUT de un socio puede marcar por esa persona, incluso desde su casa. La
+  asistencia no cobra ni habilita nada, y estos ingresos quedan identificados.
+- Como el mensaje distingue "registrado" de "no encontrado", quien conozca un RUT puede saber si
+  esa persona es socia del gimnasio. Responder siempre "Listo" lo evitaría, pero un RUT mal
+  escrito se perdería sin aviso. Lo frena el límite de intentos (§4.3).
+
 Comprobar la ubicación u otro dato se puede agregar después si hay abusos.
 
 ## 3. Lo que ve el socio
@@ -68,8 +75,10 @@ Usamos tu RUT solo para registrar tu ingreso.
   saber un RUT, y mostrarlo revelaría la deuda de otra persona. El dueño sí ve "Con deuda" en el
   panel, igual que hoy.
 - *(propuesta)* Un socio inactivo recibe el mismo mensaje que un RUT desconocido.
-- *(propuesta)* El celular recuerda el RUT: la próxima vez muestra "Marcar mi ingreso" y "Usar
-  otro RUT". Se guarda solo en ese aparato.
+- *(propuesta)* Casilla "Recordar mi RUT en este celular", marcada por defecto. Si la deja, la
+  próxima vez muestra "Marcar mi ingreso" y "Usar otro RUT". Se guarda solo en ese aparato
+  (almacenamiento local del navegador) y la persona puede borrarlo con "Usar otro RUT". No es
+  una credencial: sin el RUT no se puede hacer nada más que marcar.
 
 ## 4. Decisiones técnicas
 
@@ -82,7 +91,11 @@ Usamos tu RUT solo para registrar tu ingreso.
 - El QR lleva `APP_URL/marcar/<codigo>`. El código es aleatorio y no es secreto: va impreso.
 - Función `SECURITY DEFINER` `cartel_por_codigo(codigo)`: solo devuelve algo si el cartel y el
   gimnasio están activos.
-- `asistencias.origen` admite `cartel`, sin tablet ni persona que registra.
+- `asistencias.origen` admite `cartel`, con la nueva columna `cartel_id` (llave compuesta por
+  gimnasio). El CHECK de origen exige `cartel_id` con `cartel` y lo prohíbe en los otros. Así se
+  sabe con qué QR se marcó, aunque después se cambie.
+- El contexto de la transacción usa como usuario a quien creó el cartel, igual que la tablet; la
+  asistencia no lo guarda como "registrado por".
 - `eliminar_gimnasio_vacio()` borra también los carteles.
 
 ### 4.2 Registro
@@ -92,12 +105,18 @@ Usamos tu RUT solo para registrar tu ingreso.
 - El gimnasio sale del código del cartel, nunca de lo que envíe el celular.
 - Usa el mismo servicio que la tablet (estado de cobranza y alerta).
 - *(propuesta)* **Por el cartel, un ingreso al día:** si el socio ya tiene uno hoy, por cualquier
-  medio, no se crea otro. La tablet y recepción siguen con sus 10 minutos.
+  medio, no se crea otro. La tablet y recepción siguen con sus 10 minutos. Quien venga dos veces
+  el mismo día marca la segunda en la tablet o en recepción.
+- El texto "Cartel" se agrega donde hoy aparece el origen: Hoy, la ficha, el Dashboard y el Excel.
 
 ### 4.3 Protección contra adivinar RUT
 
-- *(propuesta)* 30 solicitudes por minuto por IP y, tras 10 RUT no encontrados en 15 minutos
-  desde una IP, esa IP espera 15 minutos. Se guarda en memoria (una sola instancia).
+- *(propuesta)* 30 solicitudes por minuto por IP y, tras 20 RUT no encontrados en 15 minutos
+  desde una IP, esa IP espera 15 minutos con el mensaje "Demasiados intentos. Usa la tablet o
+  acércate a recepción". Se guarda en memoria (una sola instancia).
+- El umbral es alto a propósito: los socios conectados al wifi del gimnasio comparten una IP, y
+  muchas compañías móviles también la comparten entre clientes. Uno bajo bloquearía a socios por
+  los errores de tipeo de otros.
 - **Antes de publicar hay que comprobar qué IP ve la API detrás de Render** (pendiente desde el
   Sprint 1B). Si viera la del intermediario, una sola persona bloquearía a todos.
 
