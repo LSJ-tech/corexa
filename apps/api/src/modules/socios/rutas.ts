@@ -149,6 +149,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                     ? {
                         socioId: creado.id,
                         nombre: creado.nombre,
+                        apellido: creado.apellido,
                         email: creado.email,
                         gimnasio: gimnasio.nombre,
                         plan: plan.nombre,

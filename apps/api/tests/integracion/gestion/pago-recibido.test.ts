@@ -103,6 +103,7 @@ describe('aviso de pago recibido', () => {
           formatearPesos(25_000),
           formatearFecha(pago.vencimientoNuevo as FechaISO),
         ],
+        gimnasio: g.gimnasio.nombre,
         claveIdempotencia: clavePagoRecibido(pago.id),
       },
     ]);

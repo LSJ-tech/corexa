@@ -145,6 +145,7 @@ describe('qué se envía', () => {
         destino: '+56912345678',
         plantilla: 'aviso_vencimiento',
         variables: ['Socia', g.gimnasio.nombre, '13-12-2026'],
+        gimnasio: g.gimnasio.nombre,
         claveIdempotencia: `${membresia.id}:preventivo:${vencimiento}:1`,
       },
     ]);
@@ -889,6 +890,7 @@ describe('pago_recibido', () => {
         destino: '+56912345678',
         plantilla: 'pago_recibido',
         variables: ['Socia', '$25.000', '09-01-2027'],
+        gimnasio: g.gimnasio.nombre,
         claveIdempotencia: `pago:${pago.id}`,
       },
     ]);

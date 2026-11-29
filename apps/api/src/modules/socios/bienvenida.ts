@@ -5,6 +5,7 @@ import type { Canales } from '../mensajeria/fabrica.js';
 export interface BienvenidaSocio {
   socioId: string;
   nombre: string;
+  apellido: string;
   email: string;
   gimnasio: string;
   plan: string;
@@ -23,17 +24,29 @@ export async function enviarBienvenidaSocio(
   datos: BienvenidaSocio,
 ): Promise<'enviado' | 'omitido' | 'fallido'> {
   if (!canales.correoPermitido(datos.email)) return 'omitido';
-  const estado = datos.vencimiento < hoyEnChile() ? 'venció el' : 'está vigente hasta el';
+  const vencido = datos.vencimiento < hoyEnChile();
+  const estado = vencido ? 'venció el' : 'está vigente hasta el';
+  const fecha = formatearFecha(datos.vencimiento);
   const correo = await correoConQr({
     email: datos.email,
     codigo: datos.codigo,
     asunto: `Te damos la bienvenida a ${datos.gimnasio}`,
     parrafos: [
       `Hola ${datos.nombre}, te damos la bienvenida a ${datos.gimnasio}. ` +
-        `Tu plan ${datos.plan} ${estado} ${formatearFecha(datos.vencimiento)}. ¡Te esperamos!`,
+        `Tu plan ${datos.plan} ${estado} ${fecha}. ¡Te esperamos!`,
       INSTRUCCIONES_QR,
     ],
     claveIdempotencia: `bienvenida-socio:${datos.socioId}`,
+    carnet: {
+      gimnasio: datos.gimnasio,
+      nombre: `${datos.nombre} ${datos.apellido}`,
+      titular: `Te damos la bienvenida, ${datos.nombre}`,
+      bajada: 'Este es tu carnet para entrar. ¡Te esperamos!',
+      datos: [
+        ['Plan', datos.plan],
+        [vencido ? 'Venció el' : 'Vigente hasta', fecha],
+      ],
+    },
   });
   const resultado = await canales.correo.enviarCorreo(correo);
   return resultado.ok ? 'enviado' : 'fallido';

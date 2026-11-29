@@ -62,7 +62,8 @@ describe('ResendCorreo con imagen incrustada', () => {
     }).enviarCorreo(correoConImagen);
     const cuerpo = JSON.parse(falso.mock.calls[0]?.[1]?.body as string) as Record<string, unknown>;
     expect(cuerpo).toMatchObject({
-      html: expect.stringMatching(/^<img src="cid:codigo-qr">.*devquad\.cl/) as string,
+      // El pie ya viene en el diseño: el HTML sale tal como llega.
+      html: '<img src="cid:codigo-qr">',
       attachments: [
         {
           filename: 'qr.png',
@@ -175,6 +176,7 @@ describe('ResendCorreo', () => {
       to: ['camila@example.com'],
       subject: 'Tu plan venció',
       text: `Hola Camila, tu plan en Gimnasio Cosmos venció el 05-12-2026. Renuévalo para seguir entrenando sin problemas.${PIE}`,
+      html: expect.stringContaining('>diciembre<') as string,
     });
   });
 

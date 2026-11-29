@@ -85,6 +85,12 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
       asunto: `Tu código de acceso a ${socio.gimnasio.nombre}`,
       parrafos: [`Hola ${socio.nombre},`, INSTRUCCIONES_QR],
       claveIdempotencia,
+      carnet: {
+        gimnasio: socio.gimnasio.nombre,
+        nombre: `${socio.nombre} ${socio.apellido}`,
+        titular: 'Tu código de acceso',
+        bajada: `Hola ${socio.nombre}, este es tu carnet para entrar.`,
+      },
     });
     const resultado = await canales.correo.enviarCorreo(correo);
     if (!resultado.ok) return 'fallido';

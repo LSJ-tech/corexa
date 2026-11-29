@@ -192,6 +192,7 @@ describe('código QR de un socio', () => {
     await prueba.esperarSegundoPlano();
 
     expect(correosA(email)[0]?.adjuntos).toHaveLength(1);
+    expect(correosA(email)[0]?.html).toContain('cid:codigo-qr');
     expect(await enviadoEn(respuesta.json<{ socio: { id: string } }>().socio.id)).not.toBeNull();
   });
 });

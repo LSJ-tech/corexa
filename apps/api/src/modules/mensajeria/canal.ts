@@ -11,6 +11,8 @@ export interface MensajeSaliente {
   destino: string;
   plantilla: NombrePlantilla;
   variables: string[];
+  /** Para el encabezado del correo; WhatsApp usa solo las variables. */
+  gimnasio?: string;
   claveIdempotencia: string;
 }
 

@@ -9,12 +9,11 @@ import {
   type MensajeSaliente,
   type ResultadoEnvio,
 } from './canal.js';
+import { htmlDePlantilla } from './plantillas-correo.js';
 
 const URL_RESEND = 'https://api.resend.com/emails';
-/** Pie de todos los correos del sistema. */
+/** Pie del texto plano; el HTML lo trae el diseño. */
 const PIE_TEXTO = '\n\n—\nCOREXA Gym, un producto de DevQuad · https://devquad.cl';
-const PIE_HTML =
-  '<p style="color:#64748b;font-size:12px">COREXA Gym, un producto de <a href="https://devquad.cl">DevQuad</a></p>';
 /** Otra petición con la misma clave de idempotencia sigue en curso. */
 const EN_CURSO = 'concurrent_idempotent_requests';
 const SIN_CUPO = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded']);
@@ -46,6 +45,7 @@ export class ResendCorreo implements CanalCorreo {
       destino: mensaje.destino,
       asunto: asuntoPlantilla(mensaje.plantilla),
       texto,
+      html: htmlDePlantilla(mensaje.plantilla, mensaje.variables, mensaje.gimnasio),
       claveIdempotencia: mensaje.claveIdempotencia,
     });
   }
@@ -61,7 +61,7 @@ export class ResendCorreo implements CanalCorreo {
         to: [correo.destino],
         subject: correo.asunto,
         text: `${correo.texto}${PIE_TEXTO}`,
-        ...(correo.html === undefined ? {} : { html: `${correo.html}${PIE_HTML}` }),
+        ...(correo.html === undefined ? {} : { html: correo.html }),
         ...(correo.adjuntos === undefined
           ? {}
           : {

@@ -67,6 +67,16 @@ describe('correo de bienvenida al socio', () => {
         `Tu plan ${plan.nombre} está vigente hasta el ${vencimiento}. ¡Te esperamos!\n\n` +
         'Muestra este código QR a la tablet de la entrada para registrar tu ingreso. Es personal: no lo compartas.',
     );
+    // El carnet: nombre completo, plan, vigencia y el código adjunto.
+    for (const dato of [
+      'Camila Rojas',
+      plan.nombre,
+      'Vigente hasta',
+      vencimiento,
+      'cid:codigo-qr',
+    ]) {
+      expect(correos[0]?.html).toContain(dato);
+    }
   });
 
   it('con un plan ya vencido no dice que está vigente', async () => {

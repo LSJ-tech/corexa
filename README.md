@@ -341,6 +341,13 @@ La clave nunca va al repositorio, a un chat ni a un log.
 
 3. Solo entonces: en Render → `corexa-api` → Environment, agregar `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` y `WHATSAPP_API_VERSION`; y cambiar `WHATSAPP_MODO` de `apagado` a `real` **en [render.yaml](render.yaml)** (con un commit), no en el panel de Render: el archivo fija ese valor y una sincronización del Blueprint pisaría el cambio. Fuera de Render, `WHATSAPP_MODO=real` va en las variables de entorno. **El sistema no verifica que las plantillas existan ni que estén aprobadas:** si no lo están, los envíos fallan. La integración se probó solo con respuestas simuladas, nunca contra Meta.
 
+## Diseño de los correos
+
+Los correos salen con diseño (`apps/api/src/modules/mensajeria/diseno.ts`, aprobado en
+`docs/superpowers/specs/2026-11-29-correos-diseno.md`): carnet al socio, comprobante del pago,
+fecha destacada en los avisos. El administrador nuevo **no recibe la contraseña**: recibe un
+botón de un solo uso que dura 72 horas; la contraseña temporal la ve el superadmin como respaldo.
+
 ## Bienvenida al socio
 
 Al inscribir un socio a mano que **aceptó correo**, recibe un mensaje con el nombre del gimnasio, su plan y hasta cuándo está vigente (o cuándo venció). La importación desde Excel no envía nada, para no disparar cientos de correos de golpe. Si el correo falla, el socio queda inscrito igual. Requiere `CORREO_MODO=real` para que llegue de verdad.

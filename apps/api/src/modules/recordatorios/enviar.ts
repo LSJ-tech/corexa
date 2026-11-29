@@ -93,6 +93,7 @@ interface Tomada {
   clave: string;
   plantilla: NombrePlantilla;
   variables: string[];
+  gimnasio: string;
   intentos: number;
   /** En orden de preferencia: el segundo es el respaldo si el primero falla. */
   destinos: [Destinatario, ...Destinatario[]];
@@ -260,6 +261,7 @@ async function preparar(
       clave: fila.claveIdempotencia,
       plantilla: PLANTILLA_DE[fila.tipo],
       variables: datos.variables,
+      gimnasio: fila.gimnasio.nombre,
       intentos: fila.intentos,
       destinos: [principal, ...respaldos],
     };
@@ -328,6 +330,7 @@ async function despachar(
       destino,
       plantilla: tomada.plantilla,
       variables: tomada.variables,
+      gimnasio: tomada.gimnasio,
       claveIdempotencia: tomada.clave,
     });
 
