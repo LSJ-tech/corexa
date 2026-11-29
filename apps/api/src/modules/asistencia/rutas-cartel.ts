@@ -12,14 +12,18 @@ import { z } from 'zod';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
 import { buscarCartelPorCodigo } from '../../lib/db/sin-contexto.js';
-import { noEncontrado } from '../../lib/errores.js';
+import { demasiadasSolicitudes, noEncontrado } from '../../lib/errores.js';
+import { ipDelCliente } from '../../plugins/seguridad.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { verificarOrigen } from '../auth/sesion-http.js';
+import { crearLimiteDeRut } from './limite-cartel.js';
 import { registrarIngreso } from './servicio.js';
 
 const CARTEL_INACTIVO = 'Este cartel ya no está activo. Acércate a recepción.';
-/** Por IP. Alto a propósito: el wifi del gimnasio y las compañías móviles comparten IP. */
-const LIMITE_MARCAR = { max: 40, timeWindow: '15 minutes' } as const;
+/** RUT distintos por IP cada 15 minutos: el wifi del gimnasio y los móviles comparten IP. */
+const MAXIMO_DE_RUT = 40;
+/** Tope de solicitudes por IP, para que repetir el mismo RUT tampoco sea ilimitado. */
+const LIMITE_MARCAR = { max: 200, timeWindow: '15 minutes' } as const;
 /** La respuesta tarda lo mismo exista o no el socio, para que el tiempo no lo delate. */
 const DEMORA_MINIMA_MS = 400;
 
@@ -31,6 +35,8 @@ const parametros = z.object({ codigo: z.string().max(64) });
  * socio.
  */
 export function rutasCartel(prisma: ClienteBD, config: Config) {
+  const permitirRut = crearLimiteDeRut(MAXIMO_DE_RUT * config.FACTOR_LIMITES_AUTH);
+
   async function cartelDe(request: FastifyRequest, codigo: string) {
     verificarOrigen(request, config);
     const cartel = esCodigoCartel(codigo) ? await buscarCartelPorCodigo(prisma, codigo) : null;
@@ -70,6 +76,8 @@ export function rutasCartel(prisma: ClienteBD, config: Config) {
       async (request) => {
         const demora = esperar(DEMORA_MINIMA_MS);
         const cartel = await cartelDe(request, request.params.codigo);
+        const ip = ipDelCliente(request, config);
+        if (!permitirRut(ip, request.body.rut, Date.now())) throw demasiadasSolicitudes();
         const contexto = { gimnasioId: cartel.gimnasioId, usuarioId: cartel.creadoPorId };
         await enContexto(prisma, contexto, async (tx) => {
           // RLS: el RUT de un socio de otro gimnasio no existe aquí.

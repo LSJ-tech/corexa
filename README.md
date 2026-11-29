@@ -380,7 +380,8 @@ para marcar escribiendo su RUT. Diseño en `docs/superpowers/specs/2026-11-29-as
   puede averiguar nada de otra persona. Quien no aparece en Asistencia → Hoy no quedó registrado.
 - Un socio inactivo queda registrado con alerta. Por el cartel, una nueva visita cuenta si pasaron
   3 horas desde la anterior.
-- Máximo 40 intentos cada 15 minutos por IP.
+- Máximo 40 RUT distintos (y 200 solicitudes) cada 15 minutos por IP. En Render la IP del cliente
+  se toma de `IP_CLIENTE_CABECERA=cf-connecting-ip` (ya está en `render.yaml`).
 
 Necesita conexión a internet, y la API en un plan de Render que no se suspenda: en el plan gratis la
 primera lectura tras una pausa puede tardar hasta un minuto.

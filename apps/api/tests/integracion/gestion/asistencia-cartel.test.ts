@@ -15,7 +15,13 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
-import { crearMembresia, crearPlan, crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
+import {
+  crearMembresia,
+  crearPlan,
+  crearSocio,
+  crearUsuario,
+  rutFicticio,
+} from '../../apoyo/fabricas.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 
 const migrador = conectarComoMigrador();
@@ -257,16 +263,19 @@ describe('marcar con el cartel', () => {
     expect(await ingresosDe(g.id)).toHaveLength(0);
   });
 
-  it('limita a 40 intentos cada 15 minutos por IP', async () => {
+  it('limita a 40 RUT distintos cada 15 minutos por IP; repetir uno no gasta cupo', async () => {
     const g = await gimnasio();
     const codigo = await crearCartel(g);
+    const ruts = Array.from(new Set(Array.from({ length: 60 }, rutFicticio))).slice(0, 41);
+    const [primero = ''] = ruts;
 
-    const primeros = await Promise.all(
-      Array.from({ length: 40 }, () => marcar(codigo, '11111111-1', g.ip)),
+    const permitidos = await Promise.all(
+      [...ruts.slice(0, 40), primero, primero].map((rut) => marcar(codigo, rut, g.ip)),
     );
-    expect(primeros.every((r) => r.statusCode === 200)).toBe(true);
-    expect((await marcar(codigo, '11111111-1', g.ip)).statusCode).toBe(429);
-    expect((await marcar(codigo, '11111111-1', otraIp())).statusCode).toBe(200);
+    expect(permitidos.every((r) => r.statusCode === 200)).toBe(true);
+    expect((await marcar(codigo, ruts[40] ?? '', g.ip)).statusCode).toBe(429);
+    expect((await marcar(codigo, primero, g.ip)).statusCode).toBe(200);
+    expect((await marcar(codigo, ruts[40] ?? '', otraIp())).statusCode).toBe(200);
   });
 });
 

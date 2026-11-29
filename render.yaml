@@ -56,6 +56,10 @@ services:
         value: https://corexa.devquad.cl
       - key: TRUST_PROXY
         value: '1'
+      # Render va detrás de Cloudflare: la IP del cliente llega en esta cabecera. Sin ella,
+      # los límites por IP se cuentan por intermediario y los comparten todos los usuarios.
+      - key: IP_CLIENTE_CABECERA
+        value: cf-connecting-ip
       - key: HOST
         value: 0.0.0.0
       # Mensajería (README → Mensajería). Sin valor, CORREO_MODO es "fake": no se envía nada.

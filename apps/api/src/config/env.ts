@@ -100,6 +100,15 @@ const esquemaEnv = z
     CORS_ORIGINS: esquemaOrigenes.default(['http://localhost:3000']),
     /** Cantidad de proxies de confianza delante de la API (Render: 1). 0 en desarrollo. */
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    /**
+     * Cabecera en que el borde de la red entrega la IP real del cliente; por ella se cuentan
+     * los límites. Solo se define si todo el tráfico pasa por ese borde (Render:
+     * cf-connecting-ip), porque de otro modo cualquiera podría inventarla.
+     */
+    IP_CLIENTE_CABECERA: z
+      .string()
+      .regex(/^[a-z0-9-]+$/, { error: 'nombre de cabecera en minúsculas' })
+      .optional(),
     /** Multiplica los límites por IP de login y recuperación. Solo con NODE_ENV=test (E2E). */
     FACTOR_LIMITES_AUTH: z.coerce.number().int().min(1).max(100).default(1),
 

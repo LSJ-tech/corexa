@@ -134,8 +134,11 @@ inactiva (Ley 21.719). Lo que se pierde es avisar a quien no está inscrito; se 
 - El umbral es alto a propósito: los socios conectados al wifi del gimnasio comparten una IP, y
   muchas compañías móviles también la comparten entre clientes.
 - La respuesta tarda lo mismo exista o no el socio, para que el tiempo tampoco lo delate.
-- **Antes de publicar hay que comprobar qué IP ve la API detrás de Render** (pendiente desde el
-  Sprint 1B). Si viera la del intermediario, una sola persona bloquearía a todos.
+- **IP detrás de Render (comprobado el 2026-11-29):** la API veía la del intermediario, así que
+  los límites (también los de inicio de sesión) se compartían entre usuarios. Ahora se cuentan
+  por la cabecera `cf-connecting-ip` del borde de Render (`IP_CLIENTE_CABECERA`).
+- Precisión tras la revisión final: los 40 son RUT **distintos** (repetir el mismo no gasta
+  cupo) y hay además un tope de 200 solicitudes por IP cada 15 minutos.
 
 ### 4.4 Panel
 
