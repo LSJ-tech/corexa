@@ -283,3 +283,6 @@ para ese día; los cambios de horario no deben duplicar ni perder una hora en el
 - Guardar ingresos sin conexión en la tablet.
 - Plazo de conservación de los registros de asistencia (Ley 21.719): definirlo con el cliente.
 - Anular un ingreso registrado por error en recepción.
+
+> **Cambio del 2026-11-29:** el QR en la pared (alternativa B) se construyó como complemento de la
+> tablet. Ver `2026-11-29-asistencia-cartel-design.md`.

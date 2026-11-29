@@ -371,6 +371,17 @@ la tablet: habría que activarla de nuevo.
 **Códigos de los socios:** se ven en la ficha, se imprimen como tarjeta o se envían por correo (la
 bienvenida ya lo incluye). "Cambiar código" invalida el anterior al instante.
 
+**Cartel de entrada** (complementa la tablet): un QR impreso que cada socio escanea con su celular
+para marcar escribiendo su RUT. Diseño en `docs/superpowers/specs/2026-11-29-asistencia-cartel-design.md`.
+
+- El administrador lo crea en Asistencia → Tablets y códigos → "Cartel de entrada", lo imprime y lo
+  pega en la entrada. "Cambiar QR" o "Desactivar cartel" dejan sin efecto el impreso.
+- La respuesta es siempre la misma ("Si estás inscrito…"), sea o no socio: con solo un RUT no se
+  puede averiguar nada de otra persona. Quien no aparece en Asistencia → Hoy no quedó registrado.
+- Un socio inactivo queda registrado con alerta. Por el cartel, una nueva visita cuenta si pasaron
+  3 horas desde la anterior.
+- Máximo 40 intentos cada 15 minutos por IP.
+
 Necesita conexión a internet, y la API en un plan de Render que no se suspenda: en el plan gratis la
 primera lectura tras una pausa puede tardar hasta un minuto.
 
