@@ -8,6 +8,7 @@ import {
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
+import { CartelDeEntrada } from '@/components/asistencia/cartel';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
@@ -121,6 +122,7 @@ export function Tablets() {
           Enviar a quienes no lo han recibido
         </Boton>
       </Tarjeta>
+      <CartelDeEntrada />
       <Tarjeta className="lg:col-span-2">
         <h2 className="mb-3 text-base font-bold">Tablets</h2>
         {consulta.cargando && <Esqueleto filas={2} />}

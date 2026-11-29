@@ -53,7 +53,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   };
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr] print:block">
       {/* Menú fijo en escritorio: acompaña el desplazamiento de listas largas. */}
       <div className="hidden bg-brand-deep lg:block print:hidden">
         <aside className="sobre-oscuro sticky top-0 flex h-dvh flex-col gap-4 overflow-y-auto px-3 py-5">
