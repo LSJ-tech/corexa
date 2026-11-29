@@ -15,6 +15,7 @@ import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
+import { CLASE_LISTA } from '@/components/ui/lista';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
@@ -145,11 +146,11 @@ export default function PaginaUsuarios() {
       {cargando && <Esqueleto filas={3} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
       {datos !== null && !cargando && (
-        <ul className="flex flex-col gap-2">
+        <ul className={CLASE_LISTA}>
           {datos.usuarios.map((usuario) => (
             <li
               key={usuario.id}
-              className="flex flex-col gap-3 rounded-tarjeta bg-white p-4 shadow-tarjeta sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex flex-col">
                 <span className="font-semibold text-text-titulo">{usuario.nombre}</span>

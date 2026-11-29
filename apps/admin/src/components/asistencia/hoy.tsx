@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { EtiquetaAlerta } from '@/components/asistencia/alerta';
 import { Boton } from '@/components/ui/boton';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
+import { CLASE_FILA_ENLACE, CLASE_LISTA } from '@/components/ui/lista';
 import { pedir } from '@/lib/api';
 import { horaChile, TEXTO_ORIGEN } from '@/lib/formato-asistencia';
 import { useConsulta } from '@/lib/usar-consulta';
@@ -46,12 +47,12 @@ export function IngresosDeHoy({ soloConAlerta }: Readonly<{ soloConAlerta: boole
       {total === 0 ? (
         <EstadoVacio titulo="Todavía no hay ingresos" />
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className={CLASE_LISTA}>
           {datos.ingresos.map((ingreso) => (
             <li key={ingreso.id}>
               <Link
                 href={`/socios/${ingreso.socioId}`}
-                className="flex items-center gap-4 rounded-tarjeta bg-white p-4 shadow-tarjeta hover:shadow-flotante"
+                className={`flex items-center gap-4 ${CLASE_FILA_ENLACE}`}
               >
                 <span className="cifras w-14 shrink-0 font-bold text-text-titulo">
                   {horaChile(ingreso.registradoEn)}

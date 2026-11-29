@@ -14,9 +14,10 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, type ReactNode } from 'react';
 import { BotonWhatsapp } from '@/components/boton-whatsapp';
-import { Boton } from '@/components/ui/boton';
+import { Boton, clasesBoton } from '@/components/ui/boton';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
+import { CLASE_LISTA } from '@/components/ui/lista';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { useSesion } from '@/lib/sesion';
@@ -61,7 +62,7 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
   const nombre = `${moroso.nombre} ${moroso.apellido}`;
   const { ultimoRecordatorio: aviso, diasAtraso } = moroso;
   return (
-    <li className="flex flex-col gap-3 rounded-tarjeta bg-white p-4 shadow-tarjeta lg:grid lg:grid-cols-[1.2fr_2.6fr_12rem] lg:items-center lg:gap-4">
+    <li className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-[1.2fr_2.6fr_12rem] lg:items-start lg:gap-4">
       <div className="flex min-w-0 flex-col items-start gap-1">
         <h2 className="text-base font-semibold">{nombre}</h2>
         <EtiquetaEstado estado="moroso" />
@@ -108,10 +109,7 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
         </Dato>
       </dl>
       <div className="flex flex-col gap-2">
-        <Link
-          href={`/socios/${moroso.id}`}
-          className="inline-flex min-h-11 items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover"
-        >
+        <Link href={`/socios/${moroso.id}`} className={clasesBoton('secundario')}>
           <span>Registrar pago</span>
           <span className="sr-only"> de {nombre}</span>
         </Link>
@@ -187,7 +185,7 @@ function ListaMorosos() {
             WhatsApp abre el mensaje listo para que lo revises y lo envíes tú. Solo aparece si el
             socio dio su consentimiento y tiene celular.
           </p>
-          <ul className="flex flex-col gap-2">
+          <ul className={CLASE_LISTA}>
             {datos.morosos.map((moroso) => (
               <TarjetaMoroso
                 key={moroso.id}

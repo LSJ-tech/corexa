@@ -1,18 +1,19 @@
 'use client';
 
-import { esquemaResumenDashboard } from '@corexa/shared';
+import { esquemaResumenDashboard, tienePermiso, type ResumenDashboard } from '@corexa/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { Atencion } from '@/components/dashboard/atencion';
+import { EstadoDeCobranza } from '@/components/dashboard/cartera';
+import { EsqueletoResumen } from '@/components/dashboard/esqueleto';
 import { fechaLarga } from '@/components/dashboard/formato';
 import { Indicadores } from '@/components/dashboard/indicadores';
 import { GraficoIngresos, PagosPorMedio } from '@/components/dashboard/ingresos';
-import {
-  Alertas,
-  EstadoDeCobranza,
-  ProximosVencimientos,
-} from '@/components/dashboard/seguimiento';
-import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
+import { UltimasLlegadas } from '@/components/dashboard/llegadas';
+import { ProximosVencimientos } from '@/components/dashboard/vencimientos';
+import { clasesBoton } from '@/components/ui/boton';
+import { ErrorCarga } from '@/components/ui/estados';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { useSesion } from '@/lib/sesion';
@@ -20,20 +21,44 @@ import { useConsulta } from '@/lib/usar-consulta';
 
 const ACCIONES = (
   <>
-    <Link
-      href="/socios"
-      className="inline-flex min-h-11 items-center rounded-control border border-borde bg-white px-4 text-sm font-semibold text-text-titulo"
-    >
+    <Link href="/socios" className={clasesBoton('secundario')}>
       Registrar pago
     </Link>
-    <Link
-      href="/socios/nuevo"
-      className="inline-flex min-h-11 items-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover"
-    >
-      + Nuevo socio
+    <Link href="/socios/nuevo" className={clasesBoton('primario')}>
+      Nuevo socio
     </Link>
   </>
 );
+
+/**
+ * De arriba hacia abajo por urgencia: las cifras y la cartera, lo que hay que resolver y
+ * después el detalle.
+ */
+function Resumen({
+  datos,
+  conAsistencia,
+}: Readonly<{ datos: ResumenDashboard; conAsistencia: boolean }>) {
+  const { finanzas } = datos;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="overflow-hidden rounded-tarjeta border border-borde bg-white">
+        <Indicadores datos={datos} />
+        <EstadoDeCobranza datos={datos} />
+      </div>
+      <Atencion datos={datos} />
+      <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
+        <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
+          {finanzas !== null && <GraficoIngresos meses={finanzas.meses} />}
+          <ProximosVencimientos datos={datos} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          {conAsistencia && <UltimasLlegadas />}
+          {finanzas !== null && <PagosPorMedio porMedio={finanzas.porMedio} hoy={datos.hoy} />}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const { usuario } = useSesion();
@@ -57,26 +82,20 @@ export default function Dashboard() {
     <>
       <EncabezadoPagina
         titulo="Resumen del gimnasio"
-        descripcion={datos === null ? 'Calculado al día de hoy.' : `Al ${fechaLarga(datos.hoy)}.`}
+        descripcion={
+          datos === null
+            ? 'Calculado al día de hoy.'
+            : `${fechaLarga(datos.hoy)}. Cobranza y actividad de hoy.`
+        }
         acciones={ACCIONES}
       />
-      {cargando && <Esqueleto filas={5} />}
+      {cargando && <EsqueletoResumen />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
       {datos !== null && !cargando && (
-        <div className="flex flex-col gap-4">
-          <Indicadores datos={datos} />
-          <div className="grid gap-4 lg:grid-cols-3">
-            {datos.finanzas !== null && <GraficoIngresos meses={datos.finanzas.meses} />}
-            <EstadoDeCobranza datos={datos} />
-            <ProximosVencimientos datos={datos} />
-            <div className="flex flex-col gap-4">
-              <Alertas datos={datos} />
-              {datos.finanzas !== null && (
-                <PagosPorMedio porMedio={datos.finanzas.porMedio} hoy={datos.hoy} />
-              )}
-            </div>
-          </div>
-        </div>
+        <Resumen
+          datos={datos}
+          conAsistencia={usuario !== null && tienePermiso(usuario.rol, 'asistencia.ver')}
+        />
       )}
     </>
   );

@@ -13,13 +13,17 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { BotonExportar } from '@/components/socios/boton-exportar';
-import { Boton } from '@/components/ui/boton';
+import { Boton, clasesBoton } from '@/components/ui/boton';
 import { Entrada, Selector } from '@/components/ui/campo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
+import { CLASE_FILA_ENLACE } from '@/components/ui/lista';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { useConsulta } from '@/lib/usar-consulta';
+
+/** Columnas compartidas por el encabezado y las filas de la lista. */
+const COLUMNAS = 'sm:grid-cols-[1.2fr_0.8fr_1.4fr_1.2fr] sm:items-center sm:gap-3';
 
 function textoDias(dias: number | null): string {
   if (dias === null) return '';
@@ -34,13 +38,13 @@ function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
   const porRenovar =
     estadoCobranza === 'por_vencer' || estadoCobranza === 'vencido' || estadoCobranza === 'moroso';
   return (
-    <span className="flex flex-col items-start gap-1 sm:items-end sm:text-right">
+    <span className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 sm:col-span-1 sm:flex-col sm:items-end sm:text-right">
       <EtiquetaEstado estado={socio.activo ? estadoCobranza : 'inactivo'} />
       {estadoMembresia !== null && estadoMembresia !== 'activa' && (
         <span className="text-sm text-text-strong">Membresía {estadoMembresia}</span>
       )}
       {porRenovar && precioRenovacion !== null && (
-        <span className="cifras text-sm font-semibold text-text-titulo">
+        <span className="cifras text-xs font-semibold text-text-titulo">
           Renovación pendiente: {formatearPesos(precioRenovacion)}
         </span>
       )}
@@ -101,10 +105,7 @@ function ListaSocios() {
         acciones={
           <>
             <BotonExportar />
-            <Link
-              href="/socios/nuevo"
-              className="inline-flex min-h-11 items-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover"
-            >
+            <Link href="/socios/nuevo" className={clasesBoton('primario')}>
               Nuevo socio
             </Link>
           </>
@@ -168,40 +169,52 @@ function ListaSocios() {
           <p className="mb-2 text-sm text-text-strong">
             {datos.total} {datos.total === 1 ? 'socio' : 'socios'}
           </p>
-          <ul className="flex flex-col gap-2">
-            {datos.socios.map((socio) => (
-              <li key={socio.id}>
-                <Link
-                  href={`/socios/${socio.id}`}
-                  className="grid gap-2 rounded-tarjeta bg-white p-4 shadow-tarjeta hover:shadow-flotante sm:grid-cols-[1.4fr_0.9fr_1.2fr_1fr] sm:items-center"
-                >
-                  <span className="flex flex-col">
-                    <span className="font-semibold text-text-titulo">
-                      {socio.nombre} {socio.apellido}
-                    </span>
-                    <span className="cifras text-sm text-text-muted">
-                      {formatearRut(socio.rut)}
-                    </span>
-                  </span>
-                  <span className="cifras text-sm text-text-strong">
-                    {formatearTelefono(socio.telefono)}
-                  </span>
-                  <span className="flex flex-col text-sm">
-                    <span className="text-text-strong">
-                      {socio.plan?.nombre ?? 'Sin plan vigente'}
-                    </span>
-                    {socio.vencimiento !== null && (
-                      <span className="cifras text-text-muted">
-                        {formatearFecha(socio.vencimiento as FechaISO)} ·{' '}
-                        {textoDias(socio.diasParaVencer)}
+          <div className="overflow-hidden rounded-tarjeta border border-borde bg-white">
+            <div
+              aria-hidden="true"
+              className={`hidden border-b border-borde px-4 py-2 text-xs font-semibold text-text-muted sm:grid ${COLUMNAS}`}
+            >
+              <span>Socio</span>
+              <span>Teléfono</span>
+              <span>Plan y vencimiento</span>
+              <span className="text-right">Estado</span>
+            </div>
+            <ul className="divide-y divide-borde">
+              {datos.socios.map((socio) => (
+                <li key={socio.id}>
+                  <Link
+                    href={`/socios/${socio.id}`}
+                    // En celular: nombre y teléfono arriba; plan y estado a todo el ancho.
+                    className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 ${COLUMNAS} ${CLASE_FILA_ENLACE}`}
+                  >
+                    <span className="flex flex-col">
+                      <span className="font-semibold text-text-titulo">
+                        {socio.nombre} {socio.apellido}
                       </span>
-                    )}
-                  </span>
-                  <EstadoSocio socio={socio} />
-                </Link>
-              </li>
-            ))}
-          </ul>
+                      <span className="cifras text-sm text-text-muted">
+                        {formatearRut(socio.rut)}
+                      </span>
+                    </span>
+                    <span className="cifras justify-self-end text-sm text-text-strong sm:justify-self-start">
+                      {formatearTelefono(socio.telefono)}
+                    </span>
+                    <span className="col-span-2 flex flex-wrap gap-x-2 text-sm sm:col-span-1 sm:flex-col">
+                      <span className="text-text-strong">
+                        {socio.plan?.nombre ?? 'Sin plan vigente'}
+                      </span>
+                      {socio.vencimiento !== null && (
+                        <span className="cifras text-text-muted">
+                          {formatearFecha(socio.vencimiento as FechaISO)} ·{' '}
+                          {textoDias(socio.diasParaVencer)}
+                        </span>
+                      )}
+                    </span>
+                    <EstadoSocio socio={socio} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
           {totalPaginas > 1 && (
             <div className="mt-4 flex items-center justify-between gap-3">
               <Boton

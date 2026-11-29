@@ -1,28 +1,45 @@
 import type { EstadoCobranza } from '@corexa/shared';
+import { Icono, TRAZOS } from './icono';
 
 const ESTADOS: Record<
   EstadoCobranza | 'sin_membresia' | 'inactivo',
   { texto: string; clases: string; icono: string }
 > = {
-  al_dia: { texto: 'Al día', clases: 'bg-estado-al-dia-fondo text-estado-al-dia', icono: '✓' },
+  al_dia: {
+    texto: 'Al día',
+    clases: 'bg-estado-al-dia-fondo text-estado-al-dia',
+    icono: TRAZOS.check,
+  },
   por_vencer: {
     texto: 'Por vencer',
     clases: 'bg-estado-por-vencer-fondo text-estado-por-vencer',
-    icono: '◷',
+    icono: TRAZOS.reloj,
   },
-  vencido: { texto: 'Vencido', clases: 'bg-estado-vencido-fondo text-estado-vencido', icono: '!' },
-  moroso: { texto: 'Moroso', clases: 'bg-estado-moroso-fondo text-estado-moroso', icono: '!!' },
+  vencido: {
+    texto: 'Vencido',
+    clases: 'bg-estado-vencido-fondo text-estado-vencido',
+    icono: TRAZOS.alerta,
+  },
+  moroso: {
+    texto: 'Moroso',
+    clases: 'bg-estado-moroso-fondo text-estado-moroso',
+    icono: TRAZOS.triangulo,
+  },
   congelado: {
     texto: 'Congelado',
     clases: 'bg-estado-neutro-fondo text-estado-neutro',
-    icono: '❄',
+    icono: TRAZOS.congelado,
   },
   sin_membresia: {
     texto: 'Sin plan',
     clases: 'bg-estado-neutro-fondo text-estado-neutro',
-    icono: '–',
+    icono: TRAZOS.guion,
   },
-  inactivo: { texto: 'Inactivo', clases: 'bg-estado-neutro-fondo text-estado-neutro', icono: '–' },
+  inactivo: {
+    texto: 'Inactivo',
+    clases: 'bg-estado-neutro-fondo text-estado-neutro',
+    icono: TRAZOS.guion,
+  },
 };
 
 export const TEXTO_ESTADO = Object.fromEntries(
@@ -36,9 +53,9 @@ export function EtiquetaEstado({
   const datos = ESTADOS[estado ?? 'sin_membresia'];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${datos.clases}`}
+      className={`inline-flex items-center gap-1 rounded-full py-0.5 pr-2.5 pl-2 text-xs font-semibold whitespace-nowrap ${datos.clases}`}
     >
-      <span aria-hidden="true">{datos.icono}</span>
+      <Icono trazo={datos.icono} className="size-3.5" />
       {datos.texto}
     </span>
   );

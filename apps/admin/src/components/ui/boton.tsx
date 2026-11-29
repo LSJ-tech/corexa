@@ -2,12 +2,20 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 type Variante = 'primario' | 'secundario' | 'peligro' | 'fantasma';
 
+const BASE =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-sm font-semibold transition-colors';
+
 const ESTILOS: Record<Variante, string> = {
   primario: 'bg-brand-primary text-white hover:bg-brand-primary-hover',
-  secundario: 'bg-white text-text-titulo ring-1 ring-borde hover:bg-surface',
+  secundario: 'border border-borde bg-white text-text-titulo hover:bg-surface',
   peligro: 'bg-estado-moroso text-white hover:opacity-90',
   fantasma: 'text-brand-primary hover:bg-surface',
 };
+
+/** El aspecto de botón, también para los enlaces que se ven como botón. */
+export function clasesBoton(variante: Variante = 'primario', extra = ''): string {
+  return `${BASE} ${ESTILOS[variante]} ${extra}`.trim();
+}
 
 interface PropsBoton extends ButtonHTMLAttributes<HTMLButtonElement> {
   variante?: Variante;
@@ -27,12 +35,16 @@ export function Boton({
   type = 'button',
   ...resto
 }: Readonly<PropsBoton>) {
+  const ancho = anchoCompleto ? 'w-full' : '';
   return (
     <button
       type={type}
       disabled={disabled === true || cargando}
       aria-busy={cargando}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${ESTILOS[variante]} ${anchoCompleto ? 'w-full' : ''} ${className}`}
+      className={clasesBoton(
+        variante,
+        `disabled:cursor-not-allowed disabled:opacity-60 ${ancho} ${className}`,
+      )}
       {...resto}
     >
       {cargando && (

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Icono } from '@/components/ui/icono';
 import { GRUPOS_MENU, type ItemMenu } from '@/lib/navegacion';
 
 /** Menú agrupado del panel. Un grupo sin elementos visibles no se muestra. */
@@ -13,10 +14,8 @@ export function MenuLateral({
         const delGrupo = items.filter((item) => item.grupo === grupo);
         if (delGrupo.length === 0) return null;
         return (
-          <div key={grupo} className="flex flex-col gap-1">
-            <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-menu-atenuado/70 uppercase">
-              {grupo}
-            </p>
+          <div key={grupo} className="flex flex-col gap-0.5">
+            <p className="px-3 pb-1 text-xs font-medium text-menu-atenuado/65">{grupo}</p>
             {delGrupo.map((item) => (
               <EnlaceMenu
                 key={item.ruta}
@@ -37,28 +36,18 @@ function EnlaceMenu({
   activo,
   alElegir,
 }: Readonly<{ item: ItemMenu; activo: boolean; alElegir: () => void }>) {
-  const colores = activo
-    ? 'bg-white/10 text-white'
+  // El activo se marca con una barra en el borde del menú, además del fondo y el ícono.
+  const estado = activo
+    ? 'bg-white/8 text-white before:absolute before:inset-y-2.5 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-brand-accent'
     : 'text-menu-atenuado hover:bg-white/5 hover:text-white';
   return (
     <Link
       href={item.ruta}
       aria-current={activo ? 'page' : undefined}
       onClick={alElegir}
-      className={`flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors ${colores}`}
+      className={`relative flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors ${estado}`}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className={`size-[18px] shrink-0 ${activo ? 'text-brand-accent' : ''}`}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d={item.icono} />
-      </svg>
+      <Icono trazo={item.icono} className={`size-[18px] ${activo ? 'text-brand-accent' : ''}`} />
       {item.texto}
     </Link>
   );

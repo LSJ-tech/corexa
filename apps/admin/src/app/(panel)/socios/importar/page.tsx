@@ -13,7 +13,7 @@ import {
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
-import { Boton } from '@/components/ui/boton';
+import { Boton, clasesBoton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { AlertaFormulario, EstadoVacio } from '@/components/ui/estados';
 import { EncabezadoPagina, Tarjeta } from '@/components/ui/tarjeta';
@@ -24,8 +24,7 @@ import { useSesion } from '@/lib/sesion';
 /** Filas válidas que se muestran: con 2.000 filas la lista completa traba el celular. */
 const MAX_VALIDAS_VISIBLES = 100;
 
-const ENLACE_PRIMARIO =
-  'inline-flex min-h-11 items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover';
+const ENLACE_PRIMARIO = clasesBoton('primario');
 
 const cantidad = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 

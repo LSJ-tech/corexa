@@ -8,9 +8,13 @@
  * Contraste verificado (WCAG AA, texto ≥ 4,5:1):
  * - Estados de cobranza (texto sobre su fondo): al día 4,57 · por vencer 6,38 ·
  *   vencido 4,52 · moroso 5,30 · congelado/inactivo 6,15.
- * - text-muted solo sobre blanco (4,76); sobre surface usar text-strong (9,45).
+ * - text-muted sobre blanco 5,89 y sobre surface 5,40.
  * - brand-primary con texto blanco: 5,70. brand-accent solo sobre brand-deep, nunca como
  *   texto sobre blanco.
+ *
+ * El morado se reserva para acciones principales, navegación activa, selección y el dato
+ * destacado. Las superficies se separan con líneas, no con sombras: la sombra queda para
+ * lo que flota (menús, diálogos y avisos).
  */
 @theme {
   --font-sans: var(--fuente-inter), ui-sans-serif, system-ui, sans-serif;
@@ -20,10 +24,11 @@
   --color-brand-primary: #7c3aed;
   --color-brand-primary-hover: #6d28d9;
   --color-brand-accent: #a78bfa;
-  --color-surface: #f1f5f9;
-  --color-borde: #e2e8f0;
+  --color-brand-tinte: #f3eefe;
+  --color-surface: #f4f5f7;
+  --color-borde: #e3e6ec;
   --color-text-strong: #334155;
-  --color-text-muted: #64748b;
+  --color-text-muted: #596579;
   --color-text-titulo: #101828;
   --color-menu-atenuado: #cbd5e1;
 
@@ -39,12 +44,25 @@
   --color-estado-neutro: #475569;
   --color-estado-neutro-fondo: #e2e8f0;
 
+  /*
+   * Rellenos de la barra de cartera: segmentos contiguos que se distinguen también con
+   * daltonismo. Nunca llevan texto encima; la leyenda nombra y cuenta cada estado.
+   */
+  --color-relleno-al-dia: #16a34a;
+  --color-relleno-por-vencer: #eab308;
+  --color-relleno-vencido: #ea580c;
+  --color-relleno-moroso: #991b1b;
+  --color-relleno-neutro: #94a3b8;
+
+  /* Gráfico de ingresos: meses cerrados (4,2:1 sobre blanco) y mes en curso. */
+  --color-grafico: #8b5cf6;
+  --color-grafico-actual: #5b21b6;
+
   --color-error: #b91c1c;
   --color-exito: #15803d;
 
   --radius-control: 0.5rem;
   --radius-tarjeta: 0.75rem;
-  --shadow-tarjeta: 0 1px 2px 0 rgb(16 24 40 / 0.06), 0 1px 3px 0 rgb(16 24 40 / 0.08);
   --shadow-flotante: 0 12px 24px -6px rgb(16 24 40 / 0.18);
 }
 
@@ -69,8 +87,23 @@
     outline-offset: 2px;
   }
 
+  /* Sobre fondo oscuro el foco usa el acento para que se vea. */
+  .sobre-oscuro :focus-visible {
+    outline-color: var(--color-brand-accent);
+  }
+
   /* Cifras tabulares para dinero y fechas en tablas. */
   .cifras {
     font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

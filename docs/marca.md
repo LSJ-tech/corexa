@@ -49,6 +49,10 @@ Evitar: gradientes excesivos (el único gradiente permitido es el del isotipo), 
 para que el texto blanco cumpla contraste (5,7:1). Donde este documento hable de azul y cian, manda
 esta nota.
 
+**Ajuste del 2026-11-29 (elevación visual):** `surface` pasa a `#F4F5F7` y `text-muted` a
+`#596579` (5,40:1 sobre `surface`, así que ya sirve fuera de blanco). Detalle en
+`docs/superpowers/specs/2026-11-29-elevacion-visual.md`.
+
 ## 4. Tipografía
 
 Propuesta a validar en la propuesta visual:

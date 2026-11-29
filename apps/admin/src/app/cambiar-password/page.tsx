@@ -62,7 +62,7 @@ export default function CambiarPassword() {
         </p>
         <form
           onSubmit={(e) => void enviar(e)}
-          className="flex flex-col gap-4 rounded-tarjeta bg-white p-6 shadow-tarjeta"
+          className="flex flex-col gap-4 rounded-tarjeta border border-borde bg-white p-6"
           noValidate
         >
           <h1 className="text-xl font-bold">Cambia tu contraseña</h1>

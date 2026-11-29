@@ -19,6 +19,7 @@ import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { AlertaFormulario, ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
+import { CLASE_LISTA } from '@/components/ui/lista';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
@@ -234,11 +235,11 @@ export default function PaginaGimnasios() {
         <EstadoVacio titulo="Aún no hay gimnasios" />
       )}
       {datos !== null && !cargando && datos.gimnasios.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <ul className={CLASE_LISTA}>
           {datos.gimnasios.map((gimnasio) => (
             <li
               key={gimnasio.id}
-              className="flex flex-col gap-3 rounded-tarjeta bg-white p-4 shadow-tarjeta sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex flex-col">
                 <span className="font-semibold text-text-titulo">{gimnasio.nombre}</span>
@@ -251,6 +252,7 @@ export default function PaginaGimnasios() {
                 {!gimnasio.activo && <EtiquetaEstado estado="inactivo" />}
                 {gimnasio.activo && (
                   <Boton
+                    variante="secundario"
                     onClick={() => {
                       setEntrando(gimnasio);
                     }}
@@ -363,6 +365,7 @@ export default function PaginaGimnasios() {
                 Cancelar
               </Boton>
               <Boton
+                variante="peligro"
                 onClick={() => {
                   void eliminar(eliminando);
                 }}

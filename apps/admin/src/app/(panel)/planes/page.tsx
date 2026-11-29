@@ -172,7 +172,7 @@ export default function PaginaPlanes() {
           {datos.planes.map((plan) => (
             <li
               key={plan.id}
-              className="flex flex-col gap-3 rounded-tarjeta bg-white p-4 shadow-tarjeta"
+              className="flex flex-col gap-3 rounded-tarjeta border border-borde bg-white p-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <h2 className="text-lg font-bold">{plan.nombre}</h2>

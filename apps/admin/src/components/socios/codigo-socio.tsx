@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ImagenQr } from '@/components/socios/qr';
 import { useAvisos } from '@/components/ui/avisos';
-import { Boton } from '@/components/ui/boton';
+import { Boton, clasesBoton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta } from '@/components/ui/tarjeta';
@@ -73,10 +73,7 @@ export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
         <div className="flex flex-col items-start gap-3">
           <ImagenQr contenido={codigo.contenido} className="w-44" />
           <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/socios/${socioId}/tarjeta`}
-              className="inline-flex min-h-11 items-center rounded-control border border-borde bg-white px-4 text-sm font-semibold text-text-titulo"
-            >
+            <Link href={`/socios/${socioId}/tarjeta`} className={clasesBoton('secundario')}>
               Imprimir tarjeta
             </Link>
             <Boton variante="secundario" cargando={enviando} onClick={() => void enviar()}>

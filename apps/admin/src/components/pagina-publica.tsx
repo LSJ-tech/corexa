@@ -16,7 +16,7 @@ export function PaginaPublica({
         <p className="mb-8 text-center text-3xl">
           <MarcaCorexa producto />
         </p>
-        <div className="flex flex-col gap-4 rounded-tarjeta bg-white p-6 shadow-tarjeta">
+        <div className="flex flex-col gap-4 rounded-tarjeta border border-borde bg-white p-6">
           <h1 className="text-xl font-bold">{titulo}</h1>
           {children}
         </div>
