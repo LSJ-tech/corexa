@@ -1,7 +1,7 @@
 # Cartel de ingreso con QR — diseño
 
 Fecha: 2026-11-29. Pedido por el usuario. Complementa
-`2026-11-28-asistencia-design.md`. Revisado con Opus. **Pendiente de aprobación.**
+`2026-11-28-asistencia-design.md`. Revisado con Opus. **Aprobado por el usuario el 2026-11-29.**
 
 Las líneas marcadas con *(propuesta)* las decidió Claude: revísalas.
 
