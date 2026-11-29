@@ -19,7 +19,7 @@ export function EstadoVacio({
   accion,
 }: Readonly<{ titulo: string; descripcion?: string; accion?: ReactNode }>) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-tarjeta border border-borde bg-white px-6 py-10 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-tarjeta border border-dashed border-borde bg-white px-6 py-10 text-center">
       <p className="font-semibold text-text-titulo">{titulo}</p>
       {descripcion !== undefined && <p className="text-sm text-text-muted">{descripcion}</p>}
       {accion !== undefined && <div className="mt-2">{accion}</div>}
