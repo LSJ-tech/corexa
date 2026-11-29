@@ -171,14 +171,13 @@ export function comprobante(monto: string, filas: [rotulo: string, valor: string
       escapar(monto),
       `font-size:44px;font-weight:800;letter-spacing:-1px;color:${COLOR.navy};line-height:1.2`,
     );
-  const detalle = filas.map(
-    ([rotulo, valor]) =>
-      `<tr>${celda(escapar(rotulo), `padding:6px 0;font-size:14px;color:${COLOR.tenue}`)}${celda(
-        escapar(valor),
-        `padding:6px 0;font-size:15px;font-weight:700;color:${COLOR.navy}`,
-        'align="right"',
-      )}</tr>`,
-  );
+  const rotuloDe = `padding:6px 0;font-size:14px;color:${COLOR.tenue}`;
+  const valorDe = `padding:6px 0;font-size:15px;font-weight:700;color:${COLOR.navy}`;
+  const detalle = filas.map(([rotulo, valor]) => {
+    const celdas =
+      celda(escapar(rotulo), rotuloDe) + celda(escapar(valor), valorDe, 'align="right"');
+    return `<tr>${celdas}</tr>`;
+  });
   return tabla(
     filaCon(
       total,
