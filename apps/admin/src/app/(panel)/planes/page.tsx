@@ -46,13 +46,16 @@ function FormularioPlan({
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
     setGeneral(null);
+    const meses = enMeses ? Number(duracion) : null;
+    const maximo = visitas.trim() === '' ? null : Number(visitas);
     const resultado = validar(esquemaPlanEntrada, {
       nombre,
       precio: parsearPesos(precio) ?? Number.NaN,
       // En un plan por meses los días solo informan a versiones anteriores del panel.
       duracionDias: Number(duracion) * (enMeses ? 30 : 1),
-      duracionMeses: enMeses ? Number(duracion) : null,
-      visitasSemana: visitas.trim() === '' ? null : Number(visitas),
+      // Van solo si hay algo que guardar o borrar: así una API anterior acepta el resto.
+      ...(meses !== null || plan?.duracionMeses ? { duracionMeses: meses } : {}),
+      ...(maximo !== null || plan?.visitasSemana ? { visitasSemana: maximo } : {}),
       activo,
     });
     if (!resultado.ok) {

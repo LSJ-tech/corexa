@@ -1,4 +1,5 @@
 import {
+  calcularNuevoVencimiento,
   diaDe,
   fechaADate,
   hoyEnChile,
@@ -99,13 +100,32 @@ async function fijar(socioId: string, vencimiento: string, diaPago: number | nul
   });
 }
 
-async function pagar(g: Gimnasio, socioId: string) {
-  const respuesta = await g.pedir('POST', `/socios/${socioId}/pagos`, {
+/** El vencimiento que el panel mostraría antes de confirmar un pago de hoy. */
+async function vistaPrevia(socioId: string): Promise<string> {
+  const { vencimiento, diaPago, planId } = await membresiaDe(socioId);
+  const plan = await migrador.prisma.plan.findUniqueOrThrow({ where: { id: planId } });
+  const anterior = vencimiento.toISOString().slice(0, 10) as FechaISO;
+  return calcularNuevoVencimiento({
+    vencimiento: anterior,
+    fechaPago: hoy(),
+    plan,
+    diaPago: diaPago ?? diaDe(anterior),
+  });
+}
+
+const enviarPago = (g: Gimnasio, socioId: string, extra: object) =>
+  g.pedir('POST', `/socios/${socioId}/pagos`, {
     monto: 25_000,
     medio: 'efectivo',
     fechaPago: hoy(),
     referencia: null,
     confirmarPagoRepetido: true,
+    ...extra,
+  });
+
+async function pagar(g: Gimnasio, socioId: string) {
+  const respuesta = await enviarPago(g, socioId, {
+    vencimientoEsperado: await vistaPrevia(socioId),
   });
   expect(respuesta.statusCode).toBe(201);
   return respuesta.json<{ pago: { id: string; vencimientoNuevo: string } }>().pago;
@@ -122,16 +142,51 @@ describe('planes por meses', () => {
 
     expect(plan).toMatchObject({ duracionMeses: 1, duracionDias: 30, visitasSemana: 2 });
     // Un panel antiguo que no conoce los meses no los borra al editar.
-    const editado = await g.pedir('PUT', `/planes/${plan.id}`, {
-      nombre: plan.nombre,
-      precio: 26_000,
-      duracionDias: 45,
-    });
+    const sinMeses = { nombre: plan.nombre, precio: 26_000 };
+    const editado = await g.pedir('PUT', `/planes/${plan.id}`, { ...sinMeses, duracionDias: 30 });
     expect(editado.json<{ plan: Plan }>().plan).toMatchObject({
       duracionMeses: 1,
       duracionDias: 30,
       visitasSemana: 2,
     });
+    // Y si intenta cambiar los días de un plan por meses, se le dice en vez de ignorarlo.
+    const dias = await g.pedir('PUT', `/planes/${plan.id}`, { ...sinMeses, duracionDias: 45 });
+    expect(dias.statusCode).toBe(409);
+  });
+
+  it('en un plan por meses no registra un pago si la pantalla mostró otra fecha', async () => {
+    const g = await gimnasio();
+    const plan = await crearPlan(g);
+    const socio = await inscribir(g, plan.id, hoy());
+    const antes = await estado(socio.id);
+
+    for (const extra of [{}, { vencimientoEsperado: '2031-01-01' }]) {
+      const respuesta = await enviarPago(g, socio.id, extra);
+      expect(respuesta.statusCode).toBe(409);
+      expect(respuesta.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+        'El nuevo vencimiento no es el que muestra tu pantalla. Recarga la página y revisa antes de cobrar.',
+      );
+    }
+    expect(await estado(socio.id)).toEqual(antes);
+    expect(await migrador.prisma.pago.count({ where: { gimnasioId: g.id } })).toBe(0);
+  });
+
+  it('anular un pago hecho por días, ya con el plan en meses, recupera el día anterior', async () => {
+    const g = await gimnasio();
+    const plan = await crearPlan(g, { duracionMeses: null, duracionDias: 30 });
+    const socio = await inscribir(g, plan.id, hoy());
+    const anterior = sumarDias(hoy(), 30);
+    const pago = await pagar(g, socio.id);
+    await g.pedir('PUT', `/planes/${plan.id}`, {
+      nombre: plan.nombre,
+      precio: plan.precio,
+      duracionDias: 30,
+      duracionMeses: 1,
+    });
+
+    expect((await anular(g, pago.id)).statusCode).toBe(200);
+
+    expect(await estado(socio.id)).toEqual({ vencimiento: anterior, diaPago: diaDe(anterior) });
   });
 
   it('al inscribir vence el mismo día y vuelve a él después de un mes corto', async () => {
@@ -210,6 +265,9 @@ describe('planes por meses', () => {
     const plan = await crearPlan(g, { duracionMeses: null, duracionDias: 30 });
     const socio = await inscribir(g, plan.id, hoy());
     const vence = sumarDias(hoy(), 30);
+    // Como si la versión anterior lo hubiera movido sin anotar el día.
+    const { id } = await membresiaDe(socio.id);
+    await migrador.prisma.membresia.update({ where: { id }, data: { diaPago: 1 } });
 
     await g.pedir('PUT', `/planes/${plan.id}`, {
       nombre: plan.nombre,

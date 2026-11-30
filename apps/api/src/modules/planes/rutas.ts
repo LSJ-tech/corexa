@@ -20,6 +20,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
 
 const MENSAJE_NOMBRE_REPETIDO = 'Ya existe un plan con ese nombre.';
+const MENSAJE_PLAN_POR_MESES = 'Este plan dura meses. Recarga la página para editarlo.';
 
 async function planConUso(tx: ClienteTx, id: string) {
   const plan = await tx.plan.findUnique({
@@ -47,6 +48,17 @@ function aGuardar(entrada: DatosPlan, mesesActuales: number | null) {
   const meses = entrada.duracionMeses === undefined ? mesesActuales : entrada.duracionMeses;
   const duracionDias = meses === null ? entrada.duracionDias : meses * 30;
   return { ...entrada, duracionMeses: meses, duracionDias };
+}
+
+/**
+ * Al pasar un plan de días a meses, cada membresía en curso toma como día de pago el de
+ * su vencimiento.
+ */
+async function fijarDiaDePago(tx: ClienteTx, planId: string): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE membresias
+    SET dia_pago = EXTRACT(DAY FROM vencimiento), actualizado_en = now()
+    WHERE plan_id = ${planId}::uuid AND estado <> 'terminada'`;
 }
 
 async function planExistente(tx: ClienteTx, id: string) {
@@ -127,8 +139,17 @@ export function rutasPlanes(prisma: ClienteBD) {
           const plan = await enContexto(prisma, contextoDe(identidad), async (tx) => {
             const actual = await tx.plan.findUnique({ where: { id } });
             if (actual === null) throw noEncontrado('No encontramos ese plan.');
+            // Un panel anterior no conoce los meses: se le avisa en vez de ignorar el cambio.
+            const { duracionMeses, duracionDias } = request.body;
+            const sinMeses = duracionMeses === undefined && actual.duracionMeses !== null;
+            if (sinMeses && duracionDias !== actual.duracionDias) {
+              throw conflicto(MENSAJE_PLAN_POR_MESES);
+            }
             const datos = aGuardar(request.body, actual.duracionMeses);
             await tx.plan.update({ where: { id }, data: datos });
+            if (actual.duracionMeses === null && datos.duracionMeses !== null) {
+              await fijarDiaDePago(tx, id);
+            }
             await registrarAuditoria(tx, {
               gimnasioId: identidad.gimnasioId,
               usuarioId: identidad.usuarioId,

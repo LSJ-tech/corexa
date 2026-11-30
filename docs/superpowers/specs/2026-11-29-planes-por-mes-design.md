@@ -61,6 +61,12 @@ mantenga aunque el socio pague atrasado. Las visitas de más solo se ven en un r
 - **Reactivar un congelamiento:** el vencimiento se corre los días congelados (como hoy) y `d`
   pasa a ser el día del nuevo vencimiento.
 - **Anular un pago:** vuelve al vencimiento anterior; `d` no cambia (los pagos nunca lo cambian).
+  Excepción: si a ese vencimiento no le corresponde `d` (el plan pasó de días a meses entre
+  medio), `d` es el día de ese vencimiento.
+- **Pasar un plan de días a meses:** cada membresía en curso toma como `d` el día de su
+  vencimiento.
+- **Pantalla sin recargar** (agregado en la revisión): registrar un pago de un plan por meses
+  exige la fecha que se mostró; si falta o no coincide, no se registra nada y se pide recargar.
 
 Los planes por días siguen exactamente como hoy.
 

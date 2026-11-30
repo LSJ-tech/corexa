@@ -117,12 +117,13 @@ function FormularioPago({
   const vencimiento = membresia.vencimiento as FechaISO;
   const diaPago = membresia.diaPago ?? diaDe(vencimiento);
   const fecha = parsearFechaISO(fechaPago);
-  const nuevoVencimiento =
+  const nuevo =
     plan !== undefined &&
     fecha !== null &&
     validarFechaPago({ fechaPago: fecha, hoy, ultimoPago: null }) === null
-      ? formatearFecha(calcularNuevoVencimiento({ vencimiento, fechaPago: fecha, plan, diaPago }))
-      : '—';
+      ? calcularNuevoVencimiento({ vencimiento, fechaPago: fecha, plan, diaPago })
+      : null;
+  const nuevoVencimiento = nuevo === null ? '—' : formatearFecha(nuevo);
 
   async function registrar(confirmarPagoRepetido: boolean) {
     // Sin la duración no se ve el nuevo vencimiento: no se confirma a ciegas.
@@ -136,6 +137,8 @@ function FormularioPago({
       referencia: referencia.trim() === '' ? null : referencia,
       confirmarPagoRepetido,
       claveEnvio: claveEnvio.current,
+      // En un plan por meses la API solo registra si coincide con la fecha mostrada.
+      ...(plan.duracionMeses && nuevo !== null ? { vencimientoEsperado: nuevo } : {}),
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);

@@ -12,6 +12,7 @@ import {
   type Pago,
   diaDe,
   diaPagoPara,
+  sumarMesesConDia,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado, pagoRepetido } from '../../lib/errores.js';
@@ -69,6 +70,9 @@ interface MembresiaBloqueada {
   vencimiento: Date;
   diaPago: number | null;
 }
+
+const MENSAJE_OTRA_FECHA =
+  'El nuevo vencimiento no es el que muestra tu pantalla. Recarga la página y revisa antes de cobrar.';
 
 export const MENSAJE_CLAVE_USADA =
   'Este envío ya se había usado con otros datos. Revisa el historial de pagos.';
@@ -157,6 +161,12 @@ export async function registrarPago(
   const anterior = dateAFecha(membresia.vencimiento);
   const diaPago = membresia.diaPago ?? diaDe(anterior);
   const nuevo = calcularNuevoVencimiento({ vencimiento: anterior, fechaPago, plan, diaPago });
+  // No se cobra con una fecha distinta de la que vio quien registra.
+  const { vencimientoEsperado } = p.datos;
+  const exigeFecha = plan.duracionMeses !== null;
+  if ((exigeFecha || vencimientoEsperado !== undefined) && vencimientoEsperado !== nuevo) {
+    throw conflicto(MENSAJE_OTRA_FECHA);
+  }
 
   const pago = await tx.pago.create({
     data: {
@@ -257,7 +267,11 @@ export async function anularPago(
     select: { duracionDias: true, duracionMeses: true },
   });
   const vuelve = dateAFecha(pago.vencimientoAnterior);
-  const diaPago = diaPagoPara(plan, membresia.diaPago ?? diaDe(vuelve), vuelve);
+  // El día guardado solo vale si al vencimiento que vuelve le corresponde; si no (el plan
+  // pasó de días a meses entre medio), manda el día de ese vencimiento.
+  const guardado = membresia.diaPago ?? diaDe(vuelve);
+  const dia = sumarMesesConDia(vuelve, 0, guardado) === vuelve ? guardado : diaDe(vuelve);
+  const diaPago = diaPagoPara(plan, dia, vuelve);
   await tx.membresia.update({
     where: { id: membresia.id },
     data: { vencimiento: pago.vencimientoAnterior, diaPago },
