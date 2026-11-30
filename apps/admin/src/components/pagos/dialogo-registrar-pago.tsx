@@ -17,6 +17,7 @@ import {
   sumarDias,
   validarFechaPago,
   type FechaISO,
+  type Plan,
   type SocioDetalle,
   diaDe,
 } from '@corexa/shared';
@@ -36,6 +37,11 @@ export const respuestaPago = z.object({ pago: esquemaPago, socio: esquemaSocioDe
 export type RespuestaPago = z.infer<typeof respuestaPago>;
 
 type Membresia = NonNullable<SocioDetalle['membresia']>;
+
+/** En un plan por meses la API solo registra si coincide con la fecha mostrada. */
+function fechaMostrada(plan: Plan, nuevo: FechaISO | null) {
+  return plan.duracionMeses && nuevo !== null ? { vencimientoEsperado: nuevo } : {};
+}
 
 /** Ya hay un pago con esa fecha: solo se registra si la persona lo pide expresamente. */
 function AvisoPagoRepetido({
@@ -137,8 +143,7 @@ function FormularioPago({
       referencia: referencia.trim() === '' ? null : referencia,
       confirmarPagoRepetido,
       claveEnvio: claveEnvio.current,
-      // En un plan por meses la API solo registra si coincide con la fecha mostrada.
-      ...(plan.duracionMeses && nuevo !== null ? { vencimientoEsperado: nuevo } : {}),
+      ...fechaMostrada(plan, nuevo),
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);

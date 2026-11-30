@@ -10,7 +10,7 @@ export type MedioPago = (typeof MEDIOS_PAGO)[number];
 /** Cuánto dura un plan: en meses si `duracionMeses` tiene valor; si no, en días. */
 export interface DuracionPlan {
   duracionDias: number;
-  duracionMeses?: number | null | undefined;
+  duracionMeses?: number | null;
 }
 
 export function textoDuracion({ duracionDias, duracionMeses }: DuracionPlan): string {
