@@ -141,6 +141,16 @@ function Contenido({ r }: Readonly<{ r: ReporteAsistencia }>) {
         }))}
       />
       <Lista
+        titulo="Excedieron su plan"
+        vacio="Nadie vino más veces de las que cubre su plan."
+        filas={r.excedieron.map((e) => ({
+          clave: `${e.socioId}-${e.semana}`,
+          socioId: e.socioId,
+          nombre: `${e.nombre} ${e.apellido}`,
+          detalle: `Semana del ${dia(e.semana).slice(0, 5)}: ${String(e.dias)} de ${String(e.maximo)}`,
+        }))}
+      />
+      <Lista
         titulo={`Visitas por socio, promedio ${String(r.frecuencia.promedio).replace('.', ',')}`}
         vacio="Sin visitas en estas fechas."
         filas={r.frecuencia.socios.map((s) => ({

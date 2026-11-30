@@ -118,6 +118,36 @@ async function conAlerta(tx: ClienteTx, rango: Rango) {
   }));
 }
 
+/**
+ * Días distintos por semana contra el máximo del plan con que entró. Una semana cortada por
+ * el rango solo puede contar de menos.
+ */
+async function excedieron(tx: ClienteTx, rango: Rango) {
+  const filas = await tx.$queryRaw<
+    {
+      socioId: string;
+      nombre: string;
+      apellido: string;
+      semana: Date;
+      dias: number;
+      maximo: number;
+    }[]
+  >`
+    SELECT s.id::text AS "socioId", s.nombre, s.apellido,
+           date_trunc('week', a.fecha)::date AS "semana",
+           count(DISTINCT a.fecha)::int AS "dias", p.visitas_semana::int AS "maximo"
+    FROM asistencias a
+    JOIN membresias m ON m.id = a.membresia_id
+    JOIN planes p ON p.id = m.plan_id
+    JOIN socios s ON s.id = a.socio_id
+    WHERE a.anulada_en IS NULL AND p.visitas_semana IS NOT NULL
+      AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
+    GROUP BY s.id, s.nombre, s.apellido, "semana", p.visitas_semana
+    HAVING count(DISTINCT a.fecha) > p.visitas_semana
+    ORDER BY "semana" DESC, lower(s.apellido), lower(s.nombre), s.id`;
+  return filas.map((f) => ({ ...f, semana: dateAFecha(f.semana) }));
+}
+
 export async function reporteDeAsistencia(
   tx: ClienteTx,
   rango: Rango,
@@ -131,6 +161,7 @@ export async function reporteDeAsistencia(
     frecuencia: await frecuencia(tx, rango),
     sinVenir: await sinVenir(tx, hoyEnChile(ahora)),
     conAlerta: await conAlerta(tx, rango),
+    excedieron: await excedieron(tx, rango),
   };
 }
 

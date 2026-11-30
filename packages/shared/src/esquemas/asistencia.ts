@@ -148,6 +148,18 @@ export const esquemaReporteAsistencia = z.object({
       alerta: z.enum(ALERTAS_ASISTENCIA),
     }),
   ),
+  /** Semanas (de lunes a domingo) en que alguien vino más días de los que cubre su plan. */
+  excedieron: z
+    .array(
+      z.object({
+        ...socioDelReporte,
+        /** El lunes de esa semana. */
+        semana: z.string(),
+        dias: z.number(),
+        maximo: z.number(),
+      }),
+    )
+    .default([]),
 });
 
 export type ReporteAsistencia = z.infer<typeof esquemaReporteAsistencia>;

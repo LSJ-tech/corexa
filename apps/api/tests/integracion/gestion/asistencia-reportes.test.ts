@@ -215,3 +215,63 @@ describe('asistencia en el Dashboard', () => {
     expect((await resumen()).asistencia).toEqual({ hoy: 2, conDeudaHoy: 1 });
   });
 });
+
+describe('excedieron su plan', () => {
+  /** El lunes de la semana pasada: sus siete días ya ocurrieron. */
+  const lunes = dia(-(((new Date(`${hoy}T12:00:00Z`).getUTCDay() + 6) % 7) + 7));
+  const deLaSemana = (n: number) => sumarDias(lunes, n);
+
+  async function con(g: Gimnasio, apellido: string, visitasSemana: number | null, dias: number[]) {
+    const plan = await migrador.prisma.plan.create({
+      data: {
+        gimnasioId: g.id,
+        nombre: `Plan ${apellido}`,
+        precio: 1000,
+        duracionDias: 30,
+        visitasSemana,
+      },
+    });
+    const creado = await socio({ ...g, plan }, apellido);
+    const membresia = await migrador.prisma.membresia.findFirstOrThrow({
+      where: { socioId: creado.id },
+    });
+    const ingresos = [];
+    for (const n of dias) {
+      const hecho = await ingreso(g, creado.id, deLaSemana(n));
+      ingresos.push(
+        await migrador.prisma.asistencia.update({
+          where: { id: hecho.id },
+          data: { membresiaId: membresia.id },
+        }),
+      );
+    }
+    return { socio: creado, ingresos };
+  }
+
+  it('lista solo a quien vino más días de los que cubre su plan en una semana', async () => {
+    const g = await gimnasio();
+    const otro = await gimnasio();
+    const pasado = await con(g, 'Pasado', 2, [0, 0, 1, 2]);
+    await con(g, 'Justo', 2, [0, 1]);
+    await con(g, 'Libre', null, [0, 1, 2, 3, 4]);
+    const anulado = await con(g, 'Anulado', 2, [0, 1, 2]);
+    await migrador.prisma.asistencia.update({
+      where: { id: anulado.ingresos[2]?.id ?? '' },
+      data: { anuladaEn: new Date(), anuladaPorId: g.admin.id, motivoAnulacion: 'Prueba' },
+    });
+    await con(otro, 'Ajeno', 1, [0, 1]);
+
+    const { excedieron } = await reporte(g);
+
+    expect(excedieron).toEqual([
+      {
+        socioId: pasado.socio.id,
+        nombre: pasado.socio.nombre,
+        apellido: 'Pasado',
+        semana: lunes,
+        dias: 3,
+        maximo: 2,
+      },
+    ]);
+  });
+});
