@@ -24,6 +24,7 @@ test('el admin entra, crea un plan, registra un socio y lo encuentra por RUT', a
   const dialogo = page.getByRole('dialog');
   await dialogo.getByLabel('Nombre').fill(nombrePlan);
   await dialogo.getByLabel('Precio').fill('$19.990');
+  await dialogo.getByLabel('Se mide en').selectOption('dias');
   await dialogo.getByLabel('Duración (días)').fill('30');
   await dialogo.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByRole('heading', { name: nombrePlan })).toBeVisible();

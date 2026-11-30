@@ -14,7 +14,7 @@ test('el superadmin entra a un gimnasio como soporte, crea un plan y sale', asyn
   const dialogo = page.getByRole('dialog');
   await dialogo.getByLabel('Nombre').fill(plan);
   await dialogo.getByLabel('Precio').fill('20000');
-  await dialogo.getByLabel(/Duración/).fill('30');
+  await dialogo.getByLabel(/Duración/).fill('1');
   await dialogo.getByRole('button', { name: /Crear|Guardar/ }).click();
   await expect(page.getByText(plan)).toBeVisible();
   if (process.env.DIR_CAPTURAS !== undefined) {

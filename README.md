@@ -348,6 +348,15 @@ Los correos salen con diseño (`apps/api/src/modules/mensajeria/diseno.ts`, apro
 fecha destacada en los avisos. El administrador nuevo **no recibe la contraseña**: recibe un
 botón de un solo uso que dura 72 horas; la contraseña temporal la ve el superadmin como respaldo.
 
+## Planes por días o por meses
+
+Un plan dura **días** (por ejemplo, un pase diario) o **meses** (mensual 1, trimestral 3, anual 12).
+Los de meses vencen el mismo día de cada mes; si el mes no lo tiene, su último día, y al siguiente
+vuelven a su día. Pagando atrasado se conserva el día: vence en la próxima fecha con ese día.
+
+Un plan puede tener **máximo de visitas por semana** (de lunes a domingo). No bloquea ni avisa:
+Asistencia → Reportes → "Excedieron su plan".
+
 ## Bienvenida al socio
 
 Al inscribir un socio a mano que **aceptó correo**, recibe un mensaje con el nombre del gimnasio, su plan y hasta cuándo está vigente (o cuándo venció). La importación desde Excel no envía nada, para no disparar cientos de correos de golpe. Si el correo falla, el socio queda inscrito igual. Requiere `CORREO_MODO=real` para que llegue de verdad.

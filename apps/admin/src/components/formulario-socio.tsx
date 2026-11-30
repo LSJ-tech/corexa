@@ -9,6 +9,7 @@ import {
   type SocioDetalle,
   SEXOS,
   TEXTO_SEXO,
+  textoDuracion,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
@@ -238,7 +239,7 @@ export function FormularioSocio({
             {planesActivos.length === 0 && <option value="">No hay planes activos</option>}
             {planesActivos.map((plan) => (
               <option key={plan.id} value={plan.id}>
-                {plan.nombre} · {formatearPesos(plan.precio)} · {plan.duracionDias} días
+                {plan.nombre} · {formatearPesos(plan.precio)} · {textoDuracion(plan)}
               </option>
             ))}
           </Selector>

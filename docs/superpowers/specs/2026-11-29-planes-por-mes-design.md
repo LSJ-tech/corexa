@@ -70,8 +70,10 @@ Los planes por días siguen exactamente como hoy.
   siga funcionando, `duracion_dias` se mantiene y vale `30 × meses` en los planes por meses
   (CHECK). El cálculo nuevo nunca lo usa en esos planes.
 - `planes.visitas_semana` (smallint, nulo = sin límite, 1 a 7).
-- `membresias.dia_pago` (smallint 1 a 31, NOT NULL). Se llena con el día del vencimiento actual
-  de cada membresía. La aplicación puede actualizarlo (permiso por columna).
+- `membresias.dia_pago` (smallint 1 a 31). Se llena con el día del vencimiento actual de cada
+  membresía. Es opcional (cambio al implementar): durante un despliegue la versión anterior
+  inscribe sin él, y entonces vale el día del vencimiento. En planes por días sigue al
+  vencimiento. La aplicación puede actualizarlo (permiso por columna).
 
 ## 6. Reporte "Excedieron su plan"
 

@@ -18,6 +18,7 @@ import {
   validarFechaPago,
   type FechaISO,
   type SocioDetalle,
+  diaDe,
 } from '@corexa/shared';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
@@ -112,19 +113,20 @@ function FormularioPago({
     () => pedir('/v1/planes', { esquema: z.object({ planes: z.array(esquemaPlan) }) }),
     'planes',
   );
-  const duracionDias = planes.datos?.planes.find((p) => p.id === membresia.plan.id)?.duracionDias;
+  const plan = planes.datos?.planes.find((p) => p.id === membresia.plan.id);
   const vencimiento = membresia.vencimiento as FechaISO;
+  const diaPago = membresia.diaPago ?? diaDe(vencimiento);
   const fecha = parsearFechaISO(fechaPago);
   const nuevoVencimiento =
-    duracionDias !== undefined &&
+    plan !== undefined &&
     fecha !== null &&
     validarFechaPago({ fechaPago: fecha, hoy, ultimoPago: null }) === null
-      ? formatearFecha(calcularNuevoVencimiento({ vencimiento, fechaPago: fecha, duracionDias }))
+      ? formatearFecha(calcularNuevoVencimiento({ vencimiento, fechaPago: fecha, plan, diaPago }))
       : '—';
 
   async function registrar(confirmarPagoRepetido: boolean) {
     // Sin la duración no se ve el nuevo vencimiento: no se confirma a ciegas.
-    if (enCurso.current || duracionDias === undefined) return;
+    if (enCurso.current || plan === undefined) return;
     setGeneral(null);
     claveEnvio.current ??= crypto.randomUUID();
     const resultado = validar(esquemaRegistrarPago, {
@@ -262,7 +264,7 @@ function FormularioPago({
         <Boton
           type="submit"
           cargando={enviando && avisoRepetido === null}
-          disabled={duracionDias === undefined || avisoRepetido !== null}
+          disabled={plan === undefined || avisoRepetido !== null}
         >
           Confirmar pago
         </Boton>

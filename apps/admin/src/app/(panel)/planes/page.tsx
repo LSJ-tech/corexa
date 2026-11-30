@@ -7,12 +7,13 @@ import {
   parsearPesos,
   tienePermiso,
   type Plan,
+  textoDuracion,
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
-import { Casilla, Entrada } from '@/components/ui/campo';
+import { Casilla, Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { AlertaFormulario, ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
@@ -31,7 +32,12 @@ function FormularioPlan({
   const { avisar } = useAvisos();
   const [nombre, setNombre] = useState(plan?.nombre ?? '');
   const [precio, setPrecio] = useState(plan === null ? '' : String(plan.precio));
-  const [duracion, setDuracion] = useState(plan === null ? '30' : String(plan.duracionDias));
+  // Un plan nuevo parte en meses: es lo habitual y vence el mismo día.
+  const [enMeses, setEnMeses] = useState(plan === null || Boolean(plan.duracionMeses));
+  const [duracion, setDuracion] = useState(
+    plan === null ? '1' : String(plan.duracionMeses ?? plan.duracionDias),
+  );
+  const [visitas, setVisitas] = useState(String(plan?.visitasSemana ?? ''));
   const [activo, setActivo] = useState(plan?.activo ?? true);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
@@ -43,7 +49,10 @@ function FormularioPlan({
     const resultado = validar(esquemaPlanEntrada, {
       nombre,
       precio: parsearPesos(precio) ?? Number.NaN,
-      duracionDias: Number(duracion),
+      // En un plan por meses los días solo informan a versiones anteriores del panel.
+      duracionDias: Number(duracion) * (enMeses ? 30 : 1),
+      duracionMeses: enMeses ? Number(duracion) : null,
+      visitasSemana: visitas.trim() === '' ? null : Number(visitas),
       activo,
     });
     if (!resultado.ok) {
@@ -90,15 +99,41 @@ function FormularioPlan({
             setPrecio(e.target.value);
           }}
         />
+        <Selector
+          etiqueta="Se mide en"
+          value={enMeses ? 'meses' : 'dias'}
+          onChange={(e) => {
+            const meses = e.target.value === 'meses';
+            setEnMeses(meses);
+            setDuracion(meses ? '1' : '30');
+          }}
+        >
+          <option value="meses">Meses</option>
+          <option value="dias">Días</option>
+        </Selector>
         <Entrada
-          etiqueta="Duración (días)"
+          etiqueta={enMeses ? 'Duración (meses)' : 'Duración (días)'}
+          ayuda={enMeses ? 'Vence el mismo día del mes.' : 'Suma esa cantidad de días.'}
           type="number"
           inputMode="numeric"
           min={1}
           value={duracion}
-          error={errores.duracionDias}
+          error={errores.duracionMeses ?? errores.duracionDias}
           onChange={(e) => {
             setDuracion(e.target.value);
+          }}
+        />
+        <Entrada
+          etiqueta="Máximo de visitas por semana (opcional)"
+          ayuda="Vacío: sin límite. Las de más se ven en Asistencia, Reportes."
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={7}
+          value={visitas}
+          error={errores.visitasSemana}
+          onChange={(e) => {
+            setVisitas(e.target.value);
           }}
         />
       </div>
@@ -182,7 +217,8 @@ export default function PaginaPlanes() {
                 {formatearPesos(plan.precio)}
               </p>
               <p className="text-sm text-text-muted">
-                {plan.duracionDias} {plan.duracionDias === 1 ? 'día' : 'días'} ·{' '}
+                {textoDuracion(plan)}
+                {plan.visitasSemana ? `, máximo ${plan.visitasSemana} por semana` : ''} ·{' '}
                 {plan.membresiasVigentes}{' '}
                 {plan.membresiasVigentes === 1 ? 'membresía vigente' : 'membresías vigentes'}
               </p>

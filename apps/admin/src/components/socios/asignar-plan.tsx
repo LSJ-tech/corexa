@@ -7,6 +7,7 @@ import {
   formatearPesos,
   hoyEnChile,
   type SocioDetalle,
+  textoDuracion,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
@@ -81,7 +82,7 @@ function Formulario({ socioId, alAsignar, alCerrar }: Readonly<Props & { alCerra
           .filter((p) => p.activo)
           .map((p) => (
             <option key={p.id} value={p.id}>
-              {p.nombre} · {formatearPesos(p.precio)}
+              {p.nombre} · {formatearPesos(p.precio)} · {textoDuracion(p)}
             </option>
           ))}
       </Selector>
