@@ -7,7 +7,9 @@ import {
   esquemaParamId,
   esquemaSocioDetalle,
   fechaADate,
-  sumarDias,
+  diaDe,
+  diaPagoPara,
+  vencimientoInicial,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -106,7 +108,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                   aceptaCorreoEn: datos.aceptaCorreo ? ahora : null,
                 },
               });
-              const vencimiento = sumarDias(membresia.inicio, plan.duracionDias);
+              const vencimiento = vencimientoInicial(membresia.inicio, plan);
               const nueva = await tx.membresia.create({
                 data: {
                   gimnasioId,
@@ -115,6 +117,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                   creadoPorId: identidad.usuarioId,
                   inicio: fechaADate(membresia.inicio),
                   vencimiento: fechaADate(vencimiento),
+                  diaPago: diaPagoPara(plan, diaDe(membresia.inicio), vencimiento),
                 },
               });
               await registrarAuditoria(tx, {

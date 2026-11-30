@@ -10,6 +10,10 @@ import {
   sumarDias,
   type DatosFilaImportacion,
   type VistaPreviaImportacion,
+  diaDe,
+  sumarMesesConDia,
+  type DuracionPlan,
+  type FechaISO,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
@@ -92,7 +96,7 @@ async function leerPlanilla(request: FastifyRequest) {
 async function revisar(tx: ClienteTx, filas: unknown[][]) {
   const planesActivos = await tx.plan.findMany({
     where: { activo: true },
-    select: { id: true, nombre: true, duracionDias: true },
+    select: { id: true, nombre: true, duracionDias: true, duracionMeses: true },
   });
   const socios = await tx.socio.findMany({ select: { rut: true } });
   const resultado = validarImportacion(filas, {
@@ -118,6 +122,13 @@ const resumenDe = (revision: Awaited<ReturnType<typeof revisar>>): Resumen => ({
   existentes: revision.existentes.length,
 });
 
+/** Cuándo partió el período que termina en `vencimiento`. */
+function inicioDe(vencimiento: FechaISO, plan: DuracionPlan): FechaISO {
+  return plan.duracionMeses
+    ? sumarMesesConDia(vencimiento, -plan.duracionMeses, diaDe(vencimiento))
+    : sumarDias(vencimiento, -plan.duracionDias);
+}
+
 /**
  * Crea los socios y sus membresías, y devuelve los ids de los socios. No crea pagos:
  * el historial parte en la plataforma.
@@ -128,10 +139,10 @@ async function crearSocios(
     gimnasioId: string;
     usuarioId: string;
     filas: DatosFilaImportacion[];
-    duraciones: Map<string, number>;
+    planes: Map<string, DuracionPlan>;
   },
 ): Promise<string[]> {
-  const { gimnasioId, usuarioId, filas, duraciones } = datos;
+  const { gimnasioId, usuarioId, filas, planes } = datos;
   const ahora = new Date();
   const creados = await tx.socio.createManyAndReturn({
     data: filas.map((fila) => ({
@@ -159,9 +170,9 @@ async function crearSocios(
       const { planId } = fila;
       if (planId === null) return [];
       const socioId = idPorRut.get(fila.rut);
-      const duracion = duraciones.get(planId);
+      const plan = planes.get(planId);
       const vencimiento = fila.vencimiento === null ? null : parsearFechaISO(fila.vencimiento);
-      if (socioId === undefined || duracion === undefined || vencimiento === null) {
+      if (socioId === undefined || plan === undefined || vencimiento === null) {
         throw new Error('La fila validada no calza con lo guardado.');
       }
       return {
@@ -169,8 +180,9 @@ async function crearSocios(
         socioId,
         planId,
         creadoPorId: usuarioId,
-        inicio: fechaADate(sumarDias(vencimiento, -duracion)),
+        inicio: fechaADate(inicioDe(vencimiento, plan)),
         vencimiento: fechaADate(vencimiento),
+        diaPago: diaDe(vencimiento),
       };
     }),
   });
@@ -208,7 +220,7 @@ function guardarImportacion(
       gimnasioId,
       usuarioId,
       filas: revision.validas,
-      duraciones: new Map(revision.planesActivos.map((plan) => [plan.id, plan.duracionDias])),
+      planes: new Map(revision.planesActivos.map((plan) => [plan.id, plan])),
     });
 
     const conteos = {

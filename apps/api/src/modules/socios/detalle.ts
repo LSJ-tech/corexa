@@ -1,4 +1,4 @@
-import { dateAFecha, type SocioDetalle } from '@corexa/shared';
+import { dateAFecha, diaDe, type SocioDetalle } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
 import { resumenDeSocio } from './consultas.js';
@@ -32,6 +32,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
             id: membresia.id,
             inicio: dateAFecha(membresia.inicio),
             vencimiento: dateAFecha(membresia.vencimiento),
+            diaPago: membresia.diaPago ?? diaDe(dateAFecha(membresia.vencimiento)),
             estado: membresia.estado,
             plan: {
               id: membresia.plan.id,

@@ -129,6 +129,25 @@ export const esquemaPlanEntrada = z.strictObject({
     .int({ error: 'La duración debe ser un número entero de días.' })
     .min(1, { error: 'La duración debe ser de al menos 1 día.' })
     .max(3660, { error: 'La duración es demasiado larga.' }),
+  /**
+   * Con valor, el plan dura meses y vence el mismo día. null: dura `duracionDias`. Si no
+   * viene (un panel anterior), no se cambia.
+   */
+  duracionMeses: z
+    .number({ error: 'Ingresa la duración en meses.' })
+    .int({ error: 'La duración debe ser un número entero de meses.' })
+    .min(1, { error: 'La duración debe ser de al menos 1 mes.' })
+    .max(120, { error: 'La duración es demasiado larga.' })
+    .nullable()
+    .optional(),
+  /** Máximo de días por semana que cubre el plan; null: sin límite. */
+  visitasSemana: z
+    .number({ error: 'Ingresa un número de 1 a 7.' })
+    .int({ error: 'Ingresa un número de 1 a 7.' })
+    .min(1, { error: 'Ingresa un número de 1 a 7.' })
+    .max(7, { error: 'Ingresa un número de 1 a 7.' })
+    .nullable()
+    .optional(),
   activo: z.boolean().default(true),
 });
 
@@ -137,6 +156,8 @@ export const esquemaPlan = z.object({
   nombre: z.string(),
   precio: z.number(),
   duracionDias: z.number(),
+  duracionMeses: z.number().nullable().optional(),
+  visitasSemana: z.number().nullable().optional(),
   activo: z.boolean(),
   membresiasVigentes: z.number(),
 });
@@ -241,6 +262,8 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
       id: z.string(),
       inicio: z.string(),
       vencimiento: z.string(),
+      /** Día del mes en que vence (planes por meses). */
+      diaPago: z.number().optional(),
       estado: z.enum(ESTADOS_MEMBRESIA),
       plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }),
       precioEspecial: z.object({ monto: z.number(), motivo: z.string() }).nullable(),

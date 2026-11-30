@@ -196,6 +196,8 @@ model Plan {
   nombre        String   @db.VarChar(80)
   precio        Int
   duracionDias  Int      @map("duracion_dias")
+  duracionMeses Int?     @map("duracion_meses") @db.SmallInt
+  visitasSemana Int?     @map("visitas_semana") @db.SmallInt
   activo        Boolean  @default(true)
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
@@ -258,6 +260,8 @@ model Membresia {
   motivoPrecioEspecial String?         @map("motivo_precio_especial") @db.VarChar(120)
   congeladaDesde       DateTime?       @map("congelada_desde") @db.Date
   motivoCongelamiento  String?         @map("motivo_congelamiento") @db.VarChar(120)
+  /// Día del mes en que vence (planes por meses). Sin valor, el del vencimiento.
+  diaPago              Int?            @map("dia_pago") @db.SmallInt
 
   gimnasio      Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socio         Socio          @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)

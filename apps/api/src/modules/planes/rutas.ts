@@ -3,6 +3,7 @@ import {
   esquemaParamId,
   esquemaPlan,
   esquemaPlanEntrada,
+  type DatosPlan,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -31,9 +32,21 @@ async function planConUso(tx: ClienteTx, id: string) {
     nombre: plan.nombre,
     precio: plan.precio,
     duracionDias: plan.duracionDias,
+    duracionMeses: plan.duracionMeses,
+    visitasSemana: plan.visitasSemana,
     activo: plan.activo,
     membresiasVigentes: plan._count.membresias,
   };
+}
+
+/**
+ * Lo que se guarda de un plan. Si no vienen los meses, se conservan los que tenía; en un
+ * plan por meses los días son siempre 30 × meses.
+ */
+function aGuardar(entrada: DatosPlan, mesesActuales: number | null) {
+  const meses = entrada.duracionMeses === undefined ? mesesActuales : entrada.duracionMeses;
+  const duracionDias = meses === null ? entrada.duracionDias : meses * 30;
+  return { ...entrada, duracionMeses: meses, duracionDias };
 }
 
 async function planExistente(tx: ClienteTx, id: string) {
@@ -81,14 +94,15 @@ export function rutasPlanes(prisma: ClienteBD) {
         if (gimnasioId === null) throw prohibido();
         try {
           const plan = await enContexto(prisma, contextoDe(identidad), async (tx) => {
-            const creado = await tx.plan.create({ data: { ...request.body, gimnasioId } });
+            const datos = aGuardar(request.body, null);
+            const creado = await tx.plan.create({ data: { ...datos, gimnasioId } });
             await registrarAuditoria(tx, {
               gimnasioId,
               usuarioId: identidad.usuarioId,
               accion: ACCIONES_AUDITORIA.PLAN_CREAR,
               entidad: 'plan',
               entidadId: creado.id,
-              datos: { ...request.body },
+              datos: { ...datos },
             });
             return planExistente(tx, creado.id);
           });
@@ -113,14 +127,15 @@ export function rutasPlanes(prisma: ClienteBD) {
           const plan = await enContexto(prisma, contextoDe(identidad), async (tx) => {
             const actual = await tx.plan.findUnique({ where: { id } });
             if (actual === null) throw noEncontrado('No encontramos ese plan.');
-            await tx.plan.update({ where: { id }, data: request.body });
+            const datos = aGuardar(request.body, actual.duracionMeses);
+            await tx.plan.update({ where: { id }, data: datos });
             await registrarAuditoria(tx, {
               gimnasioId: identidad.gimnasioId,
               usuarioId: identidad.usuarioId,
               accion: ACCIONES_AUDITORIA.PLAN_EDITAR,
               entidad: 'plan',
               entidadId: id,
-              datos: cambios(actual, request.body),
+              datos: cambios(actual, datos),
             });
             return planExistente(tx, id);
           });

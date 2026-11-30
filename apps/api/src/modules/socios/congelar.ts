@@ -8,6 +8,7 @@ import {
   fechaADate,
   hoyEnChile,
   sumarDias,
+  diaDe,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -115,6 +116,8 @@ export function rutasCongelamiento(prisma: ClienteBD) {
             data: {
               estado: 'activa',
               vencimiento: fechaADate(despues),
+              // Si el vencimiento se corrió, el día de pago es el nuevo.
+              ...(dias === 0 ? {} : { diaPago: diaDe(despues) }),
               congeladaDesde: null,
               motivoCongelamiento: null,
             },

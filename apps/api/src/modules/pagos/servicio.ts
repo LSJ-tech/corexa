@@ -10,6 +10,8 @@ import {
   type DatosRegistrarPago,
   type HistorialPagos,
   type Pago,
+  diaDe,
+  diaPagoPara,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado, pagoRepetido } from '../../lib/errores.js';
@@ -65,6 +67,7 @@ interface MembresiaBloqueada {
   socioId: string;
   planId: string;
   vencimiento: Date;
+  diaPago: number | null;
 }
 
 export const MENSAJE_CLAVE_USADA =
@@ -104,7 +107,7 @@ export async function registrarPago(
   // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
   const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
     SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento,
-           estado::text AS "estado"
+           dia_pago AS "diaPago", estado::text AS "estado"
     FROM membresias
     WHERE socio_id = ${p.socioId}::uuid AND estado <> 'terminada'
     FOR UPDATE`;
@@ -149,14 +152,11 @@ export async function registrarPago(
 
   const plan = await tx.plan.findUniqueOrThrow({
     where: { id: membresia.planId },
-    select: { duracionDias: true },
+    select: { duracionDias: true, duracionMeses: true },
   });
   const anterior = dateAFecha(membresia.vencimiento);
-  const nuevo = calcularNuevoVencimiento({
-    vencimiento: anterior,
-    fechaPago,
-    duracionDias: plan.duracionDias,
-  });
+  const diaPago = membresia.diaPago ?? diaDe(anterior);
+  const nuevo = calcularNuevoVencimiento({ vencimiento: anterior, fechaPago, plan, diaPago });
 
   const pago = await tx.pago.create({
     data: {
@@ -175,7 +175,7 @@ export async function registrarPago(
   });
   await tx.membresia.update({
     where: { id: membresia.id },
-    data: { vencimiento: fechaADate(nuevo) },
+    data: { vencimiento: fechaADate(nuevo), diaPago: diaPagoPara(plan, diaPago, nuevo) },
   });
   // El aviso nace `pendiente` junto con el pago; se envía después de confirmar. Si no
   // alcanza a salir, lo toma la tarea programada.
@@ -217,8 +217,9 @@ export async function anularPago(
   p: { pagoId: string; usuarioId: string; gimnasioId: string; motivo: string },
 ): Promise<{ pago: Pago; socioId: string }> {
   // La membresía de un pago nunca cambia, así que se puede bloquear a partir de él.
-  const [membresia] = await tx.$queryRaw<Omit<MembresiaBloqueada, 'planId'>[]>`
-    SELECT id::text AS "id", socio_id::text AS "socioId", vencimiento, estado::text AS "estado"
+  const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
+    SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento,
+           dia_pago AS "diaPago", estado::text AS "estado"
     FROM membresias
     WHERE id = (SELECT membresia_id FROM pagos WHERE id = ${p.pagoId}::uuid)
     FOR UPDATE`;
@@ -250,9 +251,16 @@ export async function anularPago(
     },
     include: incluirRegistrador,
   });
+  // En un plan por meses el día de pago no cambia; en uno por días vuelve con el vencimiento.
+  const plan = await tx.plan.findUniqueOrThrow({
+    where: { id: membresia.planId },
+    select: { duracionDias: true, duracionMeses: true },
+  });
+  const vuelve = dateAFecha(pago.vencimientoAnterior);
+  const diaPago = diaPagoPara(plan, membresia.diaPago ?? diaDe(vuelve), vuelve);
   await tx.membresia.update({
     where: { id: membresia.id },
-    data: { vencimiento: pago.vencimientoAnterior },
+    data: { vencimiento: pago.vencimientoAnterior, diaPago },
   });
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,

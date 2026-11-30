@@ -44,7 +44,12 @@ const MAX_FILAS_NOMBRADAS = 5;
 type Columna = (typeof COLUMNAS_IMPORTACION)[number];
 
 export interface ContextoImportacion {
-  planesActivos: { id: string; nombre: string; duracionDias: number }[];
+  planesActivos: {
+    id: string;
+    nombre: string;
+    duracionDias: number;
+    duracionMeses?: number | null;
+  }[];
   /** RUT normalizados de los socios que ya existen en el gimnasio (activos o no). */
   rutsExistentes: Set<string>;
 }
