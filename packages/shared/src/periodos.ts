@@ -22,6 +22,22 @@ export function sumarMeses(fecha: FechaISO, meses: number): FechaISO {
   return aFecha(Date.UTC(anio, mes - 1 + meses, 1));
 }
 
+export function diaDe(fecha: FechaISO): number {
+  return partes(fecha)[2];
+}
+
+/** El día `dia` de un mes (1 a 12, o fuera de rango); si el mes no lo tiene, su último día. */
+export function fechaConDia(anio: number, mes: number, dia: number): FechaISO {
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  return aFecha(Date.UTC(anio, mes - 1, Math.min(dia, ultimo)));
+}
+
+/** El día `dia` del mes que está `meses` antes o después del de `fecha`. */
+export function sumarMesesConDia(fecha: FechaISO, meses: number, dia: number): FechaISO {
+  const [anio, mes] = partes(fecha);
+  return fechaConDia(anio, mes + meses, dia);
+}
+
 /** El mismo número de día del mes anterior; si ese mes no lo tiene, su último día. */
 export function mismoDiaDelMesAnterior(fecha: FechaISO): FechaISO {
   const [anio, mes, dia] = partes(fecha);

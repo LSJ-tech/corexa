@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { FechaISO } from './fechas.js';
 import {
+  diaDe,
   mismoDiaDelMesAnterior,
   primerDiaDelMes,
   sumarMeses,
+  sumarMesesConDia,
   variacionPorcentual,
 } from './periodos.js';
 
@@ -31,5 +33,18 @@ describe('periodos', () => {
     expect(variacionPorcentual(1084, 1000)).toBe(8.4);
     expect(variacionPorcentual(900, 1000)).toBe(-10);
     expect(variacionPorcentual(500, 0)).toBeNull();
+  });
+});
+
+describe('meses conservando el día', () => {
+  it('recorta al último día del mes y cruza años en ambos sentidos', () => {
+    expect(sumarMesesConDia(f('2027-01-31'), 1, 31)).toBe('2027-02-28');
+    expect(sumarMesesConDia(f('2027-02-28'), 1, 31)).toBe('2027-03-31');
+    expect(sumarMesesConDia(f('2027-01-15'), -3, 15)).toBe('2026-10-15');
+    expect(sumarMesesConDia(f('2026-12-01'), 14, 29)).toBe('2028-02-29');
+  });
+
+  it('lee el día de una fecha', () => {
+    expect(diaDe(f('2027-03-05'))).toBe(5);
   });
 });

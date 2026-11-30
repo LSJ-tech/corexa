@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, type FechaISO } from './fechas.js';
-import { calcularNuevoVencimiento, DIAS_MAXIMOS_PAGO_ATRASADO, validarFechaPago } from './pagos.js';
+import {
+  calcularNuevoVencimiento,
+  diaPagoPara,
+  DIAS_MAXIMOS_PAGO_ATRASADO,
+  textoDuracion,
+  validarFechaPago,
+  vencimientoInicial,
+} from './pagos.js';
 
 function fecha(valor: string): FechaISO {
   const resultado = parsearFechaISO(valor);
@@ -13,7 +20,8 @@ describe('calcularNuevoVencimiento', () => {
     const nuevo = calcularNuevoVencimiento({
       vencimiento: fecha('2026-12-10'),
       fechaPago: fecha('2026-12-05'),
-      duracionDias: 30,
+      plan: { duracionDias: 30 },
+      diaPago: 10,
     });
     expect(nuevo).toBe('2027-01-09');
   });
@@ -22,7 +30,8 @@ describe('calcularNuevoVencimiento', () => {
     const nuevo = calcularNuevoVencimiento({
       vencimiento: fecha('2026-12-10'),
       fechaPago: fecha('2026-12-10'),
-      duracionDias: 30,
+      plan: { duracionDias: 30 },
+      diaPago: 10,
     });
     expect(nuevo).toBe('2027-01-09');
   });
@@ -31,7 +40,8 @@ describe('calcularNuevoVencimiento', () => {
     const nuevo = calcularNuevoVencimiento({
       vencimiento: fecha('2026-12-01'),
       fechaPago: fecha('2026-12-05'),
-      duracionDias: 30,
+      plan: { duracionDias: 30 },
+      diaPago: 10,
     });
     expect(nuevo).toBe('2027-01-04');
   });
@@ -40,7 +50,8 @@ describe('calcularNuevoVencimiento', () => {
     const nuevo = calcularNuevoVencimiento({
       vencimiento: fecha('2026-12-31'),
       fechaPago: fecha('2026-12-20'),
-      duracionDias: 1,
+      plan: { duracionDias: 1 },
+      diaPago: 10,
     });
     expect(nuevo).toBe('2027-01-01');
   });
@@ -49,7 +60,8 @@ describe('calcularNuevoVencimiento', () => {
     const nuevo = calcularNuevoVencimiento({
       vencimiento: fecha('2026-07-15'),
       fechaPago: fecha('2026-07-15'),
-      duracionDias: 17,
+      plan: { duracionDias: 17 },
+      diaPago: 10,
     });
     expect(nuevo).toBe('2026-08-01');
   });
@@ -97,5 +109,74 @@ describe('validarFechaPago', () => {
         ultimoPago: fecha('2026-12-08'),
       }),
     ).toBeNull();
+  });
+});
+
+describe('planes por meses', () => {
+  const mensual = { duracionDias: 30, duracionMeses: 1 };
+  const trimestral = { duracionDias: 90, duracionMeses: 3 };
+  const anual = { duracionDias: 360, duracionMeses: 12 };
+
+  const pagar = (vencimiento: string, fechaPago: string, diaPago: number, plan = mensual) =>
+    calcularNuevoVencimiento({
+      vencimiento: fecha(vencimiento),
+      fechaPago: fecha(fechaPago),
+      plan,
+      diaPago,
+    });
+
+  it.each([
+    ['2027-01-31', mensual, '2027-02-28'],
+    ['2027-12-31', mensual, '2028-01-31'],
+    ['2028-02-29', mensual, '2028-03-29'],
+    ['2028-02-29', anual, '2029-02-28'],
+    ['2026-11-30', trimestral, '2027-02-28'],
+  ])('al inscribir el %s vence el mismo día', (inicio, plan, vence) => {
+    expect(vencimientoInicial(fecha(inicio), plan)).toBe(vence);
+  });
+
+  it('un plan por días sigue sumando días al inscribir', () => {
+    expect(vencimientoInicial(fecha('2026-12-10'), { duracionDias: 30 })).toBe('2027-01-09');
+  });
+
+  it('pagando a tiempo vuelve a su día después de un mes corto', () => {
+    expect(pagar('2027-02-28', '2027-02-28', 31)).toBe('2027-03-31');
+    expect(pagar('2027-03-31', '2027-03-20', 31)).toBe('2027-04-30');
+    expect(pagar('2027-04-30', '2027-04-30', 31)).toBe('2027-05-31');
+  });
+
+  it.each([
+    ['2027-01-13', '2027-02-10'],
+    ['2027-02-09', '2027-02-10'],
+    ['2027-02-10', '2027-03-10'],
+    ['2027-02-20', '2027-03-10'],
+  ])('atrasado y pagando el %s, vence el %s: conserva su día 10', (fechaPago, vence) => {
+    expect(pagar('2027-01-10', fechaPago, 10)).toBe(vence);
+  });
+
+  it('atrasado con plan trimestral parte de la próxima fecha con su día', () => {
+    expect(pagar('2027-01-10', '2027-02-20', 10, trimestral)).toBe('2027-05-10');
+  });
+
+  it('atrasado a fin de febrero, con día 31, toma marzo', () => {
+    expect(pagar('2027-01-31', '2027-02-28', 31)).toBe('2027-03-31');
+  });
+
+  it('con plan vigente y pago registrado días atrás, igual suma al vencimiento', () => {
+    expect(pagar('2027-03-15', '2027-03-08', 15)).toBe('2027-04-15');
+  });
+
+  it('el día que se guarda es el elegido en planes por meses y el del vencimiento en días', () => {
+    expect(diaPagoPara(mensual, 31, fecha('2027-02-28'))).toBe(31);
+    expect(diaPagoPara({ duracionDias: 30 }, 31, fecha('2027-02-28'))).toBe(28);
+  });
+
+  it.each([
+    [{ duracionDias: 1 }, '1 día'],
+    [{ duracionDias: 30 }, '30 días'],
+    [mensual, '1 mes'],
+    [trimestral, '3 meses'],
+  ])('describe la duración %j', (plan, texto) => {
+    expect(textoDuracion(plan)).toBe(texto);
   });
 });
