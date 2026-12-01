@@ -9,7 +9,7 @@ async function rutDelSocio(page: Page): Promise<string> {
   await irAlMenu(page, 'Socios');
   // El Dashboard también lo puede nombrar (últimas llegadas): se espera la lista.
   await expect(page.getByRole('heading', { name: 'Socios', level: 1 })).toBeVisible();
-  const fila = page.getByRole('link', { name: new RegExp(SOCIO) });
+  const fila = page.getByRole('main').getByRole('listitem').filter({ hasText: SOCIO });
   return /\d{1,2}\.\d{3}\.\d{3}-[\dK]/.exec((await fila.textContent()) ?? '')?.[0] ?? '';
 }
 

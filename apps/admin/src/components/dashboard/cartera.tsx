@@ -1,14 +1,15 @@
 import type { ResumenDashboard } from '@corexa/shared';
 import Link from 'next/link';
 import { TEXTO_ESTADO } from '@/components/ui/estado-cobranza';
-import { TituloPanel } from '@/components/ui/tarjeta';
+import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
+import { plural } from './formato';
 
 const ESTADOS = [
-  ['al_dia', 'bg-relleno-al-dia'],
-  ['por_vencer', 'bg-relleno-por-vencer'],
-  ['vencido', 'bg-relleno-vencido'],
-  ['moroso', 'bg-relleno-moroso'],
-  ['congelado', 'bg-relleno-neutro'],
+  ['al_dia', 'bg-solido-al-dia'],
+  ['por_vencer', 'bg-solido-por-vencer'],
+  ['vencido', 'bg-solido-vencido'],
+  ['moroso', 'bg-solido-moroso'],
+  ['congelado', 'bg-solido-neutro'],
   ['sin_membresia', 'bg-borde'],
 ] as const;
 
@@ -28,10 +29,18 @@ export function EstadoDeCobranza({ datos }: Readonly<{ datos: ResumenDashboard }
   const porcentaje = (cantidad: number) => (total === 0 ? 0 : Math.round((cantidad / total) * 100));
 
   return (
-    <div className="px-4 pt-4 pb-2 sm:px-5">
+    <Tarjeta className="min-w-0">
       <TituloPanel titulo="Estado de cobranza">
-        <span className="text-xs text-text-muted">Elige un estado para ver sus socios</span>
+        <p className="text-sm text-text-muted">
+          <span>Socios activos</span>{' '}
+          <strong className="cifras text-text-titulo">{datos.sociosActivos}</strong>
+        </p>
       </TituloPanel>
+      {datos.sociosNuevosMes > 0 && (
+        <p className="text-xs text-text-muted">
+          {plural(datos.sociosNuevosMes, 'ingresó este mes', 'ingresaron este mes')}
+        </p>
+      )}
       {total === 0 ? (
         <p className="mt-3 text-sm text-text-muted">Aún no hay socios activos.</p>
       ) : (
@@ -48,7 +57,7 @@ export function EstadoDeCobranza({ datos }: Readonly<{ datos: ResumenDashboard }
             ))}
         </div>
       )}
-      <ul className="mt-1 grid grid-cols-2 gap-x-4 sm:flex sm:flex-wrap sm:gap-x-6">
+      <ul className="mt-1 grid grid-cols-2 gap-x-4">
         {visibles.map(([estado, relleno]) => (
           <li key={estado}>
             <Link href={`/socios?estado=${estado}`} className={ENLACE}>
@@ -63,7 +72,7 @@ export function EstadoDeCobranza({ datos }: Readonly<{ datos: ResumenDashboard }
             </Link>
           </li>
         ))}
-        <li className="sm:ml-auto">
+        <li>
           <Link href="/socios?activo=no" className={ENLACE}>
             <span className="text-sm text-text-muted">Inactivos</span>
             <span className="cifras text-sm font-bold text-text-titulo">
@@ -72,6 +81,6 @@ export function EstadoDeCobranza({ datos }: Readonly<{ datos: ResumenDashboard }
           </Link>
         </li>
       </ul>
-    </div>
+    </Tarjeta>
   );
 }

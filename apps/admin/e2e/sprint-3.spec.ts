@@ -71,7 +71,7 @@ test('recuperar la contraseña, ver los morosos y cambiar los días de gracia', 
 
   await test.step('entrar con la contraseña nueva', async () => {
     await entrar(page, ADMIN_NORTE, passwordNueva);
-    await expect(page.getByRole('heading', { name: 'Resumen del gimnasio' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
   });
 
   await test.step('la lista muestra el correo de quien lo tiene', async () => {

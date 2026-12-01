@@ -1,5 +1,5 @@
-import type { UsuarioSesion } from '@corexa/shared';
-import { Icono, TRAZOS } from '@/components/ui/icono';
+import { tienePermiso, type UsuarioSesion } from '@corexa/shared';
+import { BuscadorSocios } from './buscador-socios';
 import { MenuUsuario } from './menu-usuario';
 
 const ROL_VISIBLE = {
@@ -8,35 +8,24 @@ const ROL_VISIBLE = {
   staff: 'Recepción',
 } as const;
 
-/** Barra superior: el gimnasio que se administra y la cuenta en uso. */
+/**
+ * Barra superior: en computador, el buscador de socios; en celular, el gimnasio que se
+ * administra (en computador va en el menú). Siempre, la cuenta en uso.
+ */
 export function Encabezado({
   usuario,
-  menuAbierto,
-  alAbrirMenu,
   alCerrarSesion,
-}: Readonly<{
-  usuario: UsuarioSesion;
-  menuAbierto: boolean;
-  alAbrirMenu: () => void;
-  alCerrarSesion: () => void;
-}>) {
+}: Readonly<{ usuario: UsuarioSesion; alCerrarSesion: () => void }>) {
+  const buscador = usuario.gimnasio !== null && tienePermiso(usuario.rol, 'socios.gestionar');
   return (
-    <header className="flex min-h-14 items-center gap-3 border-b border-borde bg-white px-4 lg:px-8">
-      <button
-        type="button"
-        className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-control text-text-titulo lg:hidden"
-        aria-label="Abrir menú"
-        aria-expanded={menuAbierto}
-        onClick={alAbrirMenu}
-      >
-        <Icono trazo={TRAZOS.menu} className="size-6" />
-      </button>
-      <p className="min-w-0 flex-1 truncate text-sm">
+    <header className="flex min-h-14 items-center gap-3 border-b border-borde bg-white px-4 lg:min-h-16 lg:px-8">
+      <p className="min-w-0 flex-1 truncate text-sm lg:hidden">
         {usuario.gimnasio !== null && (
           <span className="font-semibold text-text-titulo">{usuario.gimnasio.nombre} · </span>
         )}
         <span className="text-text-muted">COREXA Gym</span>
       </p>
+      {buscador ? <BuscadorSocios /> : <span className="hidden flex-1 lg:block" />}
       <MenuUsuario
         nombre={usuario.nombre}
         rol={ROL_VISIBLE[usuario.rol]}

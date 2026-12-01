@@ -36,9 +36,9 @@ function EnlaceMenu({
   activo,
   alElegir,
 }: Readonly<{ item: ItemMenu; activo: boolean; alElegir: () => void }>) {
-  // El activo se marca con una barra en el borde del menú, además del fondo y el ícono.
+  // El activo se marca lleno, además de aria-current.
   const estado = activo
-    ? 'bg-white/8 text-white before:absolute before:inset-y-2.5 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-brand-accent'
+    ? 'bg-brand-primary font-semibold text-white'
     : 'text-menu-atenuado hover:bg-white/5 hover:text-white';
   return (
     <Link
@@ -47,7 +47,7 @@ function EnlaceMenu({
       onClick={alElegir}
       className={`relative flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors ${estado}`}
     >
-      <Icono trazo={item.icono} className={`size-[18px] ${activo ? 'text-brand-accent' : ''}`} />
+      <Icono trazo={item.icono} className="size-[18px]" />
       {item.texto}
     </Link>
   );

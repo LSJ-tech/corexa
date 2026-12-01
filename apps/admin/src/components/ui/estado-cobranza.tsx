@@ -7,37 +7,37 @@ const ESTADOS: Record<
 > = {
   al_dia: {
     texto: 'Al día',
-    clases: 'bg-estado-al-dia-fondo text-estado-al-dia',
+    clases: 'bg-solido-al-dia text-white',
     icono: TRAZOS.check,
   },
   por_vencer: {
     texto: 'Por vencer',
-    clases: 'bg-estado-por-vencer-fondo text-estado-por-vencer',
+    clases: 'bg-solido-por-vencer text-brand-deep',
     icono: TRAZOS.reloj,
   },
   vencido: {
     texto: 'Vencido',
-    clases: 'bg-estado-vencido-fondo text-estado-vencido',
+    clases: 'bg-solido-vencido text-brand-deep',
     icono: TRAZOS.alerta,
   },
   moroso: {
     texto: 'Moroso',
-    clases: 'bg-estado-moroso-fondo text-estado-moroso',
+    clases: 'bg-solido-moroso text-white',
     icono: TRAZOS.triangulo,
   },
   congelado: {
     texto: 'Congelado',
-    clases: 'bg-estado-neutro-fondo text-estado-neutro',
+    clases: 'bg-solido-neutro text-brand-deep',
     icono: TRAZOS.congelado,
   },
   sin_membresia: {
     texto: 'Sin plan',
-    clases: 'bg-estado-neutro-fondo text-estado-neutro',
+    clases: 'bg-solido-neutro text-brand-deep',
     icono: TRAZOS.guion,
   },
   inactivo: {
     texto: 'Inactivo',
-    clases: 'bg-estado-neutro-fondo text-estado-neutro',
+    clases: 'bg-solido-neutro text-brand-deep',
     icono: TRAZOS.guion,
   },
 };
@@ -53,7 +53,7 @@ export function EtiquetaEstado({
   const datos = ESTADOS[estado ?? 'sin_membresia'];
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full py-0.5 pr-2.5 pl-2 text-xs font-semibold whitespace-nowrap ${datos.clases}`}
+      className={`inline-flex items-center gap-1 rounded-md py-0.5 pr-2.5 pl-2 text-xs font-semibold whitespace-nowrap ${datos.clases}`}
     >
       <Icono trazo={datos.icono} className="size-3.5" />
       {datos.texto}

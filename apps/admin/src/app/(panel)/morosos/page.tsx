@@ -15,10 +15,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, type ReactNode } from 'react';
 import { BotonWhatsapp } from '@/components/boton-whatsapp';
 import { Boton, clasesBoton } from '@/components/ui/boton';
-import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { CLASE_LISTA } from '@/components/ui/lista';
-import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
@@ -58,24 +56,39 @@ function Dato({
   );
 }
 
+/** Mientras más antiguo el atraso, más oscuro; la cantidad de días va siempre escrita. */
+function tonoAtraso(dias: number): string {
+  if (dias > 30) return 'bg-solido-moroso-antiguo text-white';
+  if (dias > 15) return 'bg-solido-moroso text-white';
+  return 'bg-estado-moroso-fondo text-estado-moroso';
+}
+
 function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio: string }>) {
   const nombre = `${moroso.nombre} ${moroso.apellido}`;
   const { ultimoRecordatorio: aviso, diasAtraso } = moroso;
   return (
-    <li className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-[1.2fr_2.6fr_12rem] lg:items-start lg:gap-4">
-      <div className="flex min-w-0 flex-col items-start gap-1">
-        <h2 className="text-base font-semibold">{nombre}</h2>
-        <EtiquetaEstado estado="moroso" />
+    <li className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-[9.5rem_1.3fr_2.2fr_11rem] lg:items-center lg:gap-4">
+      <p
+        className={`cifras self-start rounded-control px-3 py-2 text-sm font-bold whitespace-nowrap lg:self-center lg:text-center ${tonoAtraso(diasAtraso)}`}
+      >
+        {diasAtraso} {diasAtraso === 1 ? 'día' : 'días'} de atraso
+      </p>
+      <div className="flex min-w-0 flex-col items-start">
+        <h2 className="text-base font-semibold">
+          <Link href={`/socios/${moroso.id}`} className="hover:underline">
+            {nombre}
+          </Link>
+        </h2>
         <a
           href={`tel:${moroso.telefono}`}
-          className="cifras inline-flex min-h-11 items-center text-sm font-medium text-brand-primary hover:underline"
+          className="cifras inline-flex min-h-11 items-center text-sm font-medium text-brand-primary hover:underline lg:min-h-7"
         >
           {formatearTelefono(moroso.telefono)}
         </a>
         {moroso.email !== null && (
           <a
             href={`mailto:${moroso.email}`}
-            className="inline-flex min-h-11 max-w-full items-center text-sm font-medium wrap-anywhere text-brand-primary hover:underline"
+            className="inline-flex min-h-11 max-w-full items-center text-sm font-medium wrap-anywhere text-brand-primary hover:underline lg:min-h-7"
           >
             {moroso.email}
           </a>
@@ -89,9 +102,6 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
             <span className="whitespace-nowrap">
               {formatearFecha(moroso.vencimiento as FechaISO)}
             </span>
-          </span>
-          <span className="font-semibold text-estado-moroso">
-            {diasAtraso} {diasAtraso === 1 ? 'día' : 'días'} de atraso
           </span>
         </Dato>
         <Dato etiqueta="Renovación pendiente">
@@ -109,7 +119,7 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
         </Dato>
       </dl>
       <div className="flex flex-col gap-2">
-        <Link href={`/socios/${moroso.id}`} className={clasesBoton('secundario')}>
+        <Link href={`/socios/${moroso.id}?cobrar=1`} className={clasesBoton('primario')}>
           <span>Registrar pago</span>
           <span className="sr-only"> de {nombre}</span>
         </Link>
@@ -164,10 +174,20 @@ function ListaMorosos() {
 
   return (
     <>
-      <EncabezadoPagina
-        titulo="Morosos"
-        descripcion="Socios que pasaron los días de gracia, los más atrasados primero. El monto es el precio vigente del plan."
-      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-tarjeta bg-solido-moroso p-4 text-white sm:p-5">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-white">Morosos</h1>
+          <p className="mt-1 max-w-2xl text-sm">
+            Socios que pasaron los días de gracia, los más atrasados primero. El monto es el precio
+            vigente del plan.
+          </p>
+        </div>
+        {datos !== null && datos.total > 0 && (
+          <p className="cifras text-3xl font-bold">
+            {datos.total} {datos.total === 1 ? 'socio moroso' : 'socios morosos'}
+          </p>
+        )}
+      </div>
       {(cargando || fueraDeRango) && <Esqueleto filas={5} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
       {datos !== null && !fueraDeRango && datos.morosos.length === 0 && (
@@ -178,9 +198,6 @@ function ListaMorosos() {
       )}
       {datos !== null && datos.morosos.length > 0 && (
         <>
-          <p className="mb-1 text-sm font-semibold text-text-titulo">
-            {datos.total} {datos.total === 1 ? 'socio moroso' : 'socios morosos'}
-          </p>
           <p className="mb-3 text-sm text-text-strong">
             WhatsApp abre el mensaje listo para que lo revises y lo envíes tú. Solo aparece si el
             socio dio su consentimiento y tiene celular.

@@ -4,7 +4,7 @@ import { CLASE_ENLACE_PANEL, Tarjeta, TituloPanel } from '@/components/ui/tarjet
 import { cuandoVence } from './formato';
 
 export function ProximosVencimientos({ datos }: Readonly<{ datos: ResumenDashboard }>) {
-  const { proximos, socios } = datos.vencenEnSieteDias;
+  const { proximos, socios, monto } = datos.vencenEnSieteDias;
   const hoy = datos.hoy as FechaISO;
   return (
     <Tarjeta className="min-w-0">
@@ -13,6 +13,7 @@ export function ProximosVencimientos({ datos }: Readonly<{ datos: ResumenDashboa
           Ver todos
         </Link>
       </TituloPanel>
+      {monto > 0 && <p className="text-xs text-text-muted">{formatearPesos(monto)} por renovar</p>}
       {proximos.length === 0 ? (
         <p className="mt-3 text-sm text-text-muted">Nadie vence en los próximos 7 días.</p>
       ) : (

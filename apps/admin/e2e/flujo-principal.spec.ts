@@ -13,7 +13,8 @@ test('el admin entra, crea un plan, registra un socio y lo encuentra por RUT', a
     page.getByRole('heading', { name: 'Ingresos de los últimos 6 meses' }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: /por medio$/ })).toBeVisible();
-  await expect(page.getByText('Gimnasio Cosmos ·')).toBeVisible();
+  // En computador el gimnasio administrado va en el menú.
+  await expect(page.locator('aside').getByText('Gimnasio Cosmos')).toBeVisible();
 
   // Crear plan
   await page

@@ -1,6 +1,6 @@
 'use client';
 
-import { esquemaIngresosDeHoy, type IngresosDeHoy } from '@corexa/shared';
+import { esquemaIngresosDeHoy, type IngresosDeHoy, type ResumenDashboard } from '@corexa/shared';
 import Link from 'next/link';
 import { EtiquetaAlerta } from '@/components/asistencia/alerta';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
@@ -44,7 +44,9 @@ function Lista({ ingresos }: Readonly<{ ingresos: IngresosDeHoy['ingresos'] }>) 
 }
 
 /** Actividad real del día: quién ha llegado, del más reciente al más antiguo. */
-export function UltimasLlegadas() {
+export function UltimasLlegadas({
+  asistencia,
+}: Readonly<{ asistencia: ResumenDashboard['asistencia'] }>) {
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/asistencia/hoy', { esquema: esquemaIngresosDeHoy }),
     'dashboard-llegadas',
@@ -53,9 +55,15 @@ export function UltimasLlegadas() {
     <Tarjeta className="min-w-0">
       <TituloPanel titulo="Últimas llegadas">
         <Link href="/asistencia" className={CLASE_ENLACE_PANEL}>
-          Ver asistencia
+          {/* Sin ningún registro no se muestra un 0 inventado. */}
+          Asistencias de hoy: {asistencia.hoy ?? '—'}
         </Link>
       </TituloPanel>
+      {asistencia.conDeudaHoy > 0 && (
+        <p className="text-xs font-semibold text-estado-moroso">
+          {asistencia.conDeudaHoy} con deuda
+        </p>
+      )}
       {cargando && (
         <div className="mt-3">
           <Esqueleto filas={3} />

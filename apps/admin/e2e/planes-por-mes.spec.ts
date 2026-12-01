@@ -1,6 +1,6 @@
 import { formatearFecha, hoyEnChile, sumarMesesConDia, diaDe, type FechaISO } from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
-import { entrarComoAdmin, irAlMenu, rutUnico } from './datos';
+import { abrirCobro, entrarComoAdmin, irAlMenu, rutUnico } from './datos';
 
 /** El valor que la ficha muestra bajo una etiqueta. */
 const dato = (page: Page, etiqueta: string) =>
@@ -44,10 +44,9 @@ test('un plan por meses vence el mismo día y la vista previa del pago coincide'
   await expect(page.getByRole('heading', { name: `Marta Mensual${sufijo}` })).toBeVisible();
   await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(primero));
 
-  await page.getByRole('button', { name: 'Registrar pago' }).click();
-  const pago = page.getByRole('dialog', { name: 'Registrar pago' });
+  const { cobro: pago } = await abrirCobro(page);
   await expect(pago.getByText(`Nuevo vencimiento: ${formatearFecha(segundo)}`)).toBeVisible();
   await pago.getByRole('button', { name: 'Confirmar pago' }).click();
-  await expect(pago).toBeHidden();
+  await expect(page.getByText(/^Pago registrado\./)).toBeVisible();
   await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(segundo));
 });

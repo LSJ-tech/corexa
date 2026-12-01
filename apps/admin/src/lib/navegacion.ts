@@ -32,7 +32,7 @@ type Entrada = [ruta: string, texto: string, grupo: GrupoMenu, icono: string, pe
 
 /** Solo lo que ya existe: cada módulo nuevo se agrega al construirlo. */
 const ENTRADAS: readonly Entrada[] = [
-  ['/', 'Dashboard', 'General', ICONOS.dashboard, 'socios.gestionar'],
+  ['/', 'Inicio', 'General', ICONOS.dashboard, 'socios.gestionar'],
   ['/socios', 'Socios', 'General', ICONOS.socios, 'socios.gestionar'],
   ['/asistencia', 'Asistencia', 'General', ICONOS.asistencia, 'asistencia.ver'],
   ['/socios/importar', 'Importar socios', 'General', ICONOS.importar, 'importaciones.ejecutar'],

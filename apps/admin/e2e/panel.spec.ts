@@ -17,7 +17,7 @@ test('el menú de la cuenta se cierra con Escape y permite salir', async ({ page
   await expect(cuenta).toBeFocused();
 
   await cuenta.click();
-  await page.getByRole('heading', { name: 'Resumen del gimnasio' }).click();
+  await page.getByRole('heading', { name: 'Por cobrar' }).click();
   await expect(salir).toHaveCount(0);
 
   await cuenta.click();
@@ -32,7 +32,11 @@ test('el estado de cobranza abre la lista filtrada', async ({ page }) => {
     .getByRole('link', { name: /^Moroso \d/ })
     .click();
   await expect(page).toHaveURL(/\/socios\?estado=moroso$/);
-  await expect(page.getByLabel('Estado de cobranza')).toHaveValue('moroso');
+  const filtro = page.getByRole('group', { name: 'Estado de cobranza' });
+  await expect(filtro.getByRole('button', { name: /Morosos/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('en celular nada se sale de la pantalla y el menú se cierra con Escape', async ({ page }) => {
@@ -49,7 +53,7 @@ test('en celular nada se sale de la pantalla y el menú se cierra con Escape', a
   }
 
   const menu = page.getByRole('navigation', { name: 'Principal' });
-  await page.getByRole('button', { name: 'Abrir menú' }).click();
+  await page.getByRole('button', { name: 'Más', exact: true }).click();
   await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();

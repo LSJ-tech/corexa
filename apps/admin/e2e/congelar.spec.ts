@@ -17,6 +17,7 @@ test('anular un ingreso y congelar una membresía desde la ficha', async ({ page
   await page.getByRole('dialog').getByRole('button', { name: 'Congelar', exact: true }).click();
   await expect(page.getByText('Congelada desde el')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar pago' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Registrar pago' })).toHaveCount(0);
   if (process.env.DIR_CAPTURAS !== undefined) {
     await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
     await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/congelar.png`, fullPage: true });

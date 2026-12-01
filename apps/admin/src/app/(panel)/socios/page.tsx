@@ -2,10 +2,12 @@
 
 import {
   esquemaListaSocios,
+  esquemaResumenDashboard,
   formatearFecha,
   formatearPesos,
   formatearRut,
   formatearTelefono,
+  tienePermiso,
   type FechaISO,
   type SocioResumen,
 } from '@corexa/shared';
@@ -13,24 +15,21 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { BotonExportar } from '@/components/socios/boton-exportar';
+import { FiltroEstado } from '@/components/socios/filtro-estado';
+import { Avatar } from '@/components/ui/avatar';
 import { Boton, clasesBoton } from '@/components/ui/boton';
 import { Entrada, Selector } from '@/components/ui/campo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
-import { CLASE_FILA_ENLACE } from '@/components/ui/lista';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
+import { busquedaPendiente, escucharBusqueda } from '@/lib/busqueda';
+import { textoPlazo } from '@/lib/plazos';
+import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
 
 /** Columnas compartidas por el encabezado y las filas de la lista. */
-const COLUMNAS = 'sm:grid-cols-[1.2fr_0.8fr_1.4fr_1.2fr] sm:items-center sm:gap-3';
-
-function textoDias(dias: number | null): string {
-  if (dias === null) return '';
-  if (dias === 0) return 'Vence hoy';
-  if (dias > 0) return `Vence en ${dias} ${dias === 1 ? 'día' : 'días'}`;
-  return `Vencido hace ${-dias} ${dias === -1 ? 'día' : 'días'}`;
-}
+const COLUMNAS = 'sm:grid-cols-[1.5fr_1fr_1.4fr_1.1fr_5.5rem] sm:items-center sm:gap-3';
 
 /** Estado de cobranza, membresía no activa y renovación pendiente (precio vigente del plan). */
 function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
@@ -38,7 +37,7 @@ function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
   const porRenovar =
     estadoCobranza === 'por_vencer' || estadoCobranza === 'vencido' || estadoCobranza === 'moroso';
   return (
-    <span className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 sm:col-span-1 sm:flex-col sm:items-end sm:text-right">
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-start">
       <EtiquetaEstado estado={socio.activo ? estadoCobranza : 'inactivo'} />
       {estadoMembresia !== null && estadoMembresia !== 'activa' && (
         <span className="text-sm text-text-strong">Membresía {estadoMembresia}</span>
@@ -52,18 +51,89 @@ function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
   );
 }
 
+/** Toda la fila abre la ficha; "Cobrar" lleva directo al cobro. */
+function FilaSocio({
+  socio,
+  puedeCobrar,
+}: Readonly<{ socio: SocioResumen; puedeCobrar: boolean }>) {
+  const idNombre = `socio-${socio.id}`;
+  const cobrable = puedeCobrar && socio.activo && socio.estadoMembresia === 'activa';
+  return (
+    <li
+      className={`relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-4 py-3 hover:bg-surface ${COLUMNAS}`}
+    >
+      <span className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-1">
+        <Avatar nombre={socio.nombre} apellido={socio.apellido} />
+        <span className="flex min-w-0 flex-col">
+          {/* El enlace del nombre cubre la fila completa. */}
+          <Link
+            id={idNombre}
+            href={`/socios/${socio.id}`}
+            className="truncate font-semibold text-text-titulo after:absolute after:inset-0"
+          >
+            {socio.nombre} {socio.apellido}
+          </Link>
+          <span className="cifras text-sm text-text-muted">{formatearRut(socio.rut)}</span>
+        </span>
+      </span>
+      <span className="cifras col-span-2 text-sm text-text-strong sm:col-span-1">
+        {formatearTelefono(socio.telefono)}
+      </span>
+      <span className="col-span-2 flex flex-wrap gap-x-2 text-sm sm:col-span-1 sm:flex-col">
+        <span className="text-text-strong">{socio.plan?.nombre ?? 'Sin plan vigente'}</span>
+        {socio.vencimiento !== null && (
+          <span className="cifras text-text-muted">
+            {formatearFecha(socio.vencimiento as FechaISO)} ·{' '}
+            {textoPlazo(socio.estadoCobranza, socio.diasParaVencer)}
+          </span>
+        )}
+      </span>
+      <EstadoSocio socio={socio} />
+      {cobrable ? (
+        <Link
+          href={`/socios/${socio.id}?cobrar=1`}
+          aria-describedby={idNombre}
+          className="relative z-10 inline-flex min-h-11 items-center justify-center self-center justify-self-end rounded-control border border-borde bg-white px-4 text-sm font-semibold text-text-titulo hover:border-brand-primary hover:text-brand-primary"
+        >
+          Cobrar
+        </Link>
+      ) : (
+        <span />
+      )}
+    </li>
+  );
+}
+
+function busquedaInicial(deLaDireccion: string | null): string {
+  return busquedaPendiente() || (deLaDireccion ?? '');
+}
+
 function ListaSocios() {
   const router = useRouter();
   const parametros = useSearchParams();
+  const { usuario } = useSesion();
+  const puedeCobrar = usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar');
   const estado = parametros.get('estado') ?? '';
   const activo = parametros.get('activo') ?? 'si';
   const pagina = Number(parametros.get('pagina') ?? '1');
-  const [busqueda, setBusqueda] = useState(parametros.get('q') ?? '');
+  // Puede venir del buscador del encabezado.
+  const [busqueda, setBusqueda] = useState(() => busquedaInicial(parametros.get('q')));
   const [q, setQ] = useState(busqueda);
 
   useEffect(() => {
     document.title = 'Socios · COREXA Gym';
   }, []);
+
+  // Una búsqueda desde el encabezado con la lista abierta parte de cero, sin filtros.
+  useEffect(
+    () =>
+      escucharBusqueda((texto) => {
+        setBusqueda(texto);
+        setQ(texto);
+        router.replace('/socios');
+      }),
+    [router],
+  );
 
   // Espera a que la persona deje de escribir para buscar.
   useEffect(() => {
@@ -96,6 +166,11 @@ function ListaSocios() {
   }
 
   const totalPaginas = datos === null ? 1 : Math.max(1, Math.ceil(datos.total / datos.porPagina));
+  // Las cantidades del filtro son de los socios activos; si fallan, se filtra sin ellas.
+  const conteos = useConsulta(
+    () => pedir('/v1/dashboard', { esquema: esquemaResumenDashboard }),
+    'socios-conteos',
+  );
 
   return (
     <>
@@ -112,7 +187,15 @@ function ListaSocios() {
         }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_12rem_10rem]">
+      <FiltroEstado
+        elegido={estado}
+        conteos={activo === 'si' ? conteos.datos : null}
+        alElegir={(valor) => {
+          cambiarFiltro('estado', valor);
+        }}
+      />
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_10rem]">
         <Entrada
           etiqueta="Buscar"
           type="search"
@@ -122,21 +205,6 @@ function ListaSocios() {
             setBusqueda(e.target.value);
           }}
         />
-        <Selector
-          etiqueta="Estado de cobranza"
-          value={estado}
-          onChange={(e) => {
-            cambiarFiltro('estado', e.target.value);
-          }}
-        >
-          <option value="">Todos</option>
-          <option value="al_dia">Al día</option>
-          <option value="por_vencer">Por vencer</option>
-          <option value="vencido">Vencido</option>
-          <option value="moroso">Moroso</option>
-          <option value="congelado">Congelado</option>
-          <option value="sin_membresia">Sin plan</option>
-        </Selector>
         <Selector
           etiqueta="Socios"
           value={activo}
@@ -172,46 +240,17 @@ function ListaSocios() {
           <div className="overflow-hidden rounded-tarjeta border border-borde bg-white">
             <div
               aria-hidden="true"
-              className={`hidden border-b border-borde px-4 py-2 text-xs font-semibold text-text-muted sm:grid ${COLUMNAS}`}
+              className={`hidden border-b border-borde bg-surface px-4 py-2 text-xs font-semibold text-text-muted sm:grid ${COLUMNAS}`}
             >
               <span>Socio</span>
               <span>Teléfono</span>
               <span>Plan y vencimiento</span>
-              <span className="text-right">Estado</span>
+              <span>Estado</span>
+              <span />
             </div>
             <ul className="divide-y divide-borde">
               {datos.socios.map((socio) => (
-                <li key={socio.id}>
-                  <Link
-                    href={`/socios/${socio.id}`}
-                    // En celular: nombre y teléfono arriba; plan y estado a todo el ancho.
-                    className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 ${COLUMNAS} ${CLASE_FILA_ENLACE}`}
-                  >
-                    <span className="flex flex-col">
-                      <span className="font-semibold text-text-titulo">
-                        {socio.nombre} {socio.apellido}
-                      </span>
-                      <span className="cifras text-sm text-text-muted">
-                        {formatearRut(socio.rut)}
-                      </span>
-                    </span>
-                    <span className="cifras justify-self-end text-sm text-text-strong sm:justify-self-start">
-                      {formatearTelefono(socio.telefono)}
-                    </span>
-                    <span className="col-span-2 flex flex-wrap gap-x-2 text-sm sm:col-span-1 sm:flex-col">
-                      <span className="text-text-strong">
-                        {socio.plan?.nombre ?? 'Sin plan vigente'}
-                      </span>
-                      {socio.vencimiento !== null && (
-                        <span className="cifras text-text-muted">
-                          {formatearFecha(socio.vencimiento as FechaISO)} ·{' '}
-                          {textoDias(socio.diasParaVencer)}
-                        </span>
-                      )}
-                    </span>
-                    <EstadoSocio socio={socio} />
-                  </Link>
-                </li>
+                <FilaSocio key={socio.id} socio={socio} puedeCobrar={puedeCobrar} />
               ))}
             </ul>
           </div>

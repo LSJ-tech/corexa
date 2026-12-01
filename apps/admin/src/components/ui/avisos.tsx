@@ -35,7 +35,7 @@ export function ProveedorAvisos({ children }: Readonly<{ children: ReactNode }>)
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4 sm:items-end sm:pr-6"
+        className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 sm:items-end sm:pr-6 lg:bottom-4"
       >
         {avisos.map((aviso) => (
           <output

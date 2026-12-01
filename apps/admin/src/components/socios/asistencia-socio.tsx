@@ -2,6 +2,7 @@
 
 import {
   CODIGOS_ERROR,
+  diasVisitadosEnLaSemana,
   esquemaAnularIngreso,
   esquemaHistorialAsistencia,
   esquemaIngresoRegistrado,
@@ -82,8 +83,39 @@ function FormularioAnular({
   );
 }
 
+/** Días que vino esta semana, contra el máximo del plan si lo tiene. */
+function EstaSemana({ dias, maximo }: Readonly<{ dias: number; maximo: number | null }>) {
+  const unidad = dias === 1 ? 'día' : 'días';
+  const texto = maximo === null ? `${dias} ${unidad}` : `${dias} de ${maximo}`;
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-3">
+      <p className="text-sm text-text-strong">
+        Visitas de esta semana: <strong className="cifras text-text-titulo">{texto}</strong>
+      </p>
+      {maximo !== null && (
+        <span aria-hidden="true" className="flex gap-1">
+          {Array.from({ length: maximo }, (_, indice) => (
+            <span
+              key={indice}
+              className={`h-2 w-7 rounded-sm ${indice < dias ? 'bg-brand-primary' : 'bg-borde'}`}
+            />
+          ))}
+        </span>
+      )}
+      {maximo !== null && dias > maximo && (
+        <span className="rounded-md bg-solido-vencido px-2 py-0.5 text-xs font-semibold text-brand-deep">
+          Pasó su plan
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Asistencia en la ficha: registrar a mano, cuántas veces vino y los últimos ingresos. */
-export function AsistenciaDelSocio({ socioId }: Readonly<{ socioId: string }>) {
+export function AsistenciaDelSocio({
+  socioId,
+  visitasSemana,
+}: Readonly<{ socioId: string; visitasSemana: number | null }>) {
   const { avisar } = useAvisos();
   const [registrando, setRegistrando] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
@@ -135,6 +167,13 @@ export function AsistenciaDelSocio({ socioId }: Readonly<{ socioId: string }>) {
       )}
       {datos !== null && (
         <>
+          <EstaSemana
+            dias={diasVisitadosEnLaSemana(
+              datos.ultimos.filter((a) => !a.anulada).map((a) => a.fecha as FechaISO),
+              hoyEnChile(),
+            )}
+            maximo={visitasSemana}
+          />
           <p className="mb-2 text-sm text-text-strong">
             Este mes: <strong className="cifras">{datos.esteMes}</strong> · Mes anterior:{' '}
             <strong className="cifras">{datos.mesAnterior}</strong>

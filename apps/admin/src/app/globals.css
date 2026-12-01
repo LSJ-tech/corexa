@@ -17,13 +17,16 @@
  * lo que flota (menús, diálogos y avisos).
  */
 @theme {
-  --font-sans: var(--fuente-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--fuente-manrope), var(--fuente-inter), ui-sans-serif, sans-serif;
+  --font-sans: var(--fuente-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--fuente-plex), ui-sans-serif, system-ui, sans-serif;
 
   --color-brand-deep: #101828;
   --color-brand-primary: #7c3aed;
   --color-brand-primary-hover: #6d28d9;
   --color-brand-accent: #a78bfa;
+  /* Bloques de color: lo cobrado y el encabezado de la ficha. */
+  --color-brand-intenso: #4c1d95;
+  --color-intenso-suave: #ddd6fe;
   --color-brand-tinte: #f3eefe;
   --color-surface: #f4f5f7;
   --color-borde: #e3e6ec;
@@ -45,14 +48,16 @@
   --color-estado-neutro-fondo: #e2e8f0;
 
   /*
-   * Rellenos de la barra de cartera: segmentos contiguos que se distinguen también con
-   * daltonismo. Nunca llevan texto encima; la leyenda nombra y cuenta cada estado.
+   * Colores llenos del estado, para etiquetas, filtros y la barra de cartera. El texto
+   * encima es blanco sobre al día (5,3:1) y moroso (5,9:1), y brand-deep sobre los demás.
+   * Siempre con el nombre del estado: nunca solo color.
    */
-  --color-relleno-al-dia: #16a34a;
-  --color-relleno-por-vencer: #eab308;
-  --color-relleno-vencido: #ea580c;
-  --color-relleno-moroso: #991b1b;
-  --color-relleno-neutro: #94a3b8;
+  --color-solido-al-dia: #0f7b5a;
+  --color-solido-por-vencer: #ffc533;
+  --color-solido-vencido: #f26b1d;
+  --color-solido-moroso: #c81e1e;
+  --color-solido-moroso-antiguo: #7a1010;
+  --color-solido-neutro: #cbd5e1;
 
   /* Gráfico de ingresos: meses cerrados (4,2:1 sobre blanco) y mes en curso. */
   --color-grafico: #8b5cf6;

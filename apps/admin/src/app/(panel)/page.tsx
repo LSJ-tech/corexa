@@ -1,16 +1,25 @@
 'use client';
 
-import { esquemaResumenDashboard, tienePermiso, type ResumenDashboard } from '@corexa/shared';
+import {
+  esquemaResumenDashboard,
+  tienePermiso,
+  type FechaISO,
+  type ResumenDashboard,
+} from '@corexa/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Atencion } from '@/components/dashboard/atencion';
 import { EstadoDeCobranza } from '@/components/dashboard/cartera';
 import { EsqueletoResumen } from '@/components/dashboard/esqueleto';
-import { fechaLarga } from '@/components/dashboard/formato';
-import { Indicadores } from '@/components/dashboard/indicadores';
+import { fechaLarga, plural } from '@/components/dashboard/formato';
 import { GraficoIngresos, PagosPorMedio } from '@/components/dashboard/ingresos';
 import { UltimasLlegadas } from '@/components/dashboard/llegadas';
+import {
+  ListaPorCobrar,
+  pestanaInicial,
+  TotalesPorCobrar,
+} from '@/components/dashboard/por-cobrar';
 import { ProximosVencimientos } from '@/components/dashboard/vencimientos';
 import { clasesBoton } from '@/components/ui/boton';
 import { ErrorCarga } from '@/components/ui/estados';
@@ -30,29 +39,31 @@ const ACCIONES = (
   </>
 );
 
-/**
- * De arriba hacia abajo por urgencia: las cifras y la cartera, lo que hay que resolver y
- * después el detalle.
- */
+/** Primero a quién cobrarle; al costado, lo cobrado, la cartera y las llegadas. */
 function Resumen({
   datos,
   conAsistencia,
-}: Readonly<{ datos: ResumenDashboard; conAsistencia: boolean }>) {
+  puedeCobrar,
+}: Readonly<{ datos: ResumenDashboard; conAsistencia: boolean; puedeCobrar: boolean }>) {
   const { finanzas } = datos;
+  const [pestana, setPestana] = useState(() => pestanaInicial(datos));
   return (
     <div className="flex flex-col gap-4">
-      <div className="overflow-hidden rounded-tarjeta border border-borde bg-white">
-        <Indicadores datos={datos} />
-        <EstadoDeCobranza datos={datos} />
-      </div>
+      <TotalesPorCobrar datos={datos} elegida={pestana} alElegir={setPestana} />
       <Atencion datos={datos} />
       <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
-          {finanzas !== null && <GraficoIngresos meses={finanzas.meses} />}
+          <ListaPorCobrar
+            estado={pestana}
+            total={datos.porEstado[pestana]}
+            puedeCobrar={puedeCobrar}
+          />
           <ProximosVencimientos datos={datos} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          {conAsistencia && <UltimasLlegadas />}
+          {finanzas !== null && <GraficoIngresos finanzas={finanzas} hoy={datos.hoy as FechaISO} />}
+          <EstadoDeCobranza datos={datos} />
+          {conAsistencia && <UltimasLlegadas asistencia={datos.asistencia} />}
           {finanzas !== null && <PagosPorMedio porMedio={finanzas.porMedio} hoy={datos.hoy} />}
         </div>
       </div>
@@ -60,13 +71,20 @@ function Resumen({
   );
 }
 
-export default function Dashboard() {
+function descripcionDe(datos: ResumenDashboard): string {
+  const { por_vencer, vencido, moroso } = datos.porEstado;
+  const cantidad = por_vencer + vencido + moroso;
+  if (cantidad === 0) return 'No hay nadie por cobrar.';
+  return `Hay ${plural(cantidad, 'socio', 'socios')} por cobrar.`;
+}
+
+export default function Inicio() {
   const { usuario } = useSesion();
   const router = useRouter();
   const esSuperadmin = usuario?.rol === 'superadmin';
 
   useEffect(() => {
-    document.title = 'Dashboard · COREXA Gym';
+    document.title = 'Inicio · COREXA Gym';
     if (esSuperadmin) router.replace('/gimnasios');
   }, [esSuperadmin, router]);
 
@@ -81,12 +99,8 @@ export default function Dashboard() {
   return (
     <>
       <EncabezadoPagina
-        titulo="Resumen del gimnasio"
-        descripcion={
-          datos === null
-            ? 'Calculado al día de hoy.'
-            : `${fechaLarga(datos.hoy)}. Cobranza y actividad de hoy.`
-        }
+        titulo={datos === null ? 'Inicio' : fechaLarga(datos.hoy)}
+        descripcion={datos === null ? 'Calculado al día de hoy.' : descripcionDe(datos)}
         acciones={ACCIONES}
       />
       {cargando && <EsqueletoResumen />}
@@ -95,6 +109,7 @@ export default function Dashboard() {
         <Resumen
           datos={datos}
           conAsistencia={usuario !== null && tienePermiso(usuario.rol, 'asistencia.ver')}
+          puedeCobrar={usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar')}
         />
       )}
     </>

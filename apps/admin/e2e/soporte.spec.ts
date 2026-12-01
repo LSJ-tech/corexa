@@ -8,7 +8,7 @@ test('el superadmin entra a un gimnasio como soporte, crea un plan y sale', asyn
   await page.getByRole('button', { name: 'Entrar al gimnasio' }).click();
 
   await expect(page.getByText('Estás en Gimnasio Cosmos como soporte')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Resumen del gimnasio' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
   await irAlMenu(page, 'Planes');
   await page.getByRole('button', { name: 'Nuevo plan' }).click();
   const dialogo = page.getByRole('dialog');

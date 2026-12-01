@@ -1,4 +1,9 @@
-import { formatearPesos, type ResumenDashboard } from '@corexa/shared';
+import {
+  formatearPesos,
+  mismoDiaDelMesAnterior,
+  type FechaISO,
+  type ResumenDashboard,
+} from '@corexa/shared';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
 import { mesCorto, nombreDeMes, pesosCortos, techoDelEje } from './formato';
 
@@ -34,7 +39,7 @@ function Columna({
   const monto = formatearPesos(mes.monto);
   const alto = `${(mes.monto / techo) * 100}%`;
   const enCurso = actual ? ', en curso' : '';
-  const color = actual ? 'bg-grafico-actual' : 'bg-grafico group-hover:bg-brand-primary-hover';
+  const color = actual ? 'bg-solido-por-vencer' : 'bg-brand-accent group-hover:bg-intenso-suave';
   return (
     <button
       type="button"
@@ -44,7 +49,7 @@ function Columna({
       {etiquetada && (
         <span
           aria-hidden="true"
-          className="cifras absolute text-xs font-semibold text-text-titulo group-hover:invisible group-focus:invisible"
+          className="cifras absolute text-xs font-semibold text-white group-hover:invisible group-focus:invisible"
           style={{ bottom: `calc(${alto} + 0.25rem)` }}
         >
           {pesosCortos(mes.monto)}
@@ -79,7 +84,7 @@ function Barras({ meses }: Readonly<{ meses: Finanzas['meses'] }>) {
         {MARCAS.map((marca) => (
           <span
             key={marca}
-            className="cifras absolute right-0 -translate-y-1/2 text-xs text-text-muted"
+            className="cifras absolute right-0 -translate-y-1/2 text-xs text-intenso-suave"
             style={{ top: `${(1 - marca) * 100}%` }}
           >
             {pesosCortos(techo * marca)}
@@ -91,7 +96,7 @@ function Barras({ meses }: Readonly<{ meses: Finanzas['meses'] }>) {
           <span
             key={marca}
             aria-hidden="true"
-            className="absolute inset-x-0 border-t border-borde"
+            className="absolute inset-x-0 border-t border-white/15"
             style={{ top: `${(1 - marca) * 100}%` }}
           />
         ))}
@@ -111,12 +116,12 @@ function Barras({ meses }: Readonly<{ meses: Finanzas['meses'] }>) {
         </ul>
       </div>
       <span />
-      <div aria-hidden="true" className="mt-2 flex gap-1 text-center text-xs sm:gap-3">
+      <div aria-hidden="true" className="mt-2 flex gap-1 text-center text-xs text-white sm:gap-3">
         {meses.map((mes, i) => (
           <span key={mes.mes} className="min-w-0 flex-1">
             {mesCorto(mes.mes)}
             {i === meses.length - 1 && (
-              <span className="block text-[0.6875rem] whitespace-nowrap text-text-muted sm:text-xs">
+              <span className="block text-[0.6875rem] whitespace-nowrap text-intenso-suave">
                 en curso
               </span>
             )}
@@ -127,30 +132,55 @@ function Barras({ meses }: Readonly<{ meses: Finanzas['meses'] }>) {
   );
 }
 
-/** Ingresos de los últimos meses, con el total del período. */
-export function GraficoIngresos({ meses }: Readonly<{ meses: Finanzas['meses'] }>) {
+/** Comparación con los mismos días del mes anterior; sin datos previos no hay porcentaje. */
+function Comparacion({ variacion, hoy }: Readonly<{ variacion: number | null; hoy: FechaISO }>) {
+  const anterior = mismoDiaDelMesAnterior(hoy);
+  const dia = Number(anterior.slice(8));
+  const mes = nombreDeMes(anterior);
+  const periodo = dia === 1 ? `el 1 de ${mes}` : `del 1 al ${dia} de ${mes}`;
+  if (variacion === null) return <>Sin ingresos {periodo}</>;
+  if (variacion === 0) return <>Igual que {periodo}</>;
+  const baja = variacion < 0;
+  const porcentaje = Math.abs(variacion).toString().replace('.', ',');
+  return (
+    <>
+      <span className="font-semibold text-white">
+        <span aria-hidden="true">{baja ? '▼ ' : '▲ '}</span>
+        {porcentaje}% {baja ? 'menos' : 'más'}
+      </span>{' '}
+      que {periodo}
+    </>
+  );
+}
+
+/** Lo cobrado en el mes y los últimos seis, con el total del período. */
+export function GraficoIngresos({
+  finanzas,
+  hoy,
+}: Readonly<{ finanzas: Finanzas; hoy: FechaISO }>) {
+  const { meses } = finanzas;
   const total = meses.reduce((suma, mes) => suma + mes.monto, 0);
   return (
-    <Tarjeta className="min-w-0">
-      <TituloPanel titulo="Ingresos de los últimos 6 meses">
-        {total > 0 && (
-          <p className="text-sm text-text-muted">
-            Total del período{' '}
-            <span className="cifras font-bold text-text-titulo">{formatearPesos(total)}</span>
-          </p>
-        )}
-      </TituloPanel>
+    <section className="sobre-oscuro min-w-0 rounded-tarjeta bg-brand-intenso p-4 text-white sm:p-5">
+      <p className="text-sm text-intenso-suave">Cobrado en {nombreDeMes(hoy)}</p>
+      <p className="cifras text-3xl font-bold">{formatearPesos(finanzas.ingresosMes)}</p>
+      <p className="text-sm text-intenso-suave">
+        <Comparacion variacion={finanzas.variacion} hoy={hoy} />
+      </p>
+      <h2 className="mt-5 text-sm font-semibold text-white">Ingresos de los últimos 6 meses</h2>
       {total === 0 ? (
-        <p className="mt-4 rounded-control bg-surface p-4 text-sm">
+        <p className="mt-3 rounded-control bg-white/10 p-4 text-sm">
           Aún no hay pagos registrados en estos meses. El gráfico aparece cuando registres pagos.
         </p>
       ) : (
         <>
           <Barras meses={meses} />
-          <p className="mt-3 text-xs text-text-muted">Solo pagos no anulados.</p>
+          <p className="mt-3 text-xs text-intenso-suave">
+            Total del período {formatearPesos(total)}. Solo pagos no anulados.
+          </p>
         </>
       )}
-    </Tarjeta>
+    </section>
   );
 }
 

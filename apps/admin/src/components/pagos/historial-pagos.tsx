@@ -88,7 +88,7 @@ export function HistorialDePagos({
   refTitulo,
 }: Readonly<PropsHistorial>) {
   return (
-    <Tarjeta className="mt-4">
+    <Tarjeta>
       <h2 ref={refTitulo} tabIndex={-1} className="mb-3 text-lg font-bold">
         Historial de pagos
       </h2>

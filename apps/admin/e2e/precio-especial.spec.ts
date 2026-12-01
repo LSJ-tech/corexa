@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrarComoAdmin, irAlMenu } from './datos';
+import { abrirCobro, entrarComoAdmin, irAlMenu } from './datos';
 
 test('el admin pone un precio especial y es el que se sugiere al cobrar', async ({ page }) => {
   await entrarComoAdmin(page);
@@ -16,9 +16,9 @@ test('el admin pone un precio especial y es el que se sugiere al cobrar', async 
     await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/precio.png` });
   }
 
-  await page.getByRole('button', { name: 'Registrar pago' }).click();
-  await expect(page.getByRole('dialog').getByLabel('Monto')).toHaveValue('$20.000');
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  const { cobro, enVentana } = await abrirCobro(page);
+  await expect(cobro.getByLabel('Monto')).toHaveValue('$20.000');
+  if (enVentana) await cobro.getByRole('button', { name: 'Cancelar' }).click();
 
   await page.getByRole('button', { name: 'Quitar' }).click();
   await page.getByRole('button', { name: 'Sí, quitar' }).click();

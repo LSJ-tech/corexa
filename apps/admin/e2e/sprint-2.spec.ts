@@ -8,7 +8,7 @@ import {
 } from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
 import writeXlsxFile from 'write-excel-file/node';
-import { entrarComoAdmin, irAlMenu } from './datos';
+import { abrirCobro, entrarComoAdmin, irAlMenu } from './datos';
 
 /** Corre en escritorio y en celular, contra la misma base: los datos cambian cada vez. */
 
@@ -127,8 +127,7 @@ test('el admin importa socios desde Excel, registra un pago y lo anula', async (
       await ruta.continue();
     });
 
-    await page.getByRole('button', { name: 'Registrar pago' }).click();
-    const dialogo = page.getByRole('dialog', { name: 'Registrar pago' });
+    const { cobro: dialogo, enVentana } = await abrirCobro(page);
     await expect(dialogo.getByLabel('Monto')).toHaveValue('$25.000');
     await expect(dialogo.getByText(`Nuevo vencimiento: ${vencimientoNuevo}`)).toBeVisible();
 
@@ -143,7 +142,8 @@ test('el admin importa socios desde Excel, registra un pago y lo anula', async (
     await expect(confirmar).toBeDisabled();
 
     envio.resolve(undefined);
-    await expect(dialogo).toBeHidden();
+    if (enVentana) await expect(dialogo).toBeHidden();
+    else await expect(page.getByText(/^Pago registrado\./)).toBeVisible();
     await expect(dato(page, 'Vencimiento')).toHaveText(vencimientoNuevo);
     await expect(page.getByText(/Al día$/)).toBeVisible();
     await expect(page.getByRole('link', { name: /Enviar por WhatsApp/ })).toBeHidden();
@@ -156,8 +156,7 @@ test('el admin importa socios desde Excel, registra un pago y lo anula', async (
 
   await test.step('avisar si ya hay un pago con la misma fecha', async () => {
     const aviso = `Ya hay un pago de $25.000 con fecha ${formatearFecha(hoy)}.`;
-    await page.getByRole('button', { name: 'Registrar pago' }).click();
-    const dialogo = page.getByRole('dialog', { name: 'Registrar pago' });
+    const { cobro: dialogo, enVentana } = await abrirCobro(page);
     const confirmar = dialogo.getByRole('button', { name: 'Confirmar pago' });
     const deTodosModos = dialogo.getByRole('button', { name: 'Registrar de todos modos' });
 
@@ -173,7 +172,7 @@ test('el admin importa socios desde Excel, registra un pago y lo anula', async (
 
     await confirmar.click();
     await deTodosModos.click();
-    await expect(dialogo).toBeHidden();
+    if (enVentana) await expect(dialogo).toBeHidden();
     await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(sumarDias(hoy, 60)));
 
     // Se anula este segundo pago para seguir con el primero.

@@ -1,5 +1,5 @@
 import { calcularDigitoVerificador, formatearRut } from '@corexa/shared';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Contraseña del seed en los E2E (base de tests, datos ficticios). */
 export const PASSWORD_SEED_E2E = 'clave-del-seed-para-e2e';
@@ -26,12 +26,22 @@ export async function entrar(
 
 export async function entrarComoAdmin(page: Page): Promise<void> {
   await entrar(page, ADMIN_COSMOS);
-  await expect(page.getByRole('heading', { name: 'Resumen del gimnasio' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+}
+
+/** El cobro de la ficha: fijo al costado en computador; en celular se abre en una ventana. */
+export async function abrirCobro(page: Page): Promise<{ cobro: Locator; enVentana: boolean }> {
+  const abrir = page.getByRole('button', { name: 'Registrar pago', exact: true });
+  const panel = page.getByRole('region', { name: 'Registrar pago' });
+  await expect(panel.or(abrir)).toBeVisible();
+  if (await panel.isVisible()) return { cobro: panel, enVentana: false };
+  await abrir.click();
+  return { cobro: page.getByRole('dialog', { name: 'Registrar pago' }), enVentana: true };
 }
 
 /** En celular el menú está cerrado: primero se abre. */
 export async function irAlMenu(page: Page, enlace: string): Promise<void> {
-  const abrir = page.getByRole('button', { name: 'Abrir menú' });
+  const abrir = page.getByRole('button', { name: 'Más', exact: true });
   if (await abrir.isVisible()) await abrir.click();
   await page
     .getByRole('navigation', { name: 'Principal' })

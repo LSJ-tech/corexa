@@ -7,6 +7,7 @@ import { InstalarApp } from '@/components/instalar-app';
 import { MarcaCorexa } from '@/components/marca';
 import { MenuLateral } from '@/components/menu-lateral';
 import { AvisoSoporte } from '@/components/panel/aviso-soporte';
+import { BarraCelular } from '@/components/panel/barra-celular';
 import { Encabezado } from '@/components/panel/encabezado';
 import { MenuCelular } from '@/components/panel/menu-celular';
 import { Esqueleto } from '@/components/ui/estados';
@@ -14,8 +15,8 @@ import { MENU } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
 
 /**
- * Marco del panel: menú lateral COREXA Gym fijo (en celular se abre desde la barra
- * superior) y encabezado con el gimnasio administrado. Exige sesión.
+ * Marco del panel: menú lateral COREXA Gym con el gimnasio administrado (en celular, barra
+ * inferior y menú en "Más") y encabezado. Exige sesión.
  */
 export default function LayoutPanel({ children }: Readonly<{ children: ReactNode }>) {
   const { estado, usuario, cerrarSesion } = useSesion();
@@ -60,20 +61,21 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
           <Link href="/" className="self-start rounded-control px-2">
             <MarcaCorexa producto oscuro />
           </Link>
+          {usuario.gimnasio !== null && (
+            <p className="rounded-control bg-white/6 px-3 py-2">
+              <span className="block text-xs text-menu-atenuado/75">Gimnasio</span>
+              <span className="block truncate text-sm font-semibold text-white">
+                {usuario.gimnasio.nombre}
+              </span>
+            </p>
+          )}
           {menu}
         </aside>
       </div>
 
       <div className="flex min-w-0 flex-col">
         <div className="sticky top-0 z-30 print:hidden">
-          <Encabezado
-            usuario={usuario}
-            menuAbierto={menuAbierto}
-            alAbrirMenu={() => {
-              setMenuAbierto(true);
-            }}
-            alCerrarSesion={salir}
-          />
+          <Encabezado usuario={usuario} alCerrarSesion={salir} />
           {usuario.soporte && (
             <AvisoSoporte gimnasio={usuario.gimnasio?.nombre ?? ''} alSalir={salir} />
           )}
@@ -81,8 +83,19 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
 
         <InstalarApp />
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 lg:px-8 lg:pb-8">
+          {children}
+        </main>
       </div>
+
+      <BarraCelular
+        items={items}
+        rutaActiva={rutaActiva}
+        menuAbierto={menuAbierto}
+        alAbrirMenu={() => {
+          setMenuAbierto(true);
+        }}
+      />
 
       {menuAbierto && <MenuCelular alCerrar={cerrarMenu}>{menu}</MenuCelular>}
     </div>

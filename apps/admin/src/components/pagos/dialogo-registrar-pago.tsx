@@ -11,6 +11,7 @@ import {
   formatearFecha,
   formatearPesos,
   hoyEnChile,
+  type MedioPago,
   MEDIOS_PAGO,
   parsearFechaISO,
   parsearPesos,
@@ -21,22 +22,37 @@ import {
   type SocioDetalle,
   diaDe,
 } from '@corexa/shared';
-import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { TEXTO_MEDIO } from '@/components/pagos/historial-pagos';
 import { Boton } from '@/components/ui/boton';
-import { Entrada, Selector } from '@/components/ui/campo';
+import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario, ErrorCarga } from '@/components/ui/estados';
 import { ErrorApi, pedir, resultadoIncierto } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
+import { useHoy } from '@/lib/usar-hoy';
 
 /** Respuesta de registrar y de anular un pago. */
 export const respuestaPago = z.object({ pago: esquemaPago, socio: esquemaSocioDetalle });
 export type RespuestaPago = z.infer<typeof respuestaPago>;
 
 type Membresia = NonNullable<SocioDetalle['membresia']>;
+
+const pedirPlanes = () =>
+  pedir('/v1/planes', { esquema: z.object({ planes: z.array(esquemaPlan) }) });
+
+/** La lista de planes, si quien muestra el formulario ya la tiene. */
+export type ConsultaPlanes = ReturnType<
+  typeof useConsulta<Awaited<ReturnType<typeof pedirPlanes>> | null>
+>;
+
+/** En la ficha el formulario está fijo: no hay ventana que cerrar. */
+function avisoIncierto(enVentana: boolean): string {
+  const accion = enVentana ? 'Cierra esta ventana y revisa' : 'Revisa';
+  return `No pudimos confirmar si el pago quedó registrado. ${accion} el historial de pagos antes de reintentar.`;
+}
 
 /** En un plan por meses la API solo registra si coincide con la fecha mostrada. */
 function fechaMostrada(plan: Plan, nuevo: FechaISO | null) {
@@ -70,6 +86,45 @@ function AvisoPagoRepetido({
   );
 }
 
+/** Los medios de pago como botones: se elige de un toque y queda a la vista. */
+function ElegirMedio({
+  valor,
+  error,
+  alElegir,
+}: Readonly<{ valor: string; error: string | undefined; alElegir: (medio: MedioPago) => void }>) {
+  const nombre = useId();
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium text-text-titulo">Medio de pago</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {MEDIOS_PAGO.map((opcion) => (
+          <label
+            key={opcion}
+            className={`flex min-h-11 cursor-pointer items-center justify-center rounded-control border-2 px-2 text-sm has-focus-visible:outline-2 has-focus-visible:outline-brand-primary ${
+              opcion === valor
+                ? 'border-brand-primary bg-brand-tinte font-semibold text-brand-intenso'
+                : 'border-borde bg-white text-text-strong'
+            }`}
+          >
+            <input
+              type="radio"
+              name={nombre}
+              value={opcion}
+              checked={opcion === valor}
+              onChange={() => {
+                alElegir(opcion);
+              }}
+              className="sr-only"
+            />
+            {TEXTO_MEDIO[opcion]}
+          </label>
+        ))}
+      </div>
+      {error !== undefined && <p className="mt-1 text-sm font-medium text-error">{error}</p>}
+    </fieldset>
+  );
+}
+
 interface PropsFormularioPago {
   socioId: string;
   membresia: Membresia;
@@ -77,7 +132,9 @@ interface PropsFormularioPago {
   alCambiarEnvio: (enviando: boolean) => void;
   alRegistrar: (respuesta: RespuestaPago) => void;
   alFallar: () => void;
-  alCancelar: () => void;
+  /** Sin él no hay botón "Cancelar": el formulario está fijo en la ficha. */
+  alCancelar?: () => void;
+  planesDeLaFicha?: ConsultaPlanes;
 }
 
 function FormularioPago({
@@ -88,13 +145,16 @@ function FormularioPago({
   alRegistrar,
   alFallar,
   alCancelar,
+  planesDeLaFicha,
 }: Readonly<PropsFormularioPago>) {
-  const hoy = hoyEnChile();
+  const hoy = useHoy();
   // Lo que paga este socio: su precio especial, o el del plan.
   const aCobrar = membresia.precioEspecial?.monto ?? membresia.plan.precio;
   const [monto, setMonto] = useState(() => formatearPesos(aCobrar));
   const [medio, setMedio] = useState<string>(MEDIOS_PAGO[0]);
-  const [fechaPago, setFechaPago] = useState<string>(hoy);
+  // Mientras no se elija otra, la fecha del pago es hoy.
+  const [fechaElegida, setFechaElegida] = useState<string | null>(null);
+  const fechaPago = fechaElegida ?? hoy;
   const [referencia, setReferencia] = useState('');
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
@@ -115,10 +175,12 @@ function FormularioPago({
   }
 
   // La duración del plan no viene en la ficha; la lista incluye también los planes inactivos.
-  const planes = useConsulta(
-    () => pedir('/v1/planes', { esquema: z.object({ planes: z.array(esquemaPlan) }) }),
+  // Si la ficha ya la pidió, no se pide otra vez.
+  const propios = useConsulta(
+    () => (planesDeLaFicha === undefined ? pedirPlanes() : Promise.resolve(null)),
     'planes',
   );
+  const planes = planesDeLaFicha ?? propios;
   const plan = planes.datos?.planes.find((p) => p.id === membresia.plan.id);
   const vencimiento = membresia.vencimiento as FechaISO;
   const diaPago = membresia.diaPago ?? diaDe(vencimiento);
@@ -179,11 +241,7 @@ function FormularioPago({
         const { campos, general: mensaje } = erroresDeApi(error_);
         setAvisoRepetido(null);
         setErrores(campos);
-        setGeneral(
-          resultadoIncierto(error_)
-            ? 'No pudimos confirmar si el pago quedó registrado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
-            : mensaje,
-        );
+        setGeneral(resultadoIncierto(error_) ? avisoIncierto(alCancelar !== undefined) : mensaje);
       }
       alFallar();
       enCurso.current = false;
@@ -207,12 +265,15 @@ function FormularioPago({
           alConfirmar={() => void registrar(true)}
         />
       )}
-      <div className="rounded-control bg-surface p-3 text-sm text-text-strong">
-        <p className="font-semibold text-text-titulo">{membresia.plan.nombre}</p>
-        <p className="cifras">Vencimiento actual: {formatearFecha(vencimiento)}</p>
-        <p className="cifras">Renovación pendiente: {formatearPesos(aCobrar)}</p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* En la ficha estos datos ya están al lado. */}
+      {alCancelar !== undefined && (
+        <div className="rounded-control bg-surface p-3 text-sm text-text-strong">
+          <p className="font-semibold text-text-titulo">{membresia.plan.nombre}</p>
+          <p className="cifras">Vencimiento actual: {formatearFecha(vencimiento)}</p>
+          <p className="cifras">Renovación pendiente: {formatearPesos(aCobrar)}</p>
+        </div>
+      )}
+      <div className="flex flex-col gap-4">
         <Entrada
           etiqueta="Monto"
           inputMode="numeric"
@@ -223,20 +284,13 @@ function FormularioPago({
             cambiar(setMonto, e.target.value);
           }}
         />
-        <Selector
-          etiqueta="Medio de pago"
-          value={medio}
+        <ElegirMedio
+          valor={medio}
           error={errores.medio}
-          onChange={(e) => {
-            cambiar(setMedio, e.target.value);
+          alElegir={(opcion) => {
+            cambiar(setMedio, opcion);
           }}
-        >
-          {MEDIOS_PAGO.map((opcion) => (
-            <option key={opcion} value={opcion}>
-              {TEXTO_MEDIO[opcion]}
-            </option>
-          ))}
-        </Selector>
+        />
         <Entrada
           etiqueta="Fecha del pago"
           type="date"
@@ -245,7 +299,7 @@ function FormularioPago({
           value={fechaPago}
           error={errores.fechaPago}
           onChange={(e) => {
-            cambiar(setFechaPago, e.target.value);
+            cambiar(setFechaElegida, e.target.value);
           }}
         />
         <Entrada
@@ -262,14 +316,20 @@ function FormularioPago({
       {planes.error !== null && (
         <ErrorCarga mensaje={planes.error.message} reintentar={planes.recargar} />
       )}
-      <p aria-live="polite" className="cifras font-semibold text-text-titulo">
+      <p
+        aria-live="polite"
+        className="cifras rounded-control bg-solido-al-dia px-3 py-2.5 text-lg font-bold text-white"
+      >
         Nuevo vencimiento: {planes.cargando ? 'calculando…' : nuevoVencimiento}
       </p>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Boton variante="secundario" disabled={enviando} onClick={alCancelar}>
-          Cancelar
-        </Boton>
+        {alCancelar !== undefined && (
+          <Boton variante="secundario" disabled={enviando} onClick={alCancelar}>
+            Cancelar
+          </Boton>
+        )}
         <Boton
+          anchoCompleto={alCancelar === undefined}
           type="submit"
           cargando={enviando && avisoRepetido === null}
           disabled={plan === undefined || avisoRepetido !== null}
@@ -278,6 +338,55 @@ function FormularioPago({
         </Boton>
       </div>
     </form>
+  );
+}
+
+/** El cobro fijo al costado de la ficha (computador). */
+export function PanelRegistrarPago({
+  socioId,
+  membresia,
+  planes,
+  enfocar,
+  alRegistrar,
+  alFallar,
+}: Readonly<{
+  socioId: string;
+  membresia: Membresia;
+  planes: ConsultaPlanes;
+  /** Dónde poner el foco al aparecer: el monto si se vino a cobrar, el título tras pagar. */
+  enfocar: 'monto' | 'titulo' | null;
+  alRegistrar: (respuesta: RespuestaPago) => void;
+  alFallar: () => void;
+}>) {
+  const [enviando, setEnviando] = useState(false);
+  const idTitulo = useId();
+  const seccion = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (enfocar === null) return;
+    const selector = enfocar === 'monto' ? 'input' : 'h2';
+    seccion.current?.querySelector<HTMLElement>(selector)?.focus();
+  }, [enfocar]);
+
+  return (
+    <section
+      ref={seccion}
+      aria-labelledby={idTitulo}
+      className="rounded-tarjeta border-2 border-brand-primary bg-white p-4 sm:p-5"
+    >
+      <h2 id={idTitulo} tabIndex={-1} className="mb-3 text-lg font-bold">
+        Registrar pago
+      </h2>
+      <FormularioPago
+        socioId={socioId}
+        membresia={membresia}
+        enviando={enviando}
+        alCambiarEnvio={setEnviando}
+        alRegistrar={alRegistrar}
+        alFallar={alFallar}
+        planesDeLaFicha={planes}
+      />
+    </section>
   );
 }
 
