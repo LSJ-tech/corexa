@@ -111,6 +111,49 @@ function EstaSemana({ dias, maximo }: Readonly<{ dias: number; maximo: number | 
   );
 }
 
+/** Alto de la barra por cada día que vino. */
+const PIXELES_POR_DIA = 8;
+
+function colorDeSemana(dias: number, maximo: number | null, actual: boolean): string {
+  if (maximo !== null && dias > maximo) return 'bg-solido-vencido';
+  return actual ? 'bg-brand-accent' : 'bg-brand-primary';
+}
+
+/** Días que vino en cada una de las últimas semanas. */
+function GraficoSemanas({
+  semanas,
+  maximo,
+}: Readonly<{ semanas: { lunes: string; dias: number }[]; maximo: number | null }>) {
+  return (
+    <ul aria-label="Días por semana, las últimas 8" className="mb-3 flex items-end gap-1.5">
+      {semanas.map(({ lunes, dias }, indice) => {
+        const fecha = formatearFecha(lunes as FechaISO).slice(0, 5);
+        const unidad = dias === 1 ? 'día' : 'días';
+        const pasada = maximo !== null && dias > maximo ? ', pasó su plan' : '';
+        return (
+          <li key={lunes} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
+            <span className="sr-only">
+              Semana del {fecha}: {dias} {unidad}
+              {pasada}
+            </span>
+            <span aria-hidden="true" className="cifras text-xs text-text-strong">
+              {dias}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`w-full max-w-8 rounded-t ${colorDeSemana(dias, maximo, indice === semanas.length - 1)}`}
+              style={{ height: dias * PIXELES_POR_DIA + 2 }}
+            />
+            <span aria-hidden="true" className="cifras text-[0.6875rem] text-text-muted">
+              {fecha}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Asistencia en la ficha: registrar a mano, cuántas veces vino y los últimos ingresos. */
 export function AsistenciaDelSocio({
   socioId,
@@ -168,12 +211,18 @@ export function AsistenciaDelSocio({
       {datos !== null && (
         <>
           <EstaSemana
-            dias={diasVisitadosEnLaSemana(
-              datos.ultimos.filter((a) => !a.anulada).map((a) => a.fecha as FechaISO),
-              hoyEnChile(),
-            )}
+            dias={
+              datos.semanas?.at(-1)?.dias ??
+              diasVisitadosEnLaSemana(
+                datos.ultimos.filter((a) => !a.anulada).map((a) => a.fecha as FechaISO),
+                hoyEnChile(),
+              )
+            }
             maximo={visitasSemana}
           />
+          {datos.semanas !== undefined && (
+            <GraficoSemanas semanas={datos.semanas} maximo={visitasSemana} />
+          )}
           <p className="mb-2 text-sm text-text-strong">
             Este mes: <strong className="cifras">{datos.esteMes}</strong> · Mes anterior:{' '}
             <strong className="cifras">{datos.mesAnterior}</strong>

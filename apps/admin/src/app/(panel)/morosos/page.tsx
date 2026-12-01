@@ -6,8 +6,11 @@ import {
   formatearPesos,
   formatearTelefono,
   MAXIMO_PAGINA,
+  TRAMOS_ATRASO,
   type FechaISO,
+  type ListaMorosos as Lista,
   type Moroso,
+  type TramoAtraso,
   type UltimoRecordatorio,
 } from '@corexa/shared';
 import Link from 'next/link';
@@ -142,16 +145,111 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
   );
 }
 
+const TEXTO_TRAMO: Record<TramoAtraso, string> = {
+  todos: 'Todos',
+  hasta15: 'Hasta 15 días',
+  de16a30: '16 a 30 días',
+  mas30: 'Más de 30 días',
+};
+
+const TONO_TRAMO: Record<TramoAtraso, string> = {
+  todos: 'bg-brand-deep text-white',
+  hasta15: 'bg-estado-moroso-fondo text-estado-moroso',
+  de16a30: 'bg-solido-moroso text-white',
+  mas30: 'bg-solido-moroso-antiguo text-white',
+};
+
+function esTramo(valor: string): valor is TramoAtraso {
+  return (TRAMOS_ATRASO as readonly string[]).includes(valor);
+}
+
+function rutaDeMorosos(tramo: TramoAtraso, pagina: number): string {
+  const filtros = new URLSearchParams();
+  if (tramo !== 'todos') filtros.set('atraso', tramo);
+  if (pagina > 1) filtros.set('pagina', String(pagina));
+  const consulta = filtros.toString();
+  return consulta === '' ? '/morosos' : `/morosos?${consulta}`;
+}
+
+/** Cuadros por tramo de atraso, con cuántos son y cuánto pagan al renovar. */
+function FiltroAtraso({
+  resumen,
+  elegido,
+  alElegir,
+}: Readonly<{
+  resumen: NonNullable<Lista['resumen']>;
+  elegido: TramoAtraso;
+  alElegir: (tramo: TramoAtraso) => void;
+}>) {
+  return (
+    <fieldset className="mb-4 min-w-0">
+      <legend className="sr-only">Filtrar por atraso</legend>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {TRAMOS_ATRASO.map((tramo) => (
+          <button
+            key={tramo}
+            type="button"
+            aria-pressed={tramo === elegido}
+            onClick={() => {
+              alElegir(tramo);
+            }}
+            className={`flex min-h-14 flex-col items-start rounded-tarjeta px-3 py-2 text-left ${TONO_TRAMO[tramo]} ${
+              tramo === elegido ? 'outline-3 outline-offset-2 outline-brand-deep outline-solid' : ''
+            }`}
+          >
+            <span className="text-sm font-medium">{TEXTO_TRAMO[tramo]}</span>
+            <span className="cifras text-xl font-bold">{resumen[tramo].socios}</span>
+            <span className="cifras text-sm">{formatearPesos(resumen[tramo].monto)}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Cuántos son en total y cuánto pagan al renovar, sin importar el filtro. */
+function TotalMorosos({ datos }: Readonly<{ datos: Lista }>) {
+  const cantidad = datos.resumen?.todos.socios ?? datos.total;
+  if (cantidad === 0) return null;
+  return (
+    <div className="text-right">
+      <p className="cifras text-3xl font-bold">
+        {cantidad} {cantidad === 1 ? 'socio moroso' : 'socios morosos'}
+      </p>
+      {datos.resumen !== undefined && (
+        <p className="cifras text-sm">
+          Renovaciones pendientes: {formatearPesos(datos.resumen.todos.monto)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SinMorosos({ tramo }: Readonly<{ tramo: TramoAtraso }>) {
+  if (tramo !== 'todos') return <EstadoVacio titulo="No hay morosos con ese atraso" />;
+  return (
+    <EstadoVacio
+      titulo="No hay socios morosos"
+      descripcion="Cuando un socio pase los días de gracia sin renovar, aparecerá aquí."
+    />
+  );
+}
+
 function ListaMorosos() {
   const router = useRouter();
   const parametros = useSearchParams();
   const { usuario } = useSesion();
   const pedida = Number(parametros.get('pagina') ?? '1');
   const pagina = Number.isInteger(pedida) && pedida > 1 && pedida <= MAXIMO_PAGINA ? pedida : 1;
+  const atraso = parametros.get('atraso') ?? 'todos';
+  const tramo: TramoAtraso = esTramo(atraso) ? atraso : 'todos';
 
   const { datos, error, cargando, recargar } = useConsulta(
-    () => pedir(`/v1/morosos?pagina=${String(pagina)}`, { esquema: esquemaListaMorosos }),
-    `morosos-${String(pagina)}`,
+    () =>
+      pedir(`/v1/morosos?atraso=${tramo}&pagina=${String(pagina)}`, {
+        esquema: esquemaListaMorosos,
+      }),
+    `morosos-${tramo}-${String(pagina)}`,
   );
 
   // Una página que quedó fuera de rango (por ejemplo, tras cobrar al último de ella)
@@ -163,13 +261,13 @@ function ListaMorosos() {
   }, []);
 
   useEffect(() => {
-    if (fueraDeRango) router.replace('/morosos');
-  }, [fueraDeRango, router]);
+    if (fueraDeRango) router.replace(rutaDeMorosos(tramo, 1));
+  }, [fueraDeRango, router, tramo]);
 
   const totalPaginas = datos === null ? 1 : Math.max(1, Math.ceil(datos.total / datos.porPagina));
 
   function irAPagina(destino: number) {
-    router.replace(destino === 1 ? '/morosos' : `/morosos?pagina=${String(destino)}`);
+    router.replace(rutaDeMorosos(tramo, destino));
   }
 
   return (
@@ -182,19 +280,21 @@ function ListaMorosos() {
             vigente del plan.
           </p>
         </div>
-        {datos !== null && datos.total > 0 && (
-          <p className="cifras text-3xl font-bold">
-            {datos.total} {datos.total === 1 ? 'socio moroso' : 'socios morosos'}
-          </p>
-        )}
+        {datos !== null && <TotalMorosos datos={datos} />}
       </div>
       {(cargando || fueraDeRango) && <Esqueleto filas={5} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
-      {datos !== null && !fueraDeRango && datos.morosos.length === 0 && (
-        <EstadoVacio
-          titulo="No hay socios morosos"
-          descripcion="Cuando un socio pase los días de gracia sin renovar, aparecerá aquí."
+      {datos?.resumen !== undefined && datos.resumen.todos.socios > 0 && (
+        <FiltroAtraso
+          resumen={datos.resumen}
+          elegido={tramo}
+          alElegir={(elegido) => {
+            router.replace(rutaDeMorosos(elegido, 1));
+          }}
         />
+      )}
+      {datos !== null && !fueraDeRango && datos.morosos.length === 0 && (
+        <SinMorosos tramo={tramo} />
       )}
       {datos !== null && datos.morosos.length > 0 && (
         <>

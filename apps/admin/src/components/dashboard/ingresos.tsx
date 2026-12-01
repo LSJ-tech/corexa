@@ -6,6 +6,7 @@ import {
 } from '@corexa/shared';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
 import { mesCorto, nombreDeMes, pesosCortos, techoDelEje } from './formato';
+import { ProyeccionDelMes } from './proyeccion';
 
 type Finanzas = NonNullable<ResumenDashboard['finanzas']>;
 type Mes = Finanzas['meses'][number];
@@ -157,7 +158,12 @@ function Comparacion({ variacion, hoy }: Readonly<{ variacion: number | null; ho
 export function GraficoIngresos({
   finanzas,
   hoy,
-}: Readonly<{ finanzas: Finanzas; hoy: FechaISO }>) {
+  atrasado,
+}: Readonly<{
+  finanzas: Finanzas;
+  hoy: FechaISO;
+  atrasado: ResumenDashboard['renovacionesPendientes'];
+}>) {
   const { meses } = finanzas;
   const total = meses.reduce((suma, mes) => suma + mes.monto, 0);
   return (
@@ -167,6 +173,14 @@ export function GraficoIngresos({
       <p className="text-sm text-intenso-suave">
         <Comparacion variacion={finanzas.variacion} hoy={hoy} />
       </p>
+      {finanzas.proyeccion !== undefined && (
+        <ProyeccionDelMes
+          proyeccion={finanzas.proyeccion}
+          cobrado={finanzas.ingresosMes}
+          atrasado={atrasado}
+          hoy={hoy}
+        />
+      )}
       <h2 className="mt-5 text-sm font-semibold text-white">Ingresos de los últimos 6 meses</h2>
       {total === 0 ? (
         <p className="mt-3 rounded-control bg-white/10 p-4 text-sm">

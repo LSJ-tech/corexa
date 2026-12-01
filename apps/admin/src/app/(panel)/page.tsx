@@ -17,8 +17,8 @@ import { GraficoIngresos, PagosPorMedio } from '@/components/dashboard/ingresos'
 import { UltimasLlegadas } from '@/components/dashboard/llegadas';
 import {
   ListaPorCobrar,
-  pestanaInicial,
   TotalesPorCobrar,
+  type PestanaPorCobrar,
 } from '@/components/dashboard/por-cobrar';
 import { ProximosVencimientos } from '@/components/dashboard/vencimientos';
 import { clasesBoton } from '@/components/ui/boton';
@@ -44,24 +44,32 @@ function Resumen({
   datos,
   conAsistencia,
   puedeCobrar,
-}: Readonly<{ datos: ResumenDashboard; conAsistencia: boolean; puedeCobrar: boolean }>) {
+  gimnasio,
+}: Readonly<{
+  datos: ResumenDashboard;
+  conAsistencia: boolean;
+  puedeCobrar: boolean;
+  gimnasio: string;
+}>) {
   const { finanzas } = datos;
-  const [pestana, setPestana] = useState(() => pestanaInicial(datos));
+  const [pestana, setPestana] = useState<PestanaPorCobrar>('todos');
   return (
     <div className="flex flex-col gap-4">
       <TotalesPorCobrar datos={datos} elegida={pestana} alElegir={setPestana} />
       <Atencion datos={datos} />
       <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
-          <ListaPorCobrar
-            estado={pestana}
-            total={datos.porEstado[pestana]}
-            puedeCobrar={puedeCobrar}
-          />
+          <ListaPorCobrar pestana={pestana} gimnasio={gimnasio} puedeCobrar={puedeCobrar} />
           <ProximosVencimientos datos={datos} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          {finanzas !== null && <GraficoIngresos finanzas={finanzas} hoy={datos.hoy as FechaISO} />}
+          {finanzas !== null && (
+            <GraficoIngresos
+              finanzas={finanzas}
+              hoy={datos.hoy as FechaISO}
+              atrasado={datos.renovacionesPendientes}
+            />
+          )}
           <EstadoDeCobranza datos={datos} />
           {conAsistencia && <UltimasLlegadas asistencia={datos.asistencia} />}
           {finanzas !== null && <PagosPorMedio porMedio={finanzas.porMedio} hoy={datos.hoy} />}
@@ -110,6 +118,7 @@ export default function Inicio() {
           datos={datos}
           conAsistencia={usuario !== null && tienePermiso(usuario.rol, 'asistencia.ver')}
           puedeCobrar={usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar')}
+          gimnasio={usuario?.gimnasio?.nombre ?? ''}
         />
       )}
     </>

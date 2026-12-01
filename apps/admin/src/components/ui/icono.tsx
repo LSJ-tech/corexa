@@ -23,6 +23,7 @@ export function Icono({
 export const TRAZOS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   lupa: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4',
+  mensaje: 'M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4A8 8 0 1 1 20 12z',
   flecha: 'M9 6l6 6-6 6',
   abajo: 'M6 9l6 6 6-6',
   soporte: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z',

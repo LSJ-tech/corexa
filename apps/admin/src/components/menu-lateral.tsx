@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { useId } from 'react';
 import { Icono } from '@/components/ui/icono';
 import { GRUPOS_MENU, type ItemMenu } from '@/lib/navegacion';
 
@@ -7,7 +8,14 @@ export function MenuLateral({
   items,
   rutaActiva,
   alElegir,
-}: Readonly<{ items: readonly ItemMenu[]; rutaActiva: string | undefined; alElegir: () => void }>) {
+  morosos = 0,
+}: Readonly<{
+  items: readonly ItemMenu[];
+  rutaActiva: string | undefined;
+  alElegir: () => void;
+  /** Cantidad que se muestra junto a "Morosos". */
+  morosos?: number;
+}>) {
   return (
     <nav aria-label="Principal" className="flex flex-col gap-5">
       {GRUPOS_MENU.map((grupo) => {
@@ -22,6 +30,7 @@ export function MenuLateral({
                 item={item}
                 activo={item.ruta === rutaActiva}
                 alElegir={alElegir}
+                cantidad={item.ruta === '/morosos' ? morosos : 0}
               />
             ))}
           </div>
@@ -35,7 +44,10 @@ function EnlaceMenu({
   item,
   activo,
   alElegir,
-}: Readonly<{ item: ItemMenu; activo: boolean; alElegir: () => void }>) {
+  cantidad,
+}: Readonly<{ item: ItemMenu; activo: boolean; alElegir: () => void; cantidad: number }>) {
+  // El número es una descripción: el enlace se sigue llamando "Morosos".
+  const idCantidad = useId();
   // El activo se marca lleno, además de aria-current.
   const estado = activo
     ? 'bg-brand-primary font-semibold text-white'
@@ -45,10 +57,24 @@ function EnlaceMenu({
       href={item.ruta}
       aria-current={activo ? 'page' : undefined}
       onClick={alElegir}
+      aria-describedby={cantidad > 0 ? idCantidad : undefined}
       className={`relative flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors ${estado}`}
     >
       <Icono trazo={item.icono} className="size-[18px]" />
       {item.texto}
+      {cantidad > 0 && (
+        <span
+          aria-hidden="true"
+          className="cifras ml-auto rounded-full bg-solido-moroso px-2 text-xs font-semibold text-white"
+        >
+          {cantidad}
+        </span>
+      )}
+      {cantidad > 0 && (
+        <span id={idCantidad} hidden>
+          {cantidad} con el pago atrasado
+        </span>
+      )}
     </Link>
   );
 }

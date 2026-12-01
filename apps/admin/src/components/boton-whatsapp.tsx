@@ -9,6 +9,7 @@ import {
   type TipoWhatsappManual,
 } from '@corexa/shared';
 import { useId } from 'react';
+import { Icono, TRAZOS } from '@/components/ui/icono';
 
 /** Lo que se necesita del socio: lo entregan la ficha y la lista de morosos. */
 type SocioWhatsapp = Pick<
@@ -32,7 +33,14 @@ export function BotonWhatsapp({
   socio,
   gimnasio,
   enLista = false,
-}: Readonly<{ socio: SocioWhatsapp; gimnasio: string; enLista?: boolean }>) {
+  compacto = false,
+}: Readonly<{
+  socio: SocioWhatsapp;
+  gimnasio: string;
+  enLista?: boolean;
+  /** Solo el ícono, para filas angostas. El nombre queda para lectores de pantalla. */
+  compacto?: boolean;
+}>) {
   // En una lista la explicación va una sola vez arriba; en cada fila queda para lectores
   // de pantalla y el botón es secundario.
   const idAyuda = useId();
@@ -52,6 +60,23 @@ export function BotonWhatsapp({
     gimnasio,
     vencimiento: membresia.vencimiento as FechaISO,
   });
+
+  if (compacto) {
+    return (
+      <a
+        href={enlaceWhatsapp(telefono, texto)}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Enviar por WhatsApp"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-borde bg-white text-estado-al-dia hover:bg-surface"
+      >
+        <Icono trazo={TRAZOS.mensaje} className="size-5" />
+        <span className="sr-only">
+          Enviar por WhatsApp a {socio.nombre} {socio.apellido} (se abre en una pestaña nueva)
+        </span>
+      </a>
+    );
+  }
 
   return (
     <div className={`flex flex-col items-start gap-2 ${enLista ? '' : 'mt-4'}`}>

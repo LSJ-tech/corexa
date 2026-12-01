@@ -2,6 +2,7 @@
 
 import {
   esquemaListaSocios,
+  esquemaPlan,
   esquemaResumenDashboard,
   formatearFecha,
   formatearPesos,
@@ -14,6 +15,7 @@ import {
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { z } from 'zod';
 import { BotonExportar } from '@/components/socios/boton-exportar';
 import { FiltroEstado } from '@/components/socios/filtro-estado';
 import { Avatar } from '@/components/ui/avatar';
@@ -29,7 +31,26 @@ import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
 
 /** Columnas compartidas por el encabezado y las filas de la lista. */
-const COLUMNAS = 'sm:grid-cols-[1.5fr_1fr_1.4fr_1.1fr_5.5rem] sm:items-center sm:gap-3';
+const COLUMNAS = 'sm:grid-cols-[1.5fr_1fr_1.4fr_1.1fr_0.7fr_5.5rem] sm:items-center sm:gap-3';
+
+/** Días que vino esta semana, contra el máximo de su plan. */
+function Semana({ socio }: Readonly<{ socio: SocioResumen }>) {
+  const { visitasSemana, maximoVisitas } = socio;
+  if (visitasSemana === undefined) return <span />;
+  const tope = maximoVisitas ?? null;
+  const unidad = visitasSemana === 1 ? 'día' : 'días';
+  const texto = tope === null ? `${visitasSemana} ${unidad}` : `${visitasSemana} de ${tope}`;
+  const pasado = tope !== null && visitasSemana > tope;
+  return (
+    <span
+      className={`cifras text-sm ${pasado ? 'font-semibold text-estado-vencido' : 'text-text-strong'}`}
+    >
+      <span className="sm:sr-only">Esta semana: </span>
+      {texto}
+      {pasado && <span className="sr-only"> (pasó su plan)</span>}
+    </span>
+  );
+}
 
 /** Estado de cobranza, membresía no activa y renovación pendiente (precio vigente del plan). */
 function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
@@ -89,6 +110,9 @@ function FilaSocio({
         )}
       </span>
       <EstadoSocio socio={socio} />
+      <span className="col-span-2 sm:col-span-1">
+        <Semana socio={socio} />
+      </span>
       {cobrable ? (
         <Link
           href={`/socios/${socio.id}?cobrar=1`}
@@ -115,6 +139,7 @@ function ListaSocios() {
   const puedeCobrar = usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar');
   const estado = parametros.get('estado') ?? '';
   const activo = parametros.get('activo') ?? 'si';
+  const planId = parametros.get('planId') ?? '';
   const pagina = Number(parametros.get('pagina') ?? '1');
   // Puede venir del buscador del encabezado.
   const [busqueda, setBusqueda] = useState(() => busquedaInicial(parametros.get('q')));
@@ -148,6 +173,7 @@ function ListaSocios() {
   const filtros = new URLSearchParams();
   if (q !== '') filtros.set('q', q);
   if (estado !== '') filtros.set('estado', estado);
+  if (planId !== '') filtros.set('planId', planId);
   filtros.set('activo', activo);
   if (pagina > 1) filtros.set('pagina', String(pagina));
   const consulta = filtros.toString();
@@ -171,6 +197,10 @@ function ListaSocios() {
     () => pedir('/v1/dashboard', { esquema: esquemaResumenDashboard }),
     'socios-conteos',
   );
+  const planes = useConsulta(
+    () => pedir('/v1/planes', { esquema: z.object({ planes: z.array(esquemaPlan) }) }),
+    'socios-planes',
+  );
 
   return (
     <>
@@ -189,13 +219,14 @@ function ListaSocios() {
 
       <FiltroEstado
         elegido={estado}
-        conteos={activo === 'si' ? conteos.datos : null}
+        // Las cantidades son de todos los planes: con uno elegido no corresponden.
+        conteos={activo === 'si' && planId === '' ? conteos.datos : null}
         alElegir={(valor) => {
           cambiarFiltro('estado', valor);
         }}
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_10rem]">
+      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_14rem_10rem]">
         <Entrada
           etiqueta="Buscar"
           type="search"
@@ -205,6 +236,20 @@ function ListaSocios() {
             setBusqueda(e.target.value);
           }}
         />
+        <Selector
+          etiqueta="Plan"
+          value={planId}
+          onChange={(e) => {
+            cambiarFiltro('planId', e.target.value);
+          }}
+        >
+          <option value="">Todos los planes</option>
+          {planes.datos?.planes.map((plan) => (
+            <option key={plan.id} value={plan.id}>
+              {plan.nombre}
+            </option>
+          ))}
+        </Selector>
         <Selector
           etiqueta="Socios"
           value={activo}
@@ -246,6 +291,7 @@ function ListaSocios() {
               <span>Teléfono</span>
               <span>Plan y vencimiento</span>
               <span>Estado</span>
+              <span>Esta semana</span>
               <span />
             </div>
             <ul className="divide-y divide-borde">

@@ -1,5 +1,6 @@
 'use client';
 
+import { tienePermiso } from '@corexa/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -13,6 +14,7 @@ import { MenuCelular } from '@/components/panel/menu-celular';
 import { Esqueleto } from '@/components/ui/estados';
 import { MENU } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
+import { useTotalMorosos } from '@/lib/usar-total-morosos';
 
 /**
  * Marco del panel: menú lateral COREXA Gym con el gimnasio administrado (en celular, barra
@@ -23,6 +25,13 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   const router = useRouter();
   const ruta = usePathname();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const conContador =
+    estado === 'autenticado' &&
+    usuario !== null &&
+    usuario.gimnasio !== null &&
+    !usuario.debeCambiarPassword &&
+    tienePermiso(usuario.rol, 'socios.gestionar');
+  const morosos = useTotalMorosos(conContador, ruta);
 
   useEffect(() => {
     if (estado === 'anonimo') router.replace('/login');
@@ -46,7 +55,9 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   const cerrarMenu = () => {
     setMenuAbierto(false);
   };
-  const menu = <MenuLateral items={items} rutaActiva={rutaActiva} alElegir={cerrarMenu} />;
+  const menu = (
+    <MenuLateral items={items} rutaActiva={rutaActiva} alElegir={cerrarMenu} morosos={morosos} />
+  );
   const salir = () => {
     void cerrarSesion().then(() => {
       router.replace('/login');
