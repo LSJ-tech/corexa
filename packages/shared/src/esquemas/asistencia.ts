@@ -52,6 +52,8 @@ export const esquemaHistorialAsistencia = z.object({
   esteMes: z.number(),
   mesAnterior: z.number(),
   ultimos: z.array(esquemaAsistencia),
+  /** Días distintos por semana, de la más antigua a la actual. */
+  semanas: z.array(z.object({ lunes: z.string(), dias: z.number() })).optional(),
 });
 
 // --- Tablets de entrada -----------------------------------------------------

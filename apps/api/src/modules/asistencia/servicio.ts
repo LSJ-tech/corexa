@@ -12,6 +12,10 @@ import {
   type HistorialAsistencia,
   type IngresosDeHoy,
   type OrigenAsistencia,
+  diasVisitadosEnLaSemana,
+  lunesDe,
+  sumarDias,
+  type FechaISO,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, noEncontrado, prohibido } from '../../lib/errores.js';
@@ -167,6 +171,22 @@ export async function ingresosDeHoy(
   };
 }
 
+const SEMANAS_EN_FICHA = 8;
+
+/** Días distintos que vino en cada una de las últimas semanas, la actual al final. */
+async function ultimasSemanas(tx: ClienteTx, socioId: string, hoy: FechaISO) {
+  const primero = sumarDias(lunesDe(hoy), -7 * (SEMANAS_EN_FICHA - 1));
+  const filas = await tx.asistencia.findMany({
+    where: { socioId, anuladaEn: null, fecha: { gte: fechaADate(primero) } },
+    select: { fecha: true },
+  });
+  const fechas = filas.map((fila) => dateAFecha(fila.fecha));
+  return Array.from({ length: SEMANAS_EN_FICHA }, (_, i) => {
+    const lunes = sumarDias(primero, 7 * i);
+    return { lunes, dias: diasVisitadosEnLaSemana(fechas, sumarDias(lunes, 6)) };
+  });
+}
+
 export async function historialDeAsistencia(
   tx: ClienteTx,
   p: { socioId: string; ahora: Date },
@@ -188,5 +208,6 @@ export async function historialDeAsistencia(
     esteMes: await contar({ gte: esteMes }),
     mesAnterior: await contar({ gte: anterior, lt: esteMes }),
     ultimos: ultimos.map(aAsistencia),
+    semanas: await ultimasSemanas(tx, p.socioId, hoy),
   };
 }

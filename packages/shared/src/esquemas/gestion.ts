@@ -222,6 +222,7 @@ export const esquemaFiltrosSocios = z.strictObject({
   q: z.string().trim().max(80).optional(),
   activo: z.enum(['si', 'no', 'todos']).default('si'),
   estado: z.enum([...ESTADOS_COBRANZA, 'sin_membresia']).optional(),
+  planId: z.uuid({ error: 'Identificador inválido.' }).optional(),
   pagina: esquemaPagina,
 });
 
@@ -240,6 +241,9 @@ export const esquemaSocioResumen = z.object({
   diasParaVencer: z.number().nullable(),
   estadoMembresia: z.enum(ESTADOS_MEMBRESIA).nullable(),
   estadoCobranza: z.enum(ESTADOS_COBRANZA).nullable(),
+  /** Solo en la lista: días distintos que vino esta semana y el máximo de su plan. */
+  visitasSemana: z.number().optional(),
+  maximoVisitas: z.number().nullable().optional(),
 });
 
 export const esquemaListaSocios = z.object({
@@ -306,6 +310,17 @@ const esquemaFinanzas = z.object({
     tarjeta: z.number(),
     link: z.number(),
   }),
+  /**
+   * Estimación del mes: lo que vence de hoy a fin de mes y, sumado a lo cobrado, lo
+   * esperado. Opcional: una API anterior no la envía.
+   */
+  proyeccion: z
+    .object({
+      porVencer: z.object(cantidadYMonto),
+      esperado: z.number(),
+      porPlan: z.array(z.object({ plan: z.string(), ...cantidadYMonto })),
+    })
+    .optional(),
 });
 
 /** Fórmulas en docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md. */
@@ -325,6 +340,14 @@ export const esquemaResumenDashboard = z.object({
     sin_membresia: z.number(),
   }),
   renovacionesPendientes: z.object(cantidadYMonto),
+  /** Por estado, cuántos son y cuánto pagan al renovar. */
+  porCobrar: z
+    .object({
+      por_vencer: z.object(cantidadYMonto),
+      vencido: z.object(cantidadYMonto),
+      moroso: z.object(cantidadYMonto),
+    })
+    .optional(),
   vencenEnSieteDias: z.object({
     ...cantidadYMonto,
     proximos: z.array(
@@ -341,11 +364,46 @@ export const esquemaResumenDashboard = z.object({
   finanzas: esquemaFinanzas.nullable(),
 });
 
+// --- Por cobrar ---------------------------------------------------------------
+
+export const ESTADOS_POR_COBRAR = ['por_vencer', 'vencido', 'moroso'] as const;
+
+export const esquemaFiltrosPorCobrar = z.strictObject({
+  estado: z.enum(ESTADOS_POR_COBRAR).optional(),
+});
+
+/** Los más urgentes: lo que vence primero y después los atrasos más recientes. */
+export const esquemaPorCobrar = z.object({
+  socios: z.array(
+    z.object({
+      id: z.string(),
+      nombre: z.string(),
+      apellido: z.string(),
+      telefono: z.string(),
+      aceptaWhatsapp: z.boolean(),
+      plan: z.string(),
+      vencimiento: z.string(),
+      diasParaVencer: z.number(),
+      estadoCobranza: z.enum(ESTADOS_POR_COBRAR),
+      /** Lo que paga al renovar. */
+      monto: z.number(),
+    }),
+  ),
+  total: z.number(),
+});
+
 // --- Morosos ----------------------------------------------------------------
 
+/** Tramos por días de atraso. */
+export const TRAMOS_ATRASO = ['todos', 'hasta15', 'de16a30', 'mas30'] as const;
+export type TramoAtraso = (typeof TRAMOS_ATRASO)[number];
+
 export const esquemaFiltrosMorosos = z.strictObject({
+  atraso: z.enum(TRAMOS_ATRASO).default('todos'),
   pagina: esquemaPagina,
 });
+
+export const esquemaTotalMorosos = z.object({ total: z.number() });
 
 export const esquemaUltimoRecordatorio = z.object({
   /** Día en Chile en que salió o, si no salió, en que debía salir. */
@@ -375,6 +433,15 @@ export const esquemaListaMorosos = z.object({
   total: z.number(),
   pagina: z.number(),
   porPagina: z.number(),
+  /** Todos los morosos por tramo, sin importar el filtro. */
+  resumen: z
+    .object({
+      todos: z.object({ socios: z.number(), monto: z.number() }),
+      hasta15: z.object({ socios: z.number(), monto: z.number() }),
+      de16a30: z.object({ socios: z.number(), monto: z.number() }),
+      mas30: z.object({ socios: z.number(), monto: z.number() }),
+    })
+    .optional(),
 });
 
 // --- Configuración del gimnasio (admin) -------------------------------------
@@ -410,6 +477,8 @@ export type ListaSocios = z.infer<typeof esquemaListaSocios>;
 export type SocioDetalle = z.infer<typeof esquemaSocioDetalle>;
 export type ResumenDashboard = z.infer<typeof esquemaResumenDashboard>;
 export type FiltrosMorosos = z.infer<typeof esquemaFiltrosMorosos>;
+export type FiltrosPorCobrar = z.infer<typeof esquemaFiltrosPorCobrar>;
+export type PorCobrar = z.infer<typeof esquemaPorCobrar>;
 export type UltimoRecordatorio = z.infer<typeof esquemaUltimoRecordatorio>;
 export type Moroso = z.infer<typeof esquemaMoroso>;
 export type ListaMorosos = z.infer<typeof esquemaListaMorosos>;

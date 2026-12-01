@@ -1,10 +1,15 @@
-import { esquemaResumenDashboard, tienePermiso } from '@corexa/shared';
+import {
+  esquemaFiltrosPorCobrar,
+  esquemaPorCobrar,
+  esquemaResumenDashboard,
+  tienePermiso,
+} from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
-import { resumenDashboard } from './consultas.js';
+import { listaPorCobrar, resumenDashboard } from './consultas.js';
 
 /**
  * Resumen del gimnasio, calculado desde datos reales. El dinero solo viaja a quien puede ver
@@ -26,6 +31,17 @@ export function rutasDashboard(prisma: ClienteBD) {
           resumenDashboard(tx, { conFinanzas }),
         );
       },
+    );
+    app.get(
+      '/por-cobrar',
+      {
+        preHandler: requierePermiso('socios.gestionar'),
+        schema: { querystring: esquemaFiltrosPorCobrar, response: { 200: esquemaPorCobrar } },
+      },
+      async (request) =>
+        enContexto(prisma, contextoDe(identidadDe(request)), (tx) =>
+          listaPorCobrar(tx, request.query),
+        ),
     );
     listo();
   };

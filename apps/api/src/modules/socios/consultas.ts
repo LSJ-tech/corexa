@@ -1,4 +1,11 @@
-import { dateAFecha, normalizarRut, type FiltrosSocios, type SocioResumen } from '@corexa/shared';
+import {
+  dateAFecha,
+  hoyEnChile,
+  lunesDe,
+  normalizarRut,
+  type FiltrosSocios,
+  type SocioResumen,
+} from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 
 export const SOCIOS_POR_PAGINA = 50;
@@ -20,6 +27,9 @@ interface FilaSocio {
   diasParaVencer: number | null;
   estadoMembresia: SocioResumen['estadoMembresia'];
   estadoCobranza: SocioResumen['estadoCobranza'];
+  /** Solo los pide la lista. */
+  visitasSemana?: number;
+  maximoVisitas?: number | null;
 }
 
 function aResumen(fila: FilaSocio): SocioResumen {
@@ -40,6 +50,9 @@ function aResumen(fila: FilaSocio): SocioResumen {
     diasParaVencer: fila.diasParaVencer,
     estadoMembresia: fila.estadoMembresia,
     estadoCobranza: fila.estadoCobranza,
+    ...(fila.visitasSemana === undefined
+      ? {}
+      : { visitasSemana: fila.visitasSemana, maximoVisitas: fila.maximoVisitas ?? null }),
   };
 }
 
@@ -74,18 +87,26 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
   const busqueda = criterios(filtros.q);
   const activo = filtros.activo === 'todos' ? null : filtros.activo === 'si';
   const estado = filtros.estado ?? null;
+  const planId = filtros.planId ?? null;
+  const hoy = hoyEnChile();
+  const lunes = lunesDe(hoy);
   const desplazamiento = (filtros.pagina - 1) * SOCIOS_POR_PAGINA;
 
   const condiciones = tx.$queryRaw<FilaSocio[]>`
     SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
            v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", coalesce(m.precio_especial, p.precio) AS "precioRenovacion", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
-           v.estado_cobranza AS "estadoCobranza", count(*) OVER () AS "total"
+           v.estado_cobranza AS "estadoCobranza", count(*) OVER () AS "total",
+           p.visitas_semana::int AS "maximoVisitas",
+           (SELECT count(DISTINCT a.fecha)::int FROM asistencias a
+             WHERE a.socio_id = s.id AND a.anulada_en IS NULL
+               AND a.fecha BETWEEN ${lunes}::date AND ${hoy}::date) AS "visitasSemana"
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     LEFT JOIN planes p ON p.id = v.plan_id
     LEFT JOIN membresias m ON m.id = v.membresia_id
     WHERE (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
+      AND (${planId}::uuid IS NULL OR v.plan_id = ${planId}::uuid)
       AND (${estado}::text IS NULL
            OR (${estado}::text = 'sin_membresia' AND v.estado_cobranza IS NULL)
            OR v.estado_cobranza = ${estado}::text)

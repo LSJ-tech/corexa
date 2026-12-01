@@ -149,6 +149,12 @@ describe('lista de morosos: contenido', () => {
       total: 1,
       pagina: 1,
       porPagina: 50,
+      resumen: {
+        todos: { socios: 1, monto: 25_000 },
+        hasta15: { socios: 1, monto: 25_000 },
+        de16a30: { socios: 0, monto: 0 },
+        mas30: { socios: 0, monto: 0 },
+      },
     });
   });
 
