@@ -357,6 +357,12 @@ vuelven a su día. Pagando atrasado se conserva el día: vence en la próxima fe
 Un plan puede tener **máximo de visitas por semana** (de lunes a domingo). No bloquea ni avisa:
 Asistencia → Reportes → "Excedieron su plan".
 
+## Proyección del mes
+
+En Inicio, quien puede ver reportes ve lo **esperado** del mes: lo cobrado más lo que vence de hoy
+a fin de mes (con precio especial si lo tiene). Es una estimación que supone que renuevan; lo
+vencido y moroso va aparte. No cuenta congelados, inactivos ni planes de menos de 28 días.
+
 ## Bienvenida al socio
 
 Al inscribir un socio a mano que **aceptó correo**, recibe un mensaje con el nombre del gimnasio, su plan y hasta cuándo está vigente (o cuándo venció). La importación desde Excel no envía nada, para no disparar cientos de correos de golpe. Si el correo falla, el socio queda inscrito igual. Requiere `CORREO_MODO=real` para que llegue de verdad.
