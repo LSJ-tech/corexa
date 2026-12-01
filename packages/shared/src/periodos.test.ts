@@ -7,6 +7,8 @@ import {
   sumarMeses,
   sumarMesesConDia,
   variacionPorcentual,
+  diasVisitadosEnLaSemana,
+  lunesDe,
 } from './periodos.js';
 
 const f = (texto: string) => texto as FechaISO;
@@ -46,5 +48,25 @@ describe('meses conservando el día', () => {
 
   it('lee el día de una fecha', () => {
     expect(diaDe(f('2027-03-05'))).toBe(5);
+  });
+});
+
+describe('semana de lunes a domingo', () => {
+  it('encuentra el lunes de cualquier día, aunque cambie el mes o el año', () => {
+    expect(lunesDe(f('2026-11-30'))).toBe(f('2026-11-30'));
+    expect(lunesDe(f('2026-12-06'))).toBe(f('2026-11-30'));
+    expect(lunesDe(f('2027-01-01'))).toBe(f('2026-12-28'));
+  });
+
+  it('cuenta días distintos de la semana en curso y no los ingresos', () => {
+    const fechas = [
+      f('2026-12-01'),
+      f('2026-12-01'),
+      f('2026-11-30'),
+      f('2026-11-29'),
+      f('2026-12-07'),
+    ];
+    expect(diasVisitadosEnLaSemana(fechas, f('2026-12-03'))).toBe(2);
+    expect(diasVisitadosEnLaSemana([], f('2026-12-03'))).toBe(0);
   });
 });

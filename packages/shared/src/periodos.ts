@@ -50,3 +50,16 @@ export function variacionPorcentual(actual: number, anterior: number): number | 
   if (anterior === 0) return null;
   return Math.round(((actual - anterior) / anterior) * 1000) / 10;
 }
+
+/** El lunes de la semana de `fecha` (la semana va de lunes a domingo). */
+export function lunesDe(fecha: FechaISO): FechaISO {
+  const [anio, mes, dia] = partes(fecha);
+  const desdeLunes = (new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay() + 6) % 7;
+  return aFecha(Date.UTC(anio, mes - 1, dia - desdeLunes));
+}
+
+/** Días distintos de la semana de `hoy` en que hubo algún ingreso. */
+export function diasVisitadosEnLaSemana(fechas: readonly FechaISO[], hoy: FechaISO): number {
+  const lunes = lunesDe(hoy);
+  return new Set(fechas.filter((fecha) => fecha >= lunes && fecha <= hoy)).size;
+}
