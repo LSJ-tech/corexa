@@ -53,7 +53,19 @@ esta nota.
 `#596579` (5,40:1 sobre `surface`, así que ya sirve fuera de blanco). Detalle en
 `docs/superpowers/specs/2026-11-29-elevacion-visual.md`.
 
+**Rediseño "Mezcla" (2026-11-30, aprobado por el usuario):** el color indica urgencia. Los estados
+se muestran con color lleno y su nombre: al día `#0F7B5A` (texto blanco, 5,3:1), por vencer
+`#FFC533`, vencido `#F26B1D`, moroso `#C81E1E` (texto blanco, 5,9:1) y congelado o inactivo
+`#CBD5E1` (los demás, con texto `brand-deep`). `#4C1D95` para los bloques de lo cobrado y el
+encabezado de la ficha. La entrada activa del menú va llena en `brand-primary`. Los círculos con
+iniciales usan solo morados y grises, para no parecer un estado. Esto reemplaza el "evitar colores
+demasiado saturados" solo en estados y bloques. Detalle en
+`docs/superpowers/specs/2026-11-30-rediseno-mezcla.md`.
+
 ## 4. Tipografía
+
+**Desde el 2026-11-30:** IBM Plex Sans para interfaz y títulos (reemplaza a Inter y Manrope). El
+logotipo no cambia.
 
 Propuesta a validar en la propuesta visual:
 - **Interfaz:** Inter (legible en tamaños pequeños, excelente para tablas y números).
