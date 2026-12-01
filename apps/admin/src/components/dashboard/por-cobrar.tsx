@@ -59,30 +59,29 @@ export function TotalesPorCobrar({
           )}
         </span>
       </Link>
-      <div
-        role="group"
-        aria-label="Lista por cobrar"
-        className="grid grid-cols-3 gap-3 lg:col-span-3"
-      >
-        {PESTANAS.map(({ estado, texto, color }) => (
-          <button
-            key={estado}
-            type="button"
-            aria-pressed={estado === elegida}
-            onClick={() => {
-              alElegir(estado);
-            }}
-            className={`flex flex-col items-start justify-center rounded-tarjeta p-3 text-left sm:p-4 ${color} ${
-              estado === elegida
-                ? 'outline-3 outline-offset-2 outline-brand-deep outline-solid'
-                : ''
-            }`}
-          >
-            <span className="text-sm font-medium">{texto}</span>
-            <span className="cifras text-3xl font-bold">{porEstado[estado]}</span>
-          </button>
-        ))}
-      </div>
+      <fieldset className="min-w-0 lg:col-span-3">
+        <legend className="sr-only">Lista por cobrar</legend>
+        <div className="grid h-full grid-cols-3 gap-3">
+          {PESTANAS.map(({ estado, texto, color }) => (
+            <button
+              key={estado}
+              type="button"
+              aria-pressed={estado === elegida}
+              onClick={() => {
+                alElegir(estado);
+              }}
+              className={`flex flex-col items-start justify-center rounded-tarjeta p-3 text-left sm:p-4 ${color} ${
+                estado === elegida
+                  ? 'outline-3 outline-offset-2 outline-brand-deep outline-solid'
+                  : ''
+              }`}
+            >
+              <span className="text-sm font-medium">{texto}</span>
+              <span className="cifras text-3xl font-bold">{porEstado[estado]}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
     </div>
   );
 }
