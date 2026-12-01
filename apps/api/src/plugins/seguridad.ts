@@ -33,6 +33,9 @@ export async function registrarSeguridad(app: FastifyInstance, config: Config): 
   await app.register(rateLimit, {
     global: true,
     ...LIMITE_GENERAL,
+    // Como los demás límites: el factor solo existe con NODE_ENV=test (los E2E entran
+    // muchas veces desde la misma IP). En producción son 300 por minuto.
+    max: LIMITE_GENERAL.max * config.FACTOR_LIMITES_AUTH,
     keyGenerator: (request) => ipDelCliente(request, config),
     // El error lo responde el manejador central con la forma estándar (429).
     errorResponseBuilder: (_request, contexto) =>
