@@ -188,8 +188,8 @@ export function diasSinActividad(uso: UsoGimnasio, hoy: FechaISO): number | null
   if (uso.ultimaAsistencia !== null) señales.push(uso.ultimaAsistencia);
   if (uso.adminUltimoLogin !== null) señales.push(hoyEnChile(new Date(uso.adminUltimoLogin)));
   if (señales.length === 0) return null;
-  const ultima = señales.reduce((a, b) => (a > b ? a : b));
-  return diferenciaEnDias(hoy, ultima);
+  // La señal más reciente es la que está a menos días de hoy.
+  return Math.min(...señales.map((fecha) => diferenciaEnDias(hoy, fecha)));
 }
 
 // --- Lo que requiere atención --------------------------------------------------------------
