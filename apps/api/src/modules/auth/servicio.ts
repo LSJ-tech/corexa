@@ -203,6 +203,17 @@ export function crearServicioAuth({
     throw noAutenticado();
   }
 
+  /** Cierra toda la familia de sesiones del refresh token, si sigue vigente. */
+  async function cerrarSesion(refreshToken: string | undefined): Promise<void> {
+    if (refreshToken === undefined) return;
+    const sesion = await buscarSesionPorHash(prisma, hashDeToken(refreshToken));
+    // Sin sesión, `revocadaEn` es undefined: tampoco es null y también se sale.
+    if (sesion?.revocadaEn !== null) return;
+    await enContexto(prisma, { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId }, (tx) =>
+      revocarFamilia(tx, sesion.familiaId, 'logout'),
+    );
+  }
+
   return {
     async iniciarSesion(datos: DatosLogin, dispositivo: Dispositivo): Promise<SesionIniciada> {
       const credenciales = await buscarCredenciales(prisma, datos.email);
@@ -306,8 +317,8 @@ export function crearServicioAuth({
     },
 
     /**
-     * Cambia la sesión del superadmin por una de soporte en el gimnasio. La del
-     * superadmin se cierra: su cookie se reemplaza en este navegador.
+     * Abre una sesión de soporte en el gimnasio. La del superadmin sigue abierta: la de soporte va en
+     * su propia cookie, y salir del soporte vuelve a la del superadmin.
      */
     async abrirSoporte(
       superadmin: Identidad,
@@ -327,22 +338,33 @@ export function crearServicioAuth({
           };
         },
       );
-      await enContexto(prisma, contextoDe(superadmin), (tx) =>
-        revocarFamilia(tx, superadmin.familiaId, 'logout'),
-      );
       return { ...(await emitirAcceso(usuario, familiaId)), refreshToken, usuario };
     },
 
-    async cerrarSesion(refreshToken: string | undefined): Promise<void> {
-      if (refreshToken === undefined) return;
-      const sesion = await buscarSesionPorHash(prisma, hashDeToken(refreshToken));
-      // Sin sesión, `revocadaEn` es undefined: tampoco es null y también se sale.
-      if (sesion?.revocadaEn !== null) return;
-      await enContexto(
-        prisma,
-        { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId },
-        (tx) => revocarFamilia(tx, sesion.familiaId, 'logout'),
+    cerrarSesion,
+
+    /**
+     * Sale del soporte: cierra la sesión de soporte de este navegador. Si una sesión de soporte quedó
+     * en la cookie normal (abierta antes de separar las cookies), también se cierra.
+     */
+    async cerrarSoporte(
+      tokenSoporte: string | undefined,
+      tokenNormal: string | undefined,
+    ): Promise<void> {
+      await cerrarSesion(tokenSoporte);
+      if (tokenNormal === undefined) return;
+      const sesion = await buscarSesionPorHash(prisma, hashDeToken(tokenNormal));
+      if (sesion === null || sesion.revocadaEn !== null) return;
+      const contexto = { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId };
+      const { soporteDeId } = await enContexto(prisma, contexto, (tx) =>
+        tx.usuario.findUniqueOrThrow({
+          where: { id: sesion.usuarioId },
+          select: { soporteDeId: true },
+        }),
       );
+      if (soporteDeId !== null) {
+        await enContexto(prisma, contexto, (tx) => revocarFamilia(tx, sesion.familiaId, 'logout'));
+      }
     },
 
     async cambiarPassword(identidad: Identidad, datos: DatosCambioPassword): Promise<void> {

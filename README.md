@@ -385,8 +385,9 @@ Al inscribir un socio a mano que **aceptó correo**, recibe un mensaje con el no
 ## Acceso de soporte
 
 En Gimnasios, el superadmin usa "Entrar" para ver y administrar un gimnasio como su
-administrador. Queda registrado como "Soporte COREXA", dura como máximo 8 horas y "Salir" vuelve al
-ingreso. El dueño ve ese usuario en su lista.
+administrador. Queda registrado como "Soporte COREXA", dura como máximo 8 horas y "Salir del soporte"
+vuelve a tu lista de gimnasios como superadmin, sin ingresar otra vez: la sesión de soporte va en su
+propia cookie y la tuya se conserva. El dueño ve ese usuario en su lista.
 
 ## Control de asistencia
 

@@ -182,3 +182,16 @@ export async function cerrarSesionEnApi(): Promise<void> {
     tokenAcceso = null;
   }
 }
+
+/**
+ * Sale del soporte: cierra solo la sesión de soporte. La del superadmin sigue en su propia
+ * cookie, así que al recargar el panel se recupera sin volver a ingresar.
+ */
+export async function salirDelSoporteEnApi(): Promise<void> {
+  try {
+    const respuesta = await solicitar('/v1/auth/soporte/salir', { method: 'POST' });
+    if (!respuesta.ok) throw await errorDeRespuesta(respuesta);
+  } finally {
+    tokenAcceso = null;
+  }
+}

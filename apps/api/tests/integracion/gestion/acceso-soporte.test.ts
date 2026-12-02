@@ -10,11 +10,12 @@ import {
   accessTokenDe,
   conToken,
   cookieDe,
+  cookieSoporteDe,
   crearAppDePrueba,
   crearUsuarioConPassword,
   login,
   PASSWORD_DE_PRUEBA,
-  refresh,
+  postConCookies,
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
@@ -39,7 +40,7 @@ afterAll(async () => {
   await migrador.cerrar();
 });
 
-/** Sesión nueva del superadmin: entrar a un gimnasio cierra la anterior. */
+/** Una sesión nueva del superadmin. */
 const tokenSuperadmin = async () => accessTokenDe(await login(prueba.app, superadmin.email));
 
 async function gimnasio() {
@@ -83,7 +84,9 @@ describe('acceso de soporte', () => {
       soporte: true,
       gimnasio: { id: g.id, nombre: g.nombre },
     });
-    expect(cookieDe(respuesta)).toBeDefined();
+    // La sesión de soporte va en su propia cookie; la del superadmin no se toca.
+    expect(cookieSoporteDe(respuesta)).toBeDefined();
+    expect(cookieDe(respuesta)).toBeUndefined();
     expect((await ver('/v1/dashboard', token)).statusCode).toBe(200);
     expect((await ver(`/v1/socios/${ajeno.id}`, token)).statusCode).toBe(404);
     expect((await usuarioDeSoporte(g.id)).soporteDeId).toBe(superadmin.id);
@@ -102,11 +105,11 @@ describe('acceso de soporte', () => {
     expect((await ver('/v1/usuarios', g.token)).body).toContain('Soporte COREXA');
   });
 
-  it('cierra la sesión que tenía el superadmin', async () => {
+  it('no cierra la sesión que tenía el superadmin: se puede volver a ella', async () => {
     const g = await gimnasio();
     const token = await tokenSuperadmin();
     expect((await entrar(g.id, token)).statusCode).toBe(200);
-    expect((await ver('/v1/gimnasios', token)).statusCode).toBe(401);
+    expect((await ver('/v1/gimnasios', token)).statusCode).toBe(200);
   });
 
   it('solo el superadmin entra; ni a un gimnasio inactivo ni a uno inexistente', async () => {
@@ -172,7 +175,9 @@ describe('acceso de soporte', () => {
     const limite = await vence();
     expect(limite - Date.now()).toBeLessThanOrEqual(8 * 3_600_000);
 
-    const renovada = await refresh(prueba.app, cookieDe(respuesta) ?? '');
+    const renovada = await postConCookies(prueba.app, '/v1/auth/refresh', {
+      soporte: cookieSoporteDe(respuesta) ?? '',
+    });
     expect(renovada.statusCode).toBe(200);
     expect(renovada.json<RespuestaSesion>().usuario.soporte).toBe(true);
     // Renovar no mueve el vencimiento.

@@ -22,6 +22,11 @@ test('el superadmin entra a un gimnasio como soporte, crea un plan y sale', asyn
     await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/soporte.png` });
   }
 
+  // Salir del soporte vuelve a la lista de gimnasios del superadmin, sin pedir ingresar de nuevo.
   await page.getByRole('button', { name: 'Salir del soporte' }).click();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/gimnasios$/);
+  await expect(page.getByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
+  await expect(page.getByText('Estás en Gimnasio Cosmos como soporte')).toHaveCount(0);
+  // Sigue siendo superadmin: puede volver a entrar a un gimnasio.
+  await expect(page.getByRole('button', { name: 'Entrar a Gimnasio Cosmos' })).toBeVisible();
 });

@@ -12,6 +12,7 @@ import { crearGimnasio, crearUsuario } from './fabricas.js';
 
 export const PASSWORD_DE_PRUEBA = 'clave-de-prueba-larga';
 export const COOKIE = 'corexa_rt';
+export const COOKIE_SOPORTE = 'corexa_rt_soporte';
 
 export interface AppDePrueba {
   app: FastifyInstance;
@@ -108,6 +109,47 @@ export function login(
 
 export function cookieDe(respuesta: RespuestaInject): string | undefined {
   return respuesta.cookies.find((c) => c.name === COOKIE)?.value;
+}
+
+export function cookieSoporteDe(respuesta: RespuestaInject): string | undefined {
+  return respuesta.cookies.find((c) => c.name === COOKIE_SOPORTE)?.value;
+}
+
+/** Una cookie vaciada por el servidor (borrada): el navegador la quita. */
+export function cookieBorrada(respuesta: RespuestaInject, nombre: string): boolean {
+  const cookie = respuesta.cookies.find((c) => c.name === nombre);
+  return cookie !== undefined && cookie.value === '' && cookie.maxAge === 0;
+}
+
+/** El navegador con la cookie normal, la de soporte, ninguna o las dos. */
+export function cabeceraDeCookies(cookies: {
+  normal?: string;
+  soporte?: string;
+}): string | undefined {
+  const partes = [
+    ...(cookies.normal === undefined ? [] : [`${COOKIE}=${cookies.normal}`]),
+    ...(cookies.soporte === undefined ? [] : [`${COOKIE_SOPORTE}=${cookies.soporte}`]),
+  ];
+  return partes.length === 0 ? undefined : partes.join('; ');
+}
+
+/** Un POST a una ruta de sesión con las cookies indicadas (y el Origin del panel). */
+export function postConCookies(
+  app: FastifyInstance,
+  url: string,
+  cookies: { normal?: string; soporte?: string },
+  origen: string | null = ORIGEN_PANEL,
+) {
+  const cookie = cabeceraDeCookies(cookies);
+  return app.inject({
+    method: 'POST',
+    url,
+    remoteAddress: ipNueva(),
+    headers: {
+      ...(origen === null ? {} : { origin: origen }),
+      ...(cookie === undefined ? {} : { cookie }),
+    },
+  });
 }
 
 export function refresh(
