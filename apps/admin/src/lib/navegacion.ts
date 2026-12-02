@@ -47,6 +47,13 @@ const ENTRADAS: readonly Entrada[] = [
     'configuracion.gestionar',
   ],
   ['/gimnasios', 'Gimnasios', 'Administración', ICONOS.gimnasios, 'gimnasios.gestionar'],
+  [
+    '/planes-comerciales',
+    'Planes comerciales',
+    'Administración',
+    ICONOS.planes,
+    'plataforma.gestionar',
+  ],
 ];
 
 export const MENU: readonly ItemMenu[] = ENTRADAS.map(([ruta, texto, grupo, icono, permiso]) => ({

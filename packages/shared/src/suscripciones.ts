@@ -1,4 +1,10 @@
-import { dateAFecha, diferenciaEnDias, hoyEnChile, type FechaISO } from './fechas.js';
+import {
+  dateAFecha,
+  diferenciaEnDias,
+  formatearFecha,
+  hoyEnChile,
+  type FechaISO,
+} from './fechas.js';
 import { diaDe, sumarMesesConDia } from './periodos.js';
 
 /**
@@ -316,4 +322,31 @@ export function alertasDeGimnasio(datos: DatosAlertas): Alerta[] {
 /** Convierte una fecha de la base (medianoche UTC) o nula. */
 export function fechaOpcional(instante: Date | null): FechaISO | null {
   return instante === null ? null : dateAFecha(instante);
+}
+
+const cuando = (dias: number): string => {
+  if (dias === 0) return 'hoy';
+  return dias > 0 ? `en ${plural(dias, 'día', 'días')}` : `hace ${plural(-dias, 'día', 'días')}`;
+};
+
+/** Una línea para mostrar hasta cuándo está pagado (o por qué no lo está). */
+export function describirVigencia(datos: {
+  estado: EstadoSuscripcion;
+  pruebaHasta: FechaISO | null;
+  vigenteHasta: FechaISO | null;
+  hoy: FechaISO;
+}): string {
+  const { estado, pruebaHasta, vigenteHasta, hoy } = datos;
+  if (estado === 'en_prueba' && pruebaHasta !== null) {
+    return `Prueba hasta el ${formatearFecha(pruebaHasta)} (${cuando(diferenciaEnDias(pruebaHasta, hoy))})`;
+  }
+  if ((estado === 'activa' || estado === 'por_vencer') && vigenteHasta !== null) {
+    return `Pagado hasta el ${formatearFecha(vigenteHasta)} (${cuando(diferenciaEnDias(vigenteHasta, hoy))})`;
+  }
+  if (estado === 'vencida' && vigenteHasta !== null) {
+    return `Venció el ${formatearFecha(vigenteHasta)} (${cuando(diferenciaEnDias(vigenteHasta, hoy))})`;
+  }
+  if (estado === 'suspendida') return 'Suspendida';
+  if (estado === 'cancelada') return 'Cancelada';
+  return 'Sin período pagado';
 }

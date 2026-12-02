@@ -1,224 +1,77 @@
 'use client';
 
 import {
-  esquemaCrearGimnasio,
-  esquemaGimnasio,
-  esquemaGimnasioCreado,
-  formatearTelefono,
-  type EnvioBienvenida,
+  esquemaResumenPlataforma,
+  type FechaISO,
+  type FilaPlataforma,
   type Gimnasio,
 } from '@corexa/shared';
-import { useEffect, useState, type SubmitEvent } from 'react';
-import { z } from 'zod';
-import { EditarGimnasio, type GimnasioEditado } from '@/components/gimnasios/editar-gimnasio';
+import { useEffect, useMemo, useState } from 'react';
+import { FormularioGimnasio, type Temporal } from '@/components/gimnasios/formulario-gimnasio';
 import { EntrarComoSoporte } from '@/components/gimnasios/entrar-soporte';
 import { PasswordTemporal } from '@/components/password-temporal';
-import { useAvisos } from '@/components/ui/avisos';
+import { FilaGimnasio } from '@/components/plataforma/fila-gimnasio';
+import { TotalesPlataforma } from '@/components/plataforma/totales';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
-import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
-import { AlertaFormulario, ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
+import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { CLASE_LISTA } from '@/components/ui/lista';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
-import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
-const AVISO_CORREO: Record<EnvioBienvenida, string> = {
-  enviado: 'Le enviamos por correo un botón para crear su contraseña; esta es el respaldo.',
-  simulado: 'El correo está en modo simulado: no se envió nada. Entrégala tú.',
-  no_permitido: 'No se envió por correo: la dirección no está en la lista de prueba. Entrégala tú.',
-  fallido: 'No pudimos enviar el correo. Entrégala tú.',
+type Filtro = 'todos' | 'atencion' | 'prueba' | 'pagando' | 'cerrados';
+
+const FILTROS: { clave: Filtro; texto: string }[] = [
+  { clave: 'todos', texto: 'Todos' },
+  { clave: 'atencion', texto: 'Requieren atención' },
+  { clave: 'prueba', texto: 'En prueba' },
+  { clave: 'pagando', texto: 'Pagando' },
+  { clave: 'cerrados', texto: 'Suspendidos o cancelados' },
+];
+
+const PAGANDO = new Set(['activa', 'por_vencer', 'vencida']);
+const CERRADOS = new Set(['suspendida', 'cancelada']);
+
+const cumple: Record<Filtro, (fila: FilaPlataforma) => boolean> = {
+  todos: () => true,
+  atencion: (fila) => fila.alertas.some((alerta) => alerta.gravedad !== 'baja'),
+  prueba: (fila) => fila.suscripcion?.estado === 'en_prueba',
+  pagando: (fila) => PAGANDO.has(fila.suscripcion?.estado ?? ''),
+  cerrados: (fila) => CERRADOS.has(fila.suscripcion?.estado ?? '') || !fila.gimnasio.activo,
 };
 
-interface Temporal {
-  email: string;
-  password: string;
-  avisoCorreo: string;
-}
-
-function FormularioGimnasio({
-  alCrear,
-  alCancelar,
-}: Readonly<{ alCrear: (temporal: Temporal) => void; alCancelar: () => void }>) {
-  const [datos, setDatos] = useState({
-    nombre: '',
-    telefono: '',
-    rut: '',
-    adminNombre: '',
-    adminEmail: '',
-  });
-  const [errores, setErrores] = useState<ErroresCampos>({});
-  const [general, setGeneral] = useState<string | null>(null);
-  const [guardando, setGuardando] = useState(false);
-  const cambiar = (campo: keyof typeof datos, valor: string) => {
-    setDatos((actuales) => ({ ...actuales, [campo]: valor }));
-  };
-
-  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const resultado = validar(esquemaCrearGimnasio, {
-      nombre: datos.nombre,
-      telefono: datos.telefono,
-      rut: datos.rut.trim() === '' ? null : datos.rut,
-      admin: { nombre: datos.adminNombre, email: datos.adminEmail },
-    });
-    if (!resultado.ok) {
-      setErrores(resultado.errores);
-      return;
-    }
-    setErrores({});
-    setGuardando(true);
-    try {
-      const creado = await pedir('/v1/gimnasios', {
-        metodo: 'POST',
-        cuerpo: resultado.datos,
-        esquema: esquemaGimnasioCreado,
-      });
-      alCrear({
-        email: creado.admin.email,
-        password: creado.passwordTemporal,
-        avisoCorreo: AVISO_CORREO[creado.correo],
-      });
-    } catch (error_) {
-      const { campos, general: mensaje } = erroresDeApi(error_);
-      setErrores(campos);
-      setGeneral(mensaje);
-      setGuardando(false);
-    }
-  }
-
-  return (
-    <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4" noValidate>
-      <AlertaFormulario mensaje={general} />
-      <Entrada
-        etiqueta="Nombre del gimnasio"
-        value={datos.nombre}
-        error={errores.nombre}
-        onChange={(e) => {
-          cambiar('nombre', e.target.value);
-        }}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Entrada
-          etiqueta="Teléfono"
-          type="tel"
-          value={datos.telefono}
-          error={errores.telefono}
-          onChange={(e) => {
-            cambiar('telefono', e.target.value);
-          }}
-        />
-        <Entrada
-          etiqueta="RUT (opcional)"
-          value={datos.rut}
-          error={errores.rut}
-          onChange={(e) => {
-            cambiar('rut', e.target.value);
-          }}
-        />
-      </div>
-      <fieldset className="flex flex-col gap-4 rounded-control border border-borde p-4">
-        <legend className="px-1 text-sm font-semibold text-text-titulo">
-          Administrador inicial
-        </legend>
-        <Entrada
-          etiqueta="Nombre"
-          value={datos.adminNombre}
-          error={errores['admin.nombre']}
-          onChange={(e) => {
-            cambiar('adminNombre', e.target.value);
-          }}
-        />
-        <Entrada
-          etiqueta="Correo"
-          type="email"
-          value={datos.adminEmail}
-          error={errores['admin.email']}
-          onChange={(e) => {
-            cambiar('adminEmail', e.target.value);
-          }}
-        />
-      </fieldset>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Boton variante="secundario" onClick={alCancelar}>
-          Cancelar
-        </Boton>
-        <Boton type="submit" cargando={guardando}>
-          Crear gimnasio
-        </Boton>
-      </div>
-    </form>
-  );
-}
-
 export default function PaginaGimnasios() {
-  const { avisar } = useAvisos();
   const [creando, setCreando] = useState(false);
   const [temporal, setTemporal] = useState<Temporal | null>(null);
-  const [eliminando, setEliminando] = useState<Gimnasio | null>(null);
-  const [cambiando, setCambiando] = useState<Gimnasio | null>(null);
-  const [editando, setEditando] = useState<Gimnasio | null>(null);
   const [entrando, setEntrando] = useState<Gimnasio | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const [busqueda, setBusqueda] = useState('');
   const { datos, error, cargando, recargar } = useConsulta(
-    () => pedir('/v1/gimnasios', { esquema: z.object({ gimnasios: z.array(esquemaGimnasio) }) }),
-    'gimnasios',
+    () => pedir('/v1/plataforma/resumen', { esquema: esquemaResumenPlataforma }),
+    'plataforma-resumen',
   );
 
   useEffect(() => {
     document.title = 'Gimnasios · COREXA Gym';
   }, []);
 
-  function guardado({ gimnasio, admin, passwordTemporal, correo }: GimnasioEditado) {
-    setEditando(null);
-    avisar(`${gimnasio.nombre} se actualizó.`);
-    if (passwordTemporal !== null && correo !== null) {
-      setTemporal({
-        email: admin.email,
-        password: passwordTemporal,
-        avisoCorreo: AVISO_CORREO[correo],
-      });
-    }
-    recargar();
-  }
-
-  async function cambiarEstado(gimnasio: Gimnasio) {
-    try {
-      await pedir(`/v1/gimnasios/${gimnasio.id}/estado`, {
-        metodo: 'PATCH',
-        cuerpo: { activo: !gimnasio.activo },
-      });
-      avisar(
-        gimnasio.activo
-          ? `${gimnasio.nombre} quedó desactivado.`
-          : `${gimnasio.nombre} quedó activo.`,
-      );
-      recargar();
-    } catch (error_) {
-      avisar(erroresDeApi(error_).general ?? 'No se pudo guardar.', 'error');
-    } finally {
-      setCambiando(null);
-    }
-  }
-
-  async function eliminar(gimnasio: Gimnasio) {
-    try {
-      await pedir(`/v1/gimnasios/${gimnasio.id}`, { metodo: 'DELETE' });
-      avisar(`${gimnasio.nombre} se eliminó.`);
-      recargar();
-    } catch (error_) {
-      avisar(erroresDeApi(error_).general ?? 'No se pudo eliminar.', 'error');
-    } finally {
-      setEliminando(null);
-    }
-  }
+  const visibles = useMemo(() => {
+    if (datos === null) return [];
+    const texto = busqueda.trim().toLowerCase();
+    return datos.filas.filter(
+      (fila) =>
+        cumple[filtro](fila) &&
+        (texto === '' || fila.gimnasio.nombre.toLowerCase().includes(texto)),
+    );
+  }, [datos, filtro, busqueda]);
 
   return (
     <>
       <EncabezadoPagina
         titulo="Gimnasios"
-        descripcion="Gimnasios clientes de COREXA Gym. Cada acción queda auditada."
+        descripcion="Tus gimnasios clientes: cómo te pagan, cómo usan el sistema y qué pide atención. Solo ves cantidades, nunca datos de sus socios."
         acciones={
           <Boton
             onClick={() => {
@@ -229,68 +82,70 @@ export default function PaginaGimnasios() {
           </Boton>
         }
       />
-      {cargando && <Esqueleto filas={3} />}
+      {cargando && <Esqueleto filas={4} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
-      {datos !== null && !cargando && datos.gimnasios.length === 0 && (
-        <EstadoVacio titulo="Aún no hay gimnasios" />
-      )}
-      {datos !== null && !cargando && datos.gimnasios.length > 0 && (
-        <ul className={CLASE_LISTA}>
-          {datos.gimnasios.map((gimnasio) => (
-            <li
-              key={gimnasio.id}
-              className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex flex-col">
-                <span className="font-semibold text-text-titulo">{gimnasio.nombre}</span>
-                <span className="cifras text-sm text-text-muted">
-                  {formatearTelefono(gimnasio.telefono)} · Aviso {gimnasio.diasAviso} días · Gracia{' '}
-                  {gimnasio.diasGracia} días
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                {!gimnasio.activo && <EtiquetaEstado estado="inactivo" />}
-                {gimnasio.activo && (
-                  <Boton
-                    variante="secundario"
-                    onClick={() => {
-                      setEntrando(gimnasio);
+      {datos !== null && !cargando && (
+        <>
+          <TotalesPlataforma totales={datos.totales} />
+          {datos.filas.length === 0 ? (
+            <EstadoVacio titulo="Aún no hay gimnasios" />
+          ) : (
+            <>
+              <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <fieldset className="flex flex-wrap gap-2">
+                  <legend className="sr-only">Filtrar gimnasios</legend>
+                  {FILTROS.map(({ clave, texto }) => {
+                    const cantidad = datos.filas.filter(cumple[clave]).length;
+                    const activo = filtro === clave;
+                    return (
+                      <button
+                        key={clave}
+                        type="button"
+                        aria-pressed={activo}
+                        onClick={() => {
+                          setFiltro(clave);
+                        }}
+                        className={`min-h-11 rounded-control border px-3 text-sm font-semibold transition-colors ${
+                          activo
+                            ? 'border-brand-primary bg-brand-primary text-white'
+                            : 'border-borde bg-white text-text-titulo hover:bg-surface'
+                        }`}
+                      >
+                        {texto} <span className="cifras opacity-80">{cantidad}</span>
+                      </button>
+                    );
+                  })}
+                </fieldset>
+                <div className="sm:w-64">
+                  <Entrada
+                    etiqueta="Buscar por nombre"
+                    type="search"
+                    value={busqueda}
+                    onChange={(e) => {
+                      setBusqueda(e.target.value);
                     }}
-                  >
-                    <span>Entrar</span>
-                    <span className="sr-only"> a {gimnasio.nombre}</span>
-                  </Boton>
-                )}
-                <Boton
-                  variante="secundario"
-                  onClick={() => {
-                    setEditando(gimnasio);
-                  }}
-                >
-                  <span>Editar</span>
-                  <span className="sr-only"> {gimnasio.nombre}</span>
-                </Boton>
-                <Boton
-                  variante={gimnasio.activo ? 'secundario' : 'primario'}
-                  onClick={() => {
-                    setCambiando(gimnasio);
-                  }}
-                >
-                  {gimnasio.activo ? 'Desactivar' : 'Activar'}
-                </Boton>
-                <Boton
-                  variante="secundario"
-                  onClick={() => {
-                    setEliminando(gimnasio);
-                  }}
-                >
-                  <span>Eliminar</span>
-                  <span className="sr-only"> {gimnasio.nombre}</span>
-                </Boton>
+                  />
+                </div>
               </div>
-            </li>
-          ))}
-        </ul>
+              {visibles.length === 0 ? (
+                <EstadoVacio titulo="Ningún gimnasio coincide con ese filtro" />
+              ) : (
+                <ul className={CLASE_LISTA}>
+                  {visibles.map((fila) => (
+                    <FilaGimnasio
+                      key={fila.gimnasio.id}
+                      fila={fila}
+                      hoy={datos.hoy as FechaISO}
+                      alEntrar={() => {
+                        setEntrando(fila.gimnasio);
+                      }}
+                    />
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </>
       )}
 
       <Dialogo
@@ -313,23 +168,6 @@ export default function PaginaGimnasios() {
           />
         )}
       </Dialogo>
-      <Dialogo
-        abierto={editando !== null}
-        titulo="Editar gimnasio"
-        alCerrar={() => {
-          setEditando(null);
-        }}
-      >
-        {editando !== null && (
-          <EditarGimnasio
-            gimnasioId={editando.id}
-            alGuardar={guardado}
-            alCancelar={() => {
-              setEditando(null);
-            }}
-          />
-        )}
-      </Dialogo>
       <EntrarComoSoporte
         gimnasio={entrando}
         alCerrar={() => {
@@ -342,77 +180,6 @@ export default function PaginaGimnasios() {
           setTemporal(null);
         }}
       />
-      <Dialogo
-        abierto={eliminando !== null}
-        titulo="¿Eliminar este gimnasio?"
-        alCerrar={() => {
-          setEliminando(null);
-        }}
-      >
-        {eliminando !== null && (
-          <>
-            <p className="mb-6 text-text-strong">
-              Se borrarán {eliminando.nombre}, su administrador, sus usuarios y sus planes. Solo se
-              puede si no tiene socios. <strong>No se puede deshacer.</strong>
-            </p>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Boton
-                variante="secundario"
-                onClick={() => {
-                  setEliminando(null);
-                }}
-              >
-                Cancelar
-              </Boton>
-              <Boton
-                variante="peligro"
-                onClick={() => {
-                  void eliminar(eliminando);
-                }}
-              >
-                Eliminar gimnasio
-              </Boton>
-            </div>
-          </>
-        )}
-      </Dialogo>
-      <Dialogo
-        abierto={cambiando !== null}
-        titulo={
-          cambiando?.activo === true ? '¿Desactivar este gimnasio?' : '¿Activar este gimnasio?'
-        }
-        alCerrar={() => {
-          setCambiando(null);
-        }}
-      >
-        {cambiando !== null && (
-          <>
-            <p className="mb-6 text-text-strong">
-              {cambiando.activo
-                ? `Nadie de ${cambiando.nombre} podrá entrar al panel y se cerrarán todas sus sesiones. Sus datos se conservan.`
-                : `Los usuarios de ${cambiando.nombre} podrán volver a entrar.`}
-            </p>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Boton
-                variante="secundario"
-                onClick={() => {
-                  setCambiando(null);
-                }}
-              >
-                Cancelar
-              </Boton>
-              <Boton
-                variante={cambiando.activo ? 'peligro' : 'primario'}
-                onClick={() => {
-                  void cambiarEstado(cambiando);
-                }}
-              >
-                {cambiando.activo ? 'Desactivar' : 'Activar'}
-              </Boton>
-            </div>
-          </>
-        )}
-      </Dialogo>
     </>
   );
 }

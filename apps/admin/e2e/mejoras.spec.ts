@@ -20,7 +20,8 @@ test('el superadmin corrige los datos de un gimnasio y su administrador', async 
   await page.getByRole('button', { name: 'Crear gimnasio' }).click();
   await page.getByRole('button', { name: 'Listo' }).click();
 
-  await page.getByRole('button', { name: `Editar ${nombre}` }).click();
+  await page.getByRole('link', { name: `Abrir ${nombre}` }).click();
+  await page.getByRole('button', { name: 'Editar datos' }).click();
   await page.getByLabel('Nombre del gimnasio').fill(`${nombre} corregido`);
   await page.getByLabel('Correo').fill(`nuevo.${String(Date.now())}@example.com`);
   await expect(page.getByText('se genera una contraseña temporal nueva')).toBeVisible();
@@ -30,11 +31,13 @@ test('el superadmin corrige los datos de un gimnasio y su administrador', async 
   await expect(page.getByRole('heading', { name: 'Contraseña temporal' })).toBeVisible();
   await page.getByRole('button', { name: 'Listo' }).click();
 
+  await expect(page.getByRole('heading', { name: `${nombre} corregido` })).toBeVisible();
   await page.screenshot({ path: `${process.env.DIR_CAPTURAS ?? 'test-results'}/lista.png` });
-  await page.getByRole('button', { name: `Eliminar ${nombre} corregido` }).click();
+  await page.getByRole('button', { name: 'Eliminar gimnasio', exact: true }).click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Eliminar gimnasio', exact: true })
     .click();
+  await expect(page).toHaveURL(/\/gimnasios$/);
   await expect(page.getByText(`${nombre} corregido`, { exact: true })).toHaveCount(0);
 });

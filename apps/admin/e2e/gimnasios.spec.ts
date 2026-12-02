@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { entrar } from './datos';
 
-test('el superadmin crea un gimnasio y lo elimina', async ({ page }) => {
+test('el superadmin crea un gimnasio y lo elimina desde su página', async ({ page }) => {
   const nombre = `Gimnasio a borrar ${Date.now()}`;
   await entrar(page, 'superadmin@example.com');
   await page.getByRole('button', { name: 'Nuevo gimnasio' }).click();
@@ -15,10 +15,12 @@ test('el superadmin crea un gimnasio y lo elimina', async ({ page }) => {
   await expect(page.getByText('El correo está en modo simulado')).toBeVisible();
   await page.getByRole('button', { name: 'Listo' }).click();
 
-  await page.getByRole('button', { name: `Eliminar ${nombre}` }).click();
+  await page.getByRole('link', { name: `Abrir ${nombre}` }).click();
+  await page.getByRole('button', { name: 'Eliminar gimnasio', exact: true }).click();
   const confirmacion = page.getByRole('dialog');
   await confirmacion.getByRole('button', { name: 'Eliminar gimnasio', exact: true }).click();
 
+  await expect(page).toHaveURL(/\/gimnasios$/);
   await expect(page.getByText(`${nombre} se eliminó.`)).toBeVisible();
-  await expect(page.getByRole('button', { name: `Eliminar ${nombre}` })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: `Abrir ${nombre}` })).toHaveCount(0);
 });

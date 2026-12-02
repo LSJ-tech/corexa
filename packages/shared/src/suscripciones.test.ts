@@ -4,6 +4,7 @@ import {
   alertasDeGimnasio,
   calcularEstadoSuscripcion,
   corresponderiaSuspender,
+  describirVigencia,
   diasDeAtraso,
   diasSinActividad,
   estaPagando,
@@ -383,5 +384,42 @@ describe('alertasDeGimnasio', () => {
       datos({ estado: 'vencida', vigenteHasta: f('2026-12-01'), topeSocios: 200 }),
     );
     expect(alertas.map((a) => a.gravedad)).toEqual(['alta', 'baja']);
+  });
+});
+
+describe('describirVigencia', () => {
+  const texto = (
+    estado: Parameters<typeof describirVigencia>[0]['estado'],
+    cambios: { pruebaHasta?: FechaISO | null; vigenteHasta?: FechaISO | null } = {},
+  ) => describirVigencia({ estado, pruebaHasta: null, vigenteHasta: null, hoy: HOY, ...cambios });
+
+  it('dice hasta cuándo está pagado y cuánto falta', () => {
+    expect(texto('activa', { vigenteHasta: f('2027-01-10') })).toBe(
+      'Pagado hasta el 10-01-2027 (en 31 días)',
+    );
+    expect(texto('por_vencer', { vigenteHasta: f('2026-12-10') })).toBe(
+      'Pagado hasta el 10-12-2026 (hoy)',
+    );
+    expect(texto('por_vencer', { vigenteHasta: f('2026-12-11') })).toBe(
+      'Pagado hasta el 11-12-2026 (en 1 día)',
+    );
+  });
+
+  it('cuando está vencida dice hace cuánto', () => {
+    expect(texto('vencida', { vigenteHasta: f('2026-12-05') })).toBe(
+      'Venció el 05-12-2026 (hace 5 días)',
+    );
+  });
+
+  it('en prueba dice hasta cuándo', () => {
+    expect(texto('en_prueba', { pruebaHasta: f('2026-12-24') })).toBe(
+      'Prueba hasta el 24-12-2026 (en 14 días)',
+    );
+  });
+
+  it('los demás estados no inventan fechas', () => {
+    expect(texto('sin_pago')).toBe('Sin período pagado');
+    expect(texto('suspendida', { vigenteHasta: f('2027-01-10') })).toBe('Suspendida');
+    expect(texto('cancelada')).toBe('Cancelada');
   });
 });

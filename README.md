@@ -428,7 +428,18 @@ primera lectura tras una pausa puede tardar hasta un minuto.
 Solo el superadmin.
 
 - **Al crear un gimnasio**, su administrador recibe por correo la contraseña temporal y el enlace de ingreso, y debe cambiarla al entrar. La contraseña se muestra además en pantalla, junto con qué pasó con el correo: enviado, modo simulado, dirección fuera de `CORREO_SOLO_A` o envío fallido. Para que llegue de verdad hacen falta `CORREO_MODO=real` y sus variables.
-- **Eliminar** solo es posible si el gimnasio **no tiene socios**: borra el gimnasio, sus usuarios, sesiones y planes, y no se puede deshacer. Con socios, se desactiva. La auditoría se conserva.
+- **Eliminar** solo es posible si el gimnasio **no tiene socios ni pagos a la plataforma**: borra el gimnasio, sus usuarios, sesiones, planes y su suscripción, y no se puede deshacer. Con socios se desactiva; con pagos a la plataforma se cancela o suspende su suscripción. La auditoría se conserva.
+
+## Plataforma comercial (superadmin)
+
+Diseño: [docs/superpowers/specs/2026-12-02-plataforma-comercial.md](docs/superpowers/specs/2026-12-02-plataforma-comercial.md). Es el negocio de COREXA como producto: qué planes vende, cómo paga cada gimnasio y quién necesita atención. Solo el superadmin, bajo `/v1/plataforma`.
+
+- **Planes comerciales** (`/planes-comerciales`): nombre, precio mensual y tope de socios. El tope solo informa; no bloquea.
+- **Suscripción de cada gimnasio** (`/gimnasios/<id>`): plan, precio propio con motivo, prueba gratis y quién lo recomendó. El estado se calcula: sin pago, en prueba, al día, por vencer (7 días), vencida, suspendida o cancelada. Nada cobra ni bloquea por sí solo.
+- **Pagos por transferencia**: los registras tú al verlos en tu banco, por 1 a 24 meses. Pagando a tiempo se suma al vencimiento; atrasado, cuenta desde el pago. Un envío repetido no duplica el pago (`claveEnvio`). Se anula solo el último, con motivo.
+- **Suspender o cancelar** cierra el acceso del gimnasio y sus sesiones, sin borrar datos. El sistema sugiere suspender con más de 7 días de atraso; la decisión es tuya. Reactivar lo devuelve.
+- **Lo que ve el superadmin de cada gimnasio son solo cantidades**, que entrega la función `plataforma_uso_gimnasios()` (únicamente para el superadmin): socios por estado, último pago, última asistencia, último ingreso del administrador y seis pasos de puesta en marcha. Nunca datos de socios ni el dinero que cobra el gimnasio. Un test lo comprueba.
+- Las tablas `planes_comerciales`, `suscripciones` y `pagos_suscripcion` las escribe solo el superadmin; cada gimnasio podrá leer lo suyo (para la futura sección "Mi suscripción").
 
 ## Panel
 
