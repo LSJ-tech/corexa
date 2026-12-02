@@ -12,6 +12,8 @@ export type Rol = (typeof ROLES)[number];
 
 export const PERMISOS = {
   'gimnasios.gestionar': ['superadmin'],
+  /** Planes comerciales, suscripciones y pagos de suscripción: el negocio de la plataforma. */
+  'plataforma.gestionar': ['superadmin'],
   'usuarios.gestionar': ['admin'],
   'socios.gestionar': ['admin', 'staff'],
   'planes.ver': ['admin', 'staff'],

@@ -37,11 +37,11 @@ import { enviarBienvenida } from './bienvenida.js';
  * superadmin (ver migración gestion_sprint_1b) y, cuando actúa sobre un gimnasio, ese
  * gimnasio como contexto. Todo queda auditado con el gimnasio afectado.
  */
-function contextoSuperadmin(identidad: Identidad, gimnasioId: string | null): ContextoBD {
+export function contextoSuperadmin(identidad: Identidad, gimnasioId: string | null): ContextoBD {
   return { usuarioId: identidad.usuarioId, gimnasioId, superadmin: true };
 }
 
-function aGimnasio(fila: {
+export function aGimnasio(fila: {
   id: string;
   nombre: string;
   telefono: string;
@@ -305,6 +305,11 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
             SELECT eliminar_gimnasio_vacio() AS resultado`;
           if (actual === null || fila?.resultado === 'no_existe') {
             throw noEncontrado('No encontramos ese gimnasio.');
+          }
+          if (fila?.resultado === 'con_pagos') {
+            throw conflicto(
+              'Este gimnasio ya le pagó a la plataforma, así que no se puede eliminar: sus pagos quedan registrados. Puedes cancelar o suspender su suscripción.',
+            );
           }
           if (fila?.resultado !== 'eliminado') {
             throw conflicto(

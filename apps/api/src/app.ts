@@ -17,6 +17,7 @@ import { rutasTablet } from './modules/asistencia/rutas-tablet.js';
 import { rutasAsistencia } from './modules/asistencia/rutas.js';
 import { rutasExportaciones } from './modules/exportaciones/rutas.js';
 import { rutasGimnasios } from './modules/gimnasios/rutas.js';
+import { rutasPlataforma } from './modules/plataforma/rutas.js';
 import { rutasImportaciones } from './modules/importaciones/rutas.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasMorosos } from './modules/morosos/rutas.js';
@@ -110,6 +111,7 @@ export async function construirApp({
   await app.register(rutasGimnasios(prisma, canales, opciones.config), {
     prefix: '/v1/gimnasios',
   });
+  await app.register(rutasPlataforma(prisma), { prefix: '/v1/plataforma' });
   await app.register(rutasUsuarios(prisma), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(rutasSocios(prisma, canales, segundoPlano), { prefix: '/v1/socios' });

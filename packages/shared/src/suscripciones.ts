@@ -1,0 +1,319 @@
+import { dateAFecha, diferenciaEnDias, hoyEnChile, type FechaISO } from './fechas.js';
+import { diaDe, sumarMesesConDia } from './periodos.js';
+
+/**
+ * Suscripción de un gimnasio a COREXA (diseño 2026-12-02): la mensualidad que el gimnasio le
+ * paga a la plataforma, por transferencia. Es el mismo estilo de la cobranza de socios: el
+ * estado se calcula, nunca se guarda a mano. Nada de aquí cobra ni bloquea por sí solo:
+ * suspender es una decisión del superadmin.
+ */
+
+export const ESTADOS_SUSCRIPCION = [
+  'sin_pago',
+  'en_prueba',
+  'activa',
+  'por_vencer',
+  'vencida',
+  'suspendida',
+  'cancelada',
+] as const;
+export type EstadoSuscripcion = (typeof ESTADOS_SUSCRIPCION)[number];
+
+/** Días antes del vencimiento en que la suscripción pasa a "por vencer". */
+export const DIAS_AVISO_SUSCRIPCION = 7;
+/** Con más días de atraso que estos, el sistema sugiere suspender (no suspende solo). */
+export const DIAS_GRACIA_SUSCRIPCION = 7;
+/** Sin pagos, ingresos ni visitas del administrador por estos días = "sin actividad". */
+export const DIAS_SIN_ACTIVIDAD = 7;
+/** Una prueba que termina en este plazo o menos aparece entre lo que requiere atención. */
+export const DIAS_AVISO_PRUEBA = 3;
+/** Desde este porcentaje de su tope de socios, se avisa que está cerca. */
+export const PORCENTAJE_CERCA_DEL_TOPE = 90;
+
+export interface DatosEstadoSuscripcion {
+  pruebaHasta: FechaISO | null;
+  vigenteHasta: FechaISO | null;
+  suspendida: boolean;
+  cancelada: boolean;
+  hoy: FechaISO;
+}
+
+/**
+ * Cancelada y suspendida mandan sobre todo. Con un período pagado, cuenta el vencimiento.
+ * Sin pagos todavía, cuenta la prueba; sin prueba vigente, "sin pago".
+ * El plan es válido hasta el final del día de `vigenteHasta` (igual que un socio).
+ */
+export function calcularEstadoSuscripcion(datos: DatosEstadoSuscripcion): EstadoSuscripcion {
+  if (datos.cancelada) return 'cancelada';
+  if (datos.suspendida) return 'suspendida';
+  if (datos.vigenteHasta !== null) {
+    const dias = diferenciaEnDias(datos.vigenteHasta, datos.hoy);
+    if (dias > DIAS_AVISO_SUSCRIPCION) return 'activa';
+    return dias >= 0 ? 'por_vencer' : 'vencida';
+  }
+  if (datos.pruebaHasta !== null && diferenciaEnDias(datos.pruebaHasta, datos.hoy) >= 0) {
+    return 'en_prueba';
+  }
+  return 'sin_pago';
+}
+
+/** Días de atraso de una suscripción vencida (0 si no lo está). */
+export function diasDeAtraso(
+  vigenteHasta: FechaISO | null,
+  hoy: FechaISO,
+  estado: EstadoSuscripcion,
+): number {
+  if (estado !== 'vencida' || vigenteHasta === null) return 0;
+  return -diferenciaEnDias(vigenteHasta, hoy);
+}
+
+/** El sistema sugiere suspender cuando el atraso supera la gracia; la decisión es del superadmin. */
+export function corresponderiaSuspender(
+  vigenteHasta: FechaISO | null,
+  hoy: FechaISO,
+  estado: EstadoSuscripcion,
+): boolean {
+  return diasDeAtraso(vigenteHasta, hoy, estado) > DIAS_GRACIA_SUSCRIPCION;
+}
+
+/** Estados en los que el gimnasio le está pagando a la plataforma (cuentan para lo recurrente). */
+export function estaPagando(estado: EstadoSuscripcion): boolean {
+  return estado === 'activa' || estado === 'por_vencer' || estado === 'vencida';
+}
+
+export interface DatosExtension {
+  vigenteHasta: FechaISO | null;
+  pruebaHasta: FechaISO | null;
+  /** Día del mes en que vence cada período. Nulo antes del primer pago. */
+  diaCobro: number | null;
+  fechaPago: FechaISO;
+  meses: number;
+}
+
+export interface Extension {
+  /** Hasta cuándo estaba pagado antes de este pago (nulo si nunca había pagado). */
+  vencimientoAnterior: FechaISO | null;
+  vigenteHasta: FechaISO;
+  diaCobro: number;
+}
+
+/**
+ * Cuánto se extiende la suscripción con un pago de `meses` meses.
+ * - Pagando a tiempo (el período o la prueba siguen vigentes): se suma desde donde terminaba,
+ *   en el mismo día del mes.
+ * - Pagando atrasado, o sin período previo: se cuenta desde la fecha del pago, sin acumular
+ *   los meses que no se pagaron.
+ */
+export function extenderSuscripcion(datos: DatosExtension): Extension {
+  if (!Number.isInteger(datos.meses) || datos.meses < 1) {
+    throw new RangeError('Los meses deben ser un número entero desde 1.');
+  }
+  const base = datos.vigenteHasta ?? datos.pruebaHasta;
+  if (base !== null && diferenciaEnDias(base, datos.fechaPago) >= 0) {
+    const dia = datos.diaCobro ?? diaDe(base);
+    return {
+      vencimientoAnterior: datos.vigenteHasta,
+      vigenteHasta: sumarMesesConDia(base, datos.meses, dia),
+      diaCobro: dia,
+    };
+  }
+  const dia = diaDe(datos.fechaPago);
+  return {
+    vencimientoAnterior: datos.vigenteHasta,
+    vigenteHasta: sumarMesesConDia(datos.fechaPago, datos.meses, dia),
+    diaCobro: dia,
+  };
+}
+
+// --- Uso del gimnasio (solo cantidades: nunca datos personales ni montos) -----------------
+
+export interface UsoGimnasio {
+  sociosTotal: number;
+  sociosActivos: number;
+  alDia: number;
+  porVencer: number;
+  vencidos: number;
+  morosos: number;
+  congelados: number;
+  planesActivos: number;
+  /** Socios activos que autorizaron correo y tienen dirección. */
+  conCorreo: number;
+  /** Pagos de socios registrados (sin anulados). Es una cantidad, no un monto. */
+  pagos: number;
+  ultimoPago: FechaISO | null;
+  ultimaAsistencia: FechaISO | null;
+  asistencias30d: number;
+  /** Instante (ISO) del último ingreso de su administrador. */
+  adminUltimoLogin: string | null;
+  adminCambioPassword: boolean;
+  dispositivosActivos: number;
+  cartelesActivos: number;
+}
+
+export const PASOS_PUESTA_EN_MARCHA = [
+  { clave: 'admin', etiqueta: 'El administrador ya entró y creó su contraseña' },
+  { clave: 'planes', etiqueta: 'Tiene planes creados' },
+  { clave: 'socios', etiqueta: 'Tiene socios cargados' },
+  { clave: 'pago', etiqueta: 'Registró un pago de un socio' },
+  { clave: 'asistencia', etiqueta: 'Tiene tablet o cartel de ingreso activo' },
+  { clave: 'correo', etiqueta: 'Tiene socios con correo autorizado' },
+] as const;
+export type PasoPuestaEnMarcha = (typeof PASOS_PUESTA_EN_MARCHA)[number]['clave'];
+
+export interface EstadoPaso {
+  clave: PasoPuestaEnMarcha;
+  etiqueta: string;
+  cumplido: boolean;
+}
+
+export function puestaEnMarcha(uso: UsoGimnasio): EstadoPaso[] {
+  const cumplidos: Record<PasoPuestaEnMarcha, boolean> = {
+    admin: uso.adminCambioPassword && uso.adminUltimoLogin !== null,
+    planes: uso.planesActivos > 0,
+    socios: uso.sociosTotal > 0,
+    pago: uso.pagos > 0,
+    asistencia: uso.dispositivosActivos + uso.cartelesActivos > 0,
+    correo: uso.conCorreo > 0,
+  };
+  return PASOS_PUESTA_EN_MARCHA.map((paso) => ({ ...paso, cumplido: cumplidos[paso.clave] }));
+}
+
+/**
+ * Días desde la última señal de vida: un pago, un ingreso a la sala o un ingreso del
+ * administrador. Nulo si nunca hubo ninguna.
+ */
+export function diasSinActividad(uso: UsoGimnasio, hoy: FechaISO): number | null {
+  const señales: FechaISO[] = [];
+  if (uso.ultimoPago !== null) señales.push(uso.ultimoPago);
+  if (uso.ultimaAsistencia !== null) señales.push(uso.ultimaAsistencia);
+  if (uso.adminUltimoLogin !== null) señales.push(hoyEnChile(new Date(uso.adminUltimoLogin)));
+  if (señales.length === 0) return null;
+  const ultima = señales.reduce((a, b) => (a > b ? a : b));
+  return diferenciaEnDias(hoy, ultima);
+}
+
+// --- Lo que requiere atención --------------------------------------------------------------
+
+export type GravedadAlerta = 'alta' | 'media' | 'baja';
+export interface Alerta {
+  clave:
+    | 'suspender'
+    | 'vencida'
+    | 'por_vencer'
+    | 'prueba_termina'
+    | 'sin_pago'
+    | 'sin_suscripcion'
+    | 'sin_actividad'
+    | 'sin_terminar'
+    | 'cerca_del_tope';
+  gravedad: GravedadAlerta;
+  mensaje: string;
+}
+
+export interface DatosAlertas {
+  /** Nulo si el gimnasio aún no tiene una suscripción. */
+  estado: EstadoSuscripcion | null;
+  pruebaHasta: FechaISO | null;
+  vigenteHasta: FechaISO | null;
+  gimnasioActivo: boolean;
+  creadoEn: string;
+  uso: UsoGimnasio;
+  topeSocios: number | null;
+  hoy: FechaISO;
+}
+
+const plural = (n: number, uno: string, varios: string) => `${String(n)} ${n === 1 ? uno : varios}`;
+
+/** Alertas de un gimnasio, de la más grave a la menos grave. */
+export function alertasDeGimnasio(datos: DatosAlertas): Alerta[] {
+  const alertas: Alerta[] = [];
+  if (!datos.gimnasioActivo) return alertas;
+  const { estado, uso, hoy } = datos;
+
+  if (estado === null) {
+    alertas.push({
+      clave: 'sin_suscripcion',
+      gravedad: 'media',
+      mensaje: 'Aún no tiene un plan asignado.',
+    });
+  } else if (corresponderiaSuspender(datos.vigenteHasta, hoy, estado)) {
+    const atraso = diasDeAtraso(datos.vigenteHasta, hoy, estado);
+    alertas.push({
+      clave: 'suspender',
+      gravedad: 'alta',
+      mensaje: `Lleva ${plural(atraso, 'día', 'días')} sin pagar: corresponde revisar si se suspende.`,
+    });
+  } else if (estado === 'vencida') {
+    alertas.push({ clave: 'vencida', gravedad: 'alta', mensaje: 'Su mensualidad está vencida.' });
+  } else if (estado === 'por_vencer' && datos.vigenteHasta !== null) {
+    const dias = diferenciaEnDias(datos.vigenteHasta, hoy);
+    alertas.push({
+      clave: 'por_vencer',
+      gravedad: 'media',
+      mensaje:
+        dias === 0
+          ? 'Su mensualidad vence hoy.'
+          : `Su mensualidad vence en ${plural(dias, 'día', 'días')}.`,
+    });
+  } else if (estado === 'en_prueba' && datos.pruebaHasta !== null) {
+    const dias = diferenciaEnDias(datos.pruebaHasta, hoy);
+    if (dias <= DIAS_AVISO_PRUEBA) {
+      alertas.push({
+        clave: 'prueba_termina',
+        gravedad: 'media',
+        mensaje:
+          dias === 0
+            ? 'Su prueba termina hoy.'
+            : `Su prueba termina en ${plural(dias, 'día', 'días')}.`,
+      });
+    }
+  } else if (estado === 'sin_pago') {
+    alertas.push({
+      clave: 'sin_pago',
+      gravedad: 'media',
+      mensaje: 'No tiene un período pagado ni una prueba vigente.',
+    });
+  }
+
+  if (estado !== 'suspendida' && estado !== 'cancelada') {
+    const sinActividad = diasSinActividad(uso, hoy);
+    const gimnasioNuevo =
+      diferenciaEnDias(hoy, hoyEnChile(new Date(datos.creadoEn))) < DIAS_SIN_ACTIVIDAD;
+    if (!gimnasioNuevo && puestaEnMarcha(uso).filter((paso) => paso.cumplido).length < 3) {
+      alertas.push({
+        clave: 'sin_terminar',
+        gravedad: 'media',
+        mensaje: 'Aún no termina de configurar el sistema.',
+      });
+    } else if (!gimnasioNuevo && (sinActividad === null || sinActividad >= DIAS_SIN_ACTIVIDAD)) {
+      alertas.push({
+        clave: 'sin_actividad',
+        gravedad: 'media',
+        mensaje:
+          sinActividad === null
+            ? 'Nunca ha tenido actividad.'
+            : `Sin actividad hace ${plural(sinActividad, 'día', 'días')}.`,
+      });
+    }
+  }
+
+  if (
+    datos.topeSocios !== null &&
+    datos.topeSocios > 0 &&
+    (uso.sociosActivos * 100) / datos.topeSocios >= PORCENTAJE_CERCA_DEL_TOPE
+  ) {
+    alertas.push({
+      clave: 'cerca_del_tope',
+      gravedad: 'baja',
+      mensaje: `Tiene ${String(uso.sociosActivos)} de ${String(datos.topeSocios)} socios de su plan.`,
+    });
+  }
+
+  const orden: Record<GravedadAlerta, number> = { alta: 0, media: 1, baja: 2 };
+  return alertas.sort((a, b) => orden[a.gravedad] - orden[b.gravedad]);
+}
+
+/** Convierte una fecha de la base (medianoche UTC) o nula. */
+export function fechaOpcional(instante: Date | null): FechaISO | null {
+  return instante === null ? null : dateAFecha(instante);
+}

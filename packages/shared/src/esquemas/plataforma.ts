@@ -1,0 +1,218 @@
+import { z } from 'zod';
+import { ESTADOS_SUSCRIPCION } from '../suscripciones.js';
+import { esquemaFecha, esquemaPesos } from './campos.js';
+import { esquemaGimnasio } from './gestion.js';
+
+/**
+ * Esquemas de la plataforma comercial (diseño 2026-12-02): planes, suscripciones de los
+ * gimnasios y sus pagos por transferencia. Solo los usa el superadmin. Los de entrada son
+ * estrictos. Ninguna respuesta lleva datos personales de socios ni montos de los gimnasios:
+ * solo cantidades y lo que el gimnasio le paga a la plataforma.
+ */
+
+const texto = (minimo: number, maximo: number, campo: string) =>
+  z
+    .string()
+    .trim()
+    .min(minimo, { error: `${campo} es obligatorio.` })
+    .max(maximo, { error: `${campo} es demasiado largo.` });
+
+const id = z.uuid({ error: 'Identificador inválido.' });
+const textoOpcional = (maximo: number, campo: string) =>
+  z
+    .string()
+    .trim()
+    .max(maximo, { error: `${campo} es demasiado largo.` })
+    .transform((valor) => (valor === '' ? null : valor))
+    .nullable();
+
+export const MESES_MAXIMOS_POR_PAGO = 24;
+export const TOPE_SOCIOS_MAXIMO = 100_000;
+
+// --- Planes comerciales -----------------------------------------------------
+
+export const esquemaPlanComercial = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  precioMensual: z.number(),
+  /** Máximo de socios activos del plan. Hoy solo informa; no bloquea. */
+  topeSocios: z.number().nullable(),
+  activo: z.boolean(),
+  /** Gimnasios que lo tienen contratado. */
+  gimnasios: z.number(),
+});
+export type PlanComercial = z.infer<typeof esquemaPlanComercial>;
+
+export const esquemaCrearPlanComercial = z.strictObject({
+  nombre: texto(2, 60, 'El nombre'),
+  precioMensual: esquemaPesos.min(1, { error: 'El precio debe ser mayor que 0.' }),
+  topeSocios: z
+    .number({ error: 'Ingresa el tope de socios.' })
+    .int({ error: 'El tope debe ser un número entero.' })
+    .min(1, { error: 'El tope debe ser mayor que 0.' })
+    .max(TOPE_SOCIOS_MAXIMO, { error: 'El tope es demasiado grande.' })
+    .nullable(),
+});
+export type DatosCrearPlanComercial = z.infer<typeof esquemaCrearPlanComercial>;
+
+export const esquemaEditarPlanComercial = esquemaCrearPlanComercial.extend({
+  activo: z.boolean(),
+});
+export type DatosEditarPlanComercial = z.infer<typeof esquemaEditarPlanComercial>;
+
+// --- Suscripción de un gimnasio ---------------------------------------------
+
+export const esquemaDatosSuscripcion = z.strictObject({
+  planId: id,
+  /** Nulo = el precio del plan. Si es otro, hay que decir por qué (descuento, fundador, referido). */
+  precioMensual: esquemaPesos.nullable(),
+  motivoPrecio: textoOpcional(200, 'El motivo'),
+  pruebaHasta: esquemaFecha.nullable(),
+  referidoPorId: id.nullable(),
+  notas: textoOpcional(500, 'Las notas'),
+});
+export type DatosSuscripcion = z.infer<typeof esquemaDatosSuscripcion>;
+
+export const esquemaMotivo = z.strictObject({ motivo: texto(3, 300, 'El motivo') });
+export const esquemaSinCuerpo = z.strictObject({});
+
+export const esquemaSuscripcion = z.object({
+  plan: z.object({
+    id: z.string(),
+    nombre: z.string(),
+    precioMensual: z.number(),
+    topeSocios: z.number().nullable(),
+  }),
+  precioMensual: z.number(),
+  motivoPrecio: z.string().nullable(),
+  pruebaHasta: z.string().nullable(),
+  vigenteHasta: z.string().nullable(),
+  diaCobro: z.number().nullable(),
+  estado: z.enum(ESTADOS_SUSCRIPCION),
+  diasDeAtraso: z.number(),
+  corresponderiaSuspender: z.boolean(),
+  suspendidaEn: z.string().nullable(),
+  motivoSuspension: z.string().nullable(),
+  canceladaEn: z.string().nullable(),
+  motivoCancelacion: z.string().nullable(),
+  referidoPor: z.object({ id: z.string(), nombre: z.string() }).nullable(),
+  notas: z.string().nullable(),
+});
+export type Suscripcion = z.infer<typeof esquemaSuscripcion>;
+
+// --- Pagos de la suscripción ------------------------------------------------
+
+export const esquemaRegistrarPagoSuscripcion = z.strictObject({
+  meses: z
+    .number({ error: 'Ingresa cuántos meses cubre el pago.' })
+    .int({ error: 'Los meses deben ser un número entero.' })
+    .min(1, { error: 'Debe cubrir al menos 1 mes.' })
+    .max(MESES_MAXIMOS_POR_PAGO, {
+      error: `Un pago no puede cubrir más de ${String(MESES_MAXIMOS_POR_PAGO)} meses.`,
+    }),
+  /** Nulo = meses × el precio mensual acordado. */
+  monto: esquemaPesos.nullable(),
+  fechaPago: esquemaFecha,
+  referencia: textoOpcional(120, 'La referencia'),
+  documento: textoOpcional(60, 'El documento'),
+  claveEnvio: id.optional(),
+});
+export type DatosRegistrarPagoSuscripcion = z.infer<typeof esquemaRegistrarPagoSuscripcion>;
+
+export const esquemaPagoSuscripcion = z.object({
+  id: z.string(),
+  monto: z.number(),
+  meses: z.number(),
+  fechaPago: z.string(),
+  referencia: z.string().nullable(),
+  documento: z.string().nullable(),
+  vencimientoAnterior: z.string().nullable(),
+  vigenteHasta: z.string(),
+  anulado: z.boolean(),
+  motivoAnulacion: z.string().nullable(),
+  anuladoEn: z.string().nullable(),
+  creadoEn: z.string(),
+});
+export type PagoSuscripcion = z.infer<typeof esquemaPagoSuscripcion>;
+
+// --- Panel de la plataforma -------------------------------------------------
+
+export const esquemaUsoGimnasio = z.object({
+  sociosTotal: z.number(),
+  sociosActivos: z.number(),
+  alDia: z.number(),
+  porVencer: z.number(),
+  vencidos: z.number(),
+  morosos: z.number(),
+  congelados: z.number(),
+  planesActivos: z.number(),
+  conCorreo: z.number(),
+  pagos: z.number(),
+  ultimoPago: z.string().nullable(),
+  ultimaAsistencia: z.string().nullable(),
+  asistencias30d: z.number(),
+  adminUltimoLogin: z.string().nullable(),
+  adminCambioPassword: z.boolean(),
+  dispositivosActivos: z.number(),
+  cartelesActivos: z.number(),
+});
+
+export const esquemaAlerta = z.object({
+  clave: z.string(),
+  gravedad: z.enum(['alta', 'media', 'baja']),
+  mensaje: z.string(),
+});
+
+export const esquemaPasoPuestaEnMarcha = z.object({
+  clave: z.string(),
+  etiqueta: z.string(),
+  cumplido: z.boolean(),
+});
+
+export const esquemaFilaPlataforma = z.object({
+  gimnasio: esquemaGimnasio,
+  suscripcion: esquemaSuscripcion.nullable(),
+  uso: esquemaUsoGimnasio,
+  pasos: z.array(esquemaPasoPuestaEnMarcha),
+  diasSinActividad: z.number().nullable(),
+  alertas: z.array(esquemaAlerta),
+});
+export type FilaPlataforma = z.infer<typeof esquemaFilaPlataforma>;
+
+const esquemaMontoYCantidad = z.object({ cantidad: z.number(), monto: z.number() });
+
+export const esquemaResumenPlataforma = z.object({
+  hoy: z.string(),
+  totales: z.object({
+    gimnasiosActivos: z.number(),
+    gimnasiosTotal: z.number(),
+    /** Socios activos en todos los gimnasios activos. Una cantidad, no datos de personas. */
+    sociosActivos: z.number(),
+    /** Lo que pagan por mes los gimnasios que están pagando (activa, por vencer o vencida). */
+    recurrenteMensual: z.number(),
+    /** Mensualidades que vencen entre hoy y fin de mes. */
+    porCobrarEsteMes: esquemaMontoYCantidad,
+    /** Mensualidades ya vencidas que siguen sin pagarse. */
+    atrasadas: esquemaMontoYCantidad,
+    enPrueba: z.number(),
+    sinPago: z.number(),
+    suspendidos: z.number(),
+    requierenAtencion: z.number(),
+  }),
+  planes: z.array(esquemaPlanComercial),
+  filas: z.array(esquemaFilaPlataforma),
+});
+export type ResumenPlataforma = z.infer<typeof esquemaResumenPlataforma>;
+
+export const esquemaDetalleGimnasioPlataforma = z.object({
+  fila: esquemaFilaPlataforma,
+  administrador: z.object({
+    nombre: z.string(),
+    email: z.string(),
+    ultimoLogin: z.string().nullable(),
+  }),
+  pagos: z.array(esquemaPagoSuscripcion),
+  /** Gimnasios que este recomendó. */
+  referidos: z.array(z.object({ id: z.string(), nombre: z.string() })),
+});
+export type DetalleGimnasioPlataforma = z.infer<typeof esquemaDetalleGimnasioPlataforma>;

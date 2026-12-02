@@ -4,6 +4,7 @@ import { PERMISOS, tienePermiso, type Permiso, type Rol } from './permisos.js';
 /** Tabla de CLAUDE.md, sección 7, para los roles de un gimnasio (admin y staff). */
 const TABLA: Record<Permiso, { admin: boolean; staff: boolean }> = {
   'gimnasios.gestionar': { admin: false, staff: false },
+  'plataforma.gestionar': { admin: false, staff: false },
   'usuarios.gestionar': { admin: true, staff: false },
   'socios.gestionar': { admin: true, staff: true },
   'planes.ver': { admin: true, staff: true },
