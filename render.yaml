@@ -158,9 +158,9 @@ services:
       - key: WHATSAPP_MODO
         value: apagado
       # Se copian a mano del panel de la API, con los mismos valores (Render no los comparte).
+      # CORREO_SOLO_A no va: con ella, los avisos de los demás socios quedan omitidos y no se
+      # vuelven a crear en ese ciclo (README → Encender los avisos en Render).
       - key: CORREO_MODO
         sync: false
       - key: RESEND_API_KEY
-        sync: false
-      - key: CORREO_SOLO_A
         sync: false

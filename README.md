@@ -303,7 +303,7 @@ Se ejecuta una vez y termina (código 1 si hubo fallas internas). Solo envía en
 - Mismo repositorio, región y `buildCommand` que `corexa-api`.
 - Horario: `0 11-15 * * *` (cada hora de 11:00 a 15:00 UTC; cubre el horario de verano y el de invierno de Chile).
 - Comando: `cd apps/api && NODE_ENV=production node dist/jobs/recordatorios.js`. `NODE_ENV` va en el comando para que la instalación conserve las dependencias de desarrollo que usa el build.
-- Las mismas variables que `corexa-api`, con los mismos valores: `DATABASE_MIGRATION_URL`, `DATABASE_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS`, `APP_URL`, `CORREO_MODO`, `CORREO_REMITENTE`, `RESEND_API_KEY`, `CORREO_SOLO_A` y `WHATSAPP_MODO` (y las de WhatsApp cuando existan). Las que generó Render se copian del servicio, no se generan de nuevo.
+- Las mismas variables que `corexa-api`, con los mismos valores: `DATABASE_MIGRATION_URL`, `DATABASE_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS`, `APP_URL`, `CORREO_MODO`, `CORREO_REMITENTE`, `RESEND_API_KEY` y `WHATSAPP_MODO` (y las de WhatsApp cuando existan). Las que generó Render se copian del servicio, no se generan de nuevo.
 - La tarea no prepara roles ni migra: la API debe haber arrancado antes con la misma versión.
 
 ### Encender los avisos en Render
@@ -315,14 +315,21 @@ hace en este orden:
 1. **Acordarlo con el dueño del gimnasio.** El primer día salen los avisos que correspondan a todos
    los socios que autorizaron correo (por vencer, vencidos y morosos). Los que ya vencieron hace mucho
    solo reciben el aviso de morosidad.
-2. **Probar con un gimnasio de prueba o con `CORREO_SOLO_A`.** Con esa variable en `corexa-api` el
-   correo solo llega a esa dirección. Ejecutar la tarea una vez con "Trigger run" y revisar el
-   resultado en los registros del job (`job_iniciado`, cantidades, `terminado`).
-3. **Copiar a mano al Cron Job** `CORREO_MODO`, `RESEND_API_KEY` y `CORREO_SOLO_A` desde `corexa-api`
-   (Render no comparte variables entre servicios). El job no corre mientras `CORREO_MODO` no sea
-   `real`: en modo `fake` registraría los avisos como enviados **sin enviarlos** y gastaría los
-   límites del ciclo.
-4. **Quitar `CORREO_SOLO_A`** de `corexa-api` y del job solo cuando la prueba salió bien.
+2. **Copiar a mano al Cron Job** `CORREO_MODO` y `RESEND_API_KEY` desde `corexa-api` (Render no
+   comparte variables entre servicios). El job no corre mientras `CORREO_MODO` no sea `real`: en
+   modo `fake` registraría los avisos como enviados **sin enviarlos** y gastaría los límites del
+   ciclo. `CORREO_SOLO_A` se deja **sin definir** en el job (ver el aviso más abajo).
+3. **Probar la conexión fuera de la ventana de envío**, después de las 21:00 de Chile: en Render →
+   `corexa-recordatorios` → "Trigger run". Fuera de la ventana el job no genera ni envía nada: solo
+   registra `ventana_cerrada` y termina. Sirve para comprobar que compila, que lee su configuración
+   y que llega a la base. Los registros deben mostrar `job_iniciado` y `terminado` sin errores.
+4. **Dejar que corra solo.** La primera ejecución dentro de la ventana (a partir de las 09:00 de
+   Chile) envía los avisos de ese día. Revisar sus registros y la lista de envíos de Resend.
+
+**No ensayar con socios reales usando `CORREO_SOLO_A`.** Con esa variable, el aviso de cada socio que
+no esté en la lista se marca `omitido` ("fuera de la lista de prueba"). El aviso por vencer y el de
+vencido son uno por ciclo y **no se vuelven a crear**, así que esos socios no los recibirían (los de
+morosidad sí, siete días después). Para ensayar el envío de verdad, usar un gimnasio de prueba.
 
 Las claves nunca van al repositorio, a un chat ni a un log. Si se agota el cupo diario de Resend, la
 tarea se detiene y los pendientes salen en la siguiente ejecución con cupo.
