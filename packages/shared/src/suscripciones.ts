@@ -234,101 +234,99 @@ export interface DatosAlertas {
 
 const plural = (n: number, uno: string, varios: string) => `${String(n)} ${n === 1 ? uno : varios}`;
 
+const alerta = (clave: Alerta['clave'], gravedad: GravedadAlerta, mensaje: string): Alerta => ({
+  clave,
+  gravedad,
+  mensaje,
+});
+
+/** "hoy" o "en 3 días", para un plazo que se acerca. */
+const dentroDe = (dias: number): string =>
+  dias === 0 ? 'hoy' : `en ${plural(dias, 'día', 'días')}`;
+
+function alertaDeAvisoPago(datos: DatosAlertas): Alerta | null {
+  const aviso = datos.avisoPago;
+  if (aviso === undefined || aviso === null) return null;
+  const monto = formatearPesos(aviso.monto);
+  return alerta(
+    'aviso_pago',
+    'alta',
+    `Avisó que transfirió ${monto} el ${formatearFecha(aviso.fechaPago)}: falta confirmarlo.`,
+  );
+}
+
+/** La alerta que corresponde al estado de la suscripción: a lo más una. */
+function alertaDeEstado(datos: DatosAlertas): Alerta | null {
+  const { estado, hoy, vigenteHasta, pruebaHasta } = datos;
+  if (estado === null) return alerta('sin_suscripcion', 'media', 'Aún no tiene un plan asignado.');
+  if (corresponderiaSuspender(vigenteHasta, hoy, estado)) {
+    const atraso = plural(diasDeAtraso(vigenteHasta, hoy, estado), 'día', 'días');
+    return alerta(
+      'suspender',
+      'alta',
+      `Lleva ${atraso} sin pagar: corresponde revisar si se suspende.`,
+    );
+  }
+  if (estado === 'vencida') return alerta('vencida', 'alta', 'Su mensualidad está vencida.');
+  if (estado === 'sin_pago') {
+    return alerta('sin_pago', 'media', 'No tiene un período pagado ni una prueba vigente.');
+  }
+  if (estado === 'por_vencer' && vigenteHasta !== null) {
+    const dias = diferenciaEnDias(vigenteHasta, hoy);
+    return alerta('por_vencer', 'media', `Su mensualidad vence ${dentroDe(dias)}.`);
+  }
+  if (estado === 'en_prueba' && pruebaHasta !== null) {
+    const dias = diferenciaEnDias(pruebaHasta, hoy);
+    return dias <= DIAS_AVISO_PRUEBA
+      ? alerta('prueba_termina', 'media', `Su prueba termina ${dentroDe(dias)}.`)
+      : null;
+  }
+  return null;
+}
+
+/** Un gimnasio con la suscripción cerrada, o recién creado, no se juzga por su actividad. */
+function alertaDeActividad(datos: DatosAlertas): Alerta | null {
+  const { estado, uso, hoy } = datos;
+  if (estado === 'suspendida' || estado === 'cancelada') return null;
+  if (diferenciaEnDias(hoy, hoyEnChile(new Date(datos.creadoEn))) < DIAS_SIN_ACTIVIDAD) return null;
+  if (puestaEnMarcha(uso).filter((paso) => paso.cumplido).length < 3) {
+    return alerta('sin_terminar', 'media', 'Aún no termina de configurar el sistema.');
+  }
+  const dias = diasSinActividad(uso, hoy);
+  if (dias !== null && dias < DIAS_SIN_ACTIVIDAD) return null;
+  return alerta(
+    'sin_actividad',
+    'media',
+    dias === null
+      ? 'Nunca ha tenido actividad.'
+      : `Sin actividad hace ${plural(dias, 'día', 'días')}.`,
+  );
+}
+
+function alertaDeTope(datos: DatosAlertas): Alerta | null {
+  const { topeSocios, uso } = datos;
+  if (topeSocios === null || topeSocios <= 0) return null;
+  if ((uso.sociosActivos * 100) / topeSocios < PORCENTAJE_CERCA_DEL_TOPE) return null;
+  return alerta(
+    'cerca_del_tope',
+    'baja',
+    `Tiene ${String(uso.sociosActivos)} de ${String(topeSocios)} socios de su plan.`,
+  );
+}
+
+const ORDEN_GRAVEDAD: Record<GravedadAlerta, number> = { alta: 0, media: 1, baja: 2 };
+
 /** Alertas de un gimnasio, de la más grave a la menos grave. */
 export function alertasDeGimnasio(datos: DatosAlertas): Alerta[] {
-  const alertas: Alerta[] = [];
-  if (!datos.gimnasioActivo) return alertas;
-  const { estado, uso, hoy } = datos;
-
-  if (datos.avisoPago !== undefined && datos.avisoPago !== null) {
-    alertas.push({
-      clave: 'aviso_pago',
-      gravedad: 'alta',
-      mensaje: `Avisó que transfirió ${formatearPesos(datos.avisoPago.monto)} el ${formatearFecha(datos.avisoPago.fechaPago)}: falta confirmarlo.`,
-    });
-  }
-
-  if (estado === null) {
-    alertas.push({
-      clave: 'sin_suscripcion',
-      gravedad: 'media',
-      mensaje: 'Aún no tiene un plan asignado.',
-    });
-  } else if (corresponderiaSuspender(datos.vigenteHasta, hoy, estado)) {
-    const atraso = diasDeAtraso(datos.vigenteHasta, hoy, estado);
-    alertas.push({
-      clave: 'suspender',
-      gravedad: 'alta',
-      mensaje: `Lleva ${plural(atraso, 'día', 'días')} sin pagar: corresponde revisar si se suspende.`,
-    });
-  } else if (estado === 'vencida') {
-    alertas.push({ clave: 'vencida', gravedad: 'alta', mensaje: 'Su mensualidad está vencida.' });
-  } else if (estado === 'por_vencer' && datos.vigenteHasta !== null) {
-    const dias = diferenciaEnDias(datos.vigenteHasta, hoy);
-    alertas.push({
-      clave: 'por_vencer',
-      gravedad: 'media',
-      mensaje:
-        dias === 0
-          ? 'Su mensualidad vence hoy.'
-          : `Su mensualidad vence en ${plural(dias, 'día', 'días')}.`,
-    });
-  } else if (estado === 'en_prueba' && datos.pruebaHasta !== null) {
-    const dias = diferenciaEnDias(datos.pruebaHasta, hoy);
-    if (dias <= DIAS_AVISO_PRUEBA) {
-      alertas.push({
-        clave: 'prueba_termina',
-        gravedad: 'media',
-        mensaje:
-          dias === 0
-            ? 'Su prueba termina hoy.'
-            : `Su prueba termina en ${plural(dias, 'día', 'días')}.`,
-      });
-    }
-  } else if (estado === 'sin_pago') {
-    alertas.push({
-      clave: 'sin_pago',
-      gravedad: 'media',
-      mensaje: 'No tiene un período pagado ni una prueba vigente.',
-    });
-  }
-
-  if (estado !== 'suspendida' && estado !== 'cancelada') {
-    const sinActividad = diasSinActividad(uso, hoy);
-    const gimnasioNuevo =
-      diferenciaEnDias(hoy, hoyEnChile(new Date(datos.creadoEn))) < DIAS_SIN_ACTIVIDAD;
-    if (!gimnasioNuevo && puestaEnMarcha(uso).filter((paso) => paso.cumplido).length < 3) {
-      alertas.push({
-        clave: 'sin_terminar',
-        gravedad: 'media',
-        mensaje: 'Aún no termina de configurar el sistema.',
-      });
-    } else if (!gimnasioNuevo && (sinActividad === null || sinActividad >= DIAS_SIN_ACTIVIDAD)) {
-      alertas.push({
-        clave: 'sin_actividad',
-        gravedad: 'media',
-        mensaje:
-          sinActividad === null
-            ? 'Nunca ha tenido actividad.'
-            : `Sin actividad hace ${plural(sinActividad, 'día', 'días')}.`,
-      });
-    }
-  }
-
-  if (
-    datos.topeSocios !== null &&
-    datos.topeSocios > 0 &&
-    (uso.sociosActivos * 100) / datos.topeSocios >= PORCENTAJE_CERCA_DEL_TOPE
-  ) {
-    alertas.push({
-      clave: 'cerca_del_tope',
-      gravedad: 'baja',
-      mensaje: `Tiene ${String(uso.sociosActivos)} de ${String(datos.topeSocios)} socios de su plan.`,
-    });
-  }
-
-  const orden: Record<GravedadAlerta, number> = { alta: 0, media: 1, baja: 2 };
-  return alertas.sort((a, b) => orden[a.gravedad] - orden[b.gravedad]);
+  if (!datos.gimnasioActivo) return [];
+  return [
+    alertaDeAvisoPago(datos),
+    alertaDeEstado(datos),
+    alertaDeActividad(datos),
+    alertaDeTope(datos),
+  ]
+    .filter((a): a is Alerta => a !== null)
+    .sort((a, b) => ORDEN_GRAVEDAD[a.gravedad] - ORDEN_GRAVEDAD[b.gravedad]);
 }
 
 /** Convierte una fecha de la base (medianoche UTC) o nula. */

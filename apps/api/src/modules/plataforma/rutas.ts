@@ -15,7 +15,6 @@ import {
   esquemaResumenPlataforma,
   esquemaSinCuerpo,
   esquemaSuscripcion,
-  fechaADate,
   fechaOpcional,
   hoyEnChile,
   type PlanComercial,
@@ -28,7 +27,7 @@ import {
   type ClienteBD,
   type ClienteTx,
 } from '../../lib/db/index.js';
-import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
+import { conflicto, noEncontrado } from '../../lib/errores.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
@@ -41,6 +40,7 @@ import {
   leerSuscripcion,
   sinSuscripcion,
 } from './comun.js';
+import { guardarSuscripcion } from './guardar-suscripcion.js';
 import { registrarPagoSuscripcion } from './pagos.js';
 import {
   aAvisoPendiente,
@@ -321,82 +321,8 @@ export function rutasPlataforma(prisma: ClienteBD) {
         const identidad = identidadDe(request);
         const { id } = request.params;
         const datos = request.body;
-        const suscripcion = await enContexto(
-          prisma,
-          contextoSuperadmin(identidad, id),
-          async (tx) => {
-            if ((await tx.gimnasio.findUnique({ where: { id } })) === null) {
-              throw gimnasioNoEncontrado();
-            }
-            await bloquear(tx, id);
-            const actual = await leerSuscripcion(tx, id);
-            const plan = await tx.planComercial.findUnique({ where: { id: datos.planId } });
-            if (plan === null) throw noEncontrado('No encontramos ese plan.');
-            if (!plan.activo && actual?.planId !== plan.id) {
-              throw errorDeValidacion([{ campo: 'planId', mensaje: 'Ese plan está desactivado.' }]);
-            }
-            const precio = datos.precioMensual ?? plan.precioMensual;
-            const conDescuento = precio !== plan.precioMensual;
-            if (conDescuento && datos.motivoPrecio === null) {
-              throw errorDeValidacion([
-                {
-                  campo: 'motivoPrecio',
-                  mensaje: 'Indica por qué este gimnasio paga un precio distinto al del plan.',
-                },
-              ]);
-            }
-            if (datos.referidoPorId !== null) {
-              if (datos.referidoPorId === id) {
-                throw errorDeValidacion([
-                  {
-                    campo: 'referidoPorId',
-                    mensaje: 'Un gimnasio no puede recomendarse a sí mismo.',
-                  },
-                ]);
-              }
-              if ((await tx.gimnasio.findUnique({ where: { id: datos.referidoPorId } })) === null) {
-                throw errorDeValidacion([
-                  { campo: 'referidoPorId', mensaje: 'No encontramos ese gimnasio.' },
-                ]);
-              }
-            }
-            if (actual?.canceladaEn) {
-              throw conflicto('La suscripción está cancelada. Reactívala antes de cambiarla.');
-            }
-            const campos = {
-              planId: plan.id,
-              precioMensual: precio,
-              motivoPrecio: conDescuento ? datos.motivoPrecio : null,
-              pruebaHasta: datos.pruebaHasta === null ? null : fechaADate(datos.pruebaHasta),
-              referidoPorId: datos.referidoPorId,
-              notas: datos.notas,
-            };
-            if (actual === null) {
-              await tx.suscripcion.create({ data: { gimnasioId: id, ...campos } });
-            } else {
-              await tx.suscripcion.update({ where: { gimnasioId: id }, data: campos });
-            }
-            await registrarAuditoria(tx, {
-              gimnasioId: id,
-              usuarioId: identidad.usuarioId,
-              accion: ACCIONES_AUDITORIA.SUSCRIPCION_EDITAR,
-              entidad: 'suscripcion',
-              entidadId: id,
-              datos: {
-                plan: { antes: actual?.plan.nombre ?? null, despues: plan.nombre },
-                precioMensual: { antes: actual?.precioMensual ?? null, despues: precio },
-                pruebaHasta: {
-                  antes: fechaOpcional(actual?.pruebaHasta ?? null),
-                  despues: datos.pruebaHasta,
-                },
-                referidoPorId: {
-                  antes: actual?.referidoPorId ?? null,
-                  despues: datos.referidoPorId,
-                },
-              },
-            });
-            return leerSuscripcion(tx, id);
-          },
+        const suscripcion = await enContexto(prisma, contextoSuperadmin(identidad, id), (tx) =>
+          guardarSuscripcion(tx, { gimnasioId: id, usuarioId: identidad.usuarioId, datos }),
         );
         if (suscripcion === null) throw sinSuscripcion();
         return { suscripcion: aSuscripcion(suscripcion, hoyEnChile()) };

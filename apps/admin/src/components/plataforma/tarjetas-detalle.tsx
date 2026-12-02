@@ -56,13 +56,10 @@ export function TarjetaSuscripcion({
         <EtiquetaSuscripcion estado={suscripcion.estado} />
       </TituloPanel>
       {suscripcion.corresponderiaSuspender && (
-        <p
-          role="status"
-          className="mt-3 rounded-control bg-estado-vencido-fondo px-3 py-2 text-sm font-medium text-estado-vencido"
-        >
+        <output className="mt-3 block rounded-control bg-estado-vencido-fondo px-3 py-2 text-sm font-medium text-estado-vencido">
           Lleva {plural(suscripcion.diasDeAtraso, 'día', 'días')} sin pagar. Corresponde revisar si
           se suspende; el sistema no lo hace solo.
-        </p>
+        </output>
       )}
       <dl className="mt-4 grid gap-4 sm:grid-cols-2">
         <Dato titulo="Plan">{suscripcion.plan.nombre}</Dato>

@@ -59,13 +59,10 @@ export default function PaginaMiSuscripcion() {
       {datos !== null && !cargando && suscripcion !== null && hoy !== undefined && (
         <div className="flex flex-col gap-4">
           {pendiente !== undefined && (
-            <p
-              role="status"
-              className="rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo"
-            >
+            <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
               Avisaste el {formatearFecha(pendiente.fechaPago as FechaISO)} que transferiste{' '}
               {formatearPesos(pendiente.monto)}. Estamos confirmando tu pago.
-            </p>
+            </output>
           )}
           {rechazado !== undefined && (
             <p
