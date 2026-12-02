@@ -9,6 +9,7 @@ import {
   formatearPesos,
   hoyEnChile,
   parsearFechaISO,
+  type AvisoPagoPendiente,
   type PagoSuscripcion,
   type Suscripcion,
 } from '@corexa/shared';
@@ -26,6 +27,8 @@ interface Props {
   abierto: boolean;
   gimnasio: { id: string; nombre: string };
   suscripcion: Suscripcion;
+  /** Si viene, el pago confirma este aviso de transferencia y parte con sus datos. */
+  aviso?: AvisoPagoPendiente | null;
   alCerrar: () => void;
   alRegistrar: (pago: PagoSuscripcion) => void;
 }
@@ -36,14 +39,15 @@ const respuesta = z.object({ pago: esquemaPagoSuscripcion, suscripcion: esquemaS
 function Formulario({
   gimnasio,
   suscripcion,
+  aviso = null,
   alCerrar,
   alRegistrar,
 }: Readonly<Omit<Props, 'abierto'>>) {
   const hoy = hoyEnChile();
-  const [meses, setMeses] = useState('1');
-  const [monto, setMonto] = useState('');
-  const [fecha, setFecha] = useState<string>(hoy);
-  const [referencia, setReferencia] = useState('');
+  const [meses, setMeses] = useState(String(aviso?.meses ?? 1));
+  const [monto, setMonto] = useState(aviso === null ? '' : String(aviso.monto));
+  const [fecha, setFecha] = useState<string>(aviso?.fechaPago ?? hoy);
+  const [referencia, setReferencia] = useState(aviso?.referencia ?? '');
   const [documento, setDocumento] = useState('');
   // Una clave por formulario: si se reenvía tras un corte, no se registra dos veces.
   const [claveEnvio] = useState(() => crypto.randomUUID());
@@ -87,11 +91,15 @@ function Formulario({
     setErrores({});
     setGuardando(true);
     try {
-      const registrado = await pedir(`/v1/plataforma/gimnasios/${gimnasio.id}/suscripcion/pagos`, {
-        metodo: 'POST',
-        cuerpo: resultado.datos,
-        esquema: respuesta,
-      });
+      const base = `/v1/plataforma/gimnasios/${gimnasio.id}/suscripcion`;
+      const registrado = await pedir(
+        aviso === null ? `${base}/pagos` : `${base}/avisos/${aviso.id}/confirmar`,
+        {
+          metodo: 'POST',
+          cuerpo: resultado.datos,
+          esquema: respuesta,
+        },
+      );
       alRegistrar(registrado.pago);
     } catch (error_) {
       const { campos, general: mensaje } = erroresDeApi(error_);
@@ -172,7 +180,7 @@ function Formulario({
           Cancelar
         </Boton>
         <Boton type="submit" cargando={guardando}>
-          Registrar pago
+          {aviso === null ? 'Registrar pago' : 'Confirmar y registrar pago'}
         </Boton>
       </div>
     </form>
@@ -184,7 +192,11 @@ export function DialogoPago({ abierto, alCerrar, ...resto }: Readonly<Props>) {
   return (
     <Dialogo
       abierto={abierto}
-      titulo={`Registrar pago de ${resto.gimnasio.nombre}`}
+      titulo={
+        (resto.aviso ?? null) === null
+          ? `Registrar pago de ${resto.gimnasio.nombre}`
+          : `Confirmar el pago de ${resto.gimnasio.nombre}`
+      }
       alCerrar={alCerrar}
     >
       {abierto && <Formulario alCerrar={alCerrar} {...resto} />}

@@ -5,6 +5,7 @@ import {
   esquemaGimnasio,
   esquemaPlanComercial,
   formatearFecha,
+  formatearPesos,
   hoyEnChile,
   type FechaISO,
   type PagoSuscripcion,
@@ -21,7 +22,7 @@ import { DialogoMotivo } from '@/components/plataforma/dialogo-motivo';
 import { DialogoPago } from '@/components/plataforma/dialogo-pago';
 import { DialogoSuscripcion } from '@/components/plataforma/dialogo-suscripcion';
 import { EtiquetaSuscripcion } from '@/components/plataforma/etiqueta-suscripcion';
-import { haceCuantoInstante } from '@/components/plataforma/formato';
+import { haceCuantoInstante, plural } from '@/components/plataforma/formato';
 import { ListaPuestaEnMarcha } from '@/components/plataforma/puesta-en-marcha';
 import {
   TarjetaPagos,
@@ -46,6 +47,8 @@ type Abierto =
   | 'cancelar'
   | 'reactivar'
   | 'anular'
+  | 'confirmar-aviso'
+  | 'rechazar-aviso'
   | 'acceso'
   | 'eliminar';
 
@@ -98,7 +101,9 @@ export default function PaginaDetalleGimnasio() {
   }
 
   const { administrador, pagos, referidos } = detalle.datos;
-  const { gimnasio, suscripcion, uso, alertas, pasos } = detalle.datos.fila;
+  const { gimnasio, suscripcion, uso, pasos, aviso } = detalle.datos.fila;
+  // El aviso de transferencia ya tiene su propia tarjeta con los botones: no se repite aquí.
+  const alertas = detalle.datos.fila.alertas.filter((alerta) => alerta.clave !== 'aviso_pago');
   const hoy: FechaISO = hoyEnChile();
   const cerrar = () => {
     setAbierto(null);
@@ -218,6 +223,38 @@ export default function PaginaDetalleGimnasio() {
 
       <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
         <div className="flex flex-col gap-4 lg:col-span-2">
+          {aviso !== null && (
+            <Tarjeta className="border-brand-primary bg-brand-tinte">
+              <TituloPanel titulo="Avisó que transfirió" />
+              <p className="cifras mt-2 text-lg font-bold text-text-titulo">
+                {formatearPesos(aviso.monto)} · {plural(aviso.meses, 'mes', 'meses')}
+              </p>
+              <p className="text-sm text-text-strong">
+                Transferencia del {formatearFecha(aviso.fechaPago as FechaISO)}
+                {aviso.referencia === null ? '' : ` · operación ${aviso.referencia}`}
+              </p>
+              <p className="mt-1 text-sm text-text-muted">
+                Revisa tu banco: el pago se registra cuando lo confirmas.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Boton
+                  onClick={() => {
+                    setAbierto('confirmar-aviso');
+                  }}
+                >
+                  Confirmar y registrar pago
+                </Boton>
+                <Boton
+                  variante="secundario"
+                  onClick={() => {
+                    setAbierto('rechazar-aviso');
+                  }}
+                >
+                  Rechazar
+                </Boton>
+              </div>
+            </Tarjeta>
+          )}
           <TarjetaSuscripcion
             suscripcion={suscripcion}
             hoy={hoy}
@@ -341,6 +378,37 @@ export default function PaginaDetalleGimnasio() {
           }}
         />
       )}
+      {suscripcion !== null && aviso !== null && (
+        <DialogoPago
+          abierto={abierto === 'confirmar-aviso'}
+          gimnasio={gimnasio}
+          suscripcion={suscripcion}
+          aviso={aviso}
+          alCerrar={cerrar}
+          alRegistrar={() => {
+            avisar('El pago quedó confirmado y registrado.');
+            cerrar();
+            detalle.recargar();
+          }}
+        />
+      )}
+      <DialogoMotivo
+        abierto={abierto === 'rechazar-aviso'}
+        titulo="¿Rechazar este aviso?"
+        descripcion="No se registra ningún pago. El gimnasio verá tu motivo y podrá avisar de nuevo."
+        textoBoton="Rechazar"
+        alCerrar={cerrar}
+        alConfirmar={async (motivo) => {
+          if (aviso === null) return;
+          await pedir(`/v1/plataforma/gimnasios/${id}/suscripcion/avisos/${aviso.id}/rechazar`, {
+            metodo: 'POST',
+            cuerpo: { motivo },
+          });
+          avisar('El aviso quedó rechazado.');
+          cerrar();
+          detalle.recargar();
+        }}
+      />
       <DialogoMotivo
         abierto={abierto === 'suspender'}
         titulo="¿Suspender este gimnasio?"

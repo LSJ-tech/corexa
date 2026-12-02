@@ -1,20 +1,20 @@
 import {
   ACCIONES_AUDITORIA,
   dateAFecha,
+  esquemaAjustesPlataforma,
   esquemaCrearPlanComercial,
   esquemaDatosSuscripcion,
   esquemaDetalleGimnasioPlataforma,
+  esquemaEditarAjustes,
   esquemaEditarPlanComercial,
   esquemaMotivo,
   esquemaPagoSuscripcion,
   esquemaParamId,
-  esquemaPesos,
   esquemaPlanComercial,
   esquemaRegistrarPagoSuscripcion,
   esquemaResumenPlataforma,
   esquemaSinCuerpo,
   esquemaSuscripcion,
-  extenderSuscripcion,
   fechaADate,
   fechaOpcional,
   hoyEnChile,
@@ -35,6 +35,15 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { aGimnasio, contextoSuperadmin } from '../gimnasios/rutas.js';
 import {
+  bloquear,
+  exigirSuscripcion,
+  gimnasioNoEncontrado,
+  leerSuscripcion,
+  sinSuscripcion,
+} from './comun.js';
+import { registrarPagoSuscripcion } from './pagos.js';
+import {
+  aAvisoPendiente,
   aPagoSuscripcion,
   aSuscripcion,
   calcularTotales,
@@ -53,14 +62,13 @@ import {
  */
 
 const paramsPago = z.strictObject({ id: z.uuid(), pagoId: z.uuid() });
+const paramsAviso = z.strictObject({ id: z.uuid(), avisoId: z.uuid() });
+const CLAVE_DATOS_TRANSFERENCIA = 'datos_transferencia';
 const respuestaSuscripcion = z.object({ suscripcion: esquemaSuscripcion });
 const respuestaPago = z.object({
   pago: esquemaPagoSuscripcion,
   suscripcion: esquemaSuscripcion,
 });
-
-const gimnasioNoEncontrado = () => noEncontrado('No encontramos ese gimnasio.');
-const sinSuscripcion = () => noEncontrado('Este gimnasio todavía no tiene una suscripción.');
 
 function aPlan(fila: {
   id: string;
@@ -74,27 +82,15 @@ function aPlan(fila: {
   return { ...resto, gimnasios: _count.suscripciones };
 }
 
-function leerSuscripcion(tx: ClienteTx, gimnasioId: string) {
-  return tx.suscripcion.findUnique({ where: { gimnasioId }, include: INCLUIR_SUSCRIPCION });
-}
-
-/** Bloquea la suscripción: dos pagos o cambios a la vez no pueden pisarse. */
-async function bloquear(tx: ClienteTx, gimnasioId: string): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM suscripciones WHERE gimnasio_id = ${gimnasioId}::uuid FOR UPDATE`;
-}
-
-async function exigirSuscripcion(tx: ClienteTx, gimnasioId: string) {
-  await bloquear(tx, gimnasioId);
-  const suscripcion = await leerSuscripcion(tx, gimnasioId);
-  if (suscripcion === null) throw sinSuscripcion();
-  return suscripcion;
-}
-
 /** Cierra el acceso del gimnasio y sus sesiones: es lo que hace efectiva una suspensión. */
 async function cerrarAcceso(tx: ClienteTx, gimnasioId: string): Promise<void> {
   await tx.gimnasio.update({ where: { id: gimnasioId }, data: { activo: false } });
   await tx.$queryRaw`SELECT revocar_sesiones_del_gimnasio('desactivacion'::motivo_revocacion)`;
 }
+
+type FilaAviso = Parameters<typeof aAvisoPendiente>[0];
+const aAvisoPendienteOpcional = (fila: FilaAviso | undefined) =>
+  fila === undefined ? null : aAvisoPendiente(fila);
 
 export function rutasPlataforma(prisma: ClienteBD) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -225,8 +221,10 @@ export function rutasPlataforma(prisma: ClienteBD) {
               include: { _count: { select: { suscripciones: true } } },
             }),
             uso: await usoDeLosGimnasios(tx),
+            avisos: await tx.avisoPagoSuscripcion.findMany({ where: { estado: 'pendiente' } }),
           }),
         );
+        const avisoDe = new Map(datos.avisos.map((a) => [a.gimnasioId, a] as const));
         const porGimnasio = new Map(datos.suscripciones.map((s) => [s.gimnasioId, s] as const));
         const filas = ordenarFilas(
           datos.gimnasios.map((gimnasio) =>
@@ -235,6 +233,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
               porGimnasio.get(gimnasio.id) ?? null,
               datos.uso.get(gimnasio.id) ?? USO_VACIO,
               hoy,
+              aAvisoPendienteOpcional(avisoDe.get(gimnasio.id)),
             ),
           ),
         );
@@ -268,6 +267,9 @@ export function rutasPlataforma(prisma: ClienteBD) {
               gimnasio,
               suscripcion: await leerSuscripcion(tx, id),
               uso: await usoDeLosGimnasios(tx),
+              aviso: await tx.avisoPagoSuscripcion.findFirst({
+                where: { gimnasioId: id, estado: 'pendiente' },
+              }),
               admin: await tx.usuario.findFirst({
                 where: { gimnasioId: id, rol: 'admin', soporteDeId: null },
                 orderBy: { id: 'asc' },
@@ -290,6 +292,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
             datos.suscripcion,
             datos.uso.get(id) ?? USO_VACIO,
             hoy,
+            aAvisoPendienteOpcional(datos.aviso ?? undefined),
           ),
           administrador: {
             nombre: datos.admin?.nombre ?? '',
@@ -413,85 +416,17 @@ export function rutasPlataforma(prisma: ClienteBD) {
       async (request, reply) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        const datos = request.body;
-        const hoy = hoyEnChile();
-        if (datos.fechaPago > hoy) {
-          throw errorDeValidacion([
-            { campo: 'fechaPago', mensaje: 'La fecha del pago no puede ser futura.' },
-          ]);
-        }
-        const resultado = await enContexto(
-          prisma,
-          contextoSuperadmin(identidad, id),
-          async (tx) => {
-            const suscripcion = await exigirSuscripcion(tx, id);
-            if (suscripcion.canceladaEn !== null) {
-              throw conflicto(
-                'La suscripción está cancelada. Reactívala antes de registrar pagos.',
-              );
-            }
-            if (datos.claveEnvio !== undefined) {
-              const repetido = await tx.pagoSuscripcion.findUnique({
-                where: { gimnasioId_claveEnvio: { gimnasioId: id, claveEnvio: datos.claveEnvio } },
-              });
-              if (repetido !== null) return { pago: repetido, suscripcion, repetido: true };
-            }
-            const monto = datos.monto ?? datos.meses * suscripcion.precioMensual;
-            if (!esquemaPesos.safeParse(monto).success) {
-              throw errorDeValidacion([
-                { campo: 'monto', mensaje: 'El monto es demasiado grande.' },
-              ]);
-            }
-            const extension = extenderSuscripcion({
-              vigenteHasta: fechaOpcional(suscripcion.vigenteHasta),
-              pruebaHasta: fechaOpcional(suscripcion.pruebaHasta),
-              diaCobro: suscripcion.diaCobro,
-              fechaPago: datos.fechaPago,
-              meses: datos.meses,
-            });
-            const pago = await tx.pagoSuscripcion.create({
-              data: {
-                gimnasioId: id,
-                monto,
-                meses: datos.meses,
-                fechaPago: fechaADate(datos.fechaPago),
-                referencia: datos.referencia,
-                documento: datos.documento,
-                vencimientoAnterior: suscripcion.vigenteHasta,
-                diaCobroAnterior: suscripcion.diaCobro,
-                vigenteHasta: fechaADate(extension.vigenteHasta),
-                registradoPorId: identidad.usuarioId,
-                claveEnvio: datos.claveEnvio ?? null,
-              },
-            });
-            await tx.suscripcion.update({
-              where: { gimnasioId: id },
-              data: {
-                vigenteHasta: fechaADate(extension.vigenteHasta),
-                diaCobro: extension.diaCobro,
-              },
-            });
-            await registrarAuditoria(tx, {
-              gimnasioId: id,
-              usuarioId: identidad.usuarioId,
-              accion: ACCIONES_AUDITORIA.SUSCRIPCION_PAGO_REGISTRAR,
-              entidad: 'pago_suscripcion',
-              entidadId: pago.id,
-              datos: {
-                monto,
-                meses: datos.meses,
-                fechaPago: datos.fechaPago,
-                vigenteHasta: extension.vigenteHasta,
-                vencimientoAnterior: extension.vencimientoAnterior,
-              },
-            });
-            return { pago, suscripcion: await leerSuscripcion(tx, id), repetido: false };
-          },
+        const resultado = await enContexto(prisma, contextoSuperadmin(identidad, id), (tx) =>
+          registrarPagoSuscripcion(tx, {
+            gimnasioId: id,
+            usuarioId: identidad.usuarioId,
+            datos: request.body,
+          }),
         );
         if (resultado.suscripcion === null) throw sinSuscripcion();
         return reply.status(resultado.repetido ? 200 : 201).send({
           pago: aPagoSuscripcion(resultado.pago),
-          suscripcion: aSuscripcion(resultado.suscripcion, hoy),
+          suscripcion: aSuscripcion(resultado.suscripcion, hoyEnChile()),
         });
       },
     );
@@ -566,6 +501,149 @@ export function rutasPlataforma(prisma: ClienteBD) {
         );
         if (suscripcion === null) throw sinSuscripcion();
         return { suscripcion: aSuscripcion(suscripcion, hoyEnChile()) };
+      },
+    );
+
+    // --- Aviso "ya transferí" de un gimnasio ------------------------------------------
+
+    app.post(
+      '/gimnasios/:id/suscripcion/avisos/:avisoId/confirmar',
+      {
+        preHandler: soloSuperadmin,
+        schema: {
+          params: paramsAviso,
+          body: esquemaRegistrarPagoSuscripcion,
+          response: { 200: respuestaPago, 201: respuestaPago },
+        },
+      },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        const { id, avisoId } = request.params;
+        const resultado = await enContexto(
+          prisma,
+          contextoSuperadmin(identidad, id),
+          async (tx) => {
+            // Bloquea antes de leer: dos confirmaciones a la vez no pueden registrar dos pagos.
+            await bloquear(tx, id);
+            const aviso = await tx.avisoPagoSuscripcion.findFirst({
+              where: { id: avisoId, gimnasioId: id },
+            });
+            if (aviso === null) throw noEncontrado('No encontramos ese aviso.');
+            if (aviso.estado !== 'pendiente') throw conflicto('Ese aviso ya fue resuelto.');
+            const registrado = await registrarPagoSuscripcion(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              datos: request.body,
+              origen: `aviso:${avisoId}`,
+            });
+            await tx.avisoPagoSuscripcion.update({
+              where: { id: avisoId },
+              data: {
+                estado: 'confirmado',
+                resueltoPorId: identidad.usuarioId,
+                resueltoEn: new Date(),
+                pagoId: registrado.pago.id,
+              },
+            });
+            await registrarAuditoria(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              accion: ACCIONES_AUDITORIA.AVISO_PAGO_CONFIRMAR,
+              entidad: 'aviso_pago_suscripcion',
+              entidadId: avisoId,
+              datos: { pagoId: registrado.pago.id, montoAvisado: aviso.monto },
+            });
+            return registrado;
+          },
+        );
+        if (resultado.suscripcion === null) throw sinSuscripcion();
+        return reply.status(resultado.repetido ? 200 : 201).send({
+          pago: aPagoSuscripcion(resultado.pago),
+          suscripcion: aSuscripcion(resultado.suscripcion, hoyEnChile()),
+        });
+      },
+    );
+
+    app.post(
+      '/gimnasios/:id/suscripcion/avisos/:avisoId/rechazar',
+      { preHandler: soloSuperadmin, schema: { params: paramsAviso, body: esquemaMotivo } },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        const { id, avisoId } = request.params;
+        await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+          await bloquear(tx, id);
+          const aviso = await tx.avisoPagoSuscripcion.findFirst({
+            where: { id: avisoId, gimnasioId: id },
+          });
+          if (aviso === null) throw noEncontrado('No encontramos ese aviso.');
+          if (aviso.estado !== 'pendiente') throw conflicto('Ese aviso ya fue resuelto.');
+          await tx.avisoPagoSuscripcion.update({
+            where: { id: avisoId },
+            data: {
+              estado: 'rechazado',
+              resueltoPorId: identidad.usuarioId,
+              resueltoEn: new Date(),
+              motivoRechazo: request.body.motivo,
+            },
+          });
+          await registrarAuditoria(tx, {
+            gimnasioId: id,
+            usuarioId: identidad.usuarioId,
+            accion: ACCIONES_AUDITORIA.AVISO_PAGO_RECHAZAR,
+            entidad: 'aviso_pago_suscripcion',
+            entidadId: avisoId,
+            datos: { motivo: request.body.motivo, monto: aviso.monto },
+          });
+        });
+        return reply.status(204).send();
+      },
+    );
+
+    // --- Datos para transferir --------------------------------------------------------
+
+    app.get(
+      '/ajustes',
+      { preHandler: soloSuperadmin, schema: { response: { 200: esquemaAjustesPlataforma } } },
+      async (request) => {
+        const ajuste = await enContexto(
+          prisma,
+          contextoSuperadmin(identidadDe(request), null),
+          (tx) => tx.ajustePlataforma.findUnique({ where: { clave: CLAVE_DATOS_TRANSFERENCIA } }),
+        );
+        return { datosTransferencia: ajuste?.valor ?? null };
+      },
+    );
+
+    app.put(
+      '/ajustes',
+      {
+        preHandler: soloSuperadmin,
+        schema: { body: esquemaEditarAjustes, response: { 200: esquemaAjustesPlataforma } },
+      },
+      async (request) => {
+        const identidad = identidadDe(request);
+        const valor = request.body.datosTransferencia;
+        await enContexto(prisma, contextoSuperadmin(identidad, null), async (tx) => {
+          await tx.ajustePlataforma.upsert({
+            where: { clave: CLAVE_DATOS_TRANSFERENCIA },
+            create: {
+              clave: CLAVE_DATOS_TRANSFERENCIA,
+              valor,
+              actualizadoPorId: identidad.usuarioId,
+            },
+            update: { valor, actualizadoEn: new Date(), actualizadoPorId: identidad.usuarioId },
+          });
+          // Sin el texto: son los datos bancarios; la auditoría solo deja constancia del cambio.
+          await registrarAuditoria(tx, {
+            gimnasioId: null,
+            usuarioId: identidad.usuarioId,
+            accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR,
+            entidad: 'ajuste_plataforma',
+            entidadId: null,
+            datos: { clave: CLAVE_DATOS_TRANSFERENCIA, largo: valor.length },
+          });
+        });
+        return { datosTransferencia: valor };
       },
     );
 

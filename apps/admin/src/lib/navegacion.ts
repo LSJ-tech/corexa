@@ -46,6 +46,7 @@ const ENTRADAS: readonly Entrada[] = [
     ICONOS.configuracion,
     'configuracion.gestionar',
   ],
+  ['/suscripcion', 'Mi suscripción', 'Administración', ICONOS.planes, 'suscripcion.ver'],
   ['/gimnasios', 'Gimnasios', 'Administración', ICONOS.gimnasios, 'gimnasios.gestionar'],
   [
     '/planes-comerciales',

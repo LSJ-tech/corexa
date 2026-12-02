@@ -1,4 +1,10 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import {
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react';
 
 const CONTROL =
   'min-h-11 w-full rounded-control border bg-white px-3 text-base text-text-titulo placeholder:text-text-muted disabled:bg-surface';
@@ -61,6 +67,33 @@ export function Entrada({
           {...props}
           {...resto}
           className={`${CONTROL} ${error === undefined ? 'border-borde' : 'border-error'} ${className}`}
+        />
+      )}
+    </Campo>
+  );
+}
+
+interface PropsAreaTexto extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  etiqueta: string;
+  error?: string;
+  ayuda?: string;
+}
+
+/** Texto de varias líneas, con su etiqueta, ayuda y error asociados. */
+export function AreaTexto({
+  etiqueta,
+  error,
+  ayuda,
+  className = '',
+  ...resto
+}: Readonly<PropsAreaTexto>) {
+  return (
+    <Campo etiqueta={etiqueta} error={error} {...(ayuda === undefined ? {} : { ayuda })}>
+      {(props) => (
+        <textarea
+          {...props}
+          {...resto}
+          className={`min-h-28 w-full rounded-control border bg-white px-3 py-2 text-base text-text-titulo placeholder:text-text-muted ${error === undefined ? 'border-borde' : 'border-error'} ${className}`}
         />
       )}
     </Campo>

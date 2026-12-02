@@ -10,6 +10,7 @@ import {
   puestaEnMarcha,
   sumarDias,
   sumarMeses,
+  type AvisoPagoPendiente,
   type ResumenPlataforma,
   type FechaISO,
   type FilaPlataforma,
@@ -175,17 +176,37 @@ export const USO_VACIO: UsoGimnasio = {
   cartelesActivos: 0,
 };
 
+export function aAvisoPendiente(fila: {
+  id: string;
+  fechaPago: Date;
+  monto: number;
+  meses: number;
+  referencia: string | null;
+  creadoEn: Date;
+}): AvisoPagoPendiente {
+  return {
+    id: fila.id,
+    fechaPago: dateAFecha(fila.fechaPago),
+    monto: fila.monto,
+    meses: fila.meses,
+    referencia: fila.referencia,
+    creadoEn: fila.creadoEn.toISOString(),
+  };
+}
+
 /** La fila de un gimnasio en el panel de la plataforma: suscripción, uso, pasos y alertas. */
 export function construirFila(
   gimnasio: Gimnasio,
   suscripcion: FilaSuscripcion | null,
   uso: UsoGimnasio,
   hoy: FechaISO,
+  aviso: AvisoPagoPendiente | null = null,
 ): FilaPlataforma {
   const dto = suscripcion === null ? null : aSuscripcion(suscripcion, hoy);
   return {
     gimnasio,
     suscripcion: dto,
+    aviso,
     uso,
     pasos: puestaEnMarcha(uso),
     diasSinActividad: diasSinActividad(uso, hoy),
@@ -197,6 +218,8 @@ export function construirFila(
       creadoEn: gimnasio.creadoEn,
       uso,
       topeSocios: suscripcion?.plan.topeSocios ?? null,
+      avisoPago:
+        aviso === null ? null : { monto: aviso.monto, fechaPago: aviso.fechaPago as FechaISO },
       hoy,
     }),
   };
@@ -249,5 +272,6 @@ export function calcularTotales(
     sinPago: activos.filter((f) => f.suscripcion?.estado === 'sin_pago').length,
     suspendidos: cuenta('suspendida'),
     requierenAtencion: activos.filter((fila) => peorGravedad(fila) <= 1).length,
+    avisosPorConfirmar: filas.filter((fila) => fila.aviso !== null).length,
   };
 }

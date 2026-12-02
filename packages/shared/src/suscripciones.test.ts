@@ -349,6 +349,21 @@ describe('alertasDeGimnasio', () => {
     expect(claves(datos({ estado: 'sin_pago', vigenteHasta: null }))).toEqual(['sin_pago']);
   });
 
+  it('avisa primero que el gimnasio dijo que transfirió y falta confirmarlo', () => {
+    const alertas = alertasDeGimnasio(
+      datos({
+        estado: 'vencida',
+        vigenteHasta: f('2026-12-08'),
+        avisoPago: { monto: 30_000, fechaPago: f('2026-12-09') },
+      }),
+    );
+    expect(alertas.map((a) => a.clave)).toEqual(['aviso_pago', 'vencida']);
+    expect(alertas[0]?.mensaje).toBe(
+      'Avisó que transfirió $30.000 el 09-12-2026: falta confirmarlo.',
+    );
+    expect(claves(datos({ avisoPago: null }))).toEqual([]);
+  });
+
   it('avisa si el gimnasio todavía no tiene un plan asignado', () => {
     expect(claves(datos({ estado: null, vigenteHasta: null }))).toEqual(['sin_suscripcion']);
   });

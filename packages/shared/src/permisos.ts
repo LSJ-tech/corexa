@@ -14,6 +14,8 @@ export const PERMISOS = {
   'gimnasios.gestionar': ['superadmin'],
   /** Planes comerciales, suscripciones y pagos de suscripción: el negocio de la plataforma. */
   'plataforma.gestionar': ['superadmin'],
+  /** Ver su propia suscripción a COREXA y avisar que transfirió. */
+  'suscripcion.ver': ['admin'],
   'usuarios.gestionar': ['admin'],
   'socios.gestionar': ['admin', 'staff'],
   'planes.ver': ['admin', 'staff'],

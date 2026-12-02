@@ -21,10 +21,11 @@ import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { useConsulta } from '@/lib/usar-consulta';
 
-type Filtro = 'todos' | 'atencion' | 'prueba' | 'pagando' | 'cerrados';
+type Filtro = 'todos' | 'avisos' | 'atencion' | 'prueba' | 'pagando' | 'cerrados';
 
 const FILTROS: { clave: Filtro; texto: string }[] = [
   { clave: 'todos', texto: 'Todos' },
+  { clave: 'avisos', texto: 'Avisaron una transferencia' },
   { clave: 'atencion', texto: 'Requieren atención' },
   { clave: 'prueba', texto: 'En prueba' },
   { clave: 'pagando', texto: 'Pagando' },
@@ -36,6 +37,7 @@ const CERRADOS = new Set(['suspendida', 'cancelada']);
 
 const cumple: Record<Filtro, (fila: FilaPlataforma) => boolean> = {
   todos: () => true,
+  avisos: (fila) => fila.aviso !== null,
   atencion: (fila) => fila.alertas.some((alerta) => alerta.gravedad !== 'baja'),
   prueba: (fila) => fila.suscripcion?.estado === 'en_prueba',
   pagando: (fila) => PAGANDO.has(fila.suscripcion?.estado ?? ''),

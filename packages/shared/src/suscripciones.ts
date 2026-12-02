@@ -5,6 +5,7 @@ import {
   hoyEnChile,
   type FechaISO,
 } from './fechas.js';
+import { formatearPesos } from './moneda.js';
 import { diaDe, sumarMesesConDia } from './periodos.js';
 
 /**
@@ -208,6 +209,7 @@ export interface Alerta {
     | 'por_vencer'
     | 'prueba_termina'
     | 'sin_pago'
+    | 'aviso_pago'
     | 'sin_suscripcion'
     | 'sin_actividad'
     | 'sin_terminar'
@@ -225,6 +227,8 @@ export interface DatosAlertas {
   creadoEn: string;
   uso: UsoGimnasio;
   topeSocios: number | null;
+  /** Lo que el gimnasio avisó que transfirió y falta confirmar. */
+  avisoPago?: { monto: number; fechaPago: FechaISO } | null;
   hoy: FechaISO;
 }
 
@@ -235,6 +239,14 @@ export function alertasDeGimnasio(datos: DatosAlertas): Alerta[] {
   const alertas: Alerta[] = [];
   if (!datos.gimnasioActivo) return alertas;
   const { estado, uso, hoy } = datos;
+
+  if (datos.avisoPago !== undefined && datos.avisoPago !== null) {
+    alertas.push({
+      clave: 'aviso_pago',
+      gravedad: 'alta',
+      mensaje: `Avisó que transfirió ${formatearPesos(datos.avisoPago.monto)} el ${formatearFecha(datos.avisoPago.fechaPago)}: falta confirmarlo.`,
+    });
+  }
 
   if (estado === null) {
     alertas.push({

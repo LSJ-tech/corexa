@@ -72,13 +72,28 @@ están usando el sistema. El dueño de COREXA recomendará nuevos gimnasios, as�
 1. **Servidor** (hecha): modelo, reglas compartidas, API y tests.
 2. **Pantallas del superadmin** (hecha): lista con vida y filtros, página por gimnasio, planes
    comerciales y totales.
-3. **Pendiente: "Mi suscripción" para el administrador del gimnasio**: ver su plan y próximo pago,
-   los datos para transferir y un botón "Ya transferí" (fecha y número de operación) que le llega al
-   superadmin como pendiente de confirmar. Hay que decidir dónde se guardan los datos bancarios
-   (variable de entorno o ajuste editable en el panel).
+3. **"Mi suscripción" para el administrador del gimnasio** (hecha): ve su plan, hasta cuándo está
+   pagado, los datos para transferir y su historial de pagos, y avisa con "Ya transferí" (fecha,
+   monto, meses y número de operación). Los datos bancarios son un **ajuste editable por el superadmin
+   en el panel** (decisión del usuario), no una variable de entorno: así no dependen de un redeploy.
+
+## Aviso "ya transferí"
+
+- El aviso **no cambia nada por sí solo**: el superadmin lo confirma al ver la plata en su banco y
+  recién ahí se registra el pago (con las mismas reglas que un pago directo); o lo rechaza con un
+  motivo que el gimnasio ve y puede avisar de nuevo.
+- Un gimnasio tiene **a lo más un aviso pendiente** (índice único parcial), para que no se llene.
+- Al confirmar se pueden corregir los meses, el monto y la fecha. Dos confirmaciones a la vez
+  registran un solo pago.
+- Lo que el gimnasio ve de su suscripción **no incluye** las notas internas, el motivo de su precio,
+  quién lo recomendó ni los motivos de una suspensión. Solo lo ve su administrador (no el staff).
+- La auditoría de los datos bancarios deja constancia del cambio pero **no guarda el texto**.
+- Un gimnasio **suspendido o cancelado no puede entrar** (su acceso está cerrado), así que no puede
+  avisar desde el panel: lo hace por fuera y el superadmin registra el pago y lo reactiva.
 
 ## Para después
 
 Cobro automático (Fintoc, Khipu, Mercado Pago), límites que bloqueen, avisos por correo al dueño
-del gimnasio antes de vencer, paginación de la lista cuando haya muchos gimnasios, e ingresos
-históricos por mes.
+del gimnasio antes de vencer, **un correo al superadmin cuando un gimnasio avisa que transfirió**,
+un aviso dentro del panel del gimnasio cuando su mensualidad está por vencer, paginación de la lista
+cuando haya muchos gimnasios, e ingresos históricos por mes.

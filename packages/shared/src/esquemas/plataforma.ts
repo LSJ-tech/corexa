@@ -169,9 +169,21 @@ export const esquemaPasoPuestaEnMarcha = z.object({
   cumplido: z.boolean(),
 });
 
+/** Lo que un gimnasio avisó que transfirió y espera confirmación. */
+export const esquemaAvisoPagoPendiente = z.object({
+  id: z.string(),
+  fechaPago: z.string(),
+  monto: z.number(),
+  meses: z.number(),
+  referencia: z.string().nullable(),
+  creadoEn: z.string(),
+});
+export type AvisoPagoPendiente = z.infer<typeof esquemaAvisoPagoPendiente>;
+
 export const esquemaFilaPlataforma = z.object({
   gimnasio: esquemaGimnasio,
   suscripcion: esquemaSuscripcion.nullable(),
+  aviso: esquemaAvisoPagoPendiente.nullable(),
   uso: esquemaUsoGimnasio,
   pasos: z.array(esquemaPasoPuestaEnMarcha),
   diasSinActividad: z.number().nullable(),
@@ -198,6 +210,8 @@ export const esquemaResumenPlataforma = z.object({
     sinPago: z.number(),
     suspendidos: z.number(),
     requierenAtencion: z.number(),
+    /** Gimnasios que avisaron una transferencia y falta confirmarla. */
+    avisosPorConfirmar: z.number(),
   }),
   planes: z.array(esquemaPlanComercial),
   filas: z.array(esquemaFilaPlataforma),
@@ -216,3 +230,78 @@ export const esquemaDetalleGimnasioPlataforma = z.object({
   referidos: z.array(z.object({ id: z.string(), nombre: z.string() })),
 });
 export type DetalleGimnasioPlataforma = z.infer<typeof esquemaDetalleGimnasioPlataforma>;
+
+// --- Datos para transferir (los edita el superadmin; los ve cada gimnasio) ---
+
+export const esquemaAjustesPlataforma = z.object({
+  datosTransferencia: z.string().nullable(),
+});
+
+export const esquemaEditarAjustes = z.strictObject({
+  datosTransferencia: texto(1, 1000, 'Los datos para transferir'),
+});
+
+// --- Aviso "ya transferí" (lo envía el administrador del gimnasio) ---
+
+export const esquemaEnviarAvisoPago = z.strictObject({
+  fechaPago: esquemaFecha,
+  monto: esquemaPesos.min(1, { error: 'Ingresa el monto que transferiste.' }),
+  meses: z
+    .number({ error: 'Ingresa cuántos meses cubre el pago.' })
+    .int({ error: 'Los meses deben ser un número entero.' })
+    .min(1, { error: 'Debe cubrir al menos 1 mes.' })
+    .max(MESES_MAXIMOS_POR_PAGO, {
+      error: `Un pago no puede cubrir más de ${String(MESES_MAXIMOS_POR_PAGO)} meses.`,
+    }),
+  referencia: textoOpcional(120, 'La referencia'),
+});
+export type DatosEnviarAvisoPago = z.infer<typeof esquemaEnviarAvisoPago>;
+
+export const ESTADOS_AVISO_PAGO = ['pendiente', 'confirmado', 'rechazado'] as const;
+
+export const esquemaAvisoDelGimnasio = z.object({
+  id: z.string(),
+  fechaPago: z.string(),
+  monto: z.number(),
+  meses: z.number(),
+  referencia: z.string().nullable(),
+  estado: z.enum(ESTADOS_AVISO_PAGO),
+  motivoRechazo: z.string().nullable(),
+  creadoEn: z.string(),
+});
+export type AvisoDelGimnasio = z.infer<typeof esquemaAvisoDelGimnasio>;
+
+/**
+ * Lo que ve el administrador del gimnasio de su propia suscripción. Sin notas internas, sin el
+ * motivo del precio ni quién lo recomendó, y sin los motivos de una suspensión.
+ */
+export const esquemaMiSuscripcion = z.object({
+  hoy: z.string(),
+  suscripcion: z
+    .object({
+      plan: z.object({
+        nombre: z.string(),
+        precioMensual: z.number(),
+        topeSocios: z.number().nullable(),
+      }),
+      precioMensual: z.number(),
+      pruebaHasta: z.string().nullable(),
+      vigenteHasta: z.string().nullable(),
+      estado: z.enum(ESTADOS_SUSCRIPCION),
+      diasDeAtraso: z.number(),
+    })
+    .nullable(),
+  pagos: z.array(
+    z.object({
+      id: z.string(),
+      monto: z.number(),
+      meses: z.number(),
+      fechaPago: z.string(),
+      vigenteHasta: z.string(),
+    }),
+  ),
+  /** Los últimos avisos, del más reciente al más antiguo. */
+  avisos: z.array(esquemaAvisoDelGimnasio),
+  datosTransferencia: z.string().nullable(),
+});
+export type MiSuscripcion = z.infer<typeof esquemaMiSuscripcion>;
