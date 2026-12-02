@@ -82,7 +82,6 @@ services:
         sync: false
       - key: WHATSAPP_MODO
         value: apagado
-      # Recordatorios automáticos: sin Cron Job todavía (README → Encender los avisos en Render).
 
   - type: web
     name: corexa-admin
@@ -108,3 +107,50 @@ services:
       # Se incrusta en el panel al compilar.
       - key: NEXT_PUBLIC_API_URL
         value: https://api.corexa.devquad.cl
+
+  # Recordatorios automáticos (CLAUDE.md §12). Corre cada hora de 11:00 a 15:00 UTC y solo envía
+  # entre las 09:00 y las 20:59 de Chile. Usa la misma configuración que la API: la URL de la
+  # aplicación la arma desde la del dueño con corexa_app (el rol lo prepara el arranque de la
+  # API). README → Encender los avisos en Render.
+  - type: cron
+    name: corexa-recordatorios
+    runtime: node
+    plan: 0.5c-512mb
+    region: virginia
+    schedule: '0 11-15 * * *'
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
+    # No corre si el correo no está en modo real: en modo simulado marcaría los avisos como
+    # enviados sin enviarlos y gastaría los límites del ciclo.
+    startCommand: >-
+      cd apps/api && test "${CORREO_MODO:-}" = real &&
+      env NODE_ENV=production node dist/jobs/recordatorios.js
+    envVars:
+      - key: DATABASE_MIGRATION_URL
+        fromDatabase:
+          name: corexa-demo-db
+          property: connectionString
+      - key: DATABASE_APP_PASSWORD
+        fromService:
+          type: web
+          name: corexa-api
+          envVarKey: DATABASE_APP_PASSWORD
+      - key: JWT_ACCESS_SECRET
+        fromService:
+          type: web
+          name: corexa-api
+          envVarKey: JWT_ACCESS_SECRET
+      - key: CORS_ORIGINS
+        value: https://corexa.devquad.cl
+      - key: APP_URL
+        value: https://corexa.devquad.cl
+      - key: CORREO_REMITENTE
+        value: 'COREXA Gym <avisos@devquad.cl>'
+      - key: WHATSAPP_MODO
+        value: apagado
+      # Se copian a mano del panel de la API, con los mismos valores (Render no los comparte).
+      - key: CORREO_MODO
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: CORREO_SOLO_A
+        sync: false
