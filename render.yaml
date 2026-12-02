@@ -1,4 +1,8 @@
-# Demo de COREXA en Render (plan gratis). Diseño: docs/superpowers/specs/2026-11-27-render-demo-design.md
+# COREXA en Render. Diseño: docs/superpowers/specs/2026-11-27-render-demo-design.md
+#
+# - Planes de pago desde el 2026-12-02, contratados en el panel de Render y copiados aquí: los
+#   nombres son los que Render informa (base 0.1c-256mb con 1 GB; servicios 0.5c-512mb). Si este
+#   archivo dijera otro plan, la próxima sincronización del Blueprint lo cambiaría.
 #
 # - Base vacía: al arrancar, la API prepara sus roles, migra y crea el superadmin inicial si falta.
 # - Ningún secreto en este archivo: los genera Render (generateValue) o se piden al crear (sync: false).
@@ -7,7 +11,9 @@
 
 databases:
   - name: corexa-demo-db
-    plan: free
+    plan: 0.1c-256mb
+    # El disco solo se puede agrandar, nunca reducir.
+    diskSizeGB: 1
     region: virginia
     postgresMajorVersion: '18'
     databaseName: corexa
@@ -18,7 +24,7 @@ services:
   - type: web
     name: corexa-api
     runtime: node
-    plan: free
+    plan: 0.5c-512mb
     region: virginia
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
     # Roles, migraciones, superadmin inicial y servidor: ver apps/api/scripts/render/arrancar.sh.
@@ -76,12 +82,12 @@ services:
         sync: false
       - key: WHATSAPP_MODO
         value: apagado
-      # Sin Cron Job de recordatorios: en Render es de pago (README → Tarea de recordatorios).
+      # Recordatorios automáticos: sin Cron Job todavía (README → Encender los avisos en Render).
 
   - type: web
     name: corexa-admin
     runtime: node
-    plan: free
+    plan: 0.5c-512mb
     region: virginia
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/admin
     startCommand: cd apps/admin && exec node_modules/.bin/next start --port $PORT --hostname 0.0.0.0

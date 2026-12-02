@@ -444,13 +444,20 @@ La demo vive en `https://corexa.devquad.cl` (panel) y `https://api.corexa.devqua
 
 **Despliegues siguientes:** automáticos con cada push a `main`, solo cuando el CI queda en verde (`autoDeployTrigger: checksPass`). La API se vuelve a desplegar solo con cambios en `apps/api` o `packages`, y el panel solo con cambios en `apps/admin` o `packages`.
 
-**Mensajería en la demo:** WhatsApp apagado, correo simulado hasta [configurar Resend](#configurar-resend-correo) y [tarea de recordatorios](#tarea-de-recordatorios) sin activar.
+**Mensajería:** WhatsApp apagado y [tarea de recordatorios](#tarea-de-recordatorios) sin activar. El correo transaccional (bienvenida, recuperación de contraseña) sale por Resend una vez [configurado](#configurar-resend-correo).
 
-**Limitaciones del plan gratis** (es una demo, no producción):
+**Planes de pago (desde el 2026-12-02):** base `0.1c-256mb` con disco de 1 GB y servicios `0.5c-512mb`,
+contratados en el panel de Render y copiados en [render.yaml](render.yaml) con los mismos nombres. Cambiar
+un plan se hace en ambos lugares, o la próxima sincronización del Blueprint lo devuelve al del archivo.
 
-- La base se borra 30 días después de creada (más 14 de gracia para pasarla a pago) y no tiene respaldos. Para recrearla, se vuelve a aplicar el Blueprint y se parte de cero.
-- Los servicios se duermen tras 15 minutos sin tráfico y tardan cerca de un minuto en despertar. Cada arranque repite los pasos de arriba, que son idempotentes.
-- No hay paso previo al despliegue, así que roles y migraciones corren en el mismo contenedor que el servidor. El servidor borra la URL del dueño de su `process.env` al arrancar, pero eso no protege ante una ejecución remota de código. En producción, la preparación se mueve a un `preDeployCommand` (plan de pago).
+- **Respaldos:** recuperación a un instante de los últimos 3 días (7 con un espacio Pro) y exportaciones
+  completas desde Render → base de datos → Recovery, que se guardan al menos 7 días. Conviene exportar
+  una vez por semana y guardar el archivo en un lugar privado: tiene datos personales de los socios.
+- **Restaurar crea una base nueva**, no pisa la actual: después hay que apuntar la API a ella.
+- Los servicios ya no se duermen.
+- Roles y migraciones siguen corriendo en el contenedor del servidor, sin paso previo al despliegue (el
+  servidor borra la URL del dueño de su `process.env` al arrancar, pero eso no protege ante una
+  ejecución remota de código). Mover esa preparación a un `preDeployCommand` queda pendiente.
 - La base no acepta conexiones desde internet (`ipAllowList: []`).
 
 ## Decisiones técnicas de esta etapa
