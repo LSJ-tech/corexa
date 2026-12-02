@@ -3,6 +3,7 @@ import type { CookieSerializeOptions } from '@fastify/cookie';
 import type { FastifyRequest } from 'fastify';
 import type { Config } from '../../config/env.js';
 import { prohibido } from '../../lib/errores.js';
+import { HORAS_DE_SOPORTE } from './soporte.js';
 
 /** La cookie solo viaja a las rutas de sesión, nunca al resto de la API. */
 export const RUTA_COOKIE = '/v1/auth';
@@ -22,6 +23,15 @@ export function nombreCookie(config: Config): string {
   return config.NODE_ENV === 'production' ? '__Secure-corexa_rt' : 'corexa_rt';
 }
 
+/**
+ * La sesión de soporte del superadmin va en su propia cookie, y la del superadmin se conserva en la
+ * suya: salir del soporte vuelve a ella sin ingresar otra vez. Así una cookie de soporte robada
+ * no sirve para ser superadmin (diseño 2026-12-03).
+ */
+export function nombreCookieSoporte(config: Config): string {
+  return config.NODE_ENV === 'production' ? '__Secure-corexa_rt_soporte' : 'corexa_rt_soporte';
+}
+
 export function opcionesCookie(config: Config): CookieSerializeOptions {
   return {
     httpOnly: true,
@@ -29,6 +39,14 @@ export function opcionesCookie(config: Config): CookieSerializeOptions {
     sameSite: 'strict',
     path: RUTA_COOKIE,
     maxAge: config.REFRESH_TOKEN_TTL,
+  };
+}
+
+/** Igual que la normal, pero nunca dura más que el límite de una sesión de soporte. */
+export function opcionesCookieSoporte(config: Config): CookieSerializeOptions {
+  return {
+    ...opcionesCookie(config),
+    maxAge: Math.min(config.REFRESH_TOKEN_TTL, HORAS_DE_SOPORTE * 3_600),
   };
 }
 

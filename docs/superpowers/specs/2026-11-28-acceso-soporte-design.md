@@ -15,13 +15,33 @@ CLAUDE.md §6.8: explícito, autorizado y auditado; nunca una excepción invisib
 
 - En **Gimnasios**, cada fila tiene el botón **"Entrar"** con una confirmación.
 - `POST /v1/auth/soporte/:id` (solo superadmin) crea, la primera vez, el usuario de soporte del
-  gimnasio y abre una sesión para él. Reemplaza la sesión del superadmin en ese navegador.
+  gimnasio y abre una sesión para él. **Cambio del 2026-12-03:** ya no cierra la sesión del superadmin:
+  la de soporte va en su propia cookie y la del superadmin se conserva (ver "Volver al superadmin").
 - El panel muestra una franja fija: **"Estás en {gimnasio} como soporte · Salir"**.
-- **"Salir"** cierra la sesión y vuelve al inicio; para seguir como superadmin hay que ingresar otra
-  vez. (No hay camino de regreso automático: una sesión de soporte robada no puede convertirse en
-  superadmin.)
+- **"Salir"** cierra solo la sesión de soporte y devuelve a la lista de Gimnasios, como superadmin y
+  sin ingresar otra vez (ver "Volver al superadmin").
 - La sesión de soporte **dura como máximo 8 horas**, aunque se esté usando.
 - Un gimnasio desactivado no permite entrar.
+
+## Volver al superadmin (2026-12-03, pedido del usuario)
+
+El diseño original no tenía regreso: "Salir" cerraba todo y había que ingresar otra vez. Un botón
+que devolviera una sesión de superadmin **desde** la de soporte se descartó, porque quien robara esa
+sesión de soporte pasaría a ser superadmin de todos los gimnasios. Se eligió otra forma:
+
+- La sesión de soporte va en **su propia cookie** (`corexa_rt_soporte`, HttpOnly, solo para
+  `/v1/auth`, con el mismo tope de 8 horas) y la del superadmin sigue en la suya, sin tocarse.
+- `POST /v1/auth/soporte/salir` (con cookie y Origin, como el logout) cierra solo la de soporte.
+  Después el panel se recarga y recupera la sesión del superadmin con su cookie.
+- El refresh usa primero la cookie de soporte, si la hay. Si ya venció o se cerró, la borra y sigue con
+  la normal. Así recargar dentro de un gimnasio sigue en soporte, como antes.
+- **Cerrar sesión** cierra las dos. Ingresar como otro usuario cierra una sesión de soporte que haya
+  quedado abierta en ese navegador. Entrar a otro gimnasio reemplaza la sesión de soporte anterior.
+- Una sesión de soporte que quedó en la cookie normal (abierta antes de este cambio) también se
+  cierra al salir.
+- **Seguridad:** la cookie de soporte, sola, solo da una sesión de administrador de ese gimnasio:
+  ninguna ruta la convierte en superadmin. La cookie del superadmin tiene el mismo riesgo de siempre.
+  Los tests lo comprueban.
 
 ## El usuario de soporte
 

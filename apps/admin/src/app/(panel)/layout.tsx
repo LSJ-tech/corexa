@@ -12,6 +12,7 @@ import { BarraCelular } from '@/components/panel/barra-celular';
 import { Encabezado } from '@/components/panel/encabezado';
 import { MenuCelular } from '@/components/panel/menu-celular';
 import { Esqueleto } from '@/components/ui/estados';
+import { salirDelSoporteEnApi } from '@/lib/api';
 import { MENU } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
 import { useTotalMorosos } from '@/lib/usar-total-morosos';
@@ -63,6 +64,14 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
       router.replace('/login');
     });
   };
+  // Cierra solo la sesión de soporte; la del superadmin sigue y es la que se recupera al recargar.
+  const salirDelSoporte = () => {
+    void salirDelSoporteEnApi().finally(() => {
+      // Recarga completa a propósito: no debe quedar nada de lo que se vio como soporte.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign('/gimnasios');
+    });
+  };
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr] print:block">
@@ -88,7 +97,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
         <div className="sticky top-0 z-30 print:hidden">
           <Encabezado usuario={usuario} alCerrarSesion={salir} />
           {usuario.soporte && (
-            <AvisoSoporte gimnasio={usuario.gimnasio?.nombre ?? ''} alSalir={salir} />
+            <AvisoSoporte gimnasio={usuario.gimnasio?.nombre ?? ''} alSalir={salirDelSoporte} />
           )}
         </div>
 

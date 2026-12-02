@@ -41,7 +41,8 @@ export function EntrarComoSoporte({
         <>
           <p className="mb-6 text-text-strong">
             Verás {gimnasio.nombre} como su administrador. Todo lo que hagas quedará registrado como
-            &quot;Soporte COREXA&quot;. Para volver a ser superadmin tendrás que ingresar otra vez.
+            &quot;Soporte COREXA&quot;. Cuando termines, &quot;Salir del soporte&quot; te devuelve a
+            tu lista de gimnasios.
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Boton variante="secundario" onClick={alCerrar}>
