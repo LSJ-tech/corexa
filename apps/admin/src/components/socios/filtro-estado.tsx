@@ -2,32 +2,15 @@ import type { ResumenDashboard } from '@corexa/shared';
 
 type Valor = '' | 'al_dia' | 'por_vencer' | 'vencido' | 'moroso' | 'congelado' | 'sin_membresia';
 
-const NEUTRO = [
-  'border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
-  'border-estado-neutro bg-estado-neutro text-white',
-] as const;
-
-/** Clases sin elegir y elegida; el nombre del estado va siempre escrito. */
-const TONOS: Record<Valor, readonly [suave: string, llena: string]> = {
-  '': ['border-borde bg-white text-text-titulo', 'border-brand-deep bg-brand-deep text-white'],
-  al_dia: [
-    'border-solido-al-dia bg-estado-al-dia-fondo text-estado-al-dia',
-    'border-solido-al-dia bg-solido-al-dia text-white',
-  ],
-  por_vencer: [
-    'border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
-    'border-solido-por-vencer bg-solido-por-vencer text-brand-deep',
-  ],
-  vencido: [
-    'border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
-    'border-solido-vencido bg-solido-vencido text-brand-deep',
-  ],
-  moroso: [
-    'border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
-    'border-solido-moroso bg-solido-moroso text-white',
-  ],
-  congelado: NEUTRO,
-  sin_membresia: NEUTRO,
+/** Tarjeta de cada opción: fondo suave con borde y texto del estado; el nombre va escrito. */
+const TARJETAS: Record<Valor, string> = {
+  '': 'border-borde bg-white text-text-titulo',
+  al_dia: 'border-solido-al-dia bg-estado-al-dia-fondo text-estado-al-dia',
+  por_vencer: 'border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
+  vencido: 'border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
+  moroso: 'border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
+  congelado: 'border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
+  sin_membresia: 'border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
 };
 
 const OPCIONES: readonly (readonly [valor: Valor, texto: string])[] = [
@@ -70,7 +53,6 @@ export function FiltroEstado({
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
         {visibles.map(([valor, texto]) => {
           const cantidad = cantidadDe(valor, conteos);
-          const [suave, llena] = TONOS[valor];
           return (
             <button
               key={texto}
@@ -79,12 +61,14 @@ export function FiltroEstado({
               onClick={() => {
                 alElegir(valor);
               }}
-              className={`flex min-h-14 flex-col items-start justify-center rounded-tarjeta border-2 px-3 py-2 text-left ${valor === elegido ? llena : suave}`}
+              className={`flex min-h-14 flex-col items-start justify-center rounded-tarjeta border-2 px-2 py-2 text-left transition-shadow sm:px-3 ${TARJETAS[valor]} ${
+                valor === elegido ? 'ring-2 ring-brand-deep ring-offset-2 ring-offset-surface' : ''
+              }`}
             >
               {cantidad !== null && (
                 <span className="cifras text-2xl leading-tight font-bold">{cantidad}</span>
               )}
-              <span className="text-sm font-medium">{texto}</span>
+              <span className="text-sm font-semibold">{texto}</span>
             </button>
           );
         })}

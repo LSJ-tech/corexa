@@ -117,7 +117,7 @@ function FilaSocio({
         <Link
           href={`/socios/${socio.id}?cobrar=1`}
           aria-describedby={idNombre}
-          className="relative z-10 inline-flex min-h-11 items-center justify-center self-center justify-self-end rounded-control border border-borde bg-white px-4 text-sm font-semibold text-text-titulo hover:border-brand-primary hover:text-brand-primary"
+          className={clasesBoton('suave', 'relative z-10 self-center justify-self-end')}
         >
           Cobrar
         </Link>

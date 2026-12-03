@@ -53,7 +53,7 @@ function Dato({
 }: Readonly<{ etiqueta: string; className?: string; children: ReactNode }>) {
   return (
     <div className={`flex flex-col gap-0.5 ${className}`}>
-      <dt className="text-sm text-text-muted">{etiqueta}</dt>
+      <dt className="text-xs text-text-muted lg:sr-only">{etiqueta}</dt>
       <dd className="cifras flex flex-col text-sm font-medium text-text-titulo">{children}</dd>
     </div>
   );
@@ -66,13 +66,32 @@ function tonoAtraso(dias: number): string {
   return 'bg-estado-moroso-fondo text-estado-moroso';
 }
 
+const COLUMNAS = 'lg:grid-cols-[8.5rem_minmax(0,1.5fr)_minmax(0,1fr)_6.5rem_minmax(0,1.2fr)_12rem]';
+
+/** Encabezados de columna: solo en escritorio y solo a la vista (cada dato conserva su etiqueta). */
+function EncabezadoColumnas() {
+  return (
+    <div
+      aria-hidden="true"
+      className={`hidden gap-4 border-b border-borde bg-surface px-4 py-2 text-xs font-semibold text-text-muted lg:grid ${COLUMNAS}`}
+    >
+      <span>Atraso</span>
+      <span>Socio</span>
+      <span>Plan</span>
+      <span>Pendiente</span>
+      <span>Último aviso</span>
+      <span />
+    </div>
+  );
+}
+
 function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio: string }>) {
   const nombre = `${moroso.nombre} ${moroso.apellido}`;
   const { ultimoRecordatorio: aviso, diasAtraso } = moroso;
   return (
-    <li className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-[9.5rem_1.3fr_2.2fr_11rem] lg:items-center lg:gap-4">
+    <li className={`flex flex-col gap-3 p-4 lg:grid lg:items-center lg:gap-4 ${COLUMNAS}`}>
       <p
-        className={`cifras self-start rounded-control px-3 py-2 text-sm font-bold whitespace-nowrap lg:self-center lg:text-center ${tonoAtraso(diasAtraso)}`}
+        className={`cifras self-start rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap lg:self-center ${tonoAtraso(diasAtraso)}`}
       >
         {diasAtraso} {diasAtraso === 1 ? 'día' : 'días'} de atraso
       </p>
@@ -84,23 +103,24 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
         </h2>
         <a
           href={`tel:${moroso.telefono}`}
-          className="cifras inline-flex min-h-11 items-center text-sm font-medium text-brand-primary hover:underline lg:min-h-7"
+          className="cifras inline-flex min-h-11 items-center text-sm text-text-strong hover:text-brand-primary hover:underline lg:min-h-7"
         >
           {formatearTelefono(moroso.telefono)}
         </a>
         {moroso.email !== null && (
           <a
             href={`mailto:${moroso.email}`}
-            className="inline-flex min-h-11 max-w-full items-center text-sm font-medium wrap-anywhere text-brand-primary hover:underline lg:min-h-7"
+            title={moroso.email}
+            className="inline-flex min-h-11 max-w-full items-center text-sm text-text-strong hover:text-brand-primary hover:underline lg:min-h-7"
           >
-            {moroso.email}
+            <span className="truncate">{moroso.email}</span>
           </a>
         )}
       </div>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1.2fr]">
+      <dl className="contents">
         <Dato etiqueta="Plan">
           <span>{moroso.plan.nombre}</span>
-          <span className="font-normal text-text-strong">
+          <span className="font-normal text-text-muted">
             Venció el{' '}
             <span className="whitespace-nowrap">
               {formatearFecha(moroso.vencimiento as FechaISO)}
@@ -108,26 +128,31 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
           </span>
         </Dato>
         <Dato etiqueta="Renovación pendiente">
-          <span className="text-base font-bold">{formatearPesos(moroso.renovacionPendiente)}</span>
+          <span className="text-base font-semibold">
+            {formatearPesos(moroso.renovacionPendiente)}
+          </span>
         </Dato>
-        <Dato etiqueta="Último aviso automático" className="col-span-2 lg:col-span-1">
+        <Dato etiqueta="Último aviso automático">
           {aviso === null ? (
-            <span className="font-normal text-text-strong">Sin avisos</span>
+            <span className="font-normal text-text-muted">Sin avisos</span>
           ) : (
             <>
               <span>{formatearFecha(aviso.fecha as FechaISO)}</span>
-              <span className="font-normal text-text-strong">{textoAviso(aviso)}</span>
+              <span className="font-normal text-text-muted">{textoAviso(aviso)}</span>
             </>
           )}
         </Dato>
       </dl>
-      <div className="flex flex-col gap-2">
-        <Link href={`/socios/${moroso.id}?cobrar=1`} className={clasesBoton('primario')}>
+      <div className="flex items-center gap-2 lg:justify-end">
+        <Link
+          href={`/socios/${moroso.id}?cobrar=1`}
+          className={clasesBoton('suave', 'whitespace-nowrap')}
+        >
           <span>Registrar pago</span>
           <span className="sr-only"> de {nombre}</span>
         </Link>
         <BotonWhatsapp
-          enLista
+          compacto
           gimnasio={gimnasio}
           socio={{
             nombre: moroso.nombre,
@@ -152,11 +177,11 @@ const TEXTO_TRAMO: Record<TramoAtraso, string> = {
   mas30: 'Más de 30 días',
 };
 
-const TONO_TRAMO: Record<TramoAtraso, string> = {
-  todos: 'bg-brand-deep text-white',
-  hasta15: 'bg-estado-moroso-fondo text-estado-moroso',
-  de16a30: 'bg-solido-moroso text-white',
-  mas30: 'bg-solido-moroso-antiguo text-white',
+const TARJETA_TRAMO: Record<TramoAtraso, string> = {
+  todos: 'border-borde bg-white text-text-titulo',
+  hasta15: 'border-borde bg-estado-moroso-fondo text-estado-moroso',
+  de16a30: 'border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
+  mas30: 'border-solido-moroso-antiguo bg-estado-moroso-fondo text-solido-moroso-antiguo',
 };
 
 function esTramo(valor: string): valor is TramoAtraso {
@@ -193,11 +218,11 @@ function FiltroAtraso({
             onClick={() => {
               alElegir(tramo);
             }}
-            className={`flex min-h-14 flex-col items-start rounded-tarjeta px-3 py-2 text-left ${TONO_TRAMO[tramo]} ${
-              tramo === elegido ? 'outline-3 outline-offset-2 outline-brand-deep outline-solid' : ''
+            className={`flex min-h-14 flex-col items-start rounded-tarjeta border-2 px-3 py-2 text-left transition-shadow ${TARJETA_TRAMO[tramo]} ${
+              tramo === elegido ? 'ring-2 ring-brand-deep ring-offset-2 ring-offset-surface' : ''
             }`}
           >
-            <span className="text-sm font-medium">{TEXTO_TRAMO[tramo]}</span>
+            <span className="text-sm font-semibold">{TEXTO_TRAMO[tramo]}</span>
             <span className="cifras text-xl font-bold">{resumen[tramo].socios}</span>
             <span className="cifras text-sm">{formatearPesos(resumen[tramo].monto)}</span>
           </button>
@@ -212,12 +237,12 @@ function TotalMorosos({ datos }: Readonly<{ datos: Lista }>) {
   const cantidad = datos.resumen?.todos.socios ?? datos.total;
   if (cantidad === 0) return null;
   return (
-    <div className="text-right">
-      <p className="cifras text-3xl font-bold">
+    <div className="sm:text-right">
+      <p className="cifras text-3xl font-semibold tracking-tight text-text-titulo">
         {cantidad} {cantidad === 1 ? 'socio moroso' : 'socios morosos'}
       </p>
       {datos.resumen !== undefined && (
-        <p className="cifras text-sm">
+        <p className="cifras text-sm text-text-muted">
           Renovaciones pendientes: {formatearPesos(datos.resumen.todos.monto)}
         </p>
       )}
@@ -272,10 +297,10 @@ function ListaMorosos() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-tarjeta bg-solido-moroso p-4 text-white sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-tarjeta border border-l-4 border-borde border-l-solido-moroso bg-white p-4 sm:p-5">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-white">Morosos</h1>
-          <p className="mt-1 max-w-2xl text-sm">
+          <h1 className="text-2xl font-bold tracking-tight">Morosos</h1>
+          <p className="mt-1 max-w-2xl text-sm text-text-muted">
             Socios que pasaron los días de gracia, los más atrasados primero. El monto es el precio
             vigente del plan.
           </p>
@@ -302,15 +327,18 @@ function ListaMorosos() {
             WhatsApp abre el mensaje listo para que lo revises y lo envíes tú. Solo aparece si el
             socio dio su consentimiento y tiene celular.
           </p>
-          <ul className={CLASE_LISTA}>
-            {datos.morosos.map((moroso) => (
-              <TarjetaMoroso
-                key={moroso.id}
-                moroso={moroso}
-                gimnasio={usuario?.gimnasio?.nombre ?? ''}
-              />
-            ))}
-          </ul>
+          <div className={CLASE_LISTA}>
+            <EncabezadoColumnas />
+            <ul className="divide-y divide-borde">
+              {datos.morosos.map((moroso) => (
+                <TarjetaMoroso
+                  key={moroso.id}
+                  moroso={moroso}
+                  gimnasio={usuario?.gimnasio?.nombre ?? ''}
+                />
+              ))}
+            </ul>
+          </div>
           {totalPaginas > 1 && (
             <div className="mt-4 flex items-center justify-between gap-3">
               <Boton

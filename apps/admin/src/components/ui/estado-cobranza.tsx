@@ -7,37 +7,37 @@ const ESTADOS: Record<
 > = {
   al_dia: {
     texto: 'Al día',
-    clases: 'bg-solido-al-dia text-white',
+    clases: 'border border-solido-al-dia bg-estado-al-dia-fondo text-estado-al-dia',
     icono: TRAZOS.check,
   },
   por_vencer: {
     texto: 'Por vencer',
-    clases: 'bg-solido-por-vencer text-brand-deep',
+    clases: 'border border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
     icono: TRAZOS.reloj,
   },
   vencido: {
     texto: 'Vencido',
-    clases: 'bg-solido-vencido text-brand-deep',
+    clases: 'border border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
     icono: TRAZOS.alerta,
   },
   moroso: {
     texto: 'Moroso',
-    clases: 'bg-solido-moroso text-white',
+    clases: 'border border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
     icono: TRAZOS.triangulo,
   },
   congelado: {
     texto: 'Congelado',
-    clases: 'bg-solido-neutro text-brand-deep',
+    clases: 'border border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
     icono: TRAZOS.congelado,
   },
   sin_membresia: {
     texto: 'Sin plan',
-    clases: 'bg-solido-neutro text-brand-deep',
+    clases: 'border border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
     icono: TRAZOS.guion,
   },
   inactivo: {
     texto: 'Inactivo',
-    clases: 'bg-solido-neutro text-brand-deep',
+    clases: 'border border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
     icono: TRAZOS.guion,
   },
 };
@@ -53,7 +53,7 @@ export function EtiquetaEstado({
   const datos = ESTADOS[estado ?? 'sin_membresia'];
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md py-0.5 pr-2.5 pl-2 text-xs font-semibold whitespace-nowrap ${datos.clases}`}
+      className={`inline-flex items-center gap-1 rounded-full py-0.5 pr-2.5 pl-2 text-xs font-semibold whitespace-nowrap ${datos.clases}`}
     >
       <Icono trazo={datos.icono} className="size-3.5" />
       {datos.texto}
