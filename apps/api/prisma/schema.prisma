@@ -247,6 +247,8 @@ model Socio {
   codigoAcceso          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_acceso") @db.VarChar(22)
   codigoAccesoCreadoEn  DateTime  @default(now()) @map("codigo_acceso_creado_en") @db.Timestamptz(6)
   codigoAccesoEnviadoEn DateTime? @map("codigo_acceso_enviado_en") @db.Timestamptz(6)
+  /// Datos personales eliminados (Ley 21.719): sin valor mientras el socio exista con sus datos.
+  eliminadoEn           DateTime? @map("eliminado_en") @db.Timestamptz(6)
 
   gimnasio    Gimnasio     @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membresias  Membresia[]
@@ -255,6 +257,24 @@ model Socio {
   @@unique([gimnasioId, rut])
   @@unique([gimnasioId, id])
   @@map("socios")
+}
+
+/// Datos reales de un socio eliminado, por 7 días. La aplicación no tiene permiso sobre esta
+/// tabla: solo la tocan las funciones SECURITY DEFINER (eliminar, purgar y restaurar).
+model SocioPapelera {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String   @map("gimnasio_id") @db.Uuid
+  socioId       String   @unique @map("socio_id") @db.Uuid
+  tipo          String   @db.VarChar(12)
+  socio         Json
+  membresias    Json     @default("[]")
+  recordatorios Json     @default("[]")
+  redactados    Json     @default("[]")
+  eliminadoEn   DateTime @default(now()) @map("eliminado_en") @db.Timestamptz(6)
+  purgarEn      DateTime @map("purgar_en") @db.Timestamptz(6)
+
+  @@index([purgarEn])
+  @@map("socios_papelera")
 }
 
 /// Socio y plan deben ser del mismo gimnasio que la membresía (claves foráneas compuestas).
