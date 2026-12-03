@@ -10,6 +10,7 @@ import {
 import Link from 'next/link';
 import { BotonWhatsapp } from '@/components/boton-whatsapp';
 import { Avatar } from '@/components/ui/avatar';
+import { clasesBoton } from '@/components/ui/boton';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { CLASE_ENLACE_PANEL } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
@@ -27,12 +28,20 @@ const TEXTO: Record<PestanaPorCobrar, string> = {
   moroso: 'Morosos',
 };
 
-/** Cada color va siempre con su nombre escrito. */
-const COLOR: Record<PestanaPorCobrar, string> = {
-  todos: 'bg-brand-deep text-white',
-  por_vencer: 'bg-solido-por-vencer text-brand-deep',
-  vencido: 'bg-solido-vencido text-brand-deep',
-  moroso: 'bg-solido-moroso text-white',
+/** Punto de color de cada estado; el nombre siempre va escrito al lado. */
+const PUNTO: Record<PestanaPorCobrar, string> = {
+  todos: 'bg-brand-deep',
+  por_vencer: 'bg-solido-por-vencer',
+  vencido: 'bg-solido-vencido',
+  moroso: 'bg-solido-moroso',
+};
+
+/** Etiqueta suave de la fila: texto oscuro sobre el fondo del estado (contraste ≥ 4,5:1). */
+const ETIQUETA: Record<PestanaPorCobrar, string> = {
+  todos: 'bg-estado-neutro-fondo text-estado-neutro',
+  por_vencer: 'bg-estado-por-vencer-fondo text-estado-por-vencer',
+  vencido: 'bg-estado-vencido-fondo text-estado-vencido',
+  moroso: 'bg-estado-moroso-fondo text-estado-moroso',
 };
 
 const PESTANAS: readonly PestanaPorCobrar[] = ['todos', ...ESTADOS_POR_COBRAR];
@@ -65,23 +74,31 @@ export function TotalesPorCobrar({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {PESTANAS.map((pestana) => {
           const { socios, monto } = cifras(datos, pestana);
-          const marca =
-            pestana === elegida
-              ? 'outline-3 outline-offset-2 outline-brand-deep outline-solid'
-              : '';
+          const elegidaAhora = pestana === elegida;
           return (
             <button
               key={pestana}
               type="button"
-              aria-pressed={pestana === elegida}
+              aria-pressed={elegidaAhora}
               onClick={() => {
                 alElegir(pestana);
               }}
-              className={`flex flex-col items-start rounded-tarjeta p-3 text-left sm:p-4 ${COLOR[pestana]} ${marca}`}
+              className={`flex flex-col items-start rounded-tarjeta border bg-white p-3 text-left transition-colors sm:p-4 ${
+                elegidaAhora
+                  ? 'border-brand-deep ring-1 ring-brand-deep'
+                  : 'border-borde hover:border-text-muted'
+              }`}
             >
-              <span className="text-sm font-medium">{TEXTO[pestana]}</span>
-              <span className="cifras text-3xl font-bold">{socios}</span>
-              {monto !== null && <span className="cifras text-sm">{formatearPesos(monto)}</span>}
+              <span className="flex items-center gap-2 text-sm font-medium text-text-strong">
+                <span aria-hidden="true" className={`size-2.5 rounded-full ${PUNTO[pestana]}`} />
+                {TEXTO[pestana]}
+              </span>
+              <span className="cifras mt-1 text-3xl font-semibold tracking-tight text-text-titulo">
+                {socios}
+              </span>
+              {monto !== null && (
+                <span className="cifras text-sm text-text-muted">{formatearPesos(monto)}</span>
+              )}
             </button>
           );
         })}
@@ -113,8 +130,12 @@ function FilaPorCobrar({
       </span>
       <span className="order-3 sm:order-none">
         <span
-          className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-semibold ${COLOR[socio.estadoCobranza]}`}
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${ETIQUETA[socio.estadoCobranza]}`}
         >
+          <span
+            aria-hidden="true"
+            className={`size-1.5 rounded-full ${PUNTO[socio.estadoCobranza]}`}
+          />
           {textoPlazo(socio.estadoCobranza, socio.diasParaVencer)}
         </span>
       </span>
@@ -140,7 +161,7 @@ function FilaPorCobrar({
           <Link
             href={`/socios/${socio.id}?cobrar=1`}
             aria-describedby={idNombre}
-            className="inline-flex min-h-11 items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover"
+            className={clasesBoton('suave')}
           >
             Cobrar
           </Link>

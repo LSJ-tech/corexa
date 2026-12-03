@@ -1,12 +1,15 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-type Variante = 'primario' | 'secundario' | 'peligro' | 'fantasma';
+type Variante = 'primario' | 'suave' | 'secundario' | 'peligro' | 'fantasma';
 
 const BASE =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-sm font-semibold transition-colors';
 
 const ESTILOS: Record<Variante, string> = {
   primario: 'bg-brand-primary text-white hover:bg-brand-primary-hover',
+  /** Acción repetida en cada fila de una lista: discreta hasta que se apunta a ella. */
+  suave:
+    'border border-borde bg-white text-brand-primary hover:border-brand-primary hover:bg-brand-primary hover:text-white',
   secundario: 'border border-borde bg-white text-text-titulo hover:bg-surface',
   peligro: 'bg-estado-moroso text-white hover:opacity-90',
   fantasma: 'text-brand-primary hover:bg-surface',
