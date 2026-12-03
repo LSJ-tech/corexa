@@ -402,7 +402,9 @@ describe('revisión final: plazo y bloqueos', () => {
   /** Mantiene tomado un bloqueo en otra conexión y mide si eliminar espera a que se suelte. */
   async function eliminarConBloqueoAjeno(
     g: GimnasioCompleto,
-    tomar: (tx: Parameters<Parameters<typeof migrador.prisma.$transaction>[0]>[0]) => Promise<unknown>,
+    tomar: (
+      tx: Parameters<Parameters<typeof migrador.prisma.$transaction>[0]>[0],
+    ) => Promise<unknown>,
   ): Promise<boolean> {
     let soltar: () => void = () => undefined;
     const suelto = new Promise<void>((resolve) => {
@@ -437,7 +439,8 @@ describe('revisión final: plazo y bloqueos', () => {
     const g = await crearGimnasioCompleto(migrador.prisma);
     const esperaba = await eliminarConBloqueoAjeno(
       g,
-      (tx) => tx.$queryRaw`SELECT id FROM membresias WHERE socio_id = ${g.socio.id}::uuid FOR UPDATE`,
+      (tx) =>
+        tx.$queryRaw`SELECT id FROM membresias WHERE socio_id = ${g.socio.id}::uuid FOR UPDATE`,
     );
     expect(esperaba).toBe(true);
   });
@@ -446,8 +449,7 @@ describe('revisión final: plazo y bloqueos', () => {
     const g = await crearGimnasioCompleto(migrador.prisma);
     const esperaba = await eliminarConBloqueoAjeno(
       g,
-      (tx) =>
-        tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${g.socio.id}, 0))`,
+      (tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${g.socio.id}, 0))`,
     );
     expect(esperaba).toBe(true);
   });
@@ -507,7 +509,9 @@ describe('restaurar_socio', () => {
     await eliminar(g, g.socio.id);
     const [fila] = await papelera(g.socio.id);
     await restaurar(fila?.id ?? '');
-    const anonimizado = await migrador.prisma.socio.findUniqueOrThrow({ where: { id: g.socio.id } });
+    const anonimizado = await migrador.prisma.socio.findUniqueOrThrow({
+      where: { id: g.socio.id },
+    });
 
     const h = await crearGimnasioCompleto(migrador.prisma);
     await eliminar(h, h.socio.id);
