@@ -1,4 +1,4 @@
-import { esquemaEstadoCartel, esquemaRespuestaCartel } from '@corexa/shared';
+import { esquemaEstadoCartel, esquemaRespuestaCartel, type RespuestaCartel } from '@corexa/shared';
 import { URL_API } from '@/lib/api';
 
 /** La página del cartel no tiene sesión: solo el código impreso. */
@@ -30,7 +30,7 @@ export async function gimnasioDelCartel(codigo: string): Promise<string> {
   return esquemaEstadoCartel.parse(await pedirCartel(encodeURIComponent(codigo))).gimnasio;
 }
 
-export async function marcarConCartel(codigo: string, rut: string): Promise<string> {
+export async function marcarConCartel(codigo: string, rut: string): Promise<RespuestaCartel> {
   const respuesta = await pedirCartel(`${encodeURIComponent(codigo)}/ingresos`, rut);
-  return esquemaRespuestaCartel.parse(respuesta).mensaje;
+  return esquemaRespuestaCartel.parse(respuesta);
 }

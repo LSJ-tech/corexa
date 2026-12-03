@@ -14,6 +14,8 @@ export const CODIGOS_ERROR = {
   PAGO_REPETIDO: 'PAGO_REPETIDO',
   /** El socio está inactivo: se puede registrar su ingreso confirmándolo. */
   SOCIO_INACTIVO: 'SOCIO_INACTIVO',
+  /** El socio no está habilitado a ingresar (deuda, sin plan o inactivo): lo autoriza un administrador. */
+  INGRESO_NO_HABILITADO: 'INGRESO_NO_HABILITADO',
   DEMASIADAS_SOLICITUDES: 'DEMASIADAS_SOLICITUDES',
   ERROR_INTERNO: 'ERROR_INTERNO',
 } as const;

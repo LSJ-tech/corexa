@@ -4,6 +4,7 @@ import {
   CODIGOS_ERROR,
   diasVisitadosEnLaSemana,
   esquemaAnularIngreso,
+  esquemaAutorizacionIngreso,
   esquemaHistorialAsistencia,
   esquemaIngresoRegistrado,
   formatearFecha,
@@ -78,6 +79,70 @@ function FormularioAnular({
         <Boton type="submit" cargando={guardando}>
           Anular ingreso
         </Boton>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * El socio no está habilitado a ingresar (deuda, sin plan o inactivo). Recepción ve el motivo;
+ * solo un administrador puede autorizar el ingreso, y deja su motivo.
+ */
+function FormularioNoHabilitado({
+  mensaje,
+  puedeAutorizar,
+  autorizando,
+  alAutorizar,
+  alCerrar,
+}: Readonly<{
+  mensaje: string;
+  puedeAutorizar: boolean;
+  autorizando: boolean;
+  alAutorizar: (motivo: string) => void;
+  alCerrar: () => void;
+}>) {
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | undefined>(undefined);
+
+  function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const resultado = validar(esquemaAutorizacionIngreso, { motivo });
+    if (!resultado.ok) {
+      setError(resultado.errores.motivo);
+      return;
+    }
+    setError(undefined);
+    alAutorizar(resultado.datos.motivo);
+  }
+
+  return (
+    <form onSubmit={enviar} className="flex flex-col gap-4" noValidate>
+      <p role="alert" className="font-semibold text-estado-moroso">
+        {mensaje}
+      </p>
+      {puedeAutorizar ? (
+        <Entrada
+          etiqueta="Motivo para autorizar su ingreso"
+          value={motivo}
+          error={error}
+          onChange={(e) => {
+            setMotivo(e.target.value);
+          }}
+        />
+      ) : (
+        <p className="text-text-strong">
+          Cobra o renueva su plan para habilitarlo, o pide a un administrador que lo autorice.
+        </p>
+      )}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Boton variante="secundario" onClick={alCerrar}>
+          {puedeAutorizar ? 'Cancelar' : 'Entendido'}
+        </Boton>
+        {puedeAutorizar && (
+          <Boton type="submit" cargando={autorizando}>
+            Autorizar ingreso
+          </Boton>
+        )}
       </div>
     </form>
   );
@@ -162,6 +227,7 @@ export function AsistenciaDelSocio({
   const { avisar } = useAvisos();
   const [registrando, setRegistrando] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
+  const [noHabilitado, setNoHabilitado] = useState<string | null>(null);
   const [porAnular, setPorAnular] = useState<Asistencia | null>(null);
   const { usuario } = useSesion();
   // Recepción solo anula los del día; la API lo vuelve a comprobar.
@@ -172,20 +238,29 @@ export function AsistenciaDelSocio({
     `asistencias-${socioId}`,
   );
 
-  async function registrar(confirmarInactivo: boolean) {
+  async function registrar(opciones: { confirmarInactivo?: boolean; motivo?: string } = {}) {
     setRegistrando(true);
     try {
       const { repetido } = await pedir(`/v1/socios/${socioId}/asistencias`, {
         metodo: 'POST',
-        cuerpo: { confirmarInactivo },
+        cuerpo: {
+          confirmarInactivo: opciones.confirmarInactivo ?? false,
+          ...(opciones.motivo === undefined ? {} : { autorizacion: { motivo: opciones.motivo } }),
+        },
         esquema: esquemaIngresoRegistrado,
       });
       avisar(repetido ? 'Ya tenía un ingreso hace pocos minutos.' : 'Ingreso registrado.');
       setConfirmar(false);
+      setNoHabilitado(null);
       consulta.recargar();
     } catch (error_) {
       if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.SOCIO_INACTIVO) {
         setConfirmar(true);
+      } else if (
+        error_ instanceof ErrorApi &&
+        error_.codigo === CODIGOS_ERROR.INGRESO_NO_HABILITADO
+      ) {
+        setNoHabilitado(error_.message);
       } else {
         avisar(erroresDeApi(error_).general ?? 'No se pudo registrar el ingreso.', 'error');
         setConfirmar(false);
@@ -200,7 +275,7 @@ export function AsistenciaDelSocio({
     <Tarjeta>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-bold">Asistencia</h2>
-        <Boton variante="secundario" cargando={registrando} onClick={() => void registrar(false)}>
+        <Boton variante="secundario" cargando={registrando} onClick={() => void registrar()}>
           Registrar ingreso
         </Boton>
       </div>
@@ -283,6 +358,25 @@ export function AsistenciaDelSocio({
         )}
       </Dialogo>
       <Dialogo
+        abierto={noHabilitado !== null}
+        titulo="Ingreso no habilitado"
+        alCerrar={() => {
+          setNoHabilitado(null);
+        }}
+      >
+        {noHabilitado !== null && (
+          <FormularioNoHabilitado
+            mensaje={noHabilitado}
+            puedeAutorizar={usuario !== null && tienePermiso(usuario.rol, 'asistencia.autorizar')}
+            autorizando={registrando}
+            alAutorizar={(motivo) => void registrar({ motivo })}
+            alCerrar={() => {
+              setNoHabilitado(null);
+            }}
+          />
+        )}
+      </Dialogo>
+      <Dialogo
         abierto={confirmar}
         titulo="Este socio está inactivo"
         alCerrar={() => {
@@ -299,7 +393,7 @@ export function AsistenciaDelSocio({
           >
             Cancelar
           </Boton>
-          <Boton cargando={registrando} onClick={() => void registrar(true)}>
+          <Boton cargando={registrando} onClick={() => void registrar({ confirmarInactivo: true })}>
             Sí, registrar
           </Boton>
         </div>

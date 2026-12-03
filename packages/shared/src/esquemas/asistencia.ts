@@ -28,9 +28,20 @@ export const esquemaAnularIngreso = z.strictObject({
     .max(300, { error: 'El motivo es demasiado largo.' }),
 });
 
+/** Un administrador autoriza el ingreso de quien no está habilitado, con su motivo. */
+export const esquemaAutorizacionIngreso = z.strictObject({
+  motivo: z
+    .string()
+    .trim()
+    .min(3, { error: 'Escribe el motivo.' })
+    .max(300, { error: 'El motivo es demasiado largo.' }),
+});
+
 export const esquemaRegistrarIngreso = z.strictObject({
   /** Registrar aunque el socio esté inactivo. */
   confirmarInactivo: z.boolean().default(false),
+  /** Para quien no está habilitado (deuda, sin plan o inactivo); queda auditado. */
+  autorizacion: esquemaAutorizacionIngreso.optional(),
 });
 
 export const esquemaIngresoRegistrado = z.object({
@@ -89,7 +100,12 @@ export const esquemaRespuestaTablet = z.object({
 // --- Cartel de entrada ------------------------------------------------------
 
 export const esquemaMarcarCartel = z.strictObject({ rut: esquemaRut });
-export const esquemaRespuestaCartel = z.object({ mensaje: z.string() });
+export const esquemaRespuestaCartel = z.object({
+  mensaje: z.string(),
+  /** Con el bloqueo encendido: qué pasó con el ingreso. Opcional para no romper un panel viejo. */
+  resultado: z.enum(['registrado', 'no_habilitado']).optional(),
+  tono: z.enum(['verde', 'rojo']).optional(),
+});
 export const esquemaEstadoCartel = z.object({ gimnasio: z.string() });
 export const esquemaCartel = z.object({ id: z.string(), codigo: z.string(), creadoEn: z.string() });
 export const esquemaCartelActual = z.object({ cartel: esquemaCartel.nullable() });

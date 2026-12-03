@@ -87,15 +87,17 @@ enum EstadoEjecucion {
 }
 
 model Gimnasio {
-  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  nombre        String   @db.VarChar(120)
-  rut           String?  @db.VarChar(10)
-  telefono      String   @db.VarChar(16)
-  diasAviso     Int      @default(3) @map("dias_aviso") @db.SmallInt
-  diasGracia    Int      @default(5) @map("dias_gracia") @db.SmallInt
-  activo        Boolean  @default(true)
-  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
-  actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+  id                      String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  nombre                  String   @db.VarChar(120)
+  rut                     String?  @db.VarChar(10)
+  telefono                String   @db.VarChar(16)
+  diasAviso               Int      @default(3) @map("dias_aviso") @db.SmallInt
+  diasGracia              Int      @default(5) @map("dias_gracia") @db.SmallInt
+  /// No registrar el ingreso a quien tiene deuda, no tiene plan o está inactivo (cartel y recepción).
+  bloquearIngresoConDeuda Boolean  @default(false) @map("bloquear_ingreso_con_deuda")
+  activo                  Boolean  @default(true)
+  creadoEn                DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn           DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
   usuarios      Usuario[]
   planes        Plan[]

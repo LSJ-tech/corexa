@@ -11,11 +11,13 @@ import {
   esquemaRangoAsistencia,
   esquemaReporteAsistencia,
   esquemaRegistrarIngreso,
+  MENSAJES_INGRESO,
   tienePermiso,
+  type MotivoNoHabilitado,
 } from '@corexa/shared';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { enContexto, type ClienteBD } from '../../lib/db/index.js';
+import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { ErrorApp, noEncontrado, prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
@@ -24,9 +26,12 @@ import { registrarAuditoria } from '../auditoria/registrar.js';
 import { reporteDeAsistencia } from './reportes.js';
 import {
   anularIngreso,
+  bloqueaIngreso,
   historialDeAsistencia,
+  IngresoNoHabilitado,
   ingresosDeHoy,
   registrarIngreso,
+  type DatosIngreso,
 } from './servicio.js';
 
 const socioInactivo = () =>
@@ -35,6 +40,25 @@ const socioInactivo = () =>
     CODIGOS_ERROR.SOCIO_INACTIVO,
     'Este socio está inactivo. Confirma si quieres registrar su ingreso igual.',
   );
+
+/** Quien registra a mano sabe quién es el socio, así que el motivo va explícito. */
+const ingresoNoHabilitado = (motivo: MotivoNoHabilitado) =>
+  new ErrorApp(
+    409,
+    CODIGOS_ERROR.INGRESO_NO_HABILITADO,
+    motivo === 'con_deuda'
+      ? MENSAJES_INGRESO.recepcionPorDeuda
+      : MENSAJES_INGRESO.recepcionSinVigencia,
+  );
+
+async function registrarIngresoManual(tx: ClienteTx, datos: DatosIngreso) {
+  try {
+    return await registrarIngreso(tx, datos);
+  } catch (error) {
+    if (error instanceof IngresoNoHabilitado) throw ingresoNoHabilitado(error.motivo);
+    throw error;
+  }
+}
 
 /** Asistencia desde el panel: registro manual, ingresos de hoy e historial del socio. */
 export function rutasAsistencia(prisma: ClienteBD) {
@@ -58,28 +82,42 @@ export function rutasAsistencia(prisma: ClienteBD) {
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
         const socioId = request.params.id;
+        const { autorizacion } = request.body;
+        if (autorizacion !== undefined && !tienePermiso(identidad.rol, 'asistencia.autorizar')) {
+          throw prohibido('Solo un administrador puede autorizar este ingreso.');
+        }
         const resultado = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           const socio = await tx.socio.findUnique({
             where: { id: socioId },
             select: { activo: true },
           });
           if (socio === null) throw noEncontrado('No encontramos ese socio.');
-          if (!socio.activo && !request.body.confirmarInactivo) throw socioInactivo();
-          const registrado = await registrarIngreso(tx, {
+          const bloquear = await bloqueaIngreso(tx, gimnasioId);
+          // Con el bloqueo encendido, un socio inactivo no está habilitado: lo decide el bloqueo.
+          if (!bloquear && !socio.activo && !request.body.confirmarInactivo) throw socioInactivo();
+          const registrado = await registrarIngresoManual(tx, {
             gimnasioId,
             socioId,
             origen: 'recepcion',
             usuarioId,
+            bloquear,
+            autorizado: autorizacion !== undefined,
             ahora: new Date(),
           });
           if (!registrado.repetido) {
             await registrarAuditoria(tx, {
               gimnasioId,
               usuarioId,
-              accion: ACCIONES_AUDITORIA.ASISTENCIA_MANUAL,
+              accion: registrado.autorizado
+                ? ACCIONES_AUDITORIA.ASISTENCIA_AUTORIZAR
+                : ACCIONES_AUDITORIA.ASISTENCIA_MANUAL,
               entidad: 'asistencia',
               entidadId: registrado.asistencia.id,
-              datos: { socioId, alerta: registrado.asistencia.alerta },
+              datos: {
+                socioId,
+                alerta: registrado.asistencia.alerta,
+                ...(registrado.autorizado ? { motivo: autorizacion?.motivo } : {}),
+              },
             });
           }
           return registrado;

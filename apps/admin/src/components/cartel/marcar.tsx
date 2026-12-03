@@ -1,6 +1,6 @@
 'use client';
 
-import { esRutValido, formatearRut } from '@corexa/shared';
+import { esRutValido, formatearRut, type RespuestaCartel } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada } from '@/components/ui/campo';
@@ -27,7 +27,7 @@ export function MarcarIngreso({ codigo }: Readonly<{ codigo: string }>) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorRut, setErrorRut] = useState<string | undefined>(undefined);
-  const [listo, setListo] = useState<string | null>(null);
+  const [listo, setListo] = useState<RespuestaCartel | null>(null);
 
   async function marcar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -41,8 +41,12 @@ export function MarcarIngreso({ codigo }: Readonly<{ codigo: string }>) {
     setError(null);
     setEnviando(true);
     try {
-      setListo(await marcarConCartel(codigo, elegido));
-      if (recordado === null && recordar) recordarRut(formatearRut(elegido));
+      const respuesta = await marcarConCartel(codigo, elegido);
+      setListo(respuesta);
+      // Un RUT que no habilitó el ingreso no se guarda: pudo escribirse mal o ser de otra persona.
+      if (recordado === null && recordar && respuesta.resultado !== 'no_habilitado') {
+        recordarRut(formatearRut(elegido));
+      }
     } catch (error_) {
       setError(textoDeError(error_));
     } finally {
@@ -57,8 +61,32 @@ export function MarcarIngreso({ codigo }: Readonly<{ codigo: string }>) {
     setError(null);
   }
 
+  if (listo?.resultado === 'no_habilitado') {
+    // Con el bloqueo encendido, quien debe y quien no está inscrito ven este mismo mensaje.
+    return (
+      <div className="flex flex-col gap-4 text-left">
+        <p
+          role="alert"
+          className="rounded-control bg-estado-moroso-fondo px-4 py-3 text-lg font-bold text-estado-moroso"
+        >
+          {listo.mensaje}
+        </p>
+        <Boton
+          variante="secundario"
+          onClick={() => {
+            setListo(null);
+          }}
+        >
+          Volver
+        </Boton>
+      </div>
+    );
+  }
+
   if (listo !== null) {
-    return <output className="block text-lg font-semibold text-text-titulo">{listo}</output>;
+    return (
+      <output className="block text-lg font-semibold text-text-titulo">{listo.mensaje}</output>
+    );
   }
 
   return (

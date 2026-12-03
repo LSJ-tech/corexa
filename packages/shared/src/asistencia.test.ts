@@ -4,7 +4,9 @@ import {
   codigoDeQr,
   contenidoQr,
   esCodigoCartel,
+  decidirIngreso,
   mensajeCartel,
+  MENSAJES_INGRESO,
   ORIGENES_ASISTENCIA,
 } from './asistencia.js';
 import { esquemaMarcarCartel } from './esquemas/asistencia.js';
@@ -69,5 +71,67 @@ describe('cartel de ingreso', () => {
 
   it('el cartel es un origen de asistencia', () => {
     expect(ORIGENES_ASISTENCIA).toContain('cartel');
+  });
+});
+
+describe('decidirIngreso', () => {
+  const con = (
+    estadoCobranza: Parameters<typeof decidirIngreso>[0]['estadoCobranza'],
+    activo = true,
+  ) => ({
+    estadoCobranza,
+    activo,
+  });
+
+  it('con el bloqueo apagado siempre se registra, con su alerta', () => {
+    expect(decidirIngreso({ ...con('moroso'), bloquear: false })).toEqual({
+      habilitado: true,
+      alerta: 'con_deuda',
+    });
+    expect(decidirIngreso({ ...con('al_dia'), bloquear: false })).toEqual({
+      habilitado: true,
+      alerta: null,
+    });
+  });
+
+  it('con el bloqueo encendido no entra quien tiene deuda', () => {
+    for (const estado of ['vencido', 'moroso'] as const) {
+      expect(decidirIngreso({ ...con(estado), bloquear: true })).toEqual({
+        habilitado: false,
+        alerta: 'con_deuda',
+        motivo: 'con_deuda',
+      });
+    }
+  });
+
+  it('con el bloqueo encendido tampoco entra quien no tiene plan o está inactivo', () => {
+    expect(decidirIngreso({ ...con(null), bloquear: true })).toMatchObject({
+      habilitado: false,
+      motivo: 'sin_vigencia',
+    });
+    expect(decidirIngreso({ ...con('al_dia', false), bloquear: true })).toMatchObject({
+      habilitado: false,
+      motivo: 'sin_vigencia',
+    });
+  });
+
+  it('el que está al día, por vencer o congelado sigue entrando', () => {
+    for (const estado of ['al_dia', 'por_vencer', 'congelado'] as const) {
+      expect(decidirIngreso({ ...con(estado), bloquear: true }).habilitado, estado).toBe(true);
+    }
+  });
+});
+
+describe('mensajes del ingreso', () => {
+  it('el mensaje firme pide regularizar para habilitar el ingreso', () => {
+    expect(MENSAJES_INGRESO.noHabilitado).toContain('regularizar tu situación');
+    expect(MENSAJES_INGRESO.noHabilitado).toContain('habilitar tu ingreso');
+  });
+
+  it('los textos de la pantalla pública no llevan "moroso", montos ni nombres', () => {
+    for (const texto of [MENSAJES_INGRESO.registrado, MENSAJES_INGRESO.noHabilitado]) {
+      expect(texto.toLowerCase()).not.toContain('moroso');
+      expect(texto).not.toContain('$');
+    }
   });
 });

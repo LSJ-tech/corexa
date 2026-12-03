@@ -76,13 +76,15 @@ describe('configuración del gimnasio', () => {
   it('el admin la lee y la cambia, con auditoría de antes y después', async () => {
     const g = await gimnasioConSesiones();
     expect((await leer(g.tokenAdmin)).json()).toEqual({
-      configuracion: { diasAviso: 3, diasGracia: 5 },
+      configuracion: { diasAviso: 3, diasGracia: 5, bloquearIngresoConDeuda: false },
     });
 
     const respuesta = await guardar(g.tokenAdmin, { diasAviso: 7, diasGracia: 0 });
 
     expect(respuesta.statusCode).toBe(200);
-    expect(respuesta.json()).toEqual({ configuracion: { diasAviso: 7, diasGracia: 0 } });
+    expect(respuesta.json()).toEqual({
+      configuracion: { diasAviso: 7, diasGracia: 0, bloquearIngresoConDeuda: false },
+    });
     expect((await leer(g.tokenAdmin)).json()).toEqual(respuesta.json());
     expect(await guardado(g.gimnasio.id)).toMatchObject({
       diasAviso: 7,
@@ -114,7 +116,7 @@ describe('configuración del gimnasio', () => {
     expect(conOtro.statusCode).toBe(400);
     expect(await guardado(b.gimnasio.id)).toMatchObject({ diasAviso: 3, diasGracia: 5 });
     expect((await leer(b.tokenAdmin)).json()).toEqual({
-      configuracion: { diasAviso: 3, diasGracia: 5 },
+      configuracion: { diasAviso: 3, diasGracia: 5, bloquearIngresoConDeuda: false },
     });
     expect(await auditorias(b.gimnasio.id)).toHaveLength(0);
   });

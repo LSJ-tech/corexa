@@ -12,7 +12,7 @@ import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
-import { Entrada } from '@/components/ui/campo';
+import { Casilla, Entrada } from '@/components/ui/campo';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { EncabezadoPagina, Tarjeta } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
@@ -54,6 +54,7 @@ function Formulario({ inicial }: Readonly<{ inicial: Configuracion }>) {
   const { avisar } = useAvisos();
   const [diasAviso, setDiasAviso] = useState(String(inicial.diasAviso));
   const [diasGracia, setDiasGracia] = useState(String(inicial.diasGracia));
+  const [bloquear, setBloquear] = useState(inicial.bloquearIngresoConDeuda ?? false);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -65,6 +66,7 @@ function Formulario({ inicial }: Readonly<{ inicial: Configuracion }>) {
     const resultado = validar(esquemaConfiguracionEntrada, {
       diasAviso: aNumero(diasAviso),
       diasGracia: aNumero(diasGracia),
+      bloquearIngresoConDeuda: bloquear,
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -116,6 +118,22 @@ function Formulario({ inicial }: Readonly<{ inicial: Configuracion }>) {
           setDiasGracia(e.target.value);
         }}
       />
+      <div className="flex flex-col gap-2 border-t border-borde pt-5">
+        <Casilla
+          etiqueta="No registrar el ingreso de quien tiene deuda o no está inscrito"
+          descripcion="El cartel QR y el registro manual no registran el ingreso de un socio vencido, moroso, sin plan o inactivo, y le piden regularizar su situación. Un administrador puede autorizar un ingreso desde la ficha del socio. La tablet aún no aplica este bloqueo."
+          checked={bloquear}
+          onChange={(e) => {
+            setBloquear(e.target.checked);
+          }}
+        />
+        {bloquear && (
+          <p className="rounded-control bg-estado-moroso-fondo px-3 py-2 text-sm text-estado-moroso">
+            Antes de guardar, revisa la lista de Morosos: quien figure con deuda no podrá marcar su
+            ingreso hasta que regularice.
+          </p>
+        )}
+      </div>
       <Boton type="submit" cargando={guardando} className="sm:self-start">
         Guardar cambios
       </Boton>
@@ -137,7 +155,7 @@ export default function PaginaConfiguracion() {
     <>
       <EncabezadoPagina
         titulo="Configuración"
-        descripcion="Cuándo se avisa a los socios y cuándo pasan a morosos."
+        descripcion="Cuándo se avisa a los socios, cuándo pasan a morosos y si se les permite ingresar con deuda."
       />
       {cargando && <Esqueleto filas={3} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}

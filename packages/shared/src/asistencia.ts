@@ -33,11 +33,57 @@ export const esCodigoCartel = (texto: string): boolean => FORMATO_CODIGO.test(te
 export const mensajeCartel = (gimnasio: string): string =>
   `Listo. Si estás inscrito en ${gimnasio}, tu ingreso quedó registrado.`;
 
+/**
+ * Textos del ingreso con el bloqueo encendido (diseño 2026-12-03, pedido del dueño de Cosmos).
+ *
+ * El cartel solo pide el RUT, así que cualquiera puede escribir uno. Por eso quien tiene deuda y
+ * quien no está inscrito (o no tiene plan, o está inactivo) ven **el mismo mensaje**: nadie
+ * averigua con un RUT si una persona debe. Lo único que se puede deducir de un "ingreso
+ * registrado" es que ese RUT es de un socio habilitado. Ningún texto lleva nombres ni montos.
+ */
+export const MENSAJES_INGRESO = {
+  registrado: 'Ingreso registrado.',
+  noHabilitado:
+    'Ingreso no habilitado. Debes regularizar tu situación (pago pendiente o inscripción) para habilitar tu ingreso. Acércate a recepción.',
+  /** Lo que lee quien registra a mano: sabe quién es el socio y puede ver su deuda. */
+  recepcionPorDeuda:
+    'Ingreso no habilitado: este socio debe regularizar su situación financiera para habilitar su ingreso.',
+  recepcionSinVigencia: 'Ingreso no habilitado: la membresía de este socio no está vigente.',
+  /** Con el bloqueo apagado, quien registra a mano ve el aviso igual. */
+  recepcionRegistradoConDeuda:
+    'Ingreso registrado. Este socio debe regularizar su situación financiera: pídele que pase a pagar.',
+} as const;
+
 /** El código dentro de un QR de COREXA, o null si el texto no lo es. */
 export function codigoDeQr(texto: string): string | null {
   if (!texto.startsWith(PREFIJO_QR)) return null;
   const codigo = texto.slice(PREFIJO_QR.length);
   return FORMATO_CODIGO.test(codigo) ? codigo : null;
+}
+
+export type MotivoNoHabilitado = 'con_deuda' | 'sin_vigencia';
+
+export type DecisionDeIngreso =
+  | { habilitado: true; alerta: AlertaAsistencia | null }
+  | { habilitado: false; alerta: AlertaAsistencia; motivo: MotivoNoHabilitado };
+
+/**
+ * Si se puede registrar el ingreso (diseño 2026-12-03). Con el bloqueo apagado siempre se
+ * registra, con su alerta. Con el bloqueo encendido no se registra a quien tiene deuda (vencido o
+ * moroso), no tiene plan o está inactivo. Un socio congelado sigue entrando, como antes.
+ */
+export function decidirIngreso(p: {
+  estadoCobranza: EstadoCobranza | null;
+  activo: boolean;
+  bloquear: boolean;
+}): DecisionDeIngreso {
+  const alerta = alertaDeIngreso(p);
+  if (!p.bloquear || alerta === null || alerta === 'congelado') return { habilitado: true, alerta };
+  return {
+    habilitado: false,
+    alerta,
+    motivo: alerta === 'con_deuda' ? 'con_deuda' : 'sin_vigencia',
+  };
 }
 
 export function alertaDeIngreso(p: {
