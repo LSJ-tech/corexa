@@ -25,7 +25,10 @@ function cambiarPrecio(
   const { usuarioId, gimnasioId } = identidad;
   if (gimnasioId === null) throw prohibido();
   return enContexto(prisma, contextoDe(identidad), async (tx) => {
-    const socio = await tx.socio.findUnique({ where: { id: socioId }, select: { id: true } });
+    const socio = await tx.socio.findUnique({
+      where: { id: socioId, eliminadoEn: null },
+      select: { id: true },
+    });
     if (socio === null) throw noEncontrado('No encontramos ese socio.');
     const membresia = await tx.membresia.findFirst({
       where: { socioId, estado: { not: 'terminada' } },

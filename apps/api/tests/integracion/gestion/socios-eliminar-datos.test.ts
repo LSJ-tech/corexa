@@ -10,12 +10,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
-import {
-  crearMembresia,
-  crearSocio,
-  crearUsuario,
-  rutFicticio,
-} from '../../apoyo/fabricas.js';
+import { crearMembresia, crearSocio, crearUsuario, rutFicticio } from '../../apoyo/fabricas.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 
 /** Eliminar los datos de un socio desde la API (diseño 2026-12-03). */
@@ -164,7 +159,11 @@ describe('POST /v1/socios/:id/eliminar-datos', () => {
   it('acepta el RUT con puntos y en minúscula', async () => {
     const e = await escenario(false);
 
-    const respuesta = await eliminar(e.tokenAdmin, e.socio.id, formatearRut(e.socio.rut).toLowerCase());
+    const respuesta = await eliminar(
+      e.tokenAdmin,
+      e.socio.id,
+      formatearRut(e.socio.rut).toLowerCase(),
+    );
 
     expect(respuesta.statusCode).toBe(200);
   });
@@ -246,6 +245,8 @@ describe('POST /v1/socios/:id/eliminar-datos', () => {
       url: `/v1/socios/${e.socio.id}`,
       headers: conToken(e.tokenAdmin),
       payload: {
+        rut: e.socio.rut,
+        activo: true,
         nombre: 'Otro',
         apellido: 'Nombre',
         telefono: '+56912345678',

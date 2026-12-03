@@ -88,7 +88,7 @@ export function rutasAsistencia(prisma: ClienteBD) {
         }
         const resultado = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           const socio = await tx.socio.findUnique({
-            where: { id: socioId },
+            where: { id: socioId, eliminadoEn: null },
             select: { activo: true },
           });
           if (socio === null) throw noEncontrado('No encontramos ese socio.');

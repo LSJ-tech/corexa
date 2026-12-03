@@ -38,7 +38,10 @@ const SELECCION = {
 } as const;
 
 async function socioConCodigo(tx: ClienteTx, id: string) {
-  const socio = await tx.socio.findUnique({ where: { id }, select: SELECCION });
+  const socio = await tx.socio.findUnique({
+    where: { id, eliminadoEn: null },
+    select: SELECCION,
+  });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
   return socio;
 }

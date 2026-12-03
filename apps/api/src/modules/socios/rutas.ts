@@ -2,9 +2,11 @@ import {
   ACCIONES_AUDITORIA,
   esquemaCrearSocio,
   esquemaEditarSocio,
+  esquemaEliminarDatosSocio,
   esquemaFiltrosSocios,
   esquemaListaSocios,
   esquemaParamId,
+  esquemaResultadoEliminarDatos,
   esquemaSocioDetalle,
   fechaADate,
   diaDe,
@@ -24,6 +26,7 @@ import { enviarBienvenidaSocio } from './bienvenida.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
 import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
+import { eliminarDatosDeSocio } from './eliminar-datos.js';
 
 const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
 
@@ -38,7 +41,8 @@ function fechaConsentimiento(
 
 /**
  * Socios del gimnasio: crear (con su membresía inicial), listar con búsqueda y filtros,
- * ver el detalle y editar. Admin y staff. Un socio nunca se borra: se desactiva.
+ * ver el detalle y editar. Admin y staff. Un socio se desactiva; sus datos personales solo los
+ * elimina el administrador (`eliminar-datos`, Ley 21.719).
  */
 export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: SegundoPlano) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -206,7 +210,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
         const datos = request.body;
         try {
           const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
-            const actual = await tx.socio.findUnique({ where: { id } });
+            const actual = await tx.socio.findUnique({ where: { id, eliminadoEn: null } });
             if (actual === null) throw noEncontrado('No encontramos ese socio.');
             const nuevos = {
               ...datos,
@@ -238,6 +242,32 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_RUT_REPETIDO);
           throw error;
         }
+      },
+    );
+
+    app.post(
+      '/:id/eliminar-datos',
+      {
+        preHandler: requierePermiso('socios.eliminar_datos'),
+        schema: {
+          params: esquemaParamId,
+          body: esquemaEliminarDatosSocio,
+          response: { 200: esquemaResultadoEliminarDatos },
+        },
+      },
+      async (request) => {
+        const identidad = identidadDe(request);
+        const { gimnasioId } = identidad;
+        if (gimnasioId === null) throw prohibido();
+        const resultado = await enContexto(prisma, contextoDe(identidad), (tx) =>
+          eliminarDatosDeSocio(tx, {
+            socioId: request.params.id,
+            rutConfirmado: request.body.rut,
+            gimnasioId,
+            usuarioId: identidad.usuarioId,
+          }),
+        );
+        return { resultado };
       },
     );
 

@@ -103,7 +103,10 @@ export async function registrarIngreso(
 ): Promise<{ asistencia: Asistencia; repetido: boolean; autorizado: boolean }> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${p.socioId}, 0))`;
 
-  const socio = await tx.socio.findUnique({ where: { id: p.socioId }, select: { activo: true } });
+  const socio = await tx.socio.findUnique({
+    where: { id: p.socioId, eliminadoEn: null },
+    select: { activo: true },
+  });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
 
   const [estado] = await tx.$queryRaw<
@@ -226,7 +229,10 @@ export async function historialDeAsistencia(
   tx: ClienteTx,
   p: { socioId: string; ahora: Date },
 ): Promise<HistorialAsistencia> {
-  const socio = await tx.socio.findUnique({ where: { id: p.socioId }, select: { id: true } });
+  const socio = await tx.socio.findUnique({
+    where: { id: p.socioId, eliminadoEn: null },
+    select: { id: true },
+  });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
 
   const hoy = hoyEnChile(p.ahora);

@@ -70,7 +70,7 @@ describe('eliminar_datos_socio', () => {
       where: { id: g.socio.id },
       data: {
         email: 'real@example.com',
-        fechaNacimiento: fechaADate('1990-05-05'),
+        fechaNacimiento: new Date('1990-05-05T00:00:00Z'),
         sexo: 'femenino',
         aceptaWhatsapp: true,
         aceptaWhatsappEn: new Date(),
@@ -101,6 +101,9 @@ describe('eliminar_datos_socio', () => {
     expect(socio.eliminadoEn).not.toBeNull();
     expect(socio.codigoAcceso).not.toBe(g.socio.codigoAcceso);
     expect(await migrador.prisma.pago.count({ where: { gimnasioId: g.gimnasio.id } })).toBe(1);
+    expect(
+      (await migrador.prisma.membresia.findUniqueOrThrow({ where: { id: g.membresia.id } })).estado,
+    ).toBe('terminada');
 
     const [fila] = await papelera(g.socio.id);
     expect(fila?.tipo).toBe('anonimizado');
@@ -342,13 +345,17 @@ describe('eliminar_datos_socio', () => {
     const [fila] = await papelera(g.socio.id);
 
     await expect(
-      enContexto(bdApp.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
-        tx.$queryRaw`SELECT * FROM socios_papelera`,
+      enContexto(
+        bdApp.prisma,
+        contextoDe(g.admin.id, g.gimnasio.id),
+        (tx) => tx.$queryRaw`SELECT * FROM socios_papelera`,
       ),
     ).rejects.toThrow();
     await expect(
-      enContexto(bdApp.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
-        tx.$queryRaw`SELECT restaurar_socio(${fila?.id ?? ''}::uuid)`,
+      enContexto(
+        bdApp.prisma,
+        contextoDe(g.admin.id, g.gimnasio.id),
+        (tx) => tx.$queryRaw`SELECT restaurar_socio(${fila?.id ?? ''}::uuid)`,
       ),
     ).rejects.toThrow();
   });
@@ -417,6 +424,9 @@ describe('restaurar_socio', () => {
       where: { entidad: 'socio', entidadId: g.socio.id, accion: ACCIONES_AUDITORIA.SOCIO_CREAR },
     });
     expect(auditoria?.datos).toEqual({ rut: g.socio.rut });
+    expect(
+      (await migrador.prisma.membresia.findUniqueOrThrow({ where: { id: g.membresia.id } })).estado,
+    ).toBe('activa');
     expect(await papelera(g.socio.id)).toHaveLength(0);
     const huella = await migrador.prisma.auditoria.findFirst({
       where: { entidadId: g.socio.id, accion: ACCIONES_AUDITORIA.SOCIO_RESTAURAR },
@@ -442,9 +452,9 @@ describe('restaurar_socio', () => {
 
     expect((await restaurar(fila?.id ?? ''))[0]?.r).toBe('restaurado');
 
-    expect(
-      (await migrador.prisma.socio.findUniqueOrThrow({ where: { id: g.socio.id } })).rut,
-    ).toBe(g.socio.rut);
+    expect((await migrador.prisma.socio.findUniqueOrThrow({ where: { id: g.socio.id } })).rut).toBe(
+      g.socio.rut,
+    );
     expect(await migrador.prisma.membresia.count({ where: { socioId: g.socio.id } })).toBe(1);
     expect(await migrador.prisma.recordatorio.count({ where: { gimnasioId: g.gimnasio.id } })).toBe(
       1,

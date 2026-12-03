@@ -100,6 +100,7 @@ DECLARE
   v_g uuid := public.app_gimnasio_id();
   v_s public.socios%ROWTYPE;
   v_mem uuid[];
+  v_mem_vigentes uuid[];
   v_pag uuid[];
   v_asi uuid[];
   v_rec uuid[];
@@ -125,6 +126,8 @@ BEGIN
   END IF;
 
   v_mem := ARRAY(SELECT id FROM public.membresias WHERE socio_id = p_socio);
+  v_mem_vigentes := ARRAY(
+    SELECT id FROM public.membresias WHERE socio_id = p_socio AND estado <> 'terminada');
   v_pag := ARRAY(SELECT id FROM public.pagos WHERE membresia_id = ANY(v_mem));
   v_asi := ARRAY(SELECT id FROM public.asistencias WHERE socio_id = p_socio);
   v_rec := ARRAY(SELECT id FROM public.recordatorios WHERE membresia_id = ANY(v_mem));
@@ -160,8 +163,11 @@ BEGIN
   v_red := v_red || v_tmp;
 
   IF v_tiene_historial THEN
+    -- Su membresía termina: así no se le puede registrar un pago, congelar ni cambiar el plan,
+    -- y deja de contar en lo que se espera cobrar. La restauración la devuelve a como estaba.
     -- Textos libres de los registros que se conservan.
     v_red := v_red
+      || public._socio_redactar('membresias', 'estado', '''terminada''::public.estado_membresia', v_mem_vigentes)
       || public._socio_redactar('pagos', 'referencia', '''(eliminado)''', v_pag)
       || public._socio_redactar('pagos', 'motivo_anulacion', '''(eliminado)''', v_pag)
       || public._socio_redactar('membresias', 'motivo_precio_especial', '''(eliminado)''', v_mem)
@@ -290,7 +296,10 @@ BEGIN
 
   -- Los textos libres y la auditoría vuelven a como estaban.
   FOR v_e IN SELECT * FROM jsonb_array_elements(v_p.redactados) LOOP
-    IF v_e ->> 'c' IN ('datos', 'detalle_errores') THEN
+    IF v_e ->> 'c' = 'estado' THEN
+      EXECUTE 'UPDATE public.membresias SET estado = ($1)::public.estado_membresia WHERE id = $2'
+        USING v_e ->> 'v', (v_e ->> 'id')::uuid;
+    ELSIF v_e ->> 'c' IN ('datos', 'detalle_errores') THEN
       EXECUTE format('UPDATE public.%I SET %I = $1 WHERE id = $2', v_e ->> 't', v_e ->> 'c')
         USING v_e -> 'v', (v_e ->> 'id')::uuid;
     ELSE
