@@ -7,7 +7,9 @@ import {
   type Config,
 } from './config/env.js';
 import { conectarBD, ErrorRolInseguro, verificarRolSeguro } from './lib/db/index.js';
+import { tipoDeError } from './lib/segundo-plano.js';
 import { crearCanales } from './modules/mensajeria/fabrica.js';
+import { purgarYRegistrar } from './modules/socios/purga.js';
 
 configurarValidacion();
 
@@ -43,8 +45,24 @@ try {
 
 const app = await construirApp({ config, prisma: bd.prisma, canales: crearCanales(config) });
 
+// Los datos de un socio eliminado no pueden quedar más de 7 días. La tarea programada también
+// purga, pero este temporizador cubre el tiempo en que no esté encendida.
+const CADA_6_HORAS = 6 * 60 * 60 * 1000;
+async function purgarPapelera(): Promise<void> {
+  try {
+    await purgarYRegistrar(bd.prisma, (evento) => {
+      app.log.info(evento, 'papelera de socios');
+    });
+  } catch (error) {
+    app.log.error({ error: tipoDeError(error) }, 'no se pudo purgar la papelera de socios');
+  }
+}
+const temporizadorPapelera = setInterval(() => void purgarPapelera(), CADA_6_HORAS);
+temporizadorPapelera.unref();
+
 async function cerrar(senal: NodeJS.Signals): Promise<void> {
   app.log.info({ senal }, 'cerrando el servidor');
+  clearInterval(temporizadorPapelera);
   await app.close();
   await bd.cerrar();
   process.exit(0);
@@ -54,3 +72,4 @@ process.once('SIGTERM', (senal) => void cerrar(senal));
 process.once('SIGINT', (senal) => void cerrar(senal));
 
 await app.listen({ host: config.HOST, port: config.PORT });
+void purgarPapelera();

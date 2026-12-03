@@ -10,9 +10,11 @@
  * valor por defecto fuera de producción) no sale ningún mensaje real. Termina con código 1
  * si hubo fallas internas.
  */
+import { tipoDeError } from '../lib/segundo-plano.js';
 import { cargarConfig, limpiarSecretosDeArranque } from '../config/env.js';
 import { conectarBD, verificarRolSeguro } from '../lib/db/index.js';
 import { crearCanales } from '../modules/mensajeria/fabrica.js';
+import { purgarYRegistrar } from '../modules/socios/purga.js';
 import {
   ejecutarRecordatorios,
   NOMBRE_JOB,
@@ -45,6 +47,11 @@ async function main(): Promise<void> {
       pausar: () => new Promise((listo) => setTimeout(listo, 500)),
     });
     if (estado === 'fallida') process.exitCode = 1;
+    // Aparte de los avisos: una falla en uno no debe tapar al otro.
+    await purgarYRegistrar(bd.prisma, registrar).catch((error: unknown) => {
+      registrar({ evento: 'papelera_purga_fallida', error: tipoDeError(error) });
+      process.exitCode = 1;
+    });
   } finally {
     await bd.cerrar();
   }
