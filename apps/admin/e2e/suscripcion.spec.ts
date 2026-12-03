@@ -10,6 +10,8 @@ async function capturar(page: Page, nombre: string): Promise<void> {
 
 test('el administrador avisa que transfirió y el superadmin lo confirma', async ({ browser }) => {
   const plan = `Plan aviso ${String(Date.now())}`;
+  // Distinta en cada corrida: con el mismo texto guardado, "Guardar datos" queda deshabilitado.
+  const cuenta = `Cuenta corriente ${String(Date.now())}`;
   const superadmin = await (await browser.newContext()).newPage();
   const admin = await (await browser.newContext()).newPage();
 
@@ -24,7 +26,7 @@ test('el administrador avisa que transfirió y el superadmin lo confirma', async
   await expect(superadmin.getByText(`${plan} se creó.`)).toBeVisible();
   await superadmin
     .getByLabel('Datos para transferir')
-    .fill('Banco Ejemplo\nCuenta corriente 12345678\nDevQuad SpA');
+    .fill(`Banco Ejemplo\n${cuenta}\nDevQuad SpA`);
   await superadmin.getByRole('button', { name: 'Guardar datos' }).click();
   await expect(superadmin.getByText('Los datos para transferir se guardaron.')).toBeVisible();
 
@@ -43,7 +45,7 @@ test('el administrador avisa que transfirió y el superadmin lo confirma', async
   await irAlMenu(admin, 'Mi suscripción');
   await expect(admin.getByRole('heading', { name: 'Mi suscripción' })).toBeVisible();
   await expect(admin.getByText(plan)).toBeVisible();
-  await expect(admin.getByText('Cuenta corriente 12345678')).toBeVisible();
+  await expect(admin.getByText(cuenta)).toBeVisible();
   await expect(admin.getByText('Sin período pagado')).toBeVisible();
   await capturar(admin, 'suscripcion-gimnasio');
   await admin.getByRole('button', { name: 'Ya transferí' }).click();

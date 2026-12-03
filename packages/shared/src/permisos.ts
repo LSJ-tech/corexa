@@ -31,6 +31,8 @@ export const PERMISOS = {
   'asistencia.ver': ['admin', 'staff'],
   /** Activar y desactivar tablets de entrada, y enviar los QR a todos. */
   'asistencia.dispositivos': ['admin'],
+  /** Autorizar el ingreso de quien no está habilitado (deuda, sin plan o inactivo). */
+  'asistencia.autorizar': ['admin'],
 } as const satisfies Record<string, readonly Rol[]>;
 
 export type Permiso = keyof typeof PERMISOS;

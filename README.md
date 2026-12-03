@@ -424,6 +424,19 @@ para marcar escribiendo su RUT. Diseño en `docs/superpowers/specs/2026-11-29-as
 Necesita conexión a internet, y la API en un plan de Render que no se suspenda: en el plan gratis la
 primera lectura tras una pausa puede tardar hasta un minuto.
 
+**No registrar el ingreso de quien tiene deuda** (opcional, apagado por defecto). En Configuración,
+la casilla "No registrar el ingreso de quien tiene deuda o no está inscrito". Encendida, el cartel y
+el registro manual no registran el ingreso de un socio vencido, moroso, sin plan o inactivo, y le
+piden regularizar su situación. Diseño en `docs/superpowers/specs/2026-12-03-bloqueo-ingreso-con-deuda.md`.
+
+- El software no cierra ninguna puerta: solo deja de registrar el ingreso y lo dice.
+- En el cartel, quien debe y quien no está inscrito ven **exactamente el mismo mensaje**: como solo
+  se pide el RUT, así nadie averigua con un RUT ajeno si una persona debe.
+- En recepción el motivo sí se explica, y solo un administrador puede autorizar el ingreso, con un
+  motivo que queda auditado.
+- La tablet todavía no aplica este bloqueo.
+- Antes de encenderlo en un gimnasio, cargar los socios y revisar la lista de Morosos.
+
 ## Alta y baja de gimnasios
 
 Solo el superadmin.

@@ -32,7 +32,7 @@ export function rutasConfiguracion(prisma: ClienteBD) {
       const configuracion = await enContexto(prisma, contextoDe(identidad), (tx) =>
         tx.gimnasio.findUnique({
           where: { id: gimnasioId },
-          select: { diasAviso: true, diasGracia: true },
+          select: { diasAviso: true, diasGracia: true, bloquearIngresoConDeuda: true },
         }),
       );
       if (configuracion === null) throw noEncontrado(MENSAJE_SIN_GIMNASIO);
@@ -48,22 +48,47 @@ export function rutasConfiguracion(prisma: ClienteBD) {
         if (gimnasioId === null) throw prohibido();
         const nueva = request.body;
 
-        await enContexto(prisma, contextoDe(identidad), async (tx) => {
+        const configuracion = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           const filas = await tx.$queryRaw<{ diasAviso: number; diasGracia: number }[]>`
             SELECT dias_aviso_antes AS "diasAviso", dias_gracia_antes AS "diasGracia"
             FROM guardar_configuracion(${nueva.diasAviso}::integer, ${nueva.diasGracia}::integer)`;
           const anterior = filas[0];
           if (anterior === undefined) throw noEncontrado(MENSAJE_SIN_GIMNASIO);
+
+          // Sin el interruptor en la solicitud, el bloqueo queda como estaba.
+          let bloquear = (
+            await tx.gimnasio.findUniqueOrThrow({
+              where: { id: gimnasioId },
+              select: { bloquearIngresoConDeuda: true },
+            })
+          ).bloquearIngresoConDeuda;
+          const bloqueoAnterior = bloquear;
+          if (nueva.bloquearIngresoConDeuda !== undefined) {
+            const [previo] = await tx.$queryRaw<{ bloquearAntes: boolean }[]>`
+              SELECT bloquear_antes AS "bloquearAntes"
+              FROM guardar_bloqueo_ingreso(${nueva.bloquearIngresoConDeuda}::boolean)`;
+            if (previo === undefined) throw noEncontrado(MENSAJE_SIN_GIMNASIO);
+            bloquear = nueva.bloquearIngresoConDeuda;
+          }
+
           await registrarAuditoria(tx, {
             gimnasioId,
             usuarioId: identidad.usuarioId,
             accion: ACCIONES_AUDITORIA.CONFIGURACION_EDITAR,
             entidad: 'gimnasio',
             entidadId: gimnasioId,
-            datos: cambios(anterior, nueva),
+            datos: cambios(
+              { ...anterior, bloquearIngresoConDeuda: bloqueoAnterior },
+              { ...nueva, bloquearIngresoConDeuda: bloquear },
+            ),
           });
+          return {
+            diasAviso: nueva.diasAviso,
+            diasGracia: nueva.diasGracia,
+            bloquearIngresoConDeuda: bloquear,
+          };
         });
-        return { configuracion: nueva };
+        return { configuracion };
       },
     );
 

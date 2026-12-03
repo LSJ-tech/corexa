@@ -455,9 +455,15 @@ const diasEntre = (minimo: number, maximo: number) => {
 export const esquemaConfiguracionEntrada = z.strictObject({
   diasAviso: diasEntre(1, 15),
   diasGracia: diasEntre(0, 30),
+  /** No registrar el ingreso a quien tiene deuda, no tiene plan o está inactivo. Sin él, no cambia. */
+  bloquearIngresoConDeuda: z.boolean().optional(),
 });
 
-export const esquemaConfiguracion = z.object({ diasAviso: z.number(), diasGracia: z.number() });
+export const esquemaConfiguracion = z.object({
+  diasAviso: z.number(),
+  diasGracia: z.number(),
+  bloquearIngresoConDeuda: z.boolean().optional(),
+});
 
 export type DatosCrearGimnasio = z.infer<typeof esquemaCrearGimnasio>;
 export type DatosEditarGimnasio = z.infer<typeof esquemaEditarGimnasio>;
