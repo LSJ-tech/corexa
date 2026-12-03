@@ -60,3 +60,12 @@ Nombres de funciones y columnas, el formato exacto del RUT de reemplazo, el text
 ## Pruebas previstas
 
 Integración contra PostgreSQL real: aislamiento entre gimnasios (el administrador del A no elimina socios del B), un socio sin historial se borra del todo, uno con historial queda anonimizado y sus pagos e ingresos siguen en los reportes, la papelera no es legible por la aplicación, la purga borra solo lo vencido, la restauración devuelve los datos, y el RUT liberado permite volver a inscribir a la misma persona. Un E2E del flujo desde la ficha.
+
+## Resuelto al construir
+
+- **La auditoría también guardaba datos personales** (`socio.crear` guarda RUT y nombre; `socio.editar`, antes y después). La función los reemplaza por `{"redactado": true}` sin borrar la fila, y lo mismo para las filas de membresías, pagos e ingresos que traen texto libre (`motivo` o `referencia`). La restauración los devuelve.
+- **Membresías:** al anonimizar, las vigentes pasan a `terminada` (el estado anterior se guarda para restaurar). Así no se puede registrar un pago, congelar ni cambiar el plan, y no cuentan en lo por cobrar. Los avisos pendientes o fallidos quedan `omitido` ("socio eliminado").
+- **Tabla de la papelera** modelada en `schema.prisma` (sin deriva) y con una política que niega todo además de no tener permisos, porque la estructura de seguridad exige políticas en toda tabla con `gimnasio_id`.
+- **Purga doble:** la tarea de recordatorios y un temporizador del servidor (al arrancar y cada 6 horas), porque el Cron Job de recordatorios aún no está encendido.
+- **Límite conocido:** el RUT dentro del detalle de errores de una importación solo se reemplaza si está escrito en su forma normalizada (`12345678-5`).
+- **Sin probar:** el acceso de soporte eliminando datos (usa el mismo rol y la misma ruta) y la restauración en producción.
