@@ -466,6 +466,17 @@ Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/super
 - **Cambiar el texto:** edita `apps/admin/src/legal/` y sube `VERSION_TERMINOS` (`packages/shared/src/legal.ts`): todos los administradores vuelven a aceptar.
 - **Aviso de privacidad de los socios:** público y por gimnasio en `/privacidad/<código del cartel>`, enlazado desde la página del cartel QR.
 
+## Sitio corexa.cl (página de presentación)
+
+Diseño: [docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md](docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md). Una sola página para que un dueño de gimnasio escriba por WhatsApp o agende una reunión.
+
+- **Qué es:** HTML y CSS planos, sin framework, sin JavaScript y sin dependencias, en `apps/sitio/publico/`. No es parte del panel ni de la API: no tiene `package.json` ni pasa por Turborepo. IBM Plex Sans va autohospedada y los logotipos son los de `brand/`, sin tocar.
+- **Dónde vive:** un Worker de solo archivos estáticos (`corexa-sitio`) en Cloudflare, publicado con la CLI `cf` en `corexa.cl` y `www.corexa.cl`. `www` redirige con 301 a `corexa.cl` mediante una regla de la zona (`http_request_dynamic_redirect`); Cloudflare no acepta URLs absolutas en `_redirects`.
+- **Publicar un cambio:** edita los archivos y, desde `apps/sitio`, ejecuta `cf deploy publico`. La configuración (nombre, dominios) está en `apps/sitio/cloudflare.config.ts`. Renderizar de nuevo `img/compartir.png` (la imagen al compartir por WhatsApp) solo hace falta si cambia el titular.
+- **Capturas:** son del panel real con el gimnasio ficticio "Gimnasio Demo Norte" del seed, en escritorio y celular. Nunca uses datos de un gimnasio real.
+- **Contacto:** botón de WhatsApp flotante y en tres bloques, al +56 9 3774 2898 con el mensaje ya escrito. **Aún no hay agenda:** cuando exista el enlace, agrega el botón donde dice `AGENDA` en `index.html`.
+- **Qué se afirma:** solo lo que el sistema hace hoy. No se promete WhatsApp automático, app para socios ni cobro automático. Gimnasio Cosmos aparece con su permiso y solo con hechos.
+
 ## Panel
 
 Next.js (App Router), sin datos en el servidor: el access token vive en memoria del navegador y la sesión se recupera con la cookie al abrir la página. Los design tokens están en [apps/admin/src/app/globals.css](apps/admin/src/app/globals.css) y los componentes base en [apps/admin/src/components/ui](apps/admin/src/components/ui). Los formularios validan con los mismos esquemas de `packages/shared` que la API.
