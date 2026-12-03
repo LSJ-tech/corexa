@@ -468,7 +468,7 @@ Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/super
 
 ## Eliminar los datos de un socio (Ley 21.719)
 
-Diseño: [docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md](docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md). Primera versión, **pendiente de revisión legal** (el plazo de 7 días y la conservación de pagos son propuestas).
+Diseño: [docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md](docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md). Revisión legal aprobada el 2026-12-03 (el plazo de 7 días y la conservación de pagos).
 
 - **Qué hace:** en la ficha del socio, el administrador pulsa _Eliminar datos del socio_ y escribe el RUT para confirmar. Con pagos o ingresos el socio queda anonimizado ("Socio eliminado": su membresía termina y se pierden RUT, nombre, teléfono, correo y consentimientos); sin historial se borra del todo. Los pagos e ingresos se conservan sin identidad. También se limpian el RUT y el nombre de la auditoría y los textos libres (referencia de pago, motivos).
 - **Papelera de 7 días:** los datos reales quedan en `socios_papelera`, una tabla que la aplicación no puede leer. Vencen a los 7 días menos 1 hora y se borran: lo hace la tarea de recordatorios y, cada hora, el propio servidor (por si la tarea no está encendida).
@@ -481,7 +481,9 @@ Diseño: [docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md](docs/superp
 
   El socio vuelve con sus datos e **inactivo**; el administrador lo reactiva si corresponde. Los avisos que quedaron omitidos no se reabren.
 
-- **Respaldos:** una copia de seguridad de Render puede conservar el dato después de borrarlo; hay que confirmar su retención.
+- **Respaldos (Render, espacio de trabajo Hobby, confirmado 2026-12-03):** la recuperación continua guarda **3 días** (7 si algún día se pasa a Pro). No hay exportaciones manuales. Un dato eliminado puede seguir en los respaldos hasta unos **10 días** desde la solicitud (7 de papelera + 3 de respaldo). Reglas:
+  - **Si haces una exportación o un `pg_dump` de producción, borra el archivo descargado apenas termines:** esa copia queda en tu equipo, fuera del control de la papelera (Render borra la suya a los 7 días).
+  - **Si se restaura un respaldo (recuperación a un punto anterior), hay que repetir las eliminaciones hechas después de ese punto.** La restauración también devuelve la auditoría a esa fecha, así que ahí no quedará rastro: avisa a cada gimnasio, pídele la lista de socios que había eliminado desde entonces y repite cada una desde el panel (o con `SELECT eliminar_datos_socio('<id del socio>')` y el rol de migraciones) antes de reabrir el servicio. La papelera también vuelve a ese punto: lo que ya se había purgado reaparece y se vuelve a purgar a su hora.
 - **Sin pantalla de papelera** para el administrador, a propósito.
 
 ## Sitio corexa.cl (página de presentación)
