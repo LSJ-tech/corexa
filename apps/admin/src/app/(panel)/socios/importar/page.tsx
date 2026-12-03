@@ -392,7 +392,7 @@ function ImportarSocios() {
 export default function PaginaImportarSocios() {
   const { usuario } = useSesion();
   useEffect(() => {
-    document.title = 'Importar socios · COREXA Gym';
+    document.title = 'Importar socios · Corexa Gym';
   }, []);
 
   return (

@@ -73,7 +73,7 @@ services:
       - key: APP_URL
         value: https://app.corexa.cl
       - key: CORREO_REMITENTE
-        value: 'COREXA Gym <avisos@corexa.cl>'
+        value: 'Corexa Gym <avisos@corexa.cl>'
       - key: CORREO_MODO
         sync: false
       - key: RESEND_API_KEY
@@ -154,7 +154,7 @@ services:
       - key: APP_URL
         value: https://app.corexa.cl
       - key: CORREO_REMITENTE
-        value: 'COREXA Gym <avisos@corexa.cl>'
+        value: 'Corexa Gym <avisos@corexa.cl>'
       - key: WHATSAPP_MODO
         value: apagado
       # Se copian a mano del panel de la API, con los mismos valores (Render no los comparte).

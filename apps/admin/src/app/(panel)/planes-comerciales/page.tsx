@@ -150,7 +150,7 @@ export default function PaginaPlanesComerciales() {
   );
 
   useEffect(() => {
-    document.title = 'Planes comerciales · COREXA Gym';
+    document.title = 'Planes comerciales · Corexa Gym';
   }, []);
 
   return (

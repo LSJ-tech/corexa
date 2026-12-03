@@ -60,7 +60,7 @@ function correoDeRecuperacion(
       gimnasio: null,
       logoUrl: logoDe(appUrl),
       titular: 'Cambia tu contraseña',
-      bajada: 'Recibimos una solicitud para tu cuenta en COREXA Gym.',
+      bajada: 'Recibimos una solicitud para tu cuenta en Corexa Gym.',
     },
     [
       parrafo('Para elegir una nueva, usa este botón. Vence en 30 minutos y sirve una sola vez.'),
@@ -71,9 +71,9 @@ function correoDeRecuperacion(
   return {
     html,
     destino,
-    asunto: 'Cambia tu contraseña de COREXA Gym',
+    asunto: 'Cambia tu contraseña de Corexa Gym',
     texto: [
-      'Hola, recibimos una solicitud para cambiar la contraseña de tu cuenta en COREXA Gym.',
+      'Hola, recibimos una solicitud para cambiar la contraseña de tu cuenta en Corexa Gym.',
       `Para elegir una nueva, abre este enlace (vence en 30 minutos y sirve una sola vez):\n${enlace}`,
       'Si no fuiste tú, ignora este correo: tu contraseña sigue igual.',
     ].join('\n\n'),

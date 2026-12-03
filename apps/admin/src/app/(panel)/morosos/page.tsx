@@ -257,7 +257,7 @@ function ListaMorosos() {
   const fueraDeRango = datos !== null && pagina > 1 && datos.morosos.length === 0;
 
   useEffect(() => {
-    document.title = 'Morosos · COREXA Gym';
+    document.title = 'Morosos · Corexa Gym';
   }, []);
 
   useEffect(() => {

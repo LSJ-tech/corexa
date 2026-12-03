@@ -12,7 +12,7 @@ export function MarcaCorexa({
       {/* eslint-disable-next-line @next/next/no-img-element -- SVG local: no hay nada que optimizar */}
       <img
         src={`/brand/${archivo}.svg`}
-        alt={producto ? 'COREXA Gym' : 'COREXA'}
+        alt={producto ? 'Corexa Gym' : 'COREXA'}
         width={152}
         height={56}
         // El archivo trae espacio libre a la derecha: se recorta para que quede centrado.

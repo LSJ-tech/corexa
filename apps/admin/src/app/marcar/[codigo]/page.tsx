@@ -17,7 +17,7 @@ export default function PaginaMarcar() {
   const [intento, setIntento] = useState(0);
 
   useEffect(() => {
-    document.title = 'Marcar ingreso · COREXA Gym';
+    document.title = 'Marcar ingreso · Corexa Gym';
     let vigente = true;
     gimnasioDelCartel(codigo)
       .then((gimnasio) => {
@@ -59,7 +59,7 @@ export default function PaginaMarcar() {
           </>
         )}
         <p className="text-xs text-text-muted">
-          COREXA Gym ·{' '}
+          Corexa Gym ·{' '}
           <Link className="underline" href={`/privacidad/${encodeURIComponent(codigo)}`}>
             Aviso de privacidad
           </Link>

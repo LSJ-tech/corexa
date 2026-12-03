@@ -27,7 +27,7 @@ export default function PaginaMiSuscripcion() {
   );
 
   useEffect(() => {
-    document.title = 'Mi suscripción · COREXA Gym';
+    document.title = 'Mi suscripción · Corexa Gym';
   }, []);
 
   const hoy = datos?.hoy as FechaISO | undefined;
@@ -46,7 +46,7 @@ export default function PaginaMiSuscripcion() {
     <>
       <EncabezadoPagina
         titulo="Mi suscripción"
-        descripcion="Tu plan de COREXA Gym, hasta cuándo está pagado y cómo pagar."
+        descripcion="Tu plan de Corexa Gym, hasta cuándo está pagado y cómo pagar."
       />
       {cargando && <Esqueleto filas={3} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}

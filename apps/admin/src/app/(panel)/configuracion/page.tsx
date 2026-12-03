@@ -148,7 +148,7 @@ export default function PaginaConfiguracion() {
   );
 
   useEffect(() => {
-    document.title = 'Configuración · COREXA Gym';
+    document.title = 'Configuración · Corexa Gym';
   }, []);
 
   return (

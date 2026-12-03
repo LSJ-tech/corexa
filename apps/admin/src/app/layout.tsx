@@ -14,9 +14,9 @@ const plex = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'COREXA Gym', template: '%s · COREXA Gym' },
+  title: { default: 'Corexa Gym', template: '%s · Corexa Gym' },
   description: 'Gestión de socios, membresías y cobranza para gimnasios.',
-  applicationName: 'COREXA Gym',
+  applicationName: 'Corexa Gym',
 };
 
 export const viewport: Viewport = {

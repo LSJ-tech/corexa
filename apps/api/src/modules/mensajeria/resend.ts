@@ -13,7 +13,7 @@ import { htmlDePlantilla } from './plantillas-correo.js';
 
 const URL_RESEND = 'https://api.resend.com/emails';
 /** Pie del texto plano; el HTML lo trae el diseño. */
-const PIE_TEXTO = '\n\n—\nCOREXA Gym, un producto de DevQuad · https://devquad.cl';
+const PIE_TEXTO = '\n\n—\nCorexa Gym, un producto de DevQuad · https://devquad.cl';
 /** Otra petición con la misma clave de idempotencia sigue en curso. */
 const EN_CURSO = 'concurrent_idempotent_requests';
 const SIN_CUPO = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded']);

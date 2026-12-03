@@ -92,7 +92,7 @@ export default function Inicio() {
   const esSuperadmin = usuario?.rol === 'superadmin';
 
   useEffect(() => {
-    document.title = 'Inicio · COREXA Gym';
+    document.title = 'Inicio · Corexa Gym';
     if (esSuperadmin) router.replace('/gimnasios');
   }, [esSuperadmin, router]);
 

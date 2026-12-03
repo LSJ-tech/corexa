@@ -56,7 +56,7 @@ export default function PaginaGimnasios() {
   );
 
   useEffect(() => {
-    document.title = 'Gimnasios · COREXA Gym';
+    document.title = 'Gimnasios · Corexa Gym';
   }, []);
 
   const visibles = useMemo(() => {

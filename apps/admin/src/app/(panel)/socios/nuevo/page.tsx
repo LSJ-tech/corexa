@@ -21,7 +21,7 @@ export default function NuevoSocio() {
   );
 
   useEffect(() => {
-    document.title = 'Nuevo socio · COREXA Gym';
+    document.title = 'Nuevo socio · Corexa Gym';
   }, []);
 
   const hayPlanes = planes.datos !== null && planes.datos.planes.some((p) => p.activo);

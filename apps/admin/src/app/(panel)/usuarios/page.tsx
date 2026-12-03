@@ -106,7 +106,7 @@ export default function PaginaUsuarios() {
   );
 
   useEffect(() => {
-    document.title = 'Usuarios · COREXA Gym';
+    document.title = 'Usuarios · Corexa Gym';
   }, []);
 
   async function cambiarEstado(usuario: Usuario) {

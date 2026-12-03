@@ -21,7 +21,7 @@ export default function Login() {
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    document.title = 'Iniciar sesión · COREXA Gym';
+    document.title = 'Iniciar sesión · Corexa Gym';
   }, []);
 
   useEffect(() => {

@@ -18,7 +18,7 @@ export default function OlvidePassword() {
   const [enviado, setEnviado] = useState(false);
 
   useEffect(() => {
-    document.title = 'Olvidé mi contraseña · COREXA Gym';
+    document.title = 'Olvidé mi contraseña · Corexa Gym';
   }, []);
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {

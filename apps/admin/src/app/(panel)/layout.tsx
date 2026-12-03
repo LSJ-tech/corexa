@@ -18,7 +18,7 @@ import { useSesion } from '@/lib/sesion';
 import { useTotalMorosos } from '@/lib/usar-total-morosos';
 
 /**
- * Marco del panel: menú lateral COREXA Gym con el gimnasio administrado (en celular, barra
+ * Marco del panel: menú lateral Corexa Gym con el gimnasio administrado (en celular, barra
  * inferior y menú en "Más") y encabezado. Exige sesión.
  */
 export default function LayoutPanel({ children }: Readonly<{ children: ReactNode }>) {

@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens de COREXA Gym: único lugar con colores, tipografías, radios y sombras
+ * Design tokens de Corexa Gym: único lugar con colores, tipografías, radios y sombras
  * (docs/marca.md). Las pantallas usan estas clases (bg-brand-deep, text-estado-moroso…)
  * y los componentes de src/components/ui; nada de colores sueltos.
  *

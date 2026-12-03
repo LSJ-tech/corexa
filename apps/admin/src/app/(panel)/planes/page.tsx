@@ -175,7 +175,7 @@ export default function PaginaPlanes() {
   );
 
   useEffect(() => {
-    document.title = 'Planes · COREXA Gym';
+    document.title = 'Planes · Corexa Gym';
   }, []);
 
   return (

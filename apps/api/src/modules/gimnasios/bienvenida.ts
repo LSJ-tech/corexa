@@ -19,10 +19,10 @@ const AYUDA =
   'Si no esperabas este correo, ignóralo.';
 
 function correo(datos: DatosBienvenida, enlace: string, appUrl: string) {
-  const saludo = `Hola ${datos.nombre}, se creó tu cuenta de administrador de ${datos.gimnasio} en COREXA Gym.`;
+  const saludo = `Hola ${datos.nombre}, se creó tu cuenta de administrador de ${datos.gimnasio} en Corexa Gym.`;
   return {
     destino: datos.email,
-    asunto: 'Tu acceso a COREXA Gym',
+    asunto: 'Tu acceso a Corexa Gym',
     texto: [
       saludo,
       '',

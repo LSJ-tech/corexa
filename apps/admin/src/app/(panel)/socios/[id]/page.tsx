@@ -298,7 +298,7 @@ function FichaSocio() {
   }
 
   useEffect(() => {
-    if (socio !== undefined) document.title = `${socio.nombre} ${socio.apellido} · COREXA Gym`;
+    if (socio !== undefined) document.title = `${socio.nombre} ${socio.apellido} · Corexa Gym`;
   }, [socio]);
 
   async function guardar(cambios: unknown) {

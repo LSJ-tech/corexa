@@ -12,7 +12,7 @@ import {
 
 const enServidor = (): Sugerencia => 'ninguna';
 
-/** Franja delgada que sugiere instalar COREXA Gym sin competir con la pantalla. */
+/** Franja delgada que sugiere instalar Corexa Gym sin competir con la pantalla. */
 export function InstalarApp() {
   const sugerencia = useSyncExternalStore(suscribirse, sugerenciaActual, enServidor);
   if (sugerencia === 'ninguna') return null;
@@ -22,7 +22,7 @@ export function InstalarApp() {
       className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-b border-borde bg-white px-4 py-1.5 text-sm lg:px-8 print:hidden"
     >
       <p className="min-w-0 flex-1">
-        <span className="font-semibold text-text-titulo">Instala COREXA Gym</span>{' '}
+        <span className="font-semibold text-text-titulo">Instala Corexa Gym</span>{' '}
         {sugerencia === 'boton' ? (
           // En celular basta el título y los botones: la franja queda en una línea.
           <span className="hidden text-text-muted md:inline">
