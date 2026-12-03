@@ -7,37 +7,37 @@ const ESTADOS: Record<
 > = {
   al_dia: {
     texto: 'Al día',
-    clases: 'bg-estado-al-dia-fondo text-estado-al-dia',
+    clases: 'border border-solido-al-dia bg-estado-al-dia-fondo text-estado-al-dia',
     icono: TRAZOS.check,
   },
   por_vencer: {
     texto: 'Por vencer',
-    clases: 'bg-estado-por-vencer-fondo text-estado-por-vencer',
+    clases: 'border border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
     icono: TRAZOS.reloj,
   },
   vencido: {
     texto: 'Vencido',
-    clases: 'bg-estado-vencido-fondo text-estado-vencido',
+    clases: 'border border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
     icono: TRAZOS.alerta,
   },
   moroso: {
     texto: 'Moroso',
-    clases: 'bg-estado-moroso-fondo text-estado-moroso',
+    clases: 'border border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
     icono: TRAZOS.triangulo,
   },
   congelado: {
     texto: 'Congelado',
-    clases: 'bg-estado-neutro-fondo text-estado-neutro',
+    clases: 'border border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
     icono: TRAZOS.congelado,
   },
   sin_membresia: {
     texto: 'Sin plan',
-    clases: 'bg-estado-neutro-fondo text-estado-neutro',
+    clases: 'border border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
     icono: TRAZOS.guion,
   },
   inactivo: {
     texto: 'Inactivo',
-    clases: 'bg-estado-neutro-fondo text-estado-neutro',
+    clases: 'border border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
     icono: TRAZOS.guion,
   },
 };

@@ -2,15 +2,15 @@ import type { ResumenDashboard } from '@corexa/shared';
 
 type Valor = '' | 'al_dia' | 'por_vencer' | 'vencido' | 'moroso' | 'congelado' | 'sin_membresia';
 
-/** Punto de color de cada opción; el nombre del estado va siempre escrito al lado. */
-const PUNTOS: Record<Valor, string> = {
-  '': 'bg-brand-deep',
-  al_dia: 'bg-solido-al-dia',
-  por_vencer: 'bg-solido-por-vencer',
-  vencido: 'bg-solido-vencido',
-  moroso: 'bg-solido-moroso',
-  congelado: 'bg-solido-neutro',
-  sin_membresia: 'bg-solido-neutro',
+/** Tarjeta de cada opción: fondo suave con borde y texto del estado; el nombre va escrito. */
+const TARJETAS: Record<Valor, string> = {
+  '': 'border-borde bg-white text-text-titulo',
+  al_dia: 'border-solido-al-dia bg-estado-al-dia-fondo text-estado-al-dia',
+  por_vencer: 'border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
+  vencido: 'border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
+  moroso: 'border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
+  congelado: 'border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
+  sin_membresia: 'border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
 };
 
 const OPCIONES: readonly (readonly [valor: Valor, texto: string])[] = [
@@ -61,21 +61,14 @@ export function FiltroEstado({
               onClick={() => {
                 alElegir(valor);
               }}
-              className={`flex min-h-14 flex-col items-start justify-center rounded-tarjeta border bg-white px-3 py-2 text-left transition-colors ${
-                valor === elegido
-                  ? 'border-brand-deep ring-1 ring-brand-deep'
-                  : 'border-borde hover:border-text-muted'
+              className={`flex min-h-14 flex-col items-start justify-center rounded-tarjeta border-2 px-2 py-2 text-left transition-shadow sm:px-3 ${TARJETAS[valor]} ${
+                valor === elegido ? 'ring-2 ring-brand-deep ring-offset-2 ring-offset-surface' : ''
               }`}
             >
               {cantidad !== null && (
-                <span className="cifras text-2xl leading-tight font-semibold text-text-titulo">
-                  {cantidad}
-                </span>
+                <span className="cifras text-2xl leading-tight font-bold">{cantidad}</span>
               )}
-              <span className="flex items-center gap-2 text-sm font-medium text-text-strong">
-                <span aria-hidden="true" className={`size-2.5 rounded-full ${PUNTOS[valor]}`} />
-                {texto}
-              </span>
+              <span className="text-sm font-semibold">{texto}</span>
             </button>
           );
         })}

@@ -177,11 +177,11 @@ const TEXTO_TRAMO: Record<TramoAtraso, string> = {
   mas30: 'Más de 30 días',
 };
 
-const PUNTO_TRAMO: Record<TramoAtraso, string> = {
-  todos: 'bg-brand-deep',
-  hasta15: 'border border-solido-moroso bg-estado-moroso-fondo',
-  de16a30: 'bg-solido-moroso',
-  mas30: 'bg-solido-moroso-antiguo',
+const TARJETA_TRAMO: Record<TramoAtraso, string> = {
+  todos: 'border-borde bg-white text-text-titulo',
+  hasta15: 'border-borde bg-estado-moroso-fondo text-estado-moroso',
+  de16a30: 'border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
+  mas30: 'border-solido-moroso-antiguo bg-estado-moroso-fondo text-solido-moroso-antiguo',
 };
 
 function esTramo(valor: string): valor is TramoAtraso {
@@ -218,22 +218,13 @@ function FiltroAtraso({
             onClick={() => {
               alElegir(tramo);
             }}
-            className={`flex min-h-14 flex-col items-start rounded-tarjeta border bg-white px-3 py-2 text-left transition-colors ${
-              tramo === elegido
-                ? 'border-brand-deep ring-1 ring-brand-deep'
-                : 'border-borde hover:border-text-muted'
+            className={`flex min-h-14 flex-col items-start rounded-tarjeta border-2 px-3 py-2 text-left transition-shadow ${TARJETA_TRAMO[tramo]} ${
+              tramo === elegido ? 'ring-2 ring-brand-deep ring-offset-2 ring-offset-surface' : ''
             }`}
           >
-            <span className="flex items-center gap-2 text-sm font-medium text-text-strong">
-              <span aria-hidden="true" className={`size-2.5 rounded-full ${PUNTO_TRAMO[tramo]}`} />
-              {TEXTO_TRAMO[tramo]}
-            </span>
-            <span className="cifras text-xl font-semibold text-text-titulo">
-              {resumen[tramo].socios}
-            </span>
-            <span className="cifras text-sm text-text-muted">
-              {formatearPesos(resumen[tramo].monto)}
-            </span>
+            <span className="text-sm font-semibold">{TEXTO_TRAMO[tramo]}</span>
+            <span className="cifras text-xl font-bold">{resumen[tramo].socios}</span>
+            <span className="cifras text-sm">{formatearPesos(resumen[tramo].monto)}</span>
           </button>
         ))}
       </div>

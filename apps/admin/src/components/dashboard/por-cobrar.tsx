@@ -36,12 +36,20 @@ const PUNTO: Record<PestanaPorCobrar, string> = {
   moroso: 'bg-solido-moroso',
 };
 
+/** Tarjeta de cada estado: fondo suave con borde y texto del estado (contraste ≥ 4,5:1). */
+const TARJETA: Record<PestanaPorCobrar, string> = {
+  todos: 'border-borde bg-white text-text-titulo',
+  por_vencer: 'border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
+  vencido: 'border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
+  moroso: 'border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
+};
+
 /** Etiqueta suave de la fila: texto oscuro sobre el fondo del estado (contraste ≥ 4,5:1). */
 const ETIQUETA: Record<PestanaPorCobrar, string> = {
   todos: 'bg-estado-neutro-fondo text-estado-neutro',
-  por_vencer: 'bg-estado-por-vencer-fondo text-estado-por-vencer',
-  vencido: 'bg-estado-vencido-fondo text-estado-vencido',
-  moroso: 'bg-estado-moroso-fondo text-estado-moroso',
+  por_vencer: 'border border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
+  vencido: 'border border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
+  moroso: 'border border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
 };
 
 const PESTANAS: readonly PestanaPorCobrar[] = ['todos', ...ESTADOS_POR_COBRAR];
@@ -83,22 +91,13 @@ export function TotalesPorCobrar({
               onClick={() => {
                 alElegir(pestana);
               }}
-              className={`flex flex-col items-start rounded-tarjeta border bg-white p-3 text-left transition-colors sm:p-4 ${
-                elegidaAhora
-                  ? 'border-brand-deep ring-1 ring-brand-deep'
-                  : 'border-borde hover:border-text-muted'
+              className={`flex flex-col items-start rounded-tarjeta border-2 p-3 text-left transition-shadow sm:p-4 ${TARJETA[pestana]} ${
+                elegidaAhora ? 'ring-2 ring-brand-deep ring-offset-2 ring-offset-surface' : ''
               }`}
             >
-              <span className="flex items-center gap-2 text-sm font-medium text-text-strong">
-                <span aria-hidden="true" className={`size-2.5 rounded-full ${PUNTO[pestana]}`} />
-                {TEXTO[pestana]}
-              </span>
-              <span className="cifras mt-1 text-3xl font-semibold tracking-tight text-text-titulo">
-                {socios}
-              </span>
-              {monto !== null && (
-                <span className="cifras text-sm text-text-muted">{formatearPesos(monto)}</span>
-              )}
+              <span className="text-sm font-semibold">{TEXTO[pestana]}</span>
+              <span className="cifras text-3xl font-bold tracking-tight">{socios}</span>
+              {monto !== null && <span className="cifras text-sm">{formatearPesos(monto)}</span>}
             </button>
           );
         })}
