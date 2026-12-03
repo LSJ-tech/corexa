@@ -68,5 +68,6 @@ export const MENU: readonly ItemMenu[] = ENTRADAS.map(([ruta, texto, grupo, icon
 /** A dónde va cada usuario al entrar. */
 export function rutaInicial(usuario: UsuarioSesion): string {
   if (usuario.debeCambiarPassword) return '/cambiar-password';
+  if (usuario.terminosPendientes) return '/aceptar-terminos';
   return usuario.rol === 'superadmin' ? '/gimnasios' : '/';
 }

@@ -54,6 +54,12 @@ export const esquemaUsuarioSesion = z.object({
   gimnasio: z.object({ id: z.string(), nombre: z.string() }).nullable(),
   /** El superadmin entrando a un gimnasio para dar soporte. */
   soporte: z.boolean(),
+  /**
+   * Solo el administrador del gimnasio: faltan por aceptar los términos vigentes. Es falso si
+   * el superadmin aún no completó los datos del proveedor (no hay texto que aceptar). Si falta
+   * (una API más antigua durante un despliegue), vale falso: el panel no se rompe.
+   */
+  terminosPendientes: z.boolean().default(false),
 });
 
 /** Respuesta de login y de refresh. El refresh token viaja solo en la cookie HttpOnly. */

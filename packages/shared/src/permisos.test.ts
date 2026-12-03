@@ -21,6 +21,7 @@ const TABLA: Record<Permiso, { admin: boolean; staff: boolean }> = {
   'asistencia.ver': { admin: true, staff: true },
   'asistencia.dispositivos': { admin: true, staff: false },
   'asistencia.autorizar': { admin: true, staff: false },
+  'terminos.aceptar': { admin: true, staff: false },
 };
 
 describe('permisos', () => {

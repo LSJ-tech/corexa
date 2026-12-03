@@ -27,7 +27,7 @@ test('el administrador avisa que transfirió y el superadmin lo confirma', async
   await superadmin
     .getByLabel('Datos para transferir')
     .fill(`Banco Ejemplo\n${cuenta}\nDevQuad SpA`);
-  await superadmin.getByRole('button', { name: 'Guardar datos' }).click();
+  await superadmin.getByRole('button', { name: 'Guardar datos' }).first().click();
   await expect(superadmin.getByText('Los datos para transferir se guardaron.')).toBeVisible();
 
   await irAlMenu(superadmin, 'Gimnasios');

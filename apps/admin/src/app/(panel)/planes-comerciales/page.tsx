@@ -9,7 +9,7 @@ import {
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
-import { DatosTransferencia } from '@/components/plataforma/datos-transferencia';
+import { DatosProveedor, DatosTransferencia } from '@/components/plataforma/datos-transferencia';
 import { leerPesos, plural } from '@/components/plataforma/formato';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
@@ -209,6 +209,7 @@ export default function PaginaPlanesComerciales() {
         </ul>
       )}
       <DatosTransferencia />
+      <DatosProveedor />
       <Dialogo
         abierto={editando !== null}
         titulo={editando === 'nuevo' ? 'Nuevo plan' : 'Editar plan'}

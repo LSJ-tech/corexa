@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CartelInactivo, gimnasioDelCartel } from '@/components/cartel/api';
@@ -57,7 +58,12 @@ export default function PaginaMarcar() {
             )}
           </>
         )}
-        <p className="text-xs text-text-muted">COREXA Gym</p>
+        <p className="text-xs text-text-muted">
+          COREXA Gym ·{' '}
+          <Link className="underline" href={`/privacidad/${encodeURIComponent(codigo)}`}>
+            Aviso de privacidad
+          </Link>
+        </p>
       </div>
     </main>
   );
