@@ -116,7 +116,10 @@ export async function registrarPago(
     WHERE socio_id = ${p.socioId}::uuid AND estado <> 'terminada'
     FOR UPDATE`;
   if (membresia === undefined) {
-    const socio = await tx.socio.findUnique({ where: { id: p.socioId }, select: { id: true } });
+    const socio = await tx.socio.findUnique({
+      where: { id: p.socioId, eliminadoEn: null },
+      select: { id: true },
+    });
     if (socio === null) throw noEncontrado('No encontramos ese socio.');
     throw conflicto('Este socio no tiene un plan vigente al que sumar el pago');
   }
@@ -296,7 +299,10 @@ export async function anularPago(
 
 /** Pagos de un socio, del más nuevo al más antiguo. */
 export async function historialDeSocio(tx: ClienteTx, socioId: string): Promise<HistorialPagos> {
-  const socio = await tx.socio.findUnique({ where: { id: socioId }, select: { id: true } });
+  const socio = await tx.socio.findUnique({
+    where: { id: socioId, eliminadoEn: null },
+    select: { id: true },
+  });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
   const filas = await tx.pago.findMany({
     where: { membresia: { socioId } },

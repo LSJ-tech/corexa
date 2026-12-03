@@ -18,6 +18,8 @@ export const PERMISOS = {
   'suscripcion.ver': ['admin'],
   'usuarios.gestionar': ['admin'],
   'socios.gestionar': ['admin', 'staff'],
+  /** Eliminar los datos personales de un socio (Ley 21.719). Va a una papelera de 7 días. */
+  'socios.eliminar_datos': ['admin'],
   'planes.ver': ['admin', 'staff'],
   'planes.gestionar': ['admin'],
   'membresias.gestionar': ['admin', 'staff'],

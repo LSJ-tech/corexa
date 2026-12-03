@@ -33,6 +33,7 @@ import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
 import { Congelamiento } from '@/components/socios/congelamiento';
+import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -422,6 +423,13 @@ function FichaSocio() {
                   )}
                   <TarjetaDatos socio={socio} />
                   <CodigoDeAcceso socioId={id} />
+                  <EliminarDatosSocio
+                    socio={socio}
+                    alEliminar={() => {
+                      avisar('Datos eliminados.');
+                      router.push('/socios');
+                    }}
+                  />
                 </div>
               </div>
             </div>

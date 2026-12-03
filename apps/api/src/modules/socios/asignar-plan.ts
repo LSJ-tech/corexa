@@ -46,7 +46,10 @@ export function rutasAsignarPlan(prisma: ClienteBD) {
         const { planId, inicio } = request.body;
         try {
           const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
-            const existe = await tx.socio.findUnique({ where: { id }, select: { id: true } });
+            const existe = await tx.socio.findUnique({
+              where: { id, eliminadoEn: null },
+              select: { id: true },
+            });
             if (existe === null) throw noEncontrado('No encontramos ese socio.');
             const vigente = await tx.membresia.findFirst({
               where: { socioId: id, estado: { not: 'terminada' } },

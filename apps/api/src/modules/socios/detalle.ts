@@ -7,7 +7,7 @@ import { resumenDeSocio } from './consultas.js';
 export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
   const [socio, resumen] = await Promise.all([
     tx.socio.findUnique({
-      where: { id },
+      where: { id, eliminadoEn: null },
       include: {
         membresias: { where: { estado: { not: 'terminada' } }, include: { plan: true }, take: 1 },
       },

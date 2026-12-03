@@ -18,6 +18,7 @@ export {
   crearTokenInvitacion,
   crearTokenRecuperacion,
   gimnasiosParaJob,
+  purgarPapeleraSocios,
   type Credenciales,
   type GimnasioActivo,
   type SesionGuardada,

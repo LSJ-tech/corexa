@@ -22,7 +22,10 @@ import { detalleExistente } from './detalle.js';
 
 /** La membresía vigente del socio, bloqueada: un pago a la vez no puede cruzarse. */
 async function membresiaBloqueada(tx: ClienteTx, socioId: string) {
-  const socio = await tx.socio.findUnique({ where: { id: socioId }, select: { id: true } });
+  const socio = await tx.socio.findUnique({
+    where: { id: socioId, eliminadoEn: null },
+    select: { id: true },
+  });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
   await tx.$queryRaw`
     SELECT 1 FROM membresias

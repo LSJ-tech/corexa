@@ -8,6 +8,7 @@ const TABLA: Record<Permiso, { admin: boolean; staff: boolean }> = {
   'suscripcion.ver': { admin: true, staff: false },
   'usuarios.gestionar': { admin: true, staff: false },
   'socios.gestionar': { admin: true, staff: true },
+  'socios.eliminar_datos': { admin: true, staff: false },
   'planes.ver': { admin: true, staff: true },
   'planes.gestionar': { admin: true, staff: false },
   'membresias.gestionar': { admin: true, staff: true },
@@ -42,5 +43,6 @@ describe('permisos', () => {
     expect(tienePermiso('superadmin', 'gimnasios.gestionar')).toBe(true);
     expect(tienePermiso('superadmin', 'socios.gestionar')).toBe(false);
     expect(tienePermiso('superadmin', 'pagos.anular')).toBe(false);
+    expect(tienePermiso('superadmin', 'socios.eliminar_datos')).toBe(false);
   });
 });

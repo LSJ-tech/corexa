@@ -138,3 +138,13 @@ export async function consumirTokenRecuperacion(
     SELECT recuperacion_consumir_token(${tokenHash}) AS "consumido"`;
   return fila?.consumido === true;
 }
+
+/**
+ * Borra de la papelera los socios eliminados hace más de 7 días y deja la huella en la
+ * auditoría. La usan la tarea programada y el servidor; no hay ruta que la exponga.
+ */
+export async function purgarPapeleraSocios(prisma: PrismaClient): Promise<number> {
+  const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
+    SELECT purgar_papelera_socios()::int AS "cantidad"`;
+  return fila?.cantidad ?? 0;
+}

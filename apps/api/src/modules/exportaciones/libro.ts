@@ -118,6 +118,7 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     LEFT JOIN v_estado_socios v ON v.socio_id = s.id
     LEFT JOIN planes p ON p.id = v.plan_id
     LEFT JOIN membresias m ON m.id = v.membresia_id
+    WHERE s.eliminado_en IS NULL
     ORDER BY lower(s.apellido), lower(s.nombre), s.id`;
   return socios.map((s) => [
     formatearRut(s.rut),

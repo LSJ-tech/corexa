@@ -105,7 +105,8 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
     JOIN socios s ON s.id = v.socio_id
     LEFT JOIN planes p ON p.id = v.plan_id
     LEFT JOIN membresias m ON m.id = v.membresia_id
-    WHERE (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
+    WHERE s.eliminado_en IS NULL
+      AND (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
       AND (${planId}::uuid IS NULL OR v.plan_id = ${planId}::uuid)
       AND (${estado}::text IS NULL
            OR (${estado}::text = 'sin_membresia' AND v.estado_cobranza IS NULL)
@@ -139,7 +140,7 @@ export async function resumenDeSocio(tx: ClienteTx, socioId: string): Promise<So
     JOIN socios s ON s.id = v.socio_id
     LEFT JOIN planes p ON p.id = v.plan_id
     LEFT JOIN membresias m ON m.id = v.membresia_id
-    WHERE s.id = ${socioId}::uuid`;
+    WHERE s.id = ${socioId}::uuid AND s.eliminado_en IS NULL`;
   const fila = filas[0];
   return fila === undefined ? null : aResumen(fila);
 }
@@ -165,6 +166,6 @@ export async function contarPorEstado(tx: ClienteTx) {
     porEstado[clave] = Number(fila.cantidad);
     total += Number(fila.cantidad);
   }
-  const sociosInactivos = await tx.socio.count({ where: { activo: false } });
+  const sociosInactivos = await tx.socio.count({ where: { activo: false, eliminadoEn: null } });
   return { sociosActivos: total, sociosInactivos, porEstado };
 }

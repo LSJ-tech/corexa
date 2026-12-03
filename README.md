@@ -466,6 +466,24 @@ Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/super
 - **Cambiar el texto:** edita `apps/admin/src/legal/` y sube `VERSION_TERMINOS` (`packages/shared/src/legal.ts`): todos los administradores vuelven a aceptar.
 - **Aviso de privacidad de los socios:** público y por gimnasio en `/privacidad/<código del cartel>`, enlazado desde la página del cartel QR.
 
+## Eliminar los datos de un socio (Ley 21.719)
+
+Diseño: [docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md](docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md). Primera versión, **pendiente de revisión legal** (el plazo de 7 días y la conservación de pagos son propuestas).
+
+- **Qué hace:** en la ficha del socio, el administrador pulsa _Eliminar datos del socio_ y escribe el RUT para confirmar. Con pagos o ingresos el socio queda anonimizado ("Socio eliminado": su membresía termina y se pierden RUT, nombre, teléfono, correo y consentimientos); sin historial se borra del todo. Los pagos e ingresos se conservan sin identidad. También se limpian el RUT y el nombre de la auditoría y los textos libres (referencia de pago, motivos).
+- **Papelera de 7 días:** los datos reales quedan en `socios_papelera`, una tabla que la aplicación no puede leer. Vencen a los 7 días menos 1 hora y se borran: lo hace la tarea de recordatorios y, cada hora, el propio servidor (por si la tarea no está encendida).
+- **Restaurar un error (solo desarrolladores, dentro de los 7 días):** conéctate con la URL del rol de migraciones (en Render, la conexión externa de la base, con tu IP en la lista permitida) y ejecuta:
+
+  ```sql
+  SELECT id, gimnasio_id, socio_id, tipo, eliminado_en, purgar_en FROM socios_papelera ORDER BY eliminado_en DESC;
+  SELECT restaurar_socio('<id de la papelera>');  -- 'restaurado', 'rut_ocupado' o 'no_existe'
+  ```
+
+  El socio vuelve con sus datos e **inactivo**; el administrador lo reactiva si corresponde. Los avisos que quedaron omitidos no se reabren.
+
+- **Respaldos:** una copia de seguridad de Render puede conservar el dato después de borrarlo; hay que confirmar su retención.
+- **Sin pantalla de papelera** para el administrador, a propósito.
+
 ## Sitio corexa.cl (página de presentación)
 
 Diseño: [docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md](docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md). Una sola página para que un dueño de gimnasio escriba por WhatsApp o agende una reunión.

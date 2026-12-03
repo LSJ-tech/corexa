@@ -253,6 +253,14 @@ export const esquemaListaSocios = z.object({
   porPagina: z.number(),
 });
 
+/** El administrador confirma escribiendo el RUT del socio (se normaliza y se valida aquí). */
+export const esquemaEliminarDatosSocio = z.strictObject({ rut: esquemaRut });
+export const esquemaResultadoEliminarDatos = z.object({
+  resultado: z.enum(['borrado', 'anonimizado']),
+});
+export type DatosEliminarSocio = z.infer<typeof esquemaEliminarDatosSocio>;
+export type ResultadoEliminarDatos = z.infer<typeof esquemaResultadoEliminarDatos>;
+
 export const esquemaSocioDetalle = esquemaSocioResumen.extend({
   fechaIngreso: z.string().nullable(),
   sexo: z.enum(SEXOS).nullable(),
