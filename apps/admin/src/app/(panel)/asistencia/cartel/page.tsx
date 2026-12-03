@@ -20,7 +20,7 @@ export default function ImprimirCartel() {
   );
 
   useEffect(() => {
-    document.title = 'Cartel de entrada · COREXA Gym';
+    document.title = 'Cartel de entrada · Corexa Gym';
   }, []);
 
   return (
@@ -48,7 +48,7 @@ export default function ImprimirCartel() {
           <p className="text-xl font-semibold text-text-titulo">Marca tu ingreso aquí</p>
           <ImagenQr contenido={enlaceDelCartel(datos.cartel.codigo)} className="w-80 max-w-full" />
           <p className="text-lg">Escanea con la cámara de tu celular y escribe tu RUT.</p>
-          <p className="text-sm text-text-muted">COREXA Gym</p>
+          <p className="text-sm text-text-muted">Corexa Gym</p>
         </div>
       )}
     </>

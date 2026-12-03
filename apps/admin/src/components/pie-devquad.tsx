@@ -2,7 +2,7 @@
 export function PieDevQuad() {
   return (
     <p className="mt-6 text-center text-sm text-text-strong">
-      COREXA Gym, un producto de{' '}
+      Corexa Gym, un producto de{' '}
       <a
         href="https://devquad.cl"
         target="_blank"

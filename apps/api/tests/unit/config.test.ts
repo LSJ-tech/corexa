@@ -157,7 +157,7 @@ describe('mensajería y APP_URL', () => {
   const RESEND = {
     CORREO_MODO: 'real',
     RESEND_API_KEY: 're_clave_de_prueba',
-    CORREO_REMITENTE: 'COREXA Gym <avisos@example.com>',
+    CORREO_REMITENTE: 'Corexa Gym <avisos@example.com>',
   };
   const WHATSAPP = {
     WHATSAPP_MODO: 'real',
@@ -194,7 +194,7 @@ describe('mensajería y APP_URL', () => {
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://corexa.devquad.cl',
       APP_URL: 'https://corexa.devquad.cl',
-      CORREO_REMITENTE: 'COREXA Gym <avisos@devquad.cl>',
+      CORREO_REMITENTE: 'Corexa Gym <avisos@devquad.cl>',
       WHATSAPP_MODO: 'apagado',
       CORREO_MODO: '',
       RESEND_API_KEY: '',

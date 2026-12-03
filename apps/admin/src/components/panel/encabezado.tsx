@@ -23,7 +23,7 @@ export function Encabezado({
         {usuario.gimnasio !== null && (
           <span className="font-semibold text-text-titulo">{usuario.gimnasio.nombre} · </span>
         )}
-        <span className="text-text-muted">COREXA Gym</span>
+        <span className="text-text-muted">Corexa Gym</span>
       </p>
       {buscador ? <BuscadorSocios /> : <span className="hidden flex-1 lg:block" />}
       <MenuUsuario

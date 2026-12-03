@@ -31,7 +31,7 @@ function Asistencia() {
   const activa = vistas.some((v) => v.clave === pedida) ? pedida : 'hoy';
 
   useEffect(() => {
-    document.title = 'Asistencia · COREXA Gym';
+    document.title = 'Asistencia · Corexa Gym';
   }, []);
 
   return (

@@ -3,8 +3,8 @@ import type { MetadataRoute } from 'next';
 /** Manifest de la PWA. Los íconos son brand/corexa-isotipo.svg rasterizado. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'COREXA Gym',
-    short_name: 'COREXA Gym',
+    name: 'Corexa Gym',
+    short_name: 'Corexa Gym',
     description: 'Gestión de socios, membresías y cobranza para gimnasios.',
     start_url: '/',
     display: 'standalone',

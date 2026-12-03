@@ -115,7 +115,7 @@ describe('aviso de mensajería al arrancar', () => {
   const REAL = {
     CORREO_MODO: 'real',
     RESEND_API_KEY: 're_clave_de_prueba',
-    CORREO_REMITENTE: 'COREXA Gym <avisos@example.com>',
+    CORREO_REMITENTE: 'Corexa Gym <avisos@example.com>',
   };
 
   async function avisosDe(env: Record<string, string>): Promise<string[]> {

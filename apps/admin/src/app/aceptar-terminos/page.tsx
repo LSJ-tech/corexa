@@ -33,7 +33,7 @@ export default function AceptarTerminos() {
   } = useConsulta(() => pedir('/v1/terminos', { esquema: esquemaTerminos }), 'terminos');
 
   useEffect(() => {
-    document.title = 'Términos de uso · COREXA Gym';
+    document.title = 'Términos de uso · Corexa Gym';
     if (estado === 'anonimo') router.replace('/login');
     // Quien no necesita aceptar (staff, superadmin o ya aceptado) no tiene nada que hacer aquí.
     if (estado === 'autenticado' && usuario !== null && !usuario.terminosPendientes) {
@@ -59,7 +59,7 @@ export default function AceptarTerminos() {
       </p>
       <div className="flex flex-col gap-5 rounded-tarjeta border border-borde bg-white p-6">
         <p className="text-sm text-text-strong">
-          Antes de usar COREXA Gym, lee y acepta estos términos en nombre de tu gimnasio.
+          Antes de usar Corexa Gym, lee y acepta estos términos en nombre de tu gimnasio.
         </p>
         {cargando && <Esqueleto filas={6} />}
         {errorCarga !== null && <ErrorCarga mensaje={errorCarga.message} reintentar={recargar} />}

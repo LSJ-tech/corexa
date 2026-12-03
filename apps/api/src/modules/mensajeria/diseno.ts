@@ -207,7 +207,7 @@ function marca(gimnasio: string | null, logoUrl: string | undefined): string {
 
 /**
  * El correo completo: franja oscura con la marca y el titular, cuerpo y pie. Con
- * `gimnasio` null la marca es COREXA Gym (correos a quienes administran).
+ * `gimnasio` null la marca es Corexa Gym (correos a quienes administran).
  */
 export function paginaCorreo(
   encabezado: { gimnasio: string | null; logoUrl?: string; titular: string; bajada: string },
@@ -223,7 +223,7 @@ export function paginaCorreo(
       filaCon(cuerpo.join(''), 'background:#ffffff;padding:28px;border-radius:0 0 16px 16px'),
     'max-width:520px',
   );
-  const pie = `<p style="margin:16px 0 0;font-size:12px;color:${COLOR.tenue}">COREXA Gym, un producto de <a href="https://devquad.cl" style="color:${COLOR.violeta};font-weight:600;text-decoration:none">DevQuad</a></p>`;
+  const pie = `<p style="margin:16px 0 0;font-size:12px;color:${COLOR.tenue}">Corexa Gym, un producto de <a href="https://devquad.cl" style="color:${COLOR.violeta};font-weight:600;text-decoration:none">DevQuad</a></p>`;
   const fondo = tabla(
     `<tr>${celda(hoja + pie, 'padding:24px 12px', 'align="center"')}</tr>`,
     `background:${COLOR.fondo}`,

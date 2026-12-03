@@ -25,7 +25,7 @@ export default function CambiarPassword() {
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    document.title = 'Cambiar contraseña · COREXA Gym';
+    document.title = 'Cambiar contraseña · Corexa Gym';
     if (estado === 'anonimo') router.replace('/login');
   }, [estado, router]);
 

@@ -40,7 +40,7 @@ export default function PaginaTablet() {
   const [gimnasio, setGimnasio] = useState('');
 
   useEffect(() => {
-    document.title = 'Ingreso · COREXA Gym';
+    document.title = 'Ingreso · Corexa Gym';
     let activa = true;
     let camara: MediaStream | null = null;
 
@@ -110,7 +110,7 @@ export default function PaginaTablet() {
   const leyendo = estado.tipo === 'listo' || estado.tipo === 'resultado';
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-brand-deep p-6 text-center text-white">
-      <p className="font-display text-2xl font-bold">{gimnasio || 'COREXA Gym'}</p>
+      <p className="font-display text-2xl font-bold">{gimnasio || 'Corexa Gym'}</p>
       <div className={`relative w-full max-w-xl ${leyendo ? '' : 'hidden'}`}>
         {/* Espejada, como un espejo: así es fácil apuntar el código. */}
         <video

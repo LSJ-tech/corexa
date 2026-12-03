@@ -135,7 +135,7 @@ export default function Restablecer() {
   const vigente = resultado !== null && resultado.token === token ? resultado : null;
 
   useEffect(() => {
-    document.title = 'Restablecer contraseña · COREXA Gym';
+    document.title = 'Restablecer contraseña · Corexa Gym';
   }, []);
 
   function contenido() {

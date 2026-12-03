@@ -89,7 +89,7 @@ export default function PaginaDetalleGimnasio() {
 
   const fila = detalle.datos?.fila;
   useEffect(() => {
-    document.title = `${fila?.gimnasio.nombre ?? 'Gimnasio'} · COREXA Gym`;
+    document.title = `${fila?.gimnasio.nombre ?? 'Gimnasio'} · Corexa Gym`;
   }, [fila?.gimnasio.nombre]);
 
   if (detalle.cargando || detalle.datos === null) {

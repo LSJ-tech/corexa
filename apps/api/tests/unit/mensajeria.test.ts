@@ -13,7 +13,7 @@ import { CONFIG_MINIMA } from '../apoyo/config.js';
 const CLAVE = 're_clave_secreta_de_prueba';
 const TOKEN = 'token-secreto-de-prueba';
 /** Pie que llevan todos los correos. */
-const PIE = '\n\n—\nCOREXA Gym, un producto de DevQuad · https://devquad.cl';
+const PIE = '\n\n—\nCorexa Gym, un producto de DevQuad · https://devquad.cl';
 
 const correo: MensajeSaliente = {
   destino: 'camila@example.com',
@@ -94,7 +94,7 @@ function peticion(falso: ReturnType<typeof responde>) {
 function resend(buscar: typeof fetch, esperaMs?: number) {
   return new ResendCorreo({
     apiKey: CLAVE,
-    remitente: 'COREXA Gym <avisos@example.com>',
+    remitente: 'Corexa Gym <avisos@example.com>',
     fetch: buscar,
     esperaMs,
   });
@@ -172,7 +172,7 @@ describe('ResendCorreo', () => {
     expect(enviada.cabeceras.get('content-type')).toBe('application/json');
     expect(enviada.senal).toBeInstanceOf(AbortSignal);
     expect(enviada.cuerpo).toEqual({
-      from: 'COREXA Gym <avisos@example.com>',
+      from: 'Corexa Gym <avisos@example.com>',
       to: ['camila@example.com'],
       subject: 'Tu plan venció',
       text: `Hola Camila, tu plan en Gimnasio Cosmos venció el 05-12-2026. Renuévalo para seguir entrenando sin problemas.${PIE}`,
@@ -373,7 +373,7 @@ describe('correo transaccional (sin plantilla)', () => {
     const { cuerpo, cabeceras } = peticion(falso);
     expect(cabeceras.get('idempotency-key')).toBe('recuperacion:1');
     expect(cuerpo).toEqual({
-      from: 'COREXA Gym <avisos@example.com>',
+      from: 'Corexa Gym <avisos@example.com>',
       to: ['camila@example.com'],
       subject: simple.asunto,
       text: `${simple.texto}${PIE}`,
@@ -404,7 +404,7 @@ describe('crearCanales', () => {
         ...PRODUCCION,
         CORREO_MODO: 'real',
         RESEND_API_KEY: CLAVE,
-        CORREO_REMITENTE: 'COREXA Gym <avisos@example.com>',
+        CORREO_REMITENTE: 'Corexa Gym <avisos@example.com>',
         WHATSAPP_MODO: 'real',
         WHATSAPP_TOKEN: TOKEN,
         WHATSAPP_PHONE_NUMBER_ID: '123456789012345',

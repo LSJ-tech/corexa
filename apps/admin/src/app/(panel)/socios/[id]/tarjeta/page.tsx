@@ -19,7 +19,7 @@ export default function TarjetaDelSocio() {
   );
 
   useEffect(() => {
-    document.title = 'Tarjeta de acceso · COREXA Gym';
+    document.title = 'Tarjeta de acceso · Corexa Gym';
   }, []);
 
   return (

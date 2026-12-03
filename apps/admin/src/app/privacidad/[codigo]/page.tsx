@@ -17,7 +17,7 @@ export default function PaginaPrivacidad() {
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
 
   useEffect(() => {
-    document.title = 'Aviso de privacidad · COREXA Gym';
+    document.title = 'Aviso de privacidad · Corexa Gym';
     let vigente = true;
     gimnasioDelCartel(codigo)
       .then((gimnasio) => {

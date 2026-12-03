@@ -146,7 +146,7 @@ function ListaSocios() {
   const [q, setQ] = useState(busqueda);
 
   useEffect(() => {
-    document.title = 'Socios · COREXA Gym';
+    document.title = 'Socios · Corexa Gym';
   }, []);
 
   // Una búsqueda desde el encabezado con la lista abierta parte de cero, sin filtros.
