@@ -43,7 +43,7 @@ export function avisoDePrivacidad(gimnasio: string): DocumentoLegal {
         titulo: 'Cuánto tiempo',
         parrafos: [
           'Mientras seas socio y por el tiempo que la ley exija después. Cuando ya no sean necesarios, el gimnasio los elimina o los anonimiza.',
-          'Si pides que se eliminen tus datos, el gimnasio borra tu RUT, nombre, teléfono, correo y consentimientos. Durante 7 días quedan guardados, apartados y sin uso, solo para poder deshacer un error; después se borran definitivamente. Los registros de pagos e ingresos se conservan sin tu identidad, porque el gimnasio debe mantenerlos por obligación contable y tributaria.',
+          'Si pides que se eliminen tus datos, el gimnasio borra tu RUT, nombre, teléfono, correo y consentimientos. Durante 7 días quedan guardados, apartados y sin uso, solo para poder deshacer un error; después se borran definitivamente. Las copias de seguridad del sistema pueden conservarlos hasta 3 días más, hasta que se renuevan. Los registros de pagos e ingresos se conservan sin tu identidad, porque el gimnasio debe mantenerlos por obligación contable y tributaria.',
         ],
       },
       {
