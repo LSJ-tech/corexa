@@ -42,6 +42,7 @@ export const ACCIONES_AUDITORIA = {
   EXPORTACION_ASISTENCIA: 'exportacion.asistencia',
   ASISTENCIA_MANUAL: 'asistencia.registrar_manual',
   ASISTENCIA_AUTORIZAR: 'asistencia.autorizar_ingreso',
+  TERMINOS_ACEPTAR: 'terminos.aceptar',
   ASISTENCIA_ANULAR: 'asistencia.anular',
   ASISTENCIA_ACTIVAR_TABLET: 'asistencia.activar_tablet',
   ASISTENCIA_REVOCAR_TABLET: 'asistencia.revocar_tablet',

@@ -110,10 +110,11 @@ model Gimnasio {
   carteles      CartelAsistencia[]
   asistencias   Asistencia[]
 
-  suscripcion      Suscripcion?           @relation("SuscripcionDelGimnasio")
-  referidos        Suscripcion[]          @relation("ReferidoPor")
-  pagosSuscripcion PagoSuscripcion[]
-  avisosPago       AvisoPagoSuscripcion[]
+  suscripcion          Suscripcion?           @relation("SuscripcionDelGimnasio")
+  referidos            Suscripcion[]          @relation("ReferidoPor")
+  pagosSuscripcion     PagoSuscripcion[]
+  avisosPago           AvisoPagoSuscripcion[]
+  aceptacionesTerminos AceptacionTerminos[]
 
   @@map("gimnasios")
 }
@@ -155,6 +156,7 @@ model Usuario {
   pagosSuscripcionAnulados    PagoSuscripcion[]       @relation("PagoSuscripcionAnuladoPor")
   avisosPagoReportados        AvisoPagoSuscripcion[]  @relation("AvisoReportadoPor")
   avisosPagoResueltos         AvisoPagoSuscripcion[]  @relation("AvisoResueltoPor")
+  aceptacionesTerminos        AceptacionTerminos[]
   ajustesEditados             AjustePlataforma[]
 
   @@unique([gimnasioId, soporteDeId])
@@ -585,4 +587,20 @@ model AvisoPagoSuscripcion {
 
   @@index([gimnasioId, id])
   @@map("avisos_pago_suscripcion")
+}
+
+/// Aceptación de los términos de uso y del acuerdo de tratamiento de datos: una por gimnasio y
+/// versión. Nunca se cambia ni se borra (es la prueba de lo que se aceptó).
+model AceptacionTerminos {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String   @map("gimnasio_id") @db.Uuid
+  version       String   @db.VarChar(20)
+  aceptadoPorId String   @map("aceptado_por") @db.Uuid
+  aceptadoEn    DateTime @default(now()) @map("aceptado_en") @db.Timestamptz(6)
+
+  gimnasio    Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  aceptadoPor Usuario  @relation(fields: [aceptadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([gimnasioId, version])
+  @@map("aceptaciones_terminos")
 }

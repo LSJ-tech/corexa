@@ -457,6 +457,15 @@ Diseño: [docs/superpowers/specs/2026-12-02-plataforma-comercial.md](docs/superp
 - **Datos para transferir** (`/planes-comerciales`): el superadmin los escribe una vez y cada administrador los ve en **Mi suscripción**. Es un ajuste de la plataforma, sin redeploy.
 - **Mi suscripción** (`/suscripcion`, solo el administrador del gimnasio): su plan, hasta cuándo está pagado, cómo pagar, su historial de pagos y el botón **Ya transferí**. Ese aviso (fecha, monto, meses y número de operación) queda pendiente; el superadmin lo ve en la lista y en la página del gimnasio, y lo **confirma** (se registra el pago) o lo **rechaza** con un motivo. Un gimnasio tiene a lo más un aviso pendiente. No ve notas internas ni el motivo de su precio.
 
+## Términos de uso y aviso de privacidad
+
+Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md). Primera versión, **pendiente de revisión legal**.
+
+- **Quién presta el servicio:** el superadmin completa los datos del proveedor (nombre, RUT, domicilio y correo) en `/planes-comerciales` → _Quién presta el servicio_. Es un ajuste, sin redeploy y sin datos personales en el código. Mientras esté vacío, nadie debe aceptar nada.
+- **Términos de uso y acuerdo de tratamiento de datos:** el administrador de cada gimnasio los acepta al entrar (`/aceptar-terminos`), una vez por versión. El staff, el superadmin y el soporte no quedan bloqueados, y el soporte no puede aceptar por el gimnasio. Queda registrado quién, cuándo y qué versión (`aceptaciones_terminos`) y en la auditoría.
+- **Cambiar el texto:** edita `apps/admin/src/legal/` y sube `VERSION_TERMINOS` (`packages/shared/src/legal.ts`): todos los administradores vuelven a aceptar.
+- **Aviso de privacidad de los socios:** público y por gimnasio en `/privacidad/<código del cartel>`, enlazado desde la página del cartel QR.
+
 ## Panel
 
 Next.js (App Router), sin datos en el servidor: el access token vive en memoria del navegador y la sesión se recupera con la cookie al abrir la página. Los design tokens están en [apps/admin/src/app/globals.css](apps/admin/src/app/globals.css) y los componentes base en [apps/admin/src/components/ui](apps/admin/src/components/ui). Los formularios validan con los mismos esquemas de `packages/shared` que la API.

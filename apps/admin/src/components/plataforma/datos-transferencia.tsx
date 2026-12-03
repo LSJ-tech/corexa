@@ -11,10 +11,23 @@ import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
+/** Cada ajuste es un texto que edita el superadmin y se guarda con su propia clave. */
+type CampoAjuste = 'datosTransferencia' | 'datosProveedor';
+
+interface DescripcionAjuste {
+  campo: CampoAjuste;
+  titulo: string;
+  etiqueta: string;
+  ayuda: string;
+  confirmacion: string;
+}
+
 function Formulario({
+  descripcion,
   inicial,
   alGuardar,
-}: Readonly<{ inicial: string; alGuardar: (texto: string) => void }>) {
+}: Readonly<{ descripcion: DescripcionAjuste; inicial: string; alGuardar: () => void }>) {
+  const { campo } = descripcion;
   const [texto, setTexto] = useState(inicial);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
@@ -22,7 +35,7 @@ function Formulario({
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const resultado = validar(esquemaEditarAjustes, { datosTransferencia: texto });
+    const resultado = validar(esquemaEditarAjustes, { [campo]: texto });
     if (!resultado.ok) {
       setErrores(resultado.errores);
       return;
@@ -31,12 +44,12 @@ function Formulario({
     setGeneral(null);
     setGuardando(true);
     try {
-      const guardado = await pedir('/v1/plataforma/ajustes', {
+      await pedir('/v1/plataforma/ajustes', {
         metodo: 'PUT',
         cuerpo: resultado.datos,
         esquema: esquemaAjustesPlataforma,
       });
-      alGuardar(guardado.datosTransferencia ?? '');
+      alGuardar();
     } catch (error_) {
       const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
@@ -50,12 +63,12 @@ function Formulario({
     <form onSubmit={(e) => void enviar(e)} className="mt-3 flex flex-col gap-3" noValidate>
       <AlertaFormulario mensaje={general} />
       <AreaTexto
-        etiqueta="Datos para transferir"
+        etiqueta={descripcion.etiqueta}
         value={texto}
         maxLength={1000}
         rows={6}
-        ayuda="Lo ve el administrador de cada gimnasio en Mi suscripción. Por ejemplo: banco, tipo y número de cuenta, nombre, RUT y correo para el comprobante."
-        {...(errores.datosTransferencia === undefined ? {} : { error: errores.datosTransferencia })}
+        ayuda={descripcion.ayuda}
+        {...(errores[campo] === undefined ? {} : { error: errores[campo] })}
         onChange={(e) => {
           setTexto(e.target.value);
         }}
@@ -69,28 +82,57 @@ function Formulario({
   );
 }
 
-/** Los datos bancarios que se muestran a los gimnasios para que te transfieran. */
-export function DatosTransferencia() {
+function TarjetaAjuste({ descripcion }: Readonly<{ descripcion: DescripcionAjuste }>) {
   const { avisar } = useAvisos();
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/plataforma/ajustes', { esquema: esquemaAjustesPlataforma }),
     'plataforma-ajustes',
   );
+  const valor = datos?.[descripcion.campo] ?? '';
   return (
     <Tarjeta className="mt-5">
-      <TituloPanel titulo="Datos para transferir" />
+      <TituloPanel titulo={descripcion.titulo} />
       {cargando && <Esqueleto filas={1} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
       {datos !== null && !cargando && (
         <Formulario
-          key={datos.datosTransferencia ?? ''}
-          inicial={datos.datosTransferencia ?? ''}
+          key={valor}
+          descripcion={descripcion}
+          inicial={valor}
           alGuardar={() => {
-            avisar('Los datos para transferir se guardaron.');
+            avisar(descripcion.confirmacion);
             recargar();
           }}
         />
       )}
     </Tarjeta>
   );
+}
+
+const TRANSFERENCIA: DescripcionAjuste = {
+  campo: 'datosTransferencia',
+  titulo: 'Datos para transferir',
+  etiqueta: 'Datos para transferir',
+  ayuda:
+    'Lo ve el administrador de cada gimnasio en Mi suscripción. Por ejemplo: banco, tipo y número de cuenta, nombre, RUT y correo para el comprobante.',
+  confirmacion: 'Los datos para transferir se guardaron.',
+};
+
+const PROVEEDOR: DescripcionAjuste = {
+  campo: 'datosProveedor',
+  titulo: 'Quién presta el servicio',
+  etiqueta: 'Datos del proveedor',
+  ayuda:
+    'Aparece en los términos de uso que acepta cada gimnasio: nombre completo (o razón social), RUT, domicilio y correo de contacto. Mientras esté vacío, nadie debe aceptar términos. Al formalizar la empresa, cámbialo aquí.',
+  confirmacion: 'Los datos del proveedor se guardaron.',
+};
+
+/** Los datos bancarios que se muestran a los gimnasios para que te transfieran. */
+export function DatosTransferencia() {
+  return <TarjetaAjuste descripcion={TRANSFERENCIA} />;
+}
+
+/** Quién presta el servicio: sale en los términos de uso que acepta cada gimnasio. */
+export function DatosProveedor() {
+  return <TarjetaAjuste descripcion={PROVEEDOR} />;
 }

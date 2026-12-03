@@ -31,15 +31,22 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
     usuario !== null &&
     usuario.gimnasio !== null &&
     !usuario.debeCambiarPassword &&
+    !usuario.terminosPendientes &&
     tienePermiso(usuario.rol, 'socios.gestionar');
   const morosos = useTotalMorosos(conContador, ruta);
 
   useEffect(() => {
     if (estado === 'anonimo') router.replace('/login');
     if (usuario?.debeCambiarPassword === true) router.replace('/cambiar-password');
+    else if (usuario?.terminosPendientes === true) router.replace('/aceptar-terminos');
   }, [estado, usuario, router]);
 
-  if (estado !== 'autenticado' || usuario === null || usuario.debeCambiarPassword) {
+  if (
+    estado !== 'autenticado' ||
+    usuario === null ||
+    usuario.debeCambiarPassword ||
+    usuario.terminosPendientes
+  ) {
     return (
       <div className="mx-auto max-w-3xl p-6">
         <Esqueleto filas={3} />

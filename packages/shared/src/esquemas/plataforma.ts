@@ -235,11 +235,19 @@ export type DetalleGimnasioPlataforma = z.infer<typeof esquemaDetalleGimnasioPla
 
 export const esquemaAjustesPlataforma = z.object({
   datosTransferencia: z.string().nullable(),
+  /** Quién presta el servicio (nombre, RUT, domicilio y correo): sale en los términos de uso. */
+  datosProveedor: z.string().nullable(),
 });
 
-export const esquemaEditarAjustes = z.strictObject({
-  datosTransferencia: texto(1, 1000, 'Los datos para transferir'),
-});
+/** Se edita uno o los dos; lo que no viene no cambia. */
+export const esquemaEditarAjustes = z
+  .strictObject({
+    datosTransferencia: texto(1, 1000, 'Los datos para transferir').optional(),
+    datosProveedor: texto(1, 1000, 'Los datos del proveedor').optional(),
+  })
+  .refine((v) => v.datosTransferencia !== undefined || v.datosProveedor !== undefined, {
+    error: 'No hay nada que guardar.',
+  });
 
 // --- Aviso "ya transferí" (lo envía el administrador del gimnasio) ---
 
@@ -305,3 +313,4 @@ export const esquemaMiSuscripcion = z.object({
   datosTransferencia: z.string().nullable(),
 });
 export type MiSuscripcion = z.infer<typeof esquemaMiSuscripcion>;
+export type AjustesPlataforma = z.infer<typeof esquemaAjustesPlataforma>;

@@ -33,6 +33,8 @@ export const PERMISOS = {
   'asistencia.dispositivos': ['admin'],
   /** Autorizar el ingreso de quien no está habilitado (deuda, sin plan o inactivo). */
   'asistencia.autorizar': ['admin'],
+  /** Aceptar los términos de uso y el acuerdo de tratamiento de datos en nombre del gimnasio. */
+  'terminos.aceptar': ['admin'],
 } as const satisfies Record<string, readonly Rol[]>;
 
 export type Permiso = keyof typeof PERMISOS;

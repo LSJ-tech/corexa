@@ -1,5 +1,6 @@
 import {
   ACCIONES_AUDITORIA,
+  CLAVE_DATOS_PROVEEDOR,
   dateAFecha,
   esquemaAjustesPlataforma,
   esquemaCrearPlanComercial,
@@ -531,12 +532,16 @@ export function rutasPlataforma(prisma: ClienteBD) {
       '/ajustes',
       { preHandler: soloSuperadmin, schema: { response: { 200: esquemaAjustesPlataforma } } },
       async (request) => {
-        const ajuste = await enContexto(
+        const ajustes = await enContexto(
           prisma,
           contextoSuperadmin(identidadDe(request), null),
-          (tx) => tx.ajustePlataforma.findUnique({ where: { clave: CLAVE_DATOS_TRANSFERENCIA } }),
+          (tx) => tx.ajustePlataforma.findMany(),
         );
-        return { datosTransferencia: ajuste?.valor ?? null };
+        const valorDe = (clave: string) => ajustes.find((a) => a.clave === clave)?.valor ?? null;
+        return {
+          datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
+          datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
+        };
       },
     );
 
@@ -548,28 +553,39 @@ export function rutasPlataforma(prisma: ClienteBD) {
       },
       async (request) => {
         const identidad = identidadDe(request);
-        const valor = request.body.datosTransferencia;
-        await enContexto(prisma, contextoSuperadmin(identidad, null), async (tx) => {
-          await tx.ajustePlataforma.upsert({
-            where: { clave: CLAVE_DATOS_TRANSFERENCIA },
-            create: {
-              clave: CLAVE_DATOS_TRANSFERENCIA,
-              valor,
-              actualizadoPorId: identidad.usuarioId,
-            },
-            update: { valor, actualizadoEn: new Date(), actualizadoPorId: identidad.usuarioId },
-          });
-          // Sin el texto: son los datos bancarios; la auditoría solo deja constancia del cambio.
-          await registrarAuditoria(tx, {
-            gimnasioId: null,
-            usuarioId: identidad.usuarioId,
-            accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR,
-            entidad: 'ajuste_plataforma',
-            entidadId: null,
-            datos: { clave: CLAVE_DATOS_TRANSFERENCIA, largo: valor.length },
-          });
-        });
-        return { datosTransferencia: valor };
+        const cambios = [
+          { clave: CLAVE_DATOS_TRANSFERENCIA, valor: request.body.datosTransferencia },
+          { clave: CLAVE_DATOS_PROVEEDOR, valor: request.body.datosProveedor },
+        ].filter((c): c is { clave: string; valor: string } => c.valor !== undefined);
+        const ajustes = await enContexto(
+          prisma,
+          contextoSuperadmin(identidad, null),
+          async (tx) => {
+            for (const { clave, valor } of cambios) {
+              await tx.ajustePlataforma.upsert({
+                where: { clave },
+                create: { clave, valor, actualizadoPorId: identidad.usuarioId },
+                update: { valor, actualizadoEn: new Date(), actualizadoPorId: identidad.usuarioId },
+              });
+              // Sin el texto: son datos bancarios o personales; la auditoría solo deja
+              // constancia del cambio.
+              await registrarAuditoria(tx, {
+                gimnasioId: null,
+                usuarioId: identidad.usuarioId,
+                accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR,
+                entidad: 'ajuste_plataforma',
+                entidadId: null,
+                datos: { clave, largo: valor.length },
+              });
+            }
+            return tx.ajustePlataforma.findMany();
+          },
+        );
+        const valorDe = (clave: string) => ajustes.find((a) => a.clave === clave)?.valor ?? null;
+        return {
+          datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
+          datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
+        };
       },
     );
 

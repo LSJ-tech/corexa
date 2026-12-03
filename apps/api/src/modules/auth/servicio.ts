@@ -20,6 +20,7 @@ import { errorDeValidacion, noAutenticado } from '../../lib/errores.js';
 import { hashearPassword, necesitaRehash, verificarPassword } from '../../lib/password.js';
 import { contextoDe, type ClaimsAcceso, type Identidad } from '../../plugins/autenticacion.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { terminosPendientes } from '../terminos/estado.js';
 import { generarRefreshToken, hashDeToken } from './sesion-http.js';
 import { HORAS_DE_SOPORTE, prepararSoporte } from './soporte.js';
 
@@ -71,7 +72,16 @@ async function usuarioDeSesion(tx: ClienteTx, usuarioId: string): Promise<Usuari
     },
   });
   const { soporteDeId, ...datos } = usuario;
-  return { ...datos, soporte: soporteDeId !== null };
+  const soporte = soporteDeId !== null;
+  return {
+    ...datos,
+    soporte,
+    terminosPendientes: await terminosPendientes(tx, {
+      rol: datos.rol,
+      gimnasioId: datos.gimnasio?.id ?? null,
+      soporte,
+    }),
+  };
 }
 
 export function crearServicioAuth({

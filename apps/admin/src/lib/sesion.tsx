@@ -27,6 +27,7 @@ interface ValorSesion {
   iniciarSesion: (email: string, password: string) => Promise<UsuarioSesion>;
   cerrarSesion: () => Promise<void>;
   cambiarPassword: (passwordActual: string, passwordNueva: string) => Promise<void>;
+  aceptarTerminos: (version: string) => Promise<void>;
 }
 
 const ContextoSesion = createContext<ValorSesion | null>(null);
@@ -105,6 +106,12 @@ export function ProveedorSesion({ children }: Readonly<{ children: ReactNode }>)
         });
         setUsuario((actual) =>
           actual === null ? actual : { ...actual, debeCambiarPassword: false },
+        );
+      },
+      async aceptarTerminos(version) {
+        await pedir('/v1/terminos/aceptar', { metodo: 'POST', cuerpo: { version } });
+        setUsuario((actual) =>
+          actual === null ? actual : { ...actual, terminosPendientes: false },
         );
       },
     }),
