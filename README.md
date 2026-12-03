@@ -469,13 +469,13 @@ Todas están documentadas en [.env.example](.env.example). La API las valida al 
 
 ## Despliegue (demo en Render)
 
-La demo vive en `https://corexa.devquad.cl` (panel) y `https://api.corexa.devquad.cl` (API), en el plan gratis de Render, y se describe entera en [render.yaml](render.yaml): una base PostgreSQL 18 (`corexa-demo-db`) y dos Web Services (`corexa-api` y `corexa-admin`), todo en la región `virginia`.
+COREXA vive en `https://app.corexa.cl` (panel) y `https://api.corexa.cl` (API), en el plan gratis de Render, y se describe entera en [render.yaml](render.yaml): una base PostgreSQL 18 (`corexa-demo-db`) y dos Web Services (`corexa-api` y `corexa-admin`), todo en la región `virginia`.
 
 **Primera vez:**
 
 1. En Render, **New → Blueprint**, elegir el repositorio `LSJ-tech/corexa`, ponerle un nombre (por ejemplo `corexa-demo`) y escribir el correo del superadmin cuando Render pida `SUPERADMIN_EMAIL`.
-2. Crear en Cloudflare (zona `devquad.cl`, modo DNS only) dos CNAME: `corexa` hacia el host `onrender.com` de `corexa-admin`, y `api.corexa` hacia el de `corexa-api`. Render emite los certificados.
-3. Entrar en `https://corexa.devquad.cl` con ese correo y la contraseña de `SUPERADMIN_PASSWORD_INICIAL` (Render → `corexa-api` → Environment). La ERP obliga a cambiarla. Después, desde el panel: crear cada gimnasio con su administrador; el administrador crea planes, socios y staff.
+2. Crear en Cloudflare (zona `corexa.cl`, modo DNS only) dos CNAME: `app` hacia el host `onrender.com` de `corexa-admin`, y `api` hacia el de `corexa-api`. Render emite los certificados. El panel y la API deben quedar bajo el mismo dominio (`corexa.cl`): la cookie de sesión es `SameSite=Strict`.
+3. Entrar en `https://app.corexa.cl` con ese correo y la contraseña de `SUPERADMIN_PASSWORD_INICIAL` (Render → `corexa-api` → Environment). La ERP obliga a cambiarla. Después, desde el panel: crear cada gimnasio con su administrador; el administrador crea planes, socios y staff.
 
 **Qué pasa en cada arranque de la API** ([apps/api/scripts/render/arrancar.sh](apps/api/scripts/render/arrancar.sh)):
 
