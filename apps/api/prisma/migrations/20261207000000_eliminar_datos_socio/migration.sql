@@ -125,6 +125,12 @@ BEGIN
     RETURN 'ya_eliminado';
   END IF;
 
+  -- Se turna con un pago o un ingreso que se esté registrando: sin esto, su texto libre
+  -- (referencia, motivo) podría confirmarse después de leerlo aquí y quedar sin redactar.
+  -- Es el mismo bloqueo que toma el registro de ingresos (asistencia/servicio.ts).
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_socio::text, 0));
+  PERFORM 1 FROM public.membresias WHERE socio_id = p_socio FOR UPDATE;
+
   v_mem := ARRAY(SELECT id FROM public.membresias WHERE socio_id = p_socio);
   v_mem_vigentes := ARRAY(
     SELECT id FROM public.membresias WHERE socio_id = p_socio AND estado <> 'terminada');
@@ -215,7 +221,7 @@ BEGIN
     (gimnasio_id, socio_id, tipo, socio, membresias, recordatorios, redactados, purgar_en)
   VALUES
     (v_g, p_socio, CASE WHEN v_tiene_historial THEN 'anonimizado' ELSE 'borrado' END,
-     to_jsonb(v_s), v_membresias, v_recordatorios, v_red, now() + interval '7 days');
+     to_jsonb(v_s), v_membresias, v_recordatorios, v_red, now() + interval '7 days' - interval '1 hour');
 
   RETURN CASE WHEN v_tiene_historial THEN 'anonimizado' ELSE 'borrado' END;
 END
@@ -279,15 +285,18 @@ BEGIN
         fecha_ingreso = v_s.fecha_ingreso, sexo = v_s.sexo,
         acepta_whatsapp = v_s.acepta_whatsapp, acepta_whatsapp_en = v_s.acepta_whatsapp_en,
         acepta_correo = v_s.acepta_correo, acepta_correo_en = v_s.acepta_correo_en,
-        codigo_acceso = v_s.codigo_acceso, codigo_acceso_creado_en = v_s.codigo_acceso_creado_en,
-        codigo_acceso_enviado_en = v_s.codigo_acceso_enviado_en,
+        codigo_acceso = public.generar_codigo_acceso(), codigo_acceso_creado_en = now(),
+        codigo_acceso_enviado_en = NULL,
         activo = false, eliminado_en = NULL, actualizado_en = now()
     WHERE id = v_p.socio_id;
   ELSE
     INSERT INTO public.socios
       SELECT (jsonb_populate_record(
         NULL::public.socios,
-        v_p.socio || '{"activo": false, "eliminado_en": null}'::jsonb)).*;
+        v_p.socio || jsonb_build_object(
+          'activo', false, 'eliminado_en', null,
+          'codigo_acceso', public.generar_codigo_acceso(),
+          'codigo_acceso_creado_en', now(), 'codigo_acceso_enviado_en', null))).*;
     INSERT INTO public.membresias
       SELECT * FROM jsonb_populate_recordset(NULL::public.membresias, v_p.membresias);
     INSERT INTO public.recordatorios

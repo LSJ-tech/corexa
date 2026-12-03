@@ -386,6 +386,73 @@ describe('purgar_papelera_socios', () => {
   });
 });
 
+describe('revisión final: plazo y bloqueos', () => {
+  it('la papelera vence antes de los 7 días, para que la purga horaria no los pase', async () => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    await conPago(g);
+    await eliminar(g, g.socio.id);
+
+    const filas = await migrador.prisma.$queryRaw<{ ok: boolean }[]>`
+      SELECT (purgar_en <= eliminado_en + interval '7 days' - interval '1 hour') AS ok
+      FROM socios_papelera WHERE socio_id = ${g.socio.id}::uuid`;
+
+    expect(filas[0]?.ok).toBe(true);
+  });
+
+  /** Mantiene tomado un bloqueo en otra conexión y mide si eliminar espera a que se suelte. */
+  async function eliminarConBloqueoAjeno(
+    g: GimnasioCompleto,
+    tomar: (tx: Parameters<Parameters<typeof migrador.prisma.$transaction>[0]>[0]) => Promise<unknown>,
+  ): Promise<boolean> {
+    let soltar: () => void = () => undefined;
+    const suelto = new Promise<void>((resolve) => {
+      soltar = resolve;
+    });
+    let tomado: () => void = () => undefined;
+    const listo = new Promise<void>((resolve) => {
+      tomado = resolve;
+    });
+    const ajena = migrador.prisma.$transaction(
+      async (tx) => {
+        await tomar(tx);
+        tomado();
+        await suelto;
+      },
+      { timeout: 20_000 },
+    );
+    await listo;
+    let termino = false;
+    const eliminando = eliminar(g, g.socio.id).then(() => {
+      termino = true;
+    });
+    await new Promise((r) => setTimeout(r, 700));
+    const esperaba = !termino;
+    soltar();
+    await ajena;
+    await eliminando;
+    return esperaba;
+  }
+
+  it('espera a un pago que se está registrando (bloqueo de membresías)', async () => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    const esperaba = await eliminarConBloqueoAjeno(
+      g,
+      (tx) => tx.$queryRaw`SELECT id FROM membresias WHERE socio_id = ${g.socio.id}::uuid FOR UPDATE`,
+    );
+    expect(esperaba).toBe(true);
+  });
+
+  it('espera a un ingreso que se está registrando (mismo bloqueo del ingreso)', async () => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    const esperaba = await eliminarConBloqueoAjeno(
+      g,
+      (tx) =>
+        tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${g.socio.id}, 0))`,
+    );
+    expect(esperaba).toBe(true);
+  });
+});
+
 describe('restaurar_socio', () => {
   const restaurar = (id: string) =>
     migrador.prisma.$queryRaw<{ r: string }[]>`SELECT restaurar_socio(${id}::uuid) AS r`;
@@ -432,6 +499,24 @@ describe('restaurar_socio', () => {
       where: { entidadId: g.socio.id, accion: ACCIONES_AUDITORIA.SOCIO_RESTAURAR },
     });
     expect(huella?.datos).toEqual({ socioId: g.socio.id });
+  });
+
+  it('al restaurar el QR es uno nuevo, no el que pudo quedar impreso o filtrado', async () => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    await conPago(g);
+    await eliminar(g, g.socio.id);
+    const [fila] = await papelera(g.socio.id);
+    await restaurar(fila?.id ?? '');
+    const anonimizado = await migrador.prisma.socio.findUniqueOrThrow({ where: { id: g.socio.id } });
+
+    const h = await crearGimnasioCompleto(migrador.prisma);
+    await eliminar(h, h.socio.id);
+    const [fila2] = await papelera(h.socio.id);
+    await restaurar(fila2?.id ?? '');
+    const borrado = await migrador.prisma.socio.findUniqueOrThrow({ where: { id: h.socio.id } });
+
+    expect(anonimizado.codigoAcceso).not.toBe(g.socio.codigoAcceso);
+    expect(borrado.codigoAcceso).not.toBe(h.socio.codigoAcceso);
   });
 
   it('reinserta al socio, sus membresías y sus avisos cuando fue borrado del todo', async () => {

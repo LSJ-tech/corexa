@@ -45,9 +45,10 @@ try {
 
 const app = await construirApp({ config, prisma: bd.prisma, canales: crearCanales(config) });
 
-// Los datos de un socio eliminado no pueden quedar más de 7 días. La tarea programada también
+// Los datos de un socio eliminado no pueden quedar más de 7 días (vencen a los 7 días menos 1 hora
+// y este temporizador pasa cada hora). La tarea programada también
 // purga, pero este temporizador cubre el tiempo en que no esté encendida.
-const CADA_6_HORAS = 6 * 60 * 60 * 1000;
+const CADA_HORA = 60 * 60 * 1000;
 async function purgarPapelera(): Promise<void> {
   try {
     await purgarYRegistrar(bd.prisma, (evento) => {
@@ -57,7 +58,7 @@ async function purgarPapelera(): Promise<void> {
     app.log.error({ error: tipoDeError(error) }, 'no se pudo purgar la papelera de socios');
   }
 }
-const temporizadorPapelera = setInterval(() => void purgarPapelera(), CADA_6_HORAS);
+const temporizadorPapelera = setInterval(() => void purgarPapelera(), CADA_HORA);
 temporizadorPapelera.unref();
 
 async function cerrar(senal: NodeJS.Signals): Promise<void> {
