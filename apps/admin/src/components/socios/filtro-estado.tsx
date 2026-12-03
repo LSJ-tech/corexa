@@ -2,32 +2,15 @@ import type { ResumenDashboard } from '@corexa/shared';
 
 type Valor = '' | 'al_dia' | 'por_vencer' | 'vencido' | 'moroso' | 'congelado' | 'sin_membresia';
 
-const NEUTRO = [
-  'border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
-  'border-estado-neutro bg-estado-neutro text-white',
-] as const;
-
-/** Clases sin elegir y elegida; el nombre del estado va siempre escrito. */
-const TONOS: Record<Valor, readonly [suave: string, llena: string]> = {
-  '': ['border-borde bg-white text-text-titulo', 'border-brand-deep bg-brand-deep text-white'],
-  al_dia: [
-    'border-solido-al-dia bg-estado-al-dia-fondo text-estado-al-dia',
-    'border-solido-al-dia bg-solido-al-dia text-white',
-  ],
-  por_vencer: [
-    'border-solido-por-vencer bg-estado-por-vencer-fondo text-estado-por-vencer',
-    'border-solido-por-vencer bg-solido-por-vencer text-brand-deep',
-  ],
-  vencido: [
-    'border-solido-vencido bg-estado-vencido-fondo text-estado-vencido',
-    'border-solido-vencido bg-solido-vencido text-brand-deep',
-  ],
-  moroso: [
-    'border-solido-moroso bg-estado-moroso-fondo text-estado-moroso',
-    'border-solido-moroso bg-solido-moroso text-white',
-  ],
-  congelado: NEUTRO,
-  sin_membresia: NEUTRO,
+/** Punto de color de cada opción; el nombre del estado va siempre escrito al lado. */
+const PUNTOS: Record<Valor, string> = {
+  '': 'bg-brand-deep',
+  al_dia: 'bg-solido-al-dia',
+  por_vencer: 'bg-solido-por-vencer',
+  vencido: 'bg-solido-vencido',
+  moroso: 'bg-solido-moroso',
+  congelado: 'bg-solido-neutro',
+  sin_membresia: 'bg-solido-neutro',
 };
 
 const OPCIONES: readonly (readonly [valor: Valor, texto: string])[] = [
@@ -70,7 +53,6 @@ export function FiltroEstado({
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
         {visibles.map(([valor, texto]) => {
           const cantidad = cantidadDe(valor, conteos);
-          const [suave, llena] = TONOS[valor];
           return (
             <button
               key={texto}
@@ -79,12 +61,21 @@ export function FiltroEstado({
               onClick={() => {
                 alElegir(valor);
               }}
-              className={`flex min-h-14 flex-col items-start justify-center rounded-tarjeta border-2 px-3 py-2 text-left ${valor === elegido ? llena : suave}`}
+              className={`flex min-h-14 flex-col items-start justify-center rounded-tarjeta border bg-white px-3 py-2 text-left transition-colors ${
+                valor === elegido
+                  ? 'border-brand-deep ring-1 ring-brand-deep'
+                  : 'border-borde hover:border-text-muted'
+              }`}
             >
               {cantidad !== null && (
-                <span className="cifras text-2xl leading-tight font-bold">{cantidad}</span>
+                <span className="cifras text-2xl leading-tight font-semibold text-text-titulo">
+                  {cantidad}
+                </span>
               )}
-              <span className="text-sm font-medium">{texto}</span>
+              <span className="flex items-center gap-2 text-sm font-medium text-text-strong">
+                <span aria-hidden="true" className={`size-2.5 rounded-full ${PUNTOS[valor]}`} />
+                {texto}
+              </span>
             </button>
           );
         })}
