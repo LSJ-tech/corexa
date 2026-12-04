@@ -26,6 +26,7 @@ export const ACCIONES_AUDITORIA = {
   AJUSTE_PLATAFORMA_EDITAR: 'plataforma.ajuste_editar',
   USUARIO_CREAR: 'usuario.crear',
   USUARIO_EDITAR: 'usuario.editar',
+  USUARIO_ELIMINAR: 'usuario.eliminar',
   PLAN_CREAR: 'plan.crear',
   PLAN_EDITAR: 'plan.editar',
   SOCIO_CREAR: 'socio.crear',
