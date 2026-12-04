@@ -287,12 +287,71 @@ a {
   list-style: none;
 }
 
+/* Cuadrícula de tamaños mezclados: la tarjeta de cobro manda, las otras acompañan. */
 .resuelve li {
-  padding: 24px 22px;
+  padding: 28px 26px;
   border: 1px solid var(--borde);
-  border-top: 4px solid var(--primario);
-  border-radius: var(--radio);
+  border-radius: 20px;
   background: #fff;
+}
+
+.resuelve li:nth-child(2) {
+  border-color: #ddd6fe;
+  background: #f5f0ff;
+}
+
+.resuelve li:nth-child(4) {
+  background: var(--superficie);
+}
+
+.resuelve .resuelve__grande {
+  border-color: var(--profundo);
+  background: var(--profundo);
+  color: #fff;
+}
+
+.resuelve .resuelve__grande h3 {
+  font-size: 1.5rem;
+}
+
+.resuelve .resuelve__grande p {
+  color: var(--claro-sobre-oscuro);
+}
+
+.resuelve .resuelve__grande .estados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.estado {
+  padding: 4px 12px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.estado--al-dia {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.estado--por-vencer {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.estado--vencido {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.estado--moroso {
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .resuelve h3,
@@ -320,6 +379,7 @@ a {
 .pasos li::before {
   content: counter(paso);
   position: absolute;
+  z-index: 1;
   left: 0;
   top: 0;
   display: grid;
@@ -327,10 +387,21 @@ a {
   height: 44px;
   place-items: center;
   border-radius: 50%;
-  background: var(--profundo);
+  background: var(--primario);
   color: #fff;
   font-weight: 700;
   font-size: 1.125rem;
+}
+
+/* Línea que une un paso con el siguiente: vertical en celular, horizontal desde 640 px. */
+.pasos li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: 44px;
+  bottom: -20px;
+  width: 2px;
+  background: #ddd6fe;
 }
 
 /* ---------- Texto + imagen ---------- */
@@ -420,9 +491,18 @@ a {
 
 /* ---------- Preguntas ---------- */
 
+.preguntas__rejilla {
+  display: grid;
+  gap: 28px;
+}
+
+.preguntas__intro p {
+  max-width: 24rem;
+  margin-top: 14px;
+  color: var(--texto-suave);
+}
+
 .preguntas {
-  max-width: 760px;
-  margin-top: 32px;
   border-top: 1px solid var(--borde);
 }
 
@@ -546,6 +626,18 @@ a {
     gap: 32px;
   }
 
+  .pasos li {
+    padding: 64px 0 0;
+  }
+
+  .pasos li:not(:last-child)::after {
+    left: 56px;
+    top: 21px;
+    bottom: auto;
+    width: calc(100% - 56px + 32px);
+    height: 2px;
+  }
+
   .cabecera__logo img {
     width: 180px;
   }
@@ -575,7 +667,30 @@ a {
   }
 
   .resuelve {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  .resuelve li {
+    grid-column: span 3;
+  }
+
+  .resuelve .resuelve__grande {
+    grid-column: span 4;
+    padding: 36px 34px;
+  }
+
+  .resuelve li:nth-child(2) {
+    grid-column: span 2;
+  }
+
+  .preguntas__rejilla {
+    grid-template-columns: 5fr 8fr;
+    gap: 64px;
+    align-items: start;
+  }
+
+  .preguntas {
+    margin-top: 8px;
   }
 }
 
