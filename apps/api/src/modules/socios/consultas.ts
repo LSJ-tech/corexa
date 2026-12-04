@@ -7,6 +7,7 @@ import {
   type SocioResumen,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
+import { deudaDeFila } from '../pagos/deuda.js';
 
 export const SOCIOS_POR_PAGINA = 50;
 
@@ -21,8 +22,10 @@ interface FilaSocio {
   planId: string | null;
   planNombre: string | null;
   planPrecio: number | null;
-  /** El especial del socio, o el del plan. */
-  precioRenovacion: number | null;
+  precioEspecial: number | null;
+  duracionDias: number | null;
+  duracionMeses: number | null;
+  diaPago: number | null;
   vencimiento: Date | null;
   diasParaVencer: number | null;
   estadoMembresia: SocioResumen['estadoMembresia'];
@@ -32,7 +35,24 @@ interface FilaSocio {
   maximoVisitas?: number | null;
 }
 
+/** Lo que debe el socio, si tiene una membresía con plan. */
+function deudaDeSocio(fila: FilaSocio) {
+  if (fila.vencimiento === null || fila.planPrecio === null || fila.duracionDias === null) {
+    return null;
+  }
+  return deudaDeFila({
+    vencimiento: fila.vencimiento,
+    diaPago: fila.diaPago,
+    duracionDias: fila.duracionDias,
+    duracionMeses: fila.duracionMeses,
+    precioPlan: fila.planPrecio,
+    precioEspecial: fila.precioEspecial,
+    estado: fila.estadoCobranza,
+  });
+}
+
 function aResumen(fila: FilaSocio): SocioResumen {
+  const deuda = deudaDeSocio(fila);
   return {
     id: fila.id,
     rut: fila.rut,
@@ -45,7 +65,9 @@ function aResumen(fila: FilaSocio): SocioResumen {
       fila.planId !== null && fila.planNombre !== null && fila.planPrecio !== null
         ? { id: fila.planId, nombre: fila.planNombre, precio: fila.planPrecio }
         : null,
-    precioRenovacion: fila.precioRenovacion,
+    // Lo que cuesta ponerse al día: todos los meses atrasados, o la renovación si no debe.
+    precioRenovacion: deuda?.total ?? null,
+    mesesAdeudados: deuda?.periodos ?? 0,
     vencimiento: fila.vencimiento === null ? null : dateAFecha(fila.vencimiento),
     diasParaVencer: fila.diasParaVencer,
     estadoMembresia: fila.estadoMembresia,
@@ -94,7 +116,9 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
 
   const condiciones = tx.$queryRaw<FilaSocio[]>`
     SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
-           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", coalesce(m.precio_especial, p.precio) AS "precioRenovacion", v.vencimiento,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", m.precio_especial AS "precioEspecial",
+           p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",
+           m.dia_pago::int AS "diaPago", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
            v.estado_cobranza AS "estadoCobranza", count(*) OVER () AS "total",
            p.visitas_semana::int AS "maximoVisitas",
@@ -133,7 +157,9 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
 export async function resumenDeSocio(tx: ClienteTx, socioId: string): Promise<SocioResumen | null> {
   const filas = await tx.$queryRaw<FilaSocio[]>`
     SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
-           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", coalesce(m.precio_especial, p.precio) AS "precioRenovacion", v.vencimiento,
+           v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", m.precio_especial AS "precioEspecial",
+           p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",
+           m.dia_pago::int AS "diaPago", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_membresia::text AS "estadoMembresia",
            v.estado_cobranza AS "estadoCobranza"
     FROM v_estado_socios v

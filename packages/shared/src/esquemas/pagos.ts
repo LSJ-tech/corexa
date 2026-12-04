@@ -16,6 +16,16 @@ export const esquemaRegistrarPago = z.strictObject({
     .transform((texto) => (texto === '' ? null : texto))
     .nullable()
     .default(null),
+  /**
+   * Cuántos periodos (meses en un plan por meses) cubre el pago, en orden desde el
+   * vencimiento actual. La API acepta como máximo los que el socio debe (o uno).
+   */
+  periodos: z
+    .number({ error: 'Elige cuántos meses paga.' })
+    .int({ error: 'Elige cuántos meses paga.' })
+    .min(1, { error: 'Elige cuántos meses paga.' })
+    .max(120, { error: 'Son demasiados meses.' })
+    .default(1),
   /** Registrar aunque el socio ya tenga un pago válido con la misma fecha. */
   confirmarPagoRepetido: z.boolean().default(false),
   /** Identifica un envío del formulario: reenviarlo no registra otro pago. */

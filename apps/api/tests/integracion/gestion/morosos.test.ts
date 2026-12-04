@@ -141,7 +141,8 @@ describe('lista de morosos: contenido', () => {
           plan: { id: g.plan.id, nombre: g.plan.nombre },
           vencimiento: dia(-10),
           diasAtraso: 10,
-          renovacionPendiente: 25_000,
+          mesesAdeudados: 1,
+          montoAdeudado: 25_000,
           aceptaWhatsapp: true,
           ultimoRecordatorio: null,
         },
@@ -158,12 +159,19 @@ describe('lista de morosos: contenido', () => {
     });
   });
 
-  it('la renovación pendiente es el precio vigente del plan', async () => {
+  it('lo que debe es el precio vigente del plan, sin precio especial', async () => {
     const g = await gimnasioConSesiones();
-    await socioQueVenceEn(g, -10);
+    const { socio } = await socioQueVenceEn(g, -10);
     await migrador.prisma.plan.update({ where: { id: g.plan.id }, data: { precio: 31_000 } });
+    await migrador.prisma.membresia.updateMany({
+      where: { socioId: socio.id },
+      data: { precioEspecial: 20_000, motivoPrecioEspecial: 'Convenio' },
+    });
 
-    expect((await morosos(g.tokenAdmin)).morosos[0]?.renovacionPendiente).toBe(31_000);
+    expect((await morosos(g.tokenAdmin)).morosos[0]).toMatchObject({
+      mesesAdeudados: 1,
+      montoAdeudado: 31_000,
+    });
   });
 
   it('solo incluye socios activos en estado moroso, más atrasados primero', async () => {

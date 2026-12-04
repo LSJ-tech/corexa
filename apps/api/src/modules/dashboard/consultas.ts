@@ -7,6 +7,7 @@ import {
   sumarDias,
   sumarMeses,
   variacionPorcentual,
+  type EstadoCobranza,
   type FechaISO,
   type FiltrosPorCobrar,
   type PorCobrar,
@@ -14,6 +15,7 @@ import {
 } from '@corexa/shared';
 import { asistenciaDeHoy } from '../asistencia/reportes.js';
 import type { ClienteTx } from '../../lib/db/index.js';
+import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 import { contarPorEstado } from '../socios/consultas.js';
 
 /** Fórmulas en docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md. Todo pasa por RLS. */
@@ -108,32 +110,35 @@ async function finanzas(
   };
 }
 
-async function renovacionesPendientes(tx: ClienteTx) {
-  const [fila] = await tx.$queryRaw<{ socios: bigint; monto: bigint }[]>`
-    SELECT count(*) AS "socios",
-           coalesce(sum(coalesce(m.precio_especial, p.precio)), 0) AS "monto"
+/** Lo que cuesta ponerse al día de cada socio que hay que cobrar (o renovar), por estado. */
+async function cobrosPorEstado(tx: ClienteTx) {
+  const filas = await tx.$queryRaw<(Omit<FilaDeuda, 'estado'> & { estado: EstadoCobranza })[]>`
+    SELECT v.estado_cobranza AS "estado", v.vencimiento, m.dia_pago::int AS "diaPago",
+           p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",
+           p.precio AS "precioPlan", m.precio_especial AS "precioEspecial"
     FROM v_estado_socios v
     JOIN planes p ON p.id = v.plan_id
     JOIN membresias m ON m.id = v.membresia_id
-    WHERE v.socio_activo AND v.estado_cobranza IN ('vencido', 'moroso')`;
-  return { socios: Number(fila?.socios ?? 0), monto: Number(fila?.monto ?? 0) };
+    WHERE v.socio_activo AND v.estado_cobranza IN ('por_vencer', 'vencido', 'moroso')`;
+  const porEstado = {
+    por_vencer: { socios: 0, monto: 0 },
+    vencido: { socios: 0, monto: 0 },
+    moroso: { socios: 0, monto: 0 },
+  };
+  for (const fila of filas) {
+    const grupo = porEstado[fila.estado as keyof typeof porEstado];
+    grupo.socios += 1;
+    grupo.monto += deudaDeFila(fila).total;
+  }
+  return porEstado;
 }
 
-/** Por estado, cuántos hay que cobrar y cuánto pagan al renovar. */
-async function montosPorCobrar(tx: ClienteTx) {
-  const filas = await tx.$queryRaw<{ estado: string; socios: bigint; monto: bigint }[]>`
-    SELECT v.estado_cobranza AS "estado", count(*) AS "socios",
-           sum(coalesce(m.precio_especial, p.precio)) AS "monto"
-    FROM v_estado_socios v
-    JOIN planes p ON p.id = v.plan_id
-    JOIN membresias m ON m.id = v.membresia_id
-    WHERE v.socio_activo AND v.estado_cobranza IN ('por_vencer', 'vencido', 'moroso')
-    GROUP BY v.estado_cobranza`;
-  const de = (estado: string) => {
-    const fila = filas.find((f) => f.estado === estado);
-    return { socios: Number(fila?.socios ?? 0), monto: Number(fila?.monto ?? 0) };
+/** Socios atrasados (vencidos y morosos) y lo que deben en total, meses atrasados incluidos. */
+function renovacionesPendientes(porEstado: Awaited<ReturnType<typeof cobrosPorEstado>>) {
+  return {
+    socios: porEstado.vencido.socios + porEstado.moroso.socios,
+    monto: porEstado.vencido.monto + porEstado.moroso.monto,
   };
-  return { por_vencer: de('por_vencer'), vencido: de('vencido'), moroso: de('moroso') };
 }
 
 interface FilaPorCobrar {
@@ -146,7 +151,11 @@ interface FilaPorCobrar {
   vencimiento: Date;
   diasParaVencer: number;
   estadoCobranza: PorCobrar['socios'][number]['estadoCobranza'];
-  monto: number;
+  precioPlan: number;
+  precioEspecial: number | null;
+  duracionDias: number;
+  duracionMeses: number | null;
+  diaPago: number | null;
   total: bigint;
 }
 
@@ -160,7 +169,9 @@ export async function listaPorCobrar(tx: ClienteTx, filtros: FiltrosPorCobrar): 
     SELECT s.id::text AS "id", s.nombre, s.apellido, s.telefono,
            s.acepta_whatsapp AS "aceptaWhatsapp", p.nombre AS "plan", v.vencimiento,
            v.dias_para_vencer AS "diasParaVencer", v.estado_cobranza AS "estadoCobranza",
-           coalesce(m.precio_especial, p.precio) AS "monto", count(*) OVER () AS "total"
+           p.precio AS "precioPlan", m.precio_especial AS "precioEspecial",
+           p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",
+           m.dia_pago::int AS "diaPago", count(*) OVER () AS "total"
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     JOIN planes p ON p.id = v.plan_id
@@ -174,7 +185,19 @@ export async function listaPorCobrar(tx: ClienteTx, filtros: FiltrosPorCobrar): 
     LIMIT ${FILAS_POR_COBRAR}`;
   return {
     // La respuesta se filtra por su esquema: la columna `total` no sale.
-    socios: filas.map((fila) => ({ ...fila, vencimiento: dateAFecha(fila.vencimiento) })),
+    socios: filas.map((fila) => ({
+      id: fila.id,
+      nombre: fila.nombre,
+      apellido: fila.apellido,
+      telefono: fila.telefono,
+      aceptaWhatsapp: fila.aceptaWhatsapp,
+      plan: fila.plan,
+      vencimiento: dateAFecha(fila.vencimiento),
+      diasParaVencer: fila.diasParaVencer,
+      estadoCobranza: fila.estadoCobranza,
+      // Todos los meses atrasados (un moroso a precio normal), o la renovación si aún no debe.
+      monto: deudaDeFila({ ...fila, estado: fila.estadoCobranza }).total,
+    })),
     total: Number(filas[0]?.total ?? 0),
   };
 }
@@ -243,12 +266,13 @@ export async function resumenDashboard(
 ): Promise<ResumenDashboard> {
   const hoy = hoyEnChile();
   const estados = await contarPorEstado(tx);
+  const porCobrar = await cobrosPorEstado(tx);
   return {
     hoy,
     ...estados,
     sociosNuevosMes: await nuevosDelMes(tx, hoy),
-    renovacionesPendientes: await renovacionesPendientes(tx),
-    porCobrar: await montosPorCobrar(tx),
+    renovacionesPendientes: renovacionesPendientes(porCobrar),
+    porCobrar,
     vencenEnSieteDias: await vencenPronto(tx),
     alertas: await alertas(tx),
     finanzas: opciones.conFinanzas ? await finanzas(tx, hoy) : null,

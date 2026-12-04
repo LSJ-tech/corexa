@@ -35,7 +35,7 @@ afterAll(async () => {
 });
 
 /** Gimnasio con plan de $25.000 y un socio moroso. */
-async function escenario() {
+async function escenario(diasAtraso = 30) {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
@@ -52,7 +52,7 @@ async function escenario() {
     planId: plan.id,
     creadoPorId: admin.id,
   });
-  const vence = sumarDias(hoyEnChile(), -30);
+  const vence = sumarDias(hoyEnChile(), -diasAtraso);
   await migrador.prisma.membresia.update({
     where: { id: membresia.id },
     data: { inicio: fechaADate(sumarDias(vence, -30)), vencimiento: fechaADate(vence) },
@@ -84,7 +84,8 @@ const convenio = { monto: 20_000, motivo: 'Convenio municipalidad' };
 
 describe('precio especial de un socio', () => {
   it('reemplaza al precio del plan en la ficha, morosos, dashboard, lista y Excel', async () => {
-    const e = await escenario();
+    // Vencido (todavía en los días de gracia): un moroso ya no conserva el precio especial.
+    const e = await escenario(3);
 
     const respuesta = await pedir('PUT', url(e.socio.id), e.token, convenio);
 
@@ -93,8 +94,6 @@ describe('precio especial de un socio', () => {
       precioRenovacion: 20_000,
       membresia: { precioEspecial: convenio, plan: { precio: 25_000 } },
     });
-    const morosos = (await pedir('GET', '/v1/morosos', e.tokenStaff)).json<ListaMorosos>();
-    expect(morosos.morosos[0]?.renovacionPendiente).toBe(20_000);
     const panel = (await pedir('GET', '/v1/dashboard', e.token)).json<ResumenDashboard>();
     expect(panel.renovacionesPendientes).toEqual({ socios: 1, monto: 20_000 });
     const lista = await pedir('GET', '/v1/socios', e.tokenStaff);
@@ -109,8 +108,19 @@ describe('precio especial de un socio', () => {
     expect(auditoria?.datos).toEqual({ antes: null, despues: convenio });
   });
 
+  it('un moroso debe el precio del plan, no su precio especial', async () => {
+    const e = await escenario(30);
+    await pedir('PUT', url(e.socio.id), e.token, convenio);
+
+    const ficha = await pedir('GET', `/v1/socios/${e.socio.id}`, e.token);
+    const morosos = (await pedir('GET', '/v1/morosos', e.tokenStaff)).json<ListaMorosos>();
+
+    expect(ficha.json()).toMatchObject({ socio: { precioRenovacion: 25_000 } });
+    expect(morosos.morosos[0]).toMatchObject({ mesesAdeudados: 1, montoAdeudado: 25_000 });
+  });
+
   it('se mantiene al registrar un pago y se puede quitar', async () => {
-    const e = await escenario();
+    const e = await escenario(3);
     await pedir('PUT', url(e.socio.id), e.token, convenio);
     const pago = await pedir('POST', `/v1/socios/${e.socio.id}/pagos`, e.tokenStaff, {
       monto: 20_000,
@@ -128,7 +138,7 @@ describe('precio especial de un socio', () => {
   });
 
   it('si el plan sube de precio, el especial no cambia', async () => {
-    const e = await escenario();
+    const e = await escenario(3);
     await pedir('PUT', url(e.socio.id), e.token, convenio);
     await migrador.prisma.plan.update({
       where: { id: e.membresia.planId },

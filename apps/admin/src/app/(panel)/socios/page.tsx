@@ -5,6 +5,7 @@ import {
   esquemaPlan,
   esquemaResumenDashboard,
   formatearFecha,
+  etiquetaDeuda,
   formatearPesos,
   formatearRut,
   formatearTelefono,
@@ -65,7 +66,7 @@ function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
       )}
       {porRenovar && precioRenovacion !== null && (
         <span className="cifras text-xs font-semibold text-text-titulo">
-          Renovación pendiente: {formatearPesos(precioRenovacion)}
+          {etiquetaDeuda(socio.mesesAdeudados)}: {formatearPesos(precioRenovacion)}
         </span>
       )}
     </span>

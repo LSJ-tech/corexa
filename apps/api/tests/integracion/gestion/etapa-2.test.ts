@@ -276,7 +276,7 @@ describe('ficha: últimas ocho semanas', () => {
 });
 
 describe('morosos: atraso, montos y total', () => {
-  it('filtra por tramo de atraso y suma lo que pagan al renovar', async () => {
+  it('filtra por tramo de atraso y suma lo que deben', async () => {
     const g = await gimnasio();
     const p = await plan(g);
     await inscrito(g, p, dia(-10), { apellido: 'Corto' });
@@ -287,8 +287,9 @@ describe('morosos: atraso, montos y total', () => {
 
     const todos = await pedir<ListaMorosos>(g.token, '/morosos');
     expect(todos.resumen).toEqual({
-      todos: { socios: 5, monto: 120_000 },
-      hasta15: { socios: 2, monto: 45_000 },
+      // Un moroso pierde su precio especial: "Borde" debe el precio del plan.
+      todos: { socios: 5, monto: 125_000 },
+      hasta15: { socios: 2, monto: 50_000 },
       de16a30: { socios: 2, monto: 50_000 },
       mas30: { socios: 1, monto: 25_000 },
     });

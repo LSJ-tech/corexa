@@ -34,5 +34,5 @@ test('socios se filtra por plan y morosos por atraso', async ({ page }) => {
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText(
     /\d{2,} días de atraso/,
   );
-  await expect(page.getByText(/^Renovaciones pendientes: \$/)).toBeVisible();
+  await expect(page.getByText(/^Deuda total: \$/)).toBeVisible();
 });

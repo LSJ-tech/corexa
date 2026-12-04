@@ -235,8 +235,13 @@ export const esquemaSocioResumen = z.object({
   email: z.string().nullable(),
   activo: z.boolean(),
   plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }).nullable(),
-  /** Lo que paga al renovar: su precio especial, o el del plan. */
+  /**
+   * Lo que cuesta ponerse al día: todos los meses atrasados (a precio normal si es moroso)
+   * o, si no debe nada, la renovación con su precio especial si lo tiene.
+   */
   precioRenovacion: z.number().nullable(),
+  /** Periodos (meses en los planes por meses) que ya empezaron sin pagarse. */
+  mesesAdeudados: z.number(),
   vencimiento: z.string().nullable(),
   diasParaVencer: z.number().nullable(),
   estadoMembresia: z.enum(ESTADOS_MEMBRESIA).nullable(),
@@ -279,6 +284,12 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
       estado: z.enum(ESTADOS_MEMBRESIA),
       plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }),
       precioEspecial: z.object({ monto: z.number(), motivo: z.string() }).nullable(),
+      /** Lo que debe hoy, con la cuenta hecha por la API (usa los días de gracia del gimnasio). */
+      deuda: z.object({
+        periodos: z.number(),
+        precioPorPeriodo: z.number(),
+        total: z.number(),
+      }),
       congelamiento: z.object({ desde: z.string(), motivo: z.string() }).nullable(),
     })
     .nullable(),
@@ -393,7 +404,7 @@ export const esquemaPorCobrar = z.object({
       vencimiento: z.string(),
       diasParaVencer: z.number(),
       estadoCobranza: z.enum(ESTADOS_POR_COBRAR),
-      /** Lo que paga al renovar. */
+      /** Lo que cuesta ponerse al día (o renovar, si todavía no debe). */
       monto: z.number(),
     }),
   ),
@@ -430,8 +441,10 @@ export const esquemaMoroso = z.object({
   plan: z.object({ id: z.string(), nombre: z.string() }),
   vencimiento: z.string(),
   diasAtraso: z.number(),
-  /** Precio vigente del plan, como referencia: no es una deuda acumulada. */
-  renovacionPendiente: z.number(),
+  /** Meses (periodos) que ya empezaron sin pagarse. */
+  mesesAdeudados: z.number(),
+  /** Lo que debe en total: esos meses a precio normal (pierde el precio especial). */
+  montoAdeudado: z.number(),
   aceptaWhatsapp: z.boolean(),
   ultimoRecordatorio: esquemaUltimoRecordatorio.nullable(),
 });

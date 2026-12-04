@@ -229,7 +229,7 @@ Admin y staff registran pagos desde la ficha del socio. Todo pago es completo (n
 - **Monto:** viene con el precio vigente del plan y se puede cambiar (descuentos); siempre mayor que 0.
 - **Medio:** efectivo, transferencia, tarjeta o link. La referencia es opcional.
 - **Fecha:** hoy por defecto; hasta 7 días atrás, nunca futura ni anterior al último pago válido.
-- **Nuevo vencimiento:** si en la fecha del pago el plan seguía vigente, vencimiento anterior + duración. Si no, fecha del pago + duración. El panel lo muestra antes de confirmar.
+- **Nuevo vencimiento:** en un plan por días, si en la fecha del pago el plan seguía vigente, vencimiento anterior + duración; si no, fecha del pago + duración. En un plan **por meses**, cada pago suma uno o más meses al vencimiento actual, nunca desde la fecha del pago (ver [Meses atrasados](#meses-atrasados-se-cobran-en-orden)). El panel lo muestra antes de confirmar.
 - Se puede registrar a un socio inactivo si conserva su membresía.
 
 **Anulación** (solo admin, con motivo de 5 a 300 caracteres): se anula únicamente el **último pago válido** de la membresía, y el vencimiento vuelve al anterior. Si el vencimiento cambió después de ese pago, se rechaza. El pago nunca se borra ni se "des-anula". Registro y anulación ocurren en una transacción, con auditoría.
@@ -246,7 +246,7 @@ Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la 
 
 ## Morosos y configuración
 
-**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, renovación pendiente (precio vigente del plan, no una deuda acumulada), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo), **Registrar pago** y el botón de WhatsApp manual.
+**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo), **Registrar pago** y el botón de WhatsApp manual.
 
 **Configuración** (solo admin) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
 
@@ -368,6 +368,25 @@ botón de un solo uso que dura 72 horas; la contraseña temporal la ve el supera
 Un plan dura **días** (por ejemplo, un pase diario) o **meses** (mensual 1, trimestral 3, anual 12).
 Los de meses vencen el mismo día de cada mes; si el mes no lo tiene, su último día, y al siguiente
 vuelven a su día. Pagando atrasado se conserva el día: vence en la próxima fecha con ese día.
+
+### Meses atrasados: se cobran, en orden
+
+Cambio del 2026-12-04 (diseño en `docs/superpowers/specs/2026-12-04-cuotas-atrasadas.md`), pedido por
+el dueño de Cosmos: un socio que debe 3 meses sigue viniendo y **se le cobran los 3**, completos y
+siempre en orden (no se perdona ni se salta un mes).
+
+- No hay tabla de cuotas: lo que debe se calcula del vencimiento. Cada periodo que ya empezó sin
+  pagarse es una cuota ("Debe 3 meses: $75.000"). El día del vencimiento todavía no debe nada.
+- Cada pago suma **uno o más meses al vencimiento actual**, no a la fecha del pago. En la ficha, el
+  selector "Meses que paga" parte con todo lo atrasado; si paga menos queda atrasado por el resto. No
+  se pueden pagar más meses de los que debe (o uno, si está al día).
+- El **precio especial** se pierde al ser moroso: se le cobra el precio del plan. Al registrar su pago
+  se quita el precio especial (queda en la auditoría) y solo el administrador puede volver a asignarlo.
+  Un socio vencido (dentro de los días de gracia) lo conserva. Anular un pago no lo devuelve.
+- Los planes **por días** no acumulan: siguen con "Renovación pendiente" y un solo periodo.
+- El monto del pago sigue siendo editable (descuentos); la API solo exige el número de meses.
+- Un panel abierto desde antes de publicar este cambio recibe un 409 al pagar un plan por meses y
+  pide recargar: no cobra un vencimiento equivocado.
 
 Un plan puede tener **máximo de visitas por semana** (de lunes a domingo). No bloquea ni avisa:
 Asistencia → Reportes → "Excedieron su plan".
