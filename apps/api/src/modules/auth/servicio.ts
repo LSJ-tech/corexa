@@ -364,7 +364,7 @@ export function crearServicioAuth({
       await cerrarSesion(tokenSoporte);
       if (tokenNormal === undefined) return;
       const sesion = await buscarSesionPorHash(prisma, hashDeToken(tokenNormal));
-      if (sesion === null || sesion.revocadaEn !== null) return;
+      if (sesion?.revocadaEn !== null) return;
       const contexto = { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId };
       const { soporteDeId } = await enContexto(prisma, contexto, (tx) =>
         tx.usuario.findUniqueOrThrow({
