@@ -1,4 +1,4 @@
-import type { EnvioBienvenida } from '@corexa/shared';
+import { ETIQUETA_ROL, type EnvioBienvenida, type Rol } from '@corexa/shared';
 import type { Config } from '../../config/env.js';
 import { boton, credencial, logoDe, nota, paginaCorreo } from '../mensajeria/diseno.js';
 import type { Canales } from '../mensajeria/fabrica.js';
@@ -8,6 +8,8 @@ export interface DatosBienvenida {
   nombre: string;
   email: string;
   gimnasio: string;
+  /** El rol de la cuenta nueva; sin él se entiende que es la del administrador. */
+  rol?: Rol;
   /** Crea el enlace para elegir la contraseña; solo se llama si el correo va a salir. */
   crearEnlace: () => Promise<string | null>;
   /** Distingue un reenvío (otro correo) del primero de la cuenta. */
@@ -19,7 +21,8 @@ const AYUDA =
   'Si no esperabas este correo, ignóralo.';
 
 function correo(datos: DatosBienvenida, enlace: string, appUrl: string) {
-  const saludo = `Hola ${datos.nombre}, se creó tu cuenta de administrador de ${datos.gimnasio} en Corexa Gym.`;
+  const rol = ETIQUETA_ROL[datos.rol ?? 'admin'].toLowerCase();
+  const saludo = `Hola ${datos.nombre}, se creó tu cuenta de ${rol} de ${datos.gimnasio} en Corexa Gym.`;
   return {
     destino: datos.email,
     asunto: 'Tu acceso a Corexa Gym',
@@ -52,9 +55,9 @@ function correo(datos: DatosBienvenida, enlace: string, appUrl: string) {
 }
 
 /**
- * Envía al administrador nuevo el botón para crear su contraseña; la contraseña temporal
- * no viaja por correo (la ve el superadmin como respaldo). Nunca lanza ni registra el
- * enlace: el resultado le dice al superadmin si tiene que entregar la contraseña.
+ * Envía al usuario nuevo (administrador, staff o entrenador) el botón para crear su contraseña; la contraseña temporal
+ * no viaja por correo (la ve quien creó la cuenta como respaldo). Nunca lanza ni registra el
+ * enlace: el resultado le dice a quien creó la cuenta si tiene que entregar la contraseña.
  */
 export async function enviarBienvenida(
   canales: Canales,

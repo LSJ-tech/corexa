@@ -25,8 +25,8 @@ Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contr
 - **Olvidé mi contraseña** (en el login): enlace por correo para elegir una nueva.
 - **Importar socios** (admin): cargar los socios desde un Excel.
 - **WhatsApp:** en la ficha de un socio vencido o moroso, abrir el mensaje listo para enviar.
-- **Planes:** crear y editar planes (precio y duración). El staff solo los ve.
-- **Usuarios** (admin): crear usuarios de recepción con contraseña temporal y desactivarlos.
+- **Planes:** crear y editar planes (precio y duración). El entrenador solo los ve.
+- **Usuarios** (admin): crear administradores, staff y entrenadores (cada uno recibe un correo para crear su contraseña), reenviarles el acceso y desactivarlos. Ver _Roles del gimnasio_.
 - **Gimnasios** (superadmin, `superadmin@example.com`): crear gimnasios con su admin y activarlos o desactivarlos.
 
 Para entrar desde el celular en la misma red, usa la IP del computador y agrégala a `CORS_ORIGINS`.
@@ -174,24 +174,25 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 
 ## API de gestión
 
-| Método           | Ruta                             | Permiso       | Qué hace                                                      |
-| ---------------- | -------------------------------- | ------------- | ------------------------------------------------------------- |
-| GET / POST       | `/v1/gimnasios`                  | superadmin    | Lista gimnasios / crea uno con su admin (contraseña temporal) |
-| PATCH            | `/v1/gimnasios/:id/estado`       | superadmin    | Activa o desactiva (desactivar revoca las sesiones)           |
-| GET / POST       | `/v1/usuarios`                   | admin         | Lista usuarios del gimnasio / crea un staff                   |
-| PATCH            | `/v1/usuarios/:id`               | admin         | Edita o desactiva un staff (revoca sus sesiones)              |
-| GET              | `/v1/planes`                     | admin y staff | Lista planes con sus membresías vigentes                      |
-| POST / PUT       | `/v1/planes`, `/:id`             | admin         | Crea o edita un plan                                          |
-| GET              | `/v1/socios`                     | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación     |
-| GET / POST / PUT | `/v1/socios`, `/:id`             | admin y staff | Ficha, alta con membresía inicial y edición                   |
-| GET              | `/v1/morosos`                    | admin y staff | Socios morosos, 50 por página, con su último aviso            |
-| GET / PATCH      | `/v1/configuracion`              | admin         | Días de aviso y de gracia                                     |
-| GET              | `/v1/dashboard`                  | admin y staff | Socios activos por estado de cobranza                         |
-| GET / POST       | `/v1/socios/:id/pagos`           | admin y staff | Historial de pagos / registra un pago                         |
-| POST             | `/v1/pagos/:id/anular`           | admin         | Anula el último pago válido de la membresía                   |
-| GET              | `/v1/importaciones/plantilla`    | admin         | Descarga la plantilla `.xlsx`                                 |
-| POST             | `/v1/importaciones/vista-previa` | admin         | Revisa el archivo sin guardar nada                            |
-| POST             | `/v1/importaciones`              | admin         | Importa las filas válidas; exige los conteos de la revisión   |
+| Método           | Ruta                               | Permiso       | Qué hace                                                                                |
+| ---------------- | ---------------------------------- | ------------- | --------------------------------------------------------------------------------------- |
+| GET / POST       | `/v1/gimnasios`                    | superadmin    | Lista gimnasios / crea uno con su admin (contraseña temporal)                           |
+| PATCH            | `/v1/gimnasios/:id/estado`         | superadmin    | Activa o desactiva (desactivar revoca las sesiones)                                     |
+| GET / POST       | `/v1/usuarios`                     | admin         | Lista usuarios del gimnasio / crea uno (admin, staff o entrenador) y le envía el correo |
+| PATCH            | `/v1/usuarios/:id`                 | admin         | Edita o desactiva un usuario (revoca sus sesiones)                                      |
+| POST             | `/v1/usuarios/:id/reenviar-acceso` | admin         | Vuelve a enviar el botón para crear la contraseña                                       |
+| GET              | `/v1/planes`                       | admin y staff | Lista planes con sus membresías vigentes                                                |
+| POST / PUT       | `/v1/planes`, `/:id`               | admin         | Crea o edita un plan                                                                    |
+| GET              | `/v1/socios`                       | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación                               |
+| GET / POST / PUT | `/v1/socios`, `/:id`               | admin y staff | Ficha, alta con membresía inicial y edición                                             |
+| GET              | `/v1/morosos`                      | admin y staff | Socios morosos, 50 por página, con su último aviso                                      |
+| GET / PATCH      | `/v1/configuracion`                | admin         | Días de aviso y de gracia                                                               |
+| GET              | `/v1/dashboard`                    | admin y staff | Socios activos por estado de cobranza                                                   |
+| GET / POST       | `/v1/socios/:id/pagos`             | admin y staff | Historial de pagos / registra un pago                                                   |
+| POST             | `/v1/pagos/:id/anular`             | admin         | Anula el último pago válido de la membresía                                             |
+| GET              | `/v1/importaciones/plantilla`      | admin         | Descarga la plantilla `.xlsx`                                                           |
+| POST             | `/v1/importaciones/vista-previa`   | admin         | Revisa el archivo sin guardar nada                                                      |
+| POST             | `/v1/importaciones`                | admin         | Importa las filas válidas; exige los conteos de la revisión                             |
 
 El estado de cobranza sale de la vista `v_estado_socios`, que se calcula con la fecha de hoy en Chile y la configuración de cada gimnasio. Todas las altas y ediciones quedan en la auditoría con el antes y el después. El superadmin opera con un contexto explícito y auditado; sin él no ve datos de los gimnasios.
 
@@ -462,7 +463,22 @@ Solo el superadmin.
 
 - **Al crear un gimnasio**, su administrador recibe por correo la contraseña temporal y el enlace de ingreso, y debe cambiarla al entrar. La contraseña se muestra además en pantalla, junto con qué pasó con el correo: enviado, modo simulado, dirección fuera de `CORREO_SOLO_A` o envío fallido. Para que llegue de verdad hacen falta `CORREO_MODO=real` y sus variables.
 - **Eliminar** solo es posible si el gimnasio **no tiene socios ni pagos a la plataforma**: borra el gimnasio, sus usuarios, sesiones, planes y su suscripción, y no se puede deshacer. Con socios se desactiva; con pagos a la plataforma se cancela o suspende su suscripción. La auditoría se conserva.
-- **Eliminar un usuario de recepción** (2026-12-04): en la página del gimnasio, tarjeta _Usuarios_, el superadmin pulsa _Eliminar_ y escribe el correo para confirmar. Solo sirve para un usuario **staff que nunca hizo nada**: la base lo decide con `eliminar_usuario_sin_actividad()`, y si cualquier tabla lo guarda como autor (un pago, una membresía, un ingreso, un cartel, una importación...) responde 409 y no cambia nada; en ese caso se desactiva desde Usuarios. Al borrarlo se van sus sesiones y enlaces de recuperación, su correo queda libre para crearlo de nuevo, y queda en la auditoría (`usuario.eliminar`). No borra administradores, usuarios de soporte ni al superadmin, y el administrador del gimnasio no puede hacerlo.
+- **Eliminar un usuario staff o entrenador** (2026-12-04): en la página del gimnasio, tarjeta _Usuarios_, el superadmin pulsa _Eliminar_ y escribe el correo para confirmar. Solo sirve para un usuario **staff o entrenador que nunca hizo nada**: la base lo decide con `eliminar_usuario_sin_actividad()`, y si cualquier tabla lo guarda como autor (un pago, una membresía, un ingreso, un cartel, una importación...) responde 409 y no cambia nada; en ese caso se desactiva desde Usuarios. Al borrarlo se van sus sesiones y enlaces de recuperación, su correo queda libre para crearlo de nuevo, y queda en la auditoría (`usuario.eliminar`). No borra administradores, usuarios de soporte ni al superadmin, y el administrador del gimnasio no puede hacerlo.
+
+## Roles del gimnasio
+
+Pedido del usuario el 2026-12-04. Hay tres roles dentro de un gimnasio; los permisos viven en `packages/shared/src/permisos.ts` y la API los exige (el panel solo oculta lo que no se puede usar).
+
+| Rol           | Qué puede                                                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Administrador | Todo en el gimnasio, incluidos los usuarios y la suscripción a COREXA. Es el único que acepta los términos.                                                                                                                                |
+| Staff         | Lo mismo que el administrador en lo del gimnasio (socios, planes, pagos y su anulación, importar, configuración, reportes, asistencia). No gestiona usuarios ni la suscripción.                                                            |
+| Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, importa, configura ni elimina datos de socios. |
+
+- **Cada usuario nuevo recibe un correo** con un botón (vence en 72 horas, sirve una vez) para crear su propia contraseña. La contraseña temporal sigue existiendo solo como respaldo: el panel la muestra si el correo no salió, y desde _Usuarios_ se puede **reenviar el acceso** a quien aún no la crea. El correo sale con el mismo cuidado que el del administrador: con `CORREO_SOLO_A` (lista de prueba) o en modo simulado no llega a nadie.
+- Solo el administrador crea, edita y desactiva usuarios. No puede editar su propia cuenta desde ahí ni el acceso de "Soporte COREXA".
+- Un gimnasio puede tener varios administradores; el que el superadmin ve como "el administrador" es el primero que se creó.
+- **No hay cambio de rol:** para pasar a alguien de entrenador a staff se desactiva y se crea de nuevo con otro correo, o se elimina (el superadmin, si nunca hizo nada).
 
 ## Plataforma comercial (superadmin)
 
@@ -482,7 +498,7 @@ Diseño: [docs/superpowers/specs/2026-12-02-plataforma-comercial.md](docs/superp
 Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md). Primera versión, **pendiente de revisión legal**.
 
 - **Quién presta el servicio:** el superadmin completa los datos del proveedor (nombre, RUT, domicilio y correo) en `/planes-comerciales` → _Quién presta el servicio_. Es un ajuste, sin redeploy y sin datos personales en el código. Mientras esté vacío, nadie debe aceptar nada.
-- **Términos de uso y acuerdo de tratamiento de datos:** el administrador de cada gimnasio los acepta al entrar (`/aceptar-terminos`), una vez por versión. El staff, el superadmin y el soporte no quedan bloqueados, y el soporte no puede aceptar por el gimnasio. Queda registrado quién, cuándo y qué versión (`aceptaciones_terminos`) y en la auditoría.
+- **Términos de uso y acuerdo de tratamiento de datos:** el administrador de cada gimnasio los acepta al entrar (`/aceptar-terminos`), una vez por versión. El staff, el entrenador, el superadmin y el soporte no quedan bloqueados, y el soporte no puede aceptar por el gimnasio. Queda registrado quién, cuándo y qué versión (`aceptaciones_terminos`) y en la auditoría.
 - **Cambiar el texto:** edita `apps/admin/src/legal/` y sube `VERSION_TERMINOS` (`packages/shared/src/legal.ts`): todos los administradores vuelven a aceptar.
 - **Aviso de privacidad de los socios:** público y por gimnasio en `/privacidad/<código del cartel>`, enlazado desde la página del cartel QR.
 

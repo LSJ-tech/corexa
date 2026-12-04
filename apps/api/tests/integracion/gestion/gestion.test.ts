@@ -53,7 +53,7 @@ async function gimnasioConSesiones() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -200,7 +200,7 @@ describe('usuarios del gimnasio', () => {
     ).toBe(0);
   });
 
-  it('el admin no puede desactivarse a sí mismo ni editar a otro admin', async () => {
+  it('el admin no puede desactivarse a sí mismo, pero sí editar a otro admin', async () => {
     const g = await gimnasioConSesiones();
     expect(
       (await pedir('PATCH', `/v1/usuarios/${g.admin.id}`, g.tokenAdmin, { activo: false }))
@@ -213,12 +213,12 @@ describe('usuarios del gimnasio', () => {
     expect(
       (await pedir('PATCH', `/v1/usuarios/${otroAdmin.id}`, g.tokenAdmin, { nombre: 'Xavier' }))
         .statusCode,
-    ).toBe(403);
+    ).toBe(200);
   });
 });
 
 describe('planes', () => {
-  it('el admin crea y edita planes; staff solo los ve', async () => {
+  it('el admin crea y edita planes; el entrenador solo los ve', async () => {
     const g = await gimnasioConSesiones();
     const creado = await pedir('POST', '/v1/planes', g.tokenAdmin, {
       nombre: 'Mensual',

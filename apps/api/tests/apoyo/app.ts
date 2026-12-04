@@ -76,7 +76,7 @@ type ClientePrisma = Parameters<typeof crearGimnasio>[0];
 /** Crea un usuario con contraseña real (Argon2id) en un gimnasio nuevo. */
 export async function crearUsuarioConPassword(
   prisma: ClientePrisma,
-  opciones: { rol?: 'admin' | 'staff'; debeCambiarPassword?: boolean } = {},
+  opciones: { rol?: 'admin' | 'staff' | 'entrenador'; debeCambiarPassword?: boolean } = {},
 ) {
   const gimnasio = await crearGimnasio(prisma);
   const usuario = await crearUsuario(prisma, {

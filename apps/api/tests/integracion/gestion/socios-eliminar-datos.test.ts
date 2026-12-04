@@ -31,7 +31,7 @@ async function escenario(conPago = true) {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -189,7 +189,7 @@ describe('POST /v1/socios/:id/eliminar-datos', () => {
     await intacto(e);
   });
 
-  it('el staff no puede (403) y no cambia nada', async () => {
+  it('el entrenador no puede (403) y no cambia nada', async () => {
     const e = await escenario();
 
     const respuesta = await eliminar(e.tokenStaff, e.socio.id, e.socio.rut);

@@ -1,32 +1,65 @@
 import {
   ACCIONES_AUDITORIA,
+  esquemaAccesoReenviado,
   esquemaCrearUsuario,
   esquemaEditarUsuario,
   esquemaParamId,
   esquemaUsuario,
   esquemaUsuarioCreado,
+  type EnvioBienvenida,
+  type Rol,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
 import { conflicto, noEncontrado, prohibido } from '../../lib/errores.js';
+import type { Config } from '../../config/env.js';
 import { generarPasswordTemporal, hashearPassword } from '../../lib/password.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
+import { crearEnlaceInvitacion } from '../auth/recuperacion.js';
+import { enviarBienvenida } from '../gimnasios/bienvenida.js';
+import type { Canales } from '../mensajeria/fabrica.js';
 import { aUsuario, SELECCION_USUARIO } from './mapeo.js';
 
 const MENSAJE_EMAIL_REPETIDO = 'Ya existe un usuario con ese correo.';
 
 /**
- * Usuarios del gimnasio: el admin crea, lista, edita y desactiva usuarios staff.
- * Desactivar a alguien revoca sus sesiones al instante.
+ * Usuarios del gimnasio: el administrador crea (como administrador, staff o entrenador),
+ * lista, edita y desactiva. Cada usuario nuevo recibe un correo con un botón para crear su
+ * propia contraseña. Desactivar a alguien revoca sus sesiones al instante. El acceso de
+ * soporte del superadmin y la propia cuenta no se editan desde aquí.
  */
-export function rutasUsuarios(prisma: ClienteBD) {
+export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Config) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const soloAdmin = requierePermiso('usuarios.gestionar');
+
+    /** Correo con el botón para que el usuario cree su contraseña. Nunca lanza. */
+    async function enviarAcceso(
+      identidad: ReturnType<typeof identidadDe>,
+      usuario: { id: string; nombre: string; email: string; rol: Rol },
+      envio?: string,
+    ): Promise<EnvioBienvenida> {
+      try {
+        const gimnasio = await enContexto(prisma, contextoDe(identidad), (tx) =>
+          tx.gimnasio.findFirst({ select: { nombre: true } }),
+        );
+        return await enviarBienvenida(canales, config, {
+          usuarioId: usuario.id,
+          nombre: usuario.nombre,
+          email: usuario.email,
+          rol: usuario.rol,
+          gimnasio: gimnasio?.nombre ?? 'tu gimnasio',
+          crearEnlace: () => crearEnlaceInvitacion(prisma, config.APP_URL, usuario.email),
+          envio,
+        });
+      } catch {
+        return 'fallido';
+      }
+    }
 
     app.get(
       '/',
@@ -55,15 +88,16 @@ export function rutasUsuarios(prisma: ClienteBD) {
         const identidad = identidadDe(request);
         const gimnasioId = identidad.gimnasioId;
         if (gimnasioId === null) throw prohibido();
+        const { rol, ...datos } = request.body;
         const passwordTemporal = generarPasswordTemporal();
         const passwordHash = await hashearPassword(passwordTemporal);
         try {
           const usuario = await enContexto(prisma, contextoDe(identidad), async (tx) => {
             const creado = await tx.usuario.create({
               data: {
-                ...request.body,
+                ...datos,
                 gimnasioId,
-                rol: 'staff',
+                rol,
                 passwordHash,
                 debeCambiarPassword: true,
               },
@@ -79,11 +113,45 @@ export function rutasUsuarios(prisma: ClienteBD) {
             });
             return creado;
           });
-          return await reply.status(201).send({ usuario: aUsuario(usuario), passwordTemporal });
+          // Después de confirmar: si el correo falla, la cuenta ya existe y la contraseña
+          // temporal se muestra igual a quien la creó.
+          const correo = await enviarAcceso(identidad, usuario);
+          return await reply
+            .status(201)
+            .send({ usuario: aUsuario(usuario), passwordTemporal, correo });
         } catch (error) {
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_EMAIL_REPETIDO);
           throw error;
         }
+      },
+    );
+
+    app.post(
+      '/:id/reenviar-acceso',
+      {
+        preHandler: soloAdmin,
+        schema: { params: esquemaParamId, response: { 200: esquemaAccesoReenviado } },
+      },
+      async (request) => {
+        const identidad = identidadDe(request);
+        const { id } = request.params;
+        const usuario = await enContexto(prisma, contextoDe(identidad), (tx) =>
+          tx.usuario.findUnique({
+            where: { id },
+            select: SELECCION_USUARIO,
+          }),
+        );
+        if (usuario === null || usuario.soporteDeId !== null) {
+          throw noEncontrado('No encontramos ese usuario.');
+        }
+        if (!usuario.activo) throw conflicto('Ese usuario está desactivado.');
+        if (!usuario.debeCambiarPassword) {
+          throw conflicto(
+            'Ese usuario ya creó su contraseña. Si la olvidó, puede recuperarla al entrar.',
+          );
+        }
+        const correo = await enviarAcceso(identidad, usuario, String(Date.now()));
+        return { correo };
       },
     );
 
@@ -110,7 +178,12 @@ export function rutasUsuarios(prisma: ClienteBD) {
               select: SELECCION_USUARIO,
             });
             if (actual === null) throw noEncontrado('No encontramos ese usuario.');
-            if (actual.rol !== 'staff') throw prohibido('Solo puedes editar usuarios staff.');
+            if (actual.soporteDeId !== null) {
+              throw prohibido('El acceso de soporte lo gestiona COREXA.');
+            }
+            if (id === identidad.usuarioId) {
+              throw prohibido('Tu propia cuenta se cambia desde tu perfil.');
+            }
 
             const actualizado = await tx.usuario.update({
               where: { id },

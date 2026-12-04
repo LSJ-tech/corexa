@@ -1,6 +1,6 @@
 'use client';
 
-import { esquemaUsuario, type Usuario } from '@corexa/shared';
+import { esquemaUsuario, ETIQUETA_ROL, type Usuario } from '@corexa/shared';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
@@ -93,11 +93,11 @@ export function UsuariosDelGimnasio({ gimnasioId }: Readonly<{ gimnasioId: strin
               <div className="min-w-0">
                 <p className="truncate font-medium text-text-titulo">{u.nombre}</p>
                 <p className="truncate text-text-muted">
-                  {u.email} · {u.rol === 'admin' ? 'Administración' : 'Recepción'}
+                  {u.email} · {ETIQUETA_ROL[u.rol]}
                   {u.activo ? '' : ' · Desactivado'}
                 </p>
               </div>
-              {u.rol === 'staff' && (
+              {(u.rol === 'staff' || u.rol === 'entrenador') && (
                 <Boton
                   variante="secundario"
                   onClick={() => {

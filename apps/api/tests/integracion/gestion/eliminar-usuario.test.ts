@@ -117,6 +117,19 @@ describe('eliminar un usuario staff sin actividad', () => {
     ).toBe(0);
   });
 
+  it('también borra a un entrenador que no ha hecho nada', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const entrenador = await crearUsuario(migrador.prisma, {
+      gimnasioId: gimnasio.id,
+      rol: 'entrenador',
+    });
+
+    const respuesta = await eliminar(gimnasio.id, entrenador.id);
+
+    expect(respuesta.statusCode).toBe(204);
+    expect(await existe(entrenador.id)).toBe(0);
+  });
+
   it('no borra a un administrador ni al superadmin', async () => {
     const gimnasio = await crearGimnasio(migrador.prisma);
     const admin = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'admin' });

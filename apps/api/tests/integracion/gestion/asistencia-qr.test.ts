@@ -30,7 +30,7 @@ async function gimnasio() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -67,7 +67,7 @@ const enviadoEn = async (id: string) =>
   (await migrador.prisma.socio.findUniqueOrThrow({ where: { id } })).codigoAccesoEnviadoEn;
 
 describe('código QR de un socio', () => {
-  it('lo ven admin y staff; regenerarlo invalida el anterior y queda auditado sin el código', async () => {
+  it('lo ven admin y entrenador; regenerarlo invalida el anterior y queda auditado sin el código', async () => {
     const g = await gimnasio();
     const s = await socio(g);
     const url = `/v1/socios/${s.id}/codigo`;

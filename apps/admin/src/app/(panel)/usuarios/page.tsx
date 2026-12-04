@@ -1,9 +1,13 @@
 'use client';
 
 import {
+  esquemaAccesoReenviado,
   esquemaCrearUsuario,
   esquemaUsuario,
   esquemaUsuarioCreado,
+  ETIQUETA_ROL,
+  ROLES_DE_GIMNASIO,
+  type RolDeGimnasio,
   type Usuario,
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
@@ -11,7 +15,8 @@ import { z } from 'zod';
 import { PasswordTemporal } from '@/components/password-temporal';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
-import { Entrada } from '@/components/ui/campo';
+import { AVISO_CORREO } from '@/components/gimnasios/formulario-gimnasio';
+import { Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
@@ -22,21 +27,32 @@ import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
 
-const ROL = { superadmin: 'Superadmin', admin: 'Administración', staff: 'Recepción' } as const;
+const DESCRIPCION_ROL: Record<RolDeGimnasio, string> = {
+  admin: 'Administrador: puede todo en el gimnasio, incluidos los usuarios y su suscripción.',
+  staff: 'Staff: igual que el administrador, pero no gestiona usuarios ni la suscripción.',
+  entrenador: 'Entrenador: socios, pagos y asistencia, sin ver ingresos ni reportes.',
+};
+
+interface UsuarioCreado {
+  email: string;
+  password: string;
+  avisoCorreo: string;
+}
 
 function FormularioUsuario({
   alCrear,
   alCancelar,
-}: Readonly<{ alCrear: (email: string, password: string) => void; alCancelar: () => void }>) {
+}: Readonly<{ alCrear: (creado: UsuarioCreado) => void; alCancelar: () => void }>) {
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
+  const [rol, setRol] = useState<RolDeGimnasio>('staff');
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const resultado = validar(esquemaCrearUsuario, { nombre, email });
+    const resultado = validar(esquemaCrearUsuario, { nombre, email, rol });
     if (!resultado.ok) {
       setErrores(resultado.errores);
       return;
@@ -49,7 +65,11 @@ function FormularioUsuario({
         cuerpo: resultado.datos,
         esquema: esquemaUsuarioCreado,
       });
-      alCrear(creado.usuario.email, creado.passwordTemporal);
+      alCrear({
+        email: creado.usuario.email,
+        password: creado.passwordTemporal,
+        avisoCorreo: AVISO_CORREO[creado.correo],
+      });
     } catch (error_) {
       const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
@@ -61,7 +81,7 @@ function FormularioUsuario({
   return (
     <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4" noValidate>
       <p className="text-sm text-text-strong">
-        Se crea como recepción (staff), con una contraseña temporal que deberá cambiar al entrar.
+        Le enviamos un correo con un botón para que cree su propia contraseña.
       </p>
       <AlertaFormulario mensaje={general} />
       <Entrada
@@ -82,6 +102,21 @@ function FormularioUsuario({
           setEmail(e.target.value);
         }}
       />
+      <Selector
+        etiqueta="Rol"
+        value={rol}
+        error={errores.rol}
+        onChange={(e) => {
+          setRol(e.target.value as RolDeGimnasio);
+        }}
+      >
+        {ROLES_DE_GIMNASIO.map((r) => (
+          <option key={r} value={r}>
+            {ETIQUETA_ROL[r]}
+          </option>
+        ))}
+      </Selector>
+      <p className="-mt-2 text-sm text-text-muted">{DESCRIPCION_ROL[rol]}</p>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton variante="secundario" onClick={alCancelar}>
           Cancelar
@@ -98,7 +133,7 @@ export default function PaginaUsuarios() {
   const { usuario: yo } = useSesion();
   const { avisar } = useAvisos();
   const [creando, setCreando] = useState(false);
-  const [temporal, setTemporal] = useState<{ email: string; password: string } | null>(null);
+  const [temporal, setTemporal] = useState<UsuarioCreado | null>(null);
   const [cambiando, setCambiando] = useState<Usuario | null>(null);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/usuarios', { esquema: z.object({ usuarios: z.array(esquemaUsuario) }) }),
@@ -125,6 +160,22 @@ export default function PaginaUsuarios() {
       avisar(erroresDeApi(error_).general ?? 'No se pudo guardar.', 'error');
     } finally {
       setCambiando(null);
+    }
+  }
+
+  async function reenviarAcceso(usuario: Usuario) {
+    try {
+      const { correo } = await pedir(`/v1/usuarios/${usuario.id}/reenviar-acceso`, {
+        metodo: 'POST',
+        esquema: esquemaAccesoReenviado,
+      });
+      if (correo === 'enviado') {
+        avisar(`Le enviamos el acceso a ${usuario.email}.`);
+      } else {
+        avisar(AVISO_CORREO[correo].replace(' Entrégala tú.', ''), 'error');
+      }
+    } catch (error_) {
+      avisar(erroresDeApi(error_).general ?? 'No se pudo enviar el correo.', 'error');
     }
   }
 
@@ -155,17 +206,25 @@ export default function PaginaUsuarios() {
               <div className="flex flex-col">
                 <span className="font-semibold text-text-titulo">{usuario.nombre}</span>
                 <span className="text-sm text-text-muted">
-                  {usuario.email} · {ROL[usuario.rol]}
+                  {usuario.email} · {ETIQUETA_ROL[usuario.rol]}
                 </span>
                 {usuario.debeCambiarPassword && (
-                  <span className="text-sm text-text-muted">
-                    Aún no cambia su contraseña temporal
-                  </span>
+                  <span className="text-sm text-text-muted">Aún no crea su contraseña</span>
                 )}
               </div>
               <div className="flex items-center gap-3">
                 {!usuario.activo && <EtiquetaEstado estado="inactivo" />}
-                {usuario.rol === 'staff' && usuario.id !== yo?.id && (
+                {usuario.debeCambiarPassword && usuario.activo && !usuario.esSoporte && (
+                  <Boton
+                    variante="secundario"
+                    onClick={() => {
+                      void reenviarAcceso(usuario);
+                    }}
+                  >
+                    Reenviar acceso
+                  </Boton>
+                )}
+                {!usuario.esSoporte && usuario.id !== yo?.id && (
                   <Boton
                     variante={usuario.activo ? 'secundario' : 'primario'}
                     onClick={() => {
@@ -193,9 +252,9 @@ export default function PaginaUsuarios() {
             alCancelar={() => {
               setCreando(false);
             }}
-            alCrear={(email, password) => {
+            alCrear={(creado) => {
               setCreando(false);
-              setTemporal({ email, password });
+              setTemporal(creado);
               recargar();
             }}
           />

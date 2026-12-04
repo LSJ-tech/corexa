@@ -39,7 +39,7 @@ async function gimnasioConSesiones() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -121,7 +121,7 @@ describe('configuración del gimnasio', () => {
     expect(await auditorias(b.gimnasio.id)).toHaveLength(0);
   });
 
-  it('el staff no puede verla ni cambiarla, y sin sesión tampoco', async () => {
+  it('el entrenador no puede verla ni cambiarla, y sin sesión tampoco', async () => {
     const g = await gimnasioConSesiones();
 
     expect((await leer(g.tokenStaff)).statusCode).toBe(403);

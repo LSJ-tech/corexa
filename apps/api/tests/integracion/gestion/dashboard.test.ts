@@ -50,7 +50,7 @@ async function resumen(token: string): Promise<ResumenDashboard> {
 /** Gimnasio con admin, staff y un plan de $20.000. */
 async function escenario() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma);
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -182,7 +182,7 @@ describe('dashboard ejecutivo', () => {
     expect(datos.sociosInactivos).toBe(1);
   });
 
-  it('el staff no ve el dinero, y un gimnasio no ve lo de otro', async () => {
+  it('el entrenador no ve el dinero, y un gimnasio no ve lo de otro', async () => {
     const { gimnasio, admin, staff, plan } = await escenario();
     const { membresia } = await socioConVencimiento(gimnasio.id, plan.id, admin.id, 3);
     await pago(gimnasio.id, membresia.id, admin.id, { monto: 20_000, fecha: hoyEnChile() });

@@ -1,28 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISOS, tienePermiso, type Permiso, type Rol } from './permisos.js';
 
-/** Tabla de CLAUDE.md, sección 7, para los roles de un gimnasio (admin y staff). */
-const TABLA: Record<Permiso, { admin: boolean; staff: boolean }> = {
-  'gimnasios.gestionar': { admin: false, staff: false },
-  'plataforma.gestionar': { admin: false, staff: false },
-  'suscripcion.ver': { admin: true, staff: false },
-  'usuarios.gestionar': { admin: true, staff: false },
-  'socios.gestionar': { admin: true, staff: true },
-  'socios.eliminar_datos': { admin: true, staff: false },
-  'planes.ver': { admin: true, staff: true },
-  'planes.gestionar': { admin: true, staff: false },
-  'membresias.gestionar': { admin: true, staff: true },
-  'pagos.registrar': { admin: true, staff: true },
-  'pagos.anular': { admin: true, staff: false },
-  'importaciones.ejecutar': { admin: true, staff: false },
-  'reportes.ver': { admin: true, staff: false },
-  'configuracion.gestionar': { admin: true, staff: false },
-  // Diseño de asistencia (2026-11-28), §4.7.
-  'asistencia.registrar': { admin: true, staff: true },
-  'asistencia.ver': { admin: true, staff: true },
-  'asistencia.dispositivos': { admin: true, staff: false },
-  'asistencia.autorizar': { admin: true, staff: false },
-  'terminos.aceptar': { admin: true, staff: false },
+type RolDeGimnasio = 'admin' | 'staff' | 'entrenador';
+
+/**
+ * Permisos de los tres roles de un gimnasio. Pedido del usuario el 2026-12-04: administrador
+ * y staff pueden lo mismo (salvo gestionar usuarios y lo de la plataforma); el entrenador
+ * hace lo operativo, pero no ve lo contable (reportes e ingresos).
+ */
+const TABLA: Record<Permiso, Record<RolDeGimnasio, boolean>> = {
+  'gimnasios.gestionar': { admin: false, staff: false, entrenador: false },
+  'plataforma.gestionar': { admin: false, staff: false, entrenador: false },
+  'suscripcion.ver': { admin: true, staff: false, entrenador: false },
+  'usuarios.gestionar': { admin: true, staff: false, entrenador: false },
+  'socios.gestionar': { admin: true, staff: true, entrenador: true },
+  'socios.eliminar_datos': { admin: true, staff: true, entrenador: false },
+  'planes.ver': { admin: true, staff: true, entrenador: true },
+  'planes.gestionar': { admin: true, staff: true, entrenador: false },
+  'membresias.gestionar': { admin: true, staff: true, entrenador: true },
+  'pagos.registrar': { admin: true, staff: true, entrenador: true },
+  'pagos.anular': { admin: true, staff: true, entrenador: false },
+  'importaciones.ejecutar': { admin: true, staff: true, entrenador: false },
+  'reportes.ver': { admin: true, staff: true, entrenador: false },
+  'configuracion.gestionar': { admin: true, staff: true, entrenador: false },
+  'asistencia.registrar': { admin: true, staff: true, entrenador: true },
+  'asistencia.ver': { admin: true, staff: true, entrenador: true },
+  'asistencia.dispositivos': { admin: true, staff: true, entrenador: false },
+  'asistencia.autorizar': { admin: true, staff: true, entrenador: false },
+  'terminos.aceptar': { admin: true, staff: false, entrenador: false },
 };
 
 describe('permisos', () => {
@@ -30,10 +35,10 @@ describe('permisos', () => {
     expect(Object.keys(PERMISOS).sort()).toEqual(Object.keys(TABLA).sort());
   });
 
-  it.each(Object.entries(TABLA) as [Permiso, { admin: boolean; staff: boolean }][])(
-    '%s respeta la tabla de la sección 7',
+  it.each(Object.entries(TABLA) as [Permiso, Record<RolDeGimnasio, boolean>][])(
+    '%s respeta la tabla de roles',
     (permiso, esperado) => {
-      for (const rol of ['admin', 'staff'] as const satisfies readonly Rol[]) {
+      for (const rol of ['admin', 'staff', 'entrenador'] as const satisfies readonly Rol[]) {
         expect(tienePermiso(rol, permiso), `${rol} / ${permiso}`).toBe(esperado[rol]);
       }
     },
@@ -44,5 +49,10 @@ describe('permisos', () => {
     expect(tienePermiso('superadmin', 'socios.gestionar')).toBe(false);
     expect(tienePermiso('superadmin', 'pagos.anular')).toBe(false);
     expect(tienePermiso('superadmin', 'socios.eliminar_datos')).toBe(false);
+  });
+
+  it('el entrenador no ve nada contable', () => {
+    expect(tienePermiso('entrenador', 'reportes.ver')).toBe(false);
+    expect(tienePermiso('entrenador', 'pagos.anular')).toBe(false);
   });
 });

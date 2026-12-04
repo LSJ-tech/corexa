@@ -168,18 +168,20 @@ Si estos tests no pasan, el sprint no está terminado.
 
 **Roles:**
 
-| Acción | superadmin | admin | staff |
-| --- | --- | --- | --- |
-| Crear gimnasios y su admin inicial | Sí | No | No |
-| Gestionar usuarios de su gimnasio | Auditado | Sí | No |
-| Socios: crear, editar, buscar, desactivar | Auditado | Sí | Sí |
-| Planes: crear, editar, activar, desactivar | Auditado | Sí | Solo ver |
-| Membresías: crear y renovar | Auditado | Sí | Sí |
-| Registrar pagos | Auditado | Sí | Sí |
-| Anular pagos | Auditado | Sí | No |
-| Importar Excel | Auditado | Sí | No |
-| Reportes e ingresos | Auditado | Sí | No |
-| Configuración del gimnasio | Auditado | Sí | No |
+| Acción | superadmin | admin | staff | entrenador |
+| --- | --- | --- | --- | --- |
+| Crear gimnasios y su admin inicial | Sí | No | No | No |
+| Gestionar usuarios de su gimnasio | Auditado | Sí | No | No |
+| Socios: crear, editar, buscar, desactivar | Auditado | Sí | Sí | Sí |
+| Planes: crear, editar, activar, desactivar | Auditado | Sí | Sí | Solo ver |
+| Membresías: crear y renovar | Auditado | Sí | Sí | Sí |
+| Registrar pagos | Auditado | Sí | Sí | Sí |
+| Anular pagos | Auditado | Sí | Sí | No |
+| Importar Excel | Auditado | Sí | Sí | No |
+| Reportes e ingresos | Auditado | Sí | Sí | No |
+| Configuración del gimnasio | Auditado | Sí | Sí | No |
+
+> Cambio del 2026-12-04, pedido por el usuario: el rol **staff** pasó a tener los mismos permisos que el admin en lo del gimnasio (salvo gestionar usuarios y la suscripción a COREXA), y se agregó el rol **entrenador**, que hace lo operativo pero no ve lo contable. Cada usuario nuevo recibe un correo para crear su propia contraseña. El detalle está en `README.md` → _Roles del gimnasio_.
 
 Los permisos se definen en un solo lugar y se documentan.
 
@@ -195,7 +197,7 @@ Los permisos se definen en un solo lugar y se documentan.
 Base funcional; puedes proponer mejoras justificadas antes de implementar. Todos los `id` son UUID. Todas las tablas tienen `creado_en`.
 
 - **gimnasios:** nombre, rut (opcional), telefono, dias_aviso (int, default 3), dias_gracia (int, default 5), activo.
-- **usuarios:** gimnasio_id (null solo para superadmin), email (único, normalizado), password_hash, nombre, rol (`superadmin` | `admin` | `staff`), activo, debe_cambiar_password, ultimo_login. En el MVP cada usuario pertenece a un solo gimnasio.
+- **usuarios:** gimnasio_id (null solo para superadmin), email (único, normalizado), password_hash, nombre, rol (`superadmin` | `admin` | `staff` | `entrenador`), activo, debe_cambiar_password, ultimo_login. En el MVP cada usuario pertenece a un solo gimnasio.
 - **sesiones:** usuario_id, familia_id, refresh_token_hash, expira_en, revocada_en, reemplazada_por, ip y user agent (opcionales). Solo lo necesario para seguridad.
 - **tokens_recuperacion:** usuario_id, token_hash, expira_en, usado_en.
 - **planes:** gimnasio_id, nombre, precio (int, pesos), duracion_dias (int > 0), activo.
@@ -568,6 +570,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 - **Hero y capturas de `corexa.cl` (2026-12-03, pedido del usuario: "recaptura… después publica el hero"; Cosmos queda para el fin de semana):** las capturas del sitio mostraban el panel anterior al rediseño sobrio. Se recapturaron con el panel real de "Gimnasio Demo Norte" (datos del seed, base de pruebas) a doble densidad: hero (sin el menú lateral, más ancho: el texto del panel pasa de ~7 a ~12 px), morosos de escritorio, inicio y morosos de celular, y la imagen para compartir (`compartir.png`). También se corrigió un desborde horizontal de 48 px a ~1000 px de ancho (margen negativo del hero). Sin cambios de texto salvo el alt de morosos. Siguen sin recapturar `cartel-registrado` y `cartel-no-habilitado` (el cartel no cambió con el rediseño).
 - **Meses atrasados que se cobran (2026-12-04, pedido por el dueño de Cosmos; opción A aprobada y publicación autorizada por el usuario):** `docs/superpowers/specs/2026-12-04-cuotas-atrasadas.md`. En los planes por meses un socio que debe varios meses los paga todos, en orden, sin perdonar ni saltar ninguno. Sin tabla nueva ni migración: la deuda se calcula del vencimiento (`periodosAdeudados`, `deudaDeMembresia` en `packages/shared/src/pagos.ts`). Cada pago suma uno o más meses al vencimiento actual (nunca desde la fecha del pago) y `periodos` viaja en el pago; no se pueden pagar más meses de los que debe. Un **moroso pierde su precio especial** (debe a precio del plan) y al pagar se le quita, con auditoría; el vencido lo conserva; anular un pago no lo devuelve. Los planes por días no acumulan. Ficha, Morosos, Inicio y la lista de socios muestran "Debe N meses: $X". Verificado en local: lint, typecheck, build, 353 unitarios en `shared` y 204 en `api`, 623 de integración (9 nuevos) y 38 E2E (uno nuevo: pago parcial y luego total). Riesgo asumido: un panel abierto antes de publicar recibe un 409 al pagar un plan por meses y pide recargar. Pagar en dos partes el mismo día activa el aviso de "pago con la misma fecha" (hay que confirmarlo). Pendiente: que el dueño de Cosmos confirme el cálculo con un socio real que deba varios meses.
 - **Eliminar un usuario staff sin actividad (2026-12-04, pedido y aprobado por el usuario: "aplica todo"):** el superadmin puede borrar de verdad a un usuario staff que se creó en el gimnasio equivocado, desde la página del gimnasio (confirmando con su correo). Función `eliminar_usuario_sin_actividad()` (SECURITY DEFINER, migración `20261208000000`): la aplicación sigue sin permiso de DELETE; si cualquier tabla lo guarda como autor, las llaves `RESTRICT` lo impiden y no cambia nada (409, se desactiva); si no, se borran sus sesiones y enlaces de recuperación. Solo staff, nunca administradores, soporte ni superadmin; el administrador del gimnasio no puede. Rutas `GET /v1/gimnasios/:id/usuarios` y `DELETE /v1/gimnasios/:id/usuarios/:usuarioId`, auditado (`usuario.eliminar`). No mueve usuarios entre gimnasios: para eso se elimina y se vuelve a crear. Verificado en local: 9 tests de integración nuevos y un E2E.
+- **Roles administrador, staff y entrenador, y correo a cada usuario nuevo (2026-12-04, pedido por el usuario para Cosmos; opciones elegidas por él: staff igual que el administrador en lo del gimnasio, entrenador sin lo contable = "solo ingresos y reportes", y solo el administrador crea usuarios):** el staff pasó a tener todos los permisos del administrador del gimnasio salvo gestionar usuarios, la suscripción a COREXA y aceptar los términos. El nuevo rol `entrenador` hace lo que el staff hacía antes (socios, membresías, registrar pagos, ver planes, asistencia, Morosos) pero no ve ingresos del mes, gráfico ni proyección, reportes ni Excel (`reportes.ver`), y tampoco anula pagos, edita planes, importa, configura, autoriza ingresos, gestiona tablets ni elimina datos de socios. El administrador crea usuarios con cualquiera de los tres roles y a cada uno le llega un correo con el botón de 72 horas para crear su contraseña (misma función de invitación del administrador); la temporal queda de respaldo y hay "Reenviar acceso". Puede editar y desactivar a cualquier usuario del gimnasio menos a sí mismo y al acceso de soporte (campo nuevo `esSoporte` en el usuario). Migraciones `20261209000000` (valor `entrenador` del enum) y `20261209000001` (`eliminar_usuario_sin_actividad` acepta también al entrenador). §7 de este archivo y `README.md` → _Roles del gimnasio_ actualizados. Sin cambio de rol: se desactiva y se crea de nuevo. Verificado en local: lint, typecheck, unitarios y la integración completa (tests de restricciones del staff pasaron al entrenador); falta el E2E nuevo y la prueba real del correo en producción.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.
