@@ -6,23 +6,19 @@ import {
   esquemaParamId,
   esquemaUsuario,
   esquemaUsuarioCreado,
-  type EnvioBienvenida,
-  type Rol,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
 import { conflicto, noEncontrado, prohibido } from '../../lib/errores.js';
 import type { Config } from '../../config/env.js';
-import { generarPasswordTemporal, hashearPassword } from '../../lib/password.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
-import { crearEnlaceInvitacion } from '../auth/recuperacion.js';
-import { enviarBienvenida } from '../gimnasios/bienvenida.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { aUsuario, SELECCION_USUARIO } from './mapeo.js';
+import { altaDeUsuario, enviarAcceso } from './servicio.js';
 
 const MENSAJE_EMAIL_REPETIDO = 'Ya existe un usuario con ese correo.';
 
@@ -36,30 +32,6 @@ export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Confi
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const soloAdmin = requierePermiso('usuarios.gestionar');
-
-    /** Correo con el botón para que el usuario cree su contraseña. Nunca lanza. */
-    async function enviarAcceso(
-      identidad: ReturnType<typeof identidadDe>,
-      usuario: { id: string; nombre: string; email: string; rol: Rol },
-      envio?: string,
-    ): Promise<EnvioBienvenida> {
-      try {
-        const gimnasio = await enContexto(prisma, contextoDe(identidad), (tx) =>
-          tx.gimnasio.findFirst({ select: { nombre: true } }),
-        );
-        return await enviarBienvenida(canales, config, {
-          usuarioId: usuario.id,
-          nombre: usuario.nombre,
-          email: usuario.email,
-          rol: usuario.rol,
-          gimnasio: gimnasio?.nombre ?? 'tu gimnasio',
-          crearEnlace: () => crearEnlaceInvitacion(prisma, config.APP_URL, usuario.email),
-          envio,
-        });
-      } catch {
-        return 'fallido';
-      }
-    }
 
     app.get(
       '/',
@@ -88,34 +60,17 @@ export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Confi
         const identidad = identidadDe(request);
         const gimnasioId = identidad.gimnasioId;
         if (gimnasioId === null) throw prohibido();
-        const { rol, ...datos } = request.body;
-        const passwordTemporal = generarPasswordTemporal();
-        const passwordHash = await hashearPassword(passwordTemporal);
+        const contexto = contextoDe(identidad);
         try {
-          const usuario = await enContexto(prisma, contextoDe(identidad), async (tx) => {
-            const creado = await tx.usuario.create({
-              data: {
-                ...datos,
-                gimnasioId,
-                rol,
-                passwordHash,
-                debeCambiarPassword: true,
-              },
-              select: SELECCION_USUARIO,
-            });
-            await registrarAuditoria(tx, {
-              gimnasioId,
-              usuarioId: identidad.usuarioId,
-              accion: ACCIONES_AUDITORIA.USUARIO_CREAR,
-              entidad: 'usuario',
-              entidadId: creado.id,
-              datos: { nombre: creado.nombre, email: creado.email, rol: creado.rol },
-            });
-            return creado;
-          });
+          const { usuario, passwordTemporal } = await altaDeUsuario(
+            prisma,
+            contexto,
+            gimnasioId,
+            request.body,
+          );
           // Después de confirmar: si el correo falla, la cuenta ya existe y la contraseña
           // temporal se muestra igual a quien la creó.
-          const correo = await enviarAcceso(identidad, usuario);
+          const correo = await enviarAcceso(prisma, canales, config, contexto, gimnasioId, usuario);
           return await reply
             .status(201)
             .send({ usuario: aUsuario(usuario), passwordTemporal, correo });
@@ -134,6 +89,8 @@ export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Confi
       },
       async (request) => {
         const identidad = identidadDe(request);
+        const gimnasioId = identidad.gimnasioId;
+        if (gimnasioId === null) throw prohibido();
         const { id } = request.params;
         const usuario = await enContexto(prisma, contextoDe(identidad), (tx) =>
           tx.usuario.findUnique({
@@ -150,7 +107,15 @@ export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Confi
             'Ese usuario ya creó su contraseña. Si la olvidó, puede recuperarla al entrar.',
           );
         }
-        const correo = await enviarAcceso(identidad, usuario, String(Date.now()));
+        const correo = await enviarAcceso(
+          prisma,
+          canales,
+          config,
+          contextoDe(identidad),
+          gimnasioId,
+          usuario,
+          String(Date.now()),
+        );
         return { correo };
       },
     );

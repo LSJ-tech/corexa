@@ -65,6 +65,9 @@ export const esquemaCrearUsuario = z.strictObject({
   rol: z.enum(ROLES_DE_GIMNASIO).default('staff'),
 });
 
+/** Solo el superadmin cambia el rol de un usuario que ya existe. */
+export const esquemaCambiarRol = z.strictObject({ rol: z.enum(ROLES_DE_GIMNASIO) });
+
 export const esquemaEditarUsuario = z
   .strictObject({
     nombre: texto(2, 120, 'El nombre').optional(),

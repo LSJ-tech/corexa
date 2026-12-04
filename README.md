@@ -476,9 +476,10 @@ Pedido del usuario el 2026-12-04. Hay tres roles dentro de un gimnasio; los perm
 | Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, importa, configura ni elimina datos de socios. |
 
 - **Cada usuario nuevo recibe un correo** con un botón (vence en 72 horas, sirve una vez) para crear su propia contraseña. La contraseña temporal sigue existiendo solo como respaldo: el panel la muestra si el correo no salió, y desde _Usuarios_ se puede **reenviar el acceso** a quien aún no la crea. El correo sale con el mismo cuidado que el del administrador: con `CORREO_SOLO_A` (lista de prueba) o en modo simulado no llega a nadie.
-- Solo el administrador crea, edita y desactiva usuarios. No puede editar su propia cuenta desde ahí ni el acceso de "Soporte COREXA".
+- El superadmin también crea usuarios con rol y reenvía accesos desde la página del gimnasio (_Nuevo usuario_, _Reenviar acceso_), sin entrar como soporte; el correo y la auditoría son los mismos.
+- Solo el administrador crea, edita y desactiva usuarios desde su panel. No puede editar su propia cuenta desde ahí ni el acceso de "Soporte COREXA".
 - Un gimnasio puede tener varios administradores; el que el superadmin ve como "el administrador" es el primero que se creó.
-- **No hay cambio de rol:** para pasar a alguien de entrenador a staff se desactiva y se crea de nuevo con otro correo, o se elimina (el superadmin, si nunca hizo nada).
+- **Cambiar el rol de un usuario que ya existe lo hace solo el superadmin** (el administrador del gimnasio no): en la página del gimnasio, tarjeta _Usuarios_, _Cambiar rol_. La base lo decide con `cambiar_rol_usuario()` (la aplicación no puede actualizar `rol` directo): nunca toca al superadmin ni al acceso de soporte, y no deja al gimnasio sin un administrador activo. Queda auditado (`usuario.cambiar_rol`, con el rol anterior y el nuevo) y vale al instante: la sesión abierta con el rol anterior deja de servir y al volver a entrar ya tiene el nuevo.
 
 ## Plataforma comercial (superadmin)
 

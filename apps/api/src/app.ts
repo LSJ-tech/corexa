@@ -17,6 +17,7 @@ import { rutasTablet } from './modules/asistencia/rutas-tablet.js';
 import { rutasAsistencia } from './modules/asistencia/rutas.js';
 import { rutasExportaciones } from './modules/exportaciones/rutas.js';
 import { rutasGimnasios } from './modules/gimnasios/rutas.js';
+import { rutasUsuariosDeGimnasio } from './modules/gimnasios/rutas-usuarios.js';
 import { rutasPlataforma } from './modules/plataforma/rutas.js';
 import { rutasSuscripcion } from './modules/suscripcion/rutas.js';
 import { rutasTerminos } from './modules/terminos/rutas.js';
@@ -111,6 +112,9 @@ export async function construirApp({
     prefix: '/v1/auth',
   });
   await app.register(rutasGimnasios(prisma, canales, opciones.config), {
+    prefix: '/v1/gimnasios',
+  });
+  await app.register(rutasUsuariosDeGimnasio(prisma, canales, opciones.config), {
     prefix: '/v1/gimnasios',
   });
   await app.register(rutasPlataforma(prisma), { prefix: '/v1/plataforma' });
