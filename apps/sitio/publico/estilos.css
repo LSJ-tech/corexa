@@ -649,12 +649,13 @@ a {
   }
 
   .portada__rejilla {
-    grid-template-columns: 4fr 7fr;
+    grid-template-columns: 4fr 8fr;
     gap: 48px;
   }
 
+  /* La captura sale un poco del contenedor, pero nunca más allá del borde de la pantalla. */
   .portada__imagen {
-    margin-right: -72px;
+    margin-right: calc(-1 * clamp(0px, (100vw - 1100px) / 2, 70px));
   }
 
   .dos-columnas {
