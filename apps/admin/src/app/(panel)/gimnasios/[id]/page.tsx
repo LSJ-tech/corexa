@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { EditarGimnasio, type GimnasioEditado } from '@/components/gimnasios/editar-gimnasio';
 import { EntrarComoSoporte } from '@/components/gimnasios/entrar-soporte';
 import { AVISO_CORREO } from '@/components/gimnasios/formulario-gimnasio';
+import { UsuariosDelGimnasio } from '@/components/gimnasios/usuarios-gimnasio';
 import { PasswordTemporal } from '@/components/password-temporal';
 import { DialogoMotivo } from '@/components/plataforma/dialogo-motivo';
 import { DialogoPago } from '@/components/plataforma/dialogo-pago';
@@ -326,6 +327,7 @@ export default function PaginaDetalleGimnasio() {
               Entró {haceCuantoInstante(administrador.ultimoLogin, hoy, 'nunca')}
             </p>
           </Tarjeta>
+          <UsuariosDelGimnasio gimnasioId={id} />
           {referidos.length > 0 && (
             <Tarjeta>
               <TituloPanel titulo="Gimnasios que recomendó" />

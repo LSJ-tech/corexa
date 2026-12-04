@@ -8,6 +8,8 @@ import {
   esquemaGimnasio,
   esquemaGimnasioCreado,
   esquemaParamId,
+  esquemaParamUsuarioDeGimnasio,
+  esquemaUsuario,
   type DatosEditarGimnasio,
   type Gimnasio,
 } from '@corexa/shared';
@@ -323,6 +325,71 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
             entidad: 'gimnasio',
             entidadId: id,
             datos: { nombre: actual.nombre },
+          });
+        });
+        return reply.status(204).send();
+      },
+    );
+
+    app.get(
+      '/:id/usuarios',
+      {
+        preHandler: soloSuperadmin,
+        schema: {
+          params: esquemaParamId,
+          response: { 200: z.object({ usuarios: z.array(esquemaUsuario) }) },
+        },
+      },
+      async (request) => {
+        const { id } = request.params;
+        return enContexto(prisma, contextoSuperadmin(identidadDe(request), id), async (tx) => {
+          if ((await tx.gimnasio.findUnique({ where: { id } })) === null) {
+            throw noEncontrado('No encontramos ese gimnasio.');
+          }
+          const usuarios = await tx.usuario.findMany({
+            where: { gimnasioId: id, soporteDeId: null },
+            select: SELECCION_USUARIO,
+            orderBy: [{ rol: 'asc' }, { nombre: 'asc' }],
+          });
+          return { usuarios: usuarios.map(aUsuario) };
+        });
+      },
+    );
+
+    // Solo un usuario staff que no ha hecho nada (ni un pago, ni un ingreso, ni nada que lo
+    // nombre como autor). La base lo decide: ver eliminar_usuario_sin_actividad().
+    app.delete(
+      '/:id/usuarios/:usuarioId',
+      { preHandler: soloSuperadmin, schema: { params: esquemaParamUsuarioDeGimnasio } },
+      async (request, reply) => {
+        const { id, usuarioId } = request.params;
+        const identidad = identidadDe(request);
+        await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+          const actual = await tx.usuario.findFirst({
+            where: { id: usuarioId, gimnasioId: id },
+            select: { nombre: true, email: true },
+          });
+          const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
+            SELECT eliminar_usuario_sin_actividad(${usuarioId}::uuid) AS resultado`;
+          if (actual === null || fila?.resultado === 'no_existe') {
+            throw noEncontrado('No encontramos ese usuario.');
+          }
+          if (fila?.resultado === 'no_es_staff') {
+            throw conflicto('Solo se pueden eliminar usuarios de recepción (staff).');
+          }
+          if (fila?.resultado === 'con_actividad') {
+            throw conflicto(
+              'Este usuario ya registró actividad (pagos, ingresos u otros), así que no se puede eliminar: sus registros quedarían sin autor. Puedes desactivarlo.',
+            );
+          }
+          if (fila?.resultado !== 'eliminado') throw new Error('Resultado inesperado al eliminar.');
+          await registrarAuditoria(tx, {
+            gimnasioId: id,
+            usuarioId: identidad.usuarioId,
+            accion: ACCIONES_AUDITORIA.USUARIO_ELIMINAR,
+            entidad: 'usuario',
+            entidadId: usuarioId,
+            datos: { nombre: actual.nombre, email: actual.email },
           });
         });
         return reply.status(204).send();

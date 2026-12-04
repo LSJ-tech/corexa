@@ -25,6 +25,7 @@ export const ESTADOS_COBRANZA = ['al_dia', 'por_vencer', 'vencido', 'moroso', 'c
 export const ESTADOS_MEMBRESIA = ['activa', 'congelada', 'terminada'] as const;
 
 export const esquemaParamId = z.strictObject({ id });
+export const esquemaParamUsuarioDeGimnasio = z.strictObject({ id, usuarioId: id });
 export const esquemaCambioEstado = z.strictObject({ activo: z.boolean() });
 
 // --- Gimnasios (superadmin) -------------------------------------------------
