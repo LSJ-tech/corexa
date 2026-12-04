@@ -19,6 +19,7 @@ enum RolUsuario {
   superadmin
   admin
   staff
+  entrenador
 
   @@map("rol_usuario")
 }

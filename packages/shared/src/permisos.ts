@@ -7,8 +7,20 @@
  * gimnasio ("Auditado" en la tabla) pasa por rutas propias que fijan el gimnasio de
  * forma explícita y quedan auditadas (Sprint 1B). No es una excepción general.
  */
-export const ROLES = ['superadmin', 'admin', 'staff'] as const;
+export const ROLES = ['superadmin', 'admin', 'staff', 'entrenador'] as const;
 export type Rol = (typeof ROLES)[number];
+
+/** Los roles que el administrador puede dar a los usuarios de su gimnasio. */
+export const ROLES_DE_GIMNASIO = ['admin', 'staff', 'entrenador'] as const;
+export type RolDeGimnasio = (typeof ROLES_DE_GIMNASIO)[number];
+
+/** Cómo se llama cada rol en la interfaz y en los correos. */
+export const ETIQUETA_ROL: Record<Rol, string> = {
+  superadmin: 'Superadmin',
+  admin: 'Administrador',
+  staff: 'Staff',
+  entrenador: 'Entrenador',
+};
 
 export const PERMISOS = {
   'gimnasios.gestionar': ['superadmin'],
@@ -17,24 +29,25 @@ export const PERMISOS = {
   /** Ver su propia suscripción a COREXA y avisar que transfirió. */
   'suscripcion.ver': ['admin'],
   'usuarios.gestionar': ['admin'],
-  'socios.gestionar': ['admin', 'staff'],
+  'socios.gestionar': ['admin', 'staff', 'entrenador'],
   /** Eliminar los datos personales de un socio (Ley 21.719). Va a una papelera de 7 días. */
-  'socios.eliminar_datos': ['admin'],
-  'planes.ver': ['admin', 'staff'],
-  'planes.gestionar': ['admin'],
-  'membresias.gestionar': ['admin', 'staff'],
-  'pagos.registrar': ['admin', 'staff'],
-  'pagos.anular': ['admin'],
-  'importaciones.ejecutar': ['admin'],
-  'reportes.ver': ['admin'],
-  'configuracion.gestionar': ['admin'],
+  'socios.eliminar_datos': ['admin', 'staff'],
+  'planes.ver': ['admin', 'staff', 'entrenador'],
+  'planes.gestionar': ['admin', 'staff'],
+  'membresias.gestionar': ['admin', 'staff', 'entrenador'],
+  'pagos.registrar': ['admin', 'staff', 'entrenador'],
+  'pagos.anular': ['admin', 'staff'],
+  'importaciones.ejecutar': ['admin', 'staff'],
+  /** Lo contable: ingresos del mes, gráfico, reportes y Excel de pagos. El entrenador no lo ve. */
+  'reportes.ver': ['admin', 'staff'],
+  'configuracion.gestionar': ['admin', 'staff'],
   /** Registrar a mano un ingreso, y ver o cambiar el QR de un socio. */
-  'asistencia.registrar': ['admin', 'staff'],
-  'asistencia.ver': ['admin', 'staff'],
+  'asistencia.registrar': ['admin', 'staff', 'entrenador'],
+  'asistencia.ver': ['admin', 'staff', 'entrenador'],
   /** Activar y desactivar tablets de entrada, y enviar los QR a todos. */
-  'asistencia.dispositivos': ['admin'],
+  'asistencia.dispositivos': ['admin', 'staff'],
   /** Autorizar el ingreso de quien no está habilitado (deuda, sin plan o inactivo). */
-  'asistencia.autorizar': ['admin'],
+  'asistencia.autorizar': ['admin', 'staff'],
   /** Aceptar los términos de uso y el acuerdo de tratamiento de datos en nombre del gimnasio. */
   'terminos.aceptar': ['admin'],
 } as const satisfies Record<string, readonly Rol[]>;

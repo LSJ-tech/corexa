@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ROLES } from '../permisos.js';
+import { ROLES, ROLES_DE_GIMNASIO } from '../permisos.js';
 import { CANALES_AVISO, ESTADOS_RECORDATORIO, TIPOS_AVISO } from '../recordatorios.js';
 import { hoyEnChile } from '../fechas.js';
 import { SEXOS } from '../sexo.js';
@@ -61,6 +61,8 @@ export const esquemaEditarGimnasio = z.strictObject({
 export const esquemaCrearUsuario = z.strictObject({
   nombre: texto(2, 120, 'El nombre'),
   email: esquemaEmail,
+  /** Sin rol se crea como staff, como antes de que existieran los tres roles. */
+  rol: z.enum(ROLES_DE_GIMNASIO).default('staff'),
 });
 
 export const esquemaEditarUsuario = z
@@ -86,17 +88,26 @@ export const esquemaUsuario = z.object({
   debeCambiarPassword: z.boolean(),
   ultimoLogin: z.string().nullable(),
   creadoEn: z.string(),
+  /** El acceso de "Soporte COREXA": el administrador lo ve, pero no lo edita. */
+  esSoporte: z.boolean(),
 });
 
-/** La contraseña temporal se muestra una sola vez; el usuario debe cambiarla al entrar. */
+/** Qué pasó con el correo de bienvenida al usuario nuevo. */
+export const ENVIOS_BIENVENIDA = ['enviado', 'simulado', 'no_permitido', 'fallido'] as const;
+export type EnvioBienvenida = (typeof ENVIOS_BIENVENIDA)[number];
+
+/**
+ * El usuario recibe un correo con un botón para crear su contraseña. La temporal se
+ * devuelve como respaldo, para entregarla solo si el correo no salió.
+ */
 export const esquemaUsuarioCreado = z.object({
   usuario: esquemaUsuario,
   passwordTemporal: z.string(),
+  correo: z.enum(ENVIOS_BIENVENIDA),
 });
 
-/** Qué pasó con el correo de bienvenida al administrador. */
-export const ENVIOS_BIENVENIDA = ['enviado', 'simulado', 'no_permitido', 'fallido'] as const;
-export type EnvioBienvenida = (typeof ENVIOS_BIENVENIDA)[number];
+/** Resultado de volver a enviar el acceso a un usuario que aún no crea su contraseña. */
+export const esquemaAccesoReenviado = z.object({ correo: z.enum(ENVIOS_BIENVENIDA) });
 
 export const esquemaGimnasioCreado = z.object({
   gimnasio: esquemaGimnasio,

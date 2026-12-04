@@ -11,7 +11,7 @@ import type { ClienteTx } from './transaccion.js';
 export interface Credenciales {
   id: string;
   gimnasioId: string | null;
-  rol: 'superadmin' | 'admin' | 'staff';
+  rol: 'superadmin' | 'admin' | 'staff' | 'entrenador';
   passwordHash: string;
   activo: boolean;
   debeCambiarPassword: boolean;

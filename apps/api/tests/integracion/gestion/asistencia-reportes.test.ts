@@ -40,7 +40,7 @@ async function gimnasio() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },

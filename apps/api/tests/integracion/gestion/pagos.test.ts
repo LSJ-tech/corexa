@@ -48,7 +48,7 @@ async function gimnasioConSesiones() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -531,7 +531,7 @@ describe('anular un pago', () => {
     ).toBe(1);
   });
 
-  it('exige un motivo; staff no puede anular', async () => {
+  it('exige un motivo; entrenador no puede anular', async () => {
     const { socioId } = await socioQueVenceEn(10);
     const { pago } = await pagoCreado(socioId);
     expect((await anular(pago.id, g.tokenStaff)).statusCode).toBe(403);

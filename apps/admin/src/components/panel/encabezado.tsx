@@ -1,12 +1,6 @@
-import { tienePermiso, type UsuarioSesion } from '@corexa/shared';
+import { ETIQUETA_ROL, tienePermiso, type UsuarioSesion } from '@corexa/shared';
 import { BuscadorSocios } from './buscador-socios';
 import { MenuUsuario } from './menu-usuario';
-
-const ROL_VISIBLE = {
-  superadmin: 'Superadmin',
-  admin: 'Administración',
-  staff: 'Recepción',
-} as const;
 
 /**
  * Barra superior: en computador, el buscador de socios; en celular, el gimnasio que se
@@ -28,7 +22,7 @@ export function Encabezado({
       {buscador ? <BuscadorSocios /> : <span className="hidden flex-1 lg:block" />}
       <MenuUsuario
         nombre={usuario.nombre}
-        rol={ROL_VISIBLE[usuario.rol]}
+        rol={ETIQUETA_ROL[usuario.rol]}
         alCerrarSesion={alCerrarSesion}
       />
     </header>

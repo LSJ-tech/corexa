@@ -31,7 +31,7 @@ async function escenario() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -100,7 +100,7 @@ describe('exportación de socios y pagos', () => {
     expect(auditoria?.datos).toEqual({ socios: 1, pagos: 1 });
   });
 
-  it('el staff no puede exportar', async () => {
+  it('el entrenador no puede exportar', async () => {
     const { staff } = await escenario();
     expect((await exportar(staff.email)).statusCode).toBe(403);
   });

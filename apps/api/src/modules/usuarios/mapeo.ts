@@ -10,6 +10,7 @@ export const SELECCION_USUARIO = {
   debeCambiarPassword: true,
   ultimoLogin: true,
   creadoEn: true,
+  soporteDeId: true,
 } as const;
 
 export function aUsuario(fila: {
@@ -21,9 +22,12 @@ export function aUsuario(fila: {
   debeCambiarPassword: boolean;
   ultimoLogin: Date | null;
   creadoEn: Date;
+  soporteDeId: string | null;
 }): Usuario {
+  const { soporteDeId, ...resto } = fila;
   return {
-    ...fila,
+    ...resto,
+    esSoporte: soporteDeId !== null,
     ultimoLogin: fila.ultimoLogin?.toISOString() ?? null,
     creadoEn: fila.creadoEn.toISOString(),
   };

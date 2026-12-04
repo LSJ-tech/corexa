@@ -51,7 +51,7 @@ async function gimnasio(bloquear = true) {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -318,7 +318,7 @@ describe('registro manual con el bloqueo encendido', () => {
     expect(await auditoriasDe(g.id, ACCIONES_AUDITORIA.ASISTENCIA_MANUAL)).toHaveLength(0);
   });
 
-  it('el staff no puede autorizar, aunque mande el motivo', async () => {
+  it('el entrenador no puede autorizar, aunque mande el motivo', async () => {
     const g = await gimnasio();
     const s = await socio(g, -30);
 
@@ -429,7 +429,7 @@ describe('interruptor del bloqueo en la configuración', () => {
     expect(await bloqueoGuardado(g.id)).toBe(true);
   });
 
-  it('el staff no puede cambiarlo', async () => {
+  it('el entrenador no puede cambiarlo', async () => {
     const g = await gimnasio(false);
 
     const respuesta = await guardar(g.tokenStaff, {

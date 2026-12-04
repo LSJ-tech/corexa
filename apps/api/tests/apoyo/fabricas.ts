@@ -27,7 +27,7 @@ export function crearGimnasio(prisma: ClientePrisma, nombre = `Gimnasio de prueb
 
 export function crearUsuario(
   prisma: ClientePrisma,
-  datos: { gimnasioId: string | null; rol: 'superadmin' | 'admin' | 'staff' },
+  datos: { gimnasioId: string | null; rol: 'superadmin' | 'admin' | 'staff' | 'entrenador' },
 ) {
   return prisma.usuario.create({
     data: {

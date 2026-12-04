@@ -38,7 +38,7 @@ async function nuevoGimnasio() {
   const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
     rol: 'admin',
   });
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'entrenador' });
   await migrador.prisma.usuario.update({
     where: { id: staff.id },
     data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
@@ -572,7 +572,7 @@ describe('lecturas simultáneas', () => {
 });
 
 describe('permisos y aislamiento', () => {
-  it('staff no puede ver la plantilla, revisar ni importar', async () => {
+  it('entrenador no puede ver la plantilla, revisar ni importar', async () => {
     const g = await nuevoGimnasio();
     const archivo = await excel(fila(g.plan.nombre));
     const plantilla = await prueba.app.inject({

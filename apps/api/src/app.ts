@@ -116,7 +116,7 @@ export async function construirApp({
   await app.register(rutasPlataforma(prisma), { prefix: '/v1/plataforma' });
   await app.register(rutasSuscripcion(prisma), { prefix: '/v1/suscripcion' });
   await app.register(rutasTerminos(prisma), { prefix: '/v1/terminos' });
-  await app.register(rutasUsuarios(prisma), { prefix: '/v1/usuarios' });
+  await app.register(rutasUsuarios(prisma, canales, opciones.config), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(rutasSocios(prisma, canales, segundoPlano), { prefix: '/v1/socios' });
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });

@@ -356,7 +356,7 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
       },
     );
 
-    // Solo un usuario staff que no ha hecho nada (ni un pago, ni un ingreso, ni nada que lo
+    // Solo un usuario staff o entrenador que no ha hecho nada (ni un pago, ni un ingreso, ni nada que lo
     // nombre como autor). La base lo decide: ver eliminar_usuario_sin_actividad().
     app.delete(
       '/:id/usuarios/:usuarioId',
@@ -375,7 +375,9 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
             throw noEncontrado('No encontramos ese usuario.');
           }
           if (fila?.resultado === 'no_es_staff') {
-            throw conflicto('Solo se pueden eliminar usuarios de recepción (staff).');
+            throw conflicto(
+              'Solo se pueden eliminar usuarios staff y entrenadores, no administradores.',
+            );
           }
           if (fila?.resultado === 'con_actividad') {
             throw conflicto(

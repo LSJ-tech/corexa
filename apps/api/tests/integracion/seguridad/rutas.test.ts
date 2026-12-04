@@ -121,7 +121,7 @@ beforeAll(async () => {
   await crearSocio(migrador.prisma, gimnasioA);
   tokenA = accessTokenDe(await login(prueba.app, a.usuario.email));
 
-  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasioA, rol: 'staff' });
+  const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasioA, rol: 'entrenador' });
   const superadmin = await crearUsuario(migrador.prisma, { gimnasioId: null, rol: 'superadmin' });
   const hash = await hashearPassword(PASSWORD_DE_PRUEBA);
   await migrador.prisma.usuario.updateMany({
@@ -202,7 +202,7 @@ describe('permisos por rol (CLAUDE.md, sección 7)', () => {
   const pedir = (url: string, token: string) =>
     prueba.app.inject({ method: 'GET', url, headers: conToken(token) });
 
-  it('staff puede ver planes pero no gestionarlos', async () => {
+  it('entrenador puede ver planes pero no gestionarlos', async () => {
     expect((await pedir('/v1/prueba/planes', tokenStaff)).statusCode).toBe(200);
     const gestion = await pedir('/v1/prueba/planes/gestion', tokenStaff);
     expect(gestion.statusCode).toBe(403);
