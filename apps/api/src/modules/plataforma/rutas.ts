@@ -32,6 +32,7 @@ import { conflicto, noEncontrado } from '../../lib/errores.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { enSerie } from '../../lib/serie.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { aGimnasio, contextoSuperadmin } from '../gimnasios/rutas.js';
 import {
@@ -561,7 +562,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
           prisma,
           contextoSuperadmin(identidad, null),
           async (tx) => {
-            for (const { clave, valor } of cambios) {
+            await enSerie(cambios, async ({ clave, valor }) => {
               await tx.ajustePlataforma.upsert({
                 where: { clave },
                 create: { clave, valor, actualizadoPorId: identidad.usuarioId },
@@ -577,7 +578,8 @@ export function rutasPlataforma(prisma: ClienteBD) {
                 entidadId: null,
                 datos: { clave, largo: valor.length },
               });
-            }
+              return true;
+            });
             return tx.ajustePlataforma.findMany();
           },
         );

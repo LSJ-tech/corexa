@@ -73,4 +73,4 @@ process.once('SIGTERM', (senal) => void cerrar(senal));
 process.once('SIGINT', (senal) => void cerrar(senal));
 
 await app.listen({ host: config.HOST, port: config.PORT });
-void purgarPapelera();
+await purgarPapelera();
