@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, type FechaISO } from './fechas.js';
 import {
   calcularNuevoVencimiento,
+  deudaDeMembresia,
   diaPagoPara,
+  etiquetaDeuda,
   DIAS_MAXIMOS_PAGO_ATRASADO,
+  periodosAdeudados,
+  type DuracionPlan,
   textoDuracion,
   validarFechaPago,
   vencimientoInicial,
@@ -148,18 +152,64 @@ describe('planes por meses', () => {
   it.each([
     ['2027-01-13', '2027-02-10'],
     ['2027-02-09', '2027-02-10'],
-    ['2027-02-10', '2027-03-10'],
-    ['2027-02-20', '2027-03-10'],
-  ])('atrasado y pagando el %s, vence el %s: conserva su día 10', (fechaPago, vence) => {
-    expect(pagar('2027-01-10', fechaPago, 10)).toBe(vence);
+    ['2027-02-10', '2027-02-10'],
+    ['2027-02-20', '2027-02-10'],
+  ])(
+    'atrasado y pagando el %s, un periodo vence el %s: cuenta desde el vencimiento, no desde el pago',
+    (fechaPago, vence) => {
+      expect(pagar('2027-01-10', fechaPago, 10)).toBe(vence);
+    },
+  );
+
+  it('atrasado con plan trimestral, un periodo suma tres meses al vencimiento', () => {
+    expect(pagar('2027-01-10', '2027-02-20', 10, trimestral)).toBe('2027-04-10');
   });
 
-  it('atrasado con plan trimestral parte de la próxima fecha con su día', () => {
-    expect(pagar('2027-01-10', '2027-02-20', 10, trimestral)).toBe('2027-05-10');
+  it('atrasado a fin de febrero, con día 31, suma un mes al vencimiento', () => {
+    expect(pagar('2027-01-31', '2027-02-28', 31)).toBe('2027-02-28');
   });
 
-  it('atrasado a fin de febrero, con día 31, toma marzo', () => {
-    expect(pagar('2027-01-31', '2027-02-28', 31)).toBe('2027-03-31');
+  it.each([
+    [1, '2026-10-10'],
+    [2, '2026-11-10'],
+    [3, '2026-12-10'],
+  ])(
+    'un moroso de tres meses que paga %i periodo(s) queda vigente hasta el %s',
+    (periodos, vence) => {
+      expect(
+        calcularNuevoVencimiento({
+          vencimiento: fecha('2026-09-10'),
+          fechaPago: fecha('2026-12-04'),
+          plan: mensual,
+          diaPago: 10,
+          periodos,
+        }),
+      ).toBe(vence);
+    },
+  );
+
+  it('pagar varios periodos de un plan trimestral suma de a tres meses', () => {
+    expect(
+      calcularNuevoVencimiento({
+        vencimiento: fecha('2026-03-10'),
+        fechaPago: fecha('2026-12-04'),
+        plan: trimestral,
+        diaPago: 10,
+        periodos: 3,
+      }),
+    ).toBe('2026-12-10');
+  });
+
+  it('un plan por días ignora los periodos: sigue contando desde la fecha de pago', () => {
+    expect(
+      calcularNuevoVencimiento({
+        vencimiento: fecha('2026-12-01'),
+        fechaPago: fecha('2026-12-05'),
+        plan: { duracionDias: 30 },
+        diaPago: 1,
+        periodos: 3,
+      }),
+    ).toBe('2027-01-04');
   });
 
   it('con plan vigente y pago registrado días atrás, igual suma al vencimiento', () => {
@@ -178,5 +228,104 @@ describe('planes por meses', () => {
     [trimestral, '3 meses'],
   ])('describe la duración %j', (plan, texto) => {
     expect(textoDuracion(plan)).toBe(texto);
+  });
+});
+
+describe('periodosAdeudados', () => {
+  const mensual = { duracionDias: 30, duracionMeses: 1 };
+  const trimestral = { duracionDias: 90, duracionMeses: 3 };
+
+  const deber = (vencimiento: string, hoy: string, diaPago: number, plan: DuracionPlan = mensual) =>
+    periodosAdeudados({ vencimiento: fecha(vencimiento), hoy: fecha(hoy), plan, diaPago });
+
+  it('el día del vencimiento y los siguientes aún no debe nada', () => {
+    expect(deber('2026-12-10', '2026-12-10', 10)).toBe(0);
+    expect(deber('2026-12-10', '2026-12-04', 10)).toBe(0);
+  });
+
+  it('desde el día siguiente al vencimiento debe un periodo', () => {
+    expect(deber('2026-12-03', '2026-12-04', 3)).toBe(1);
+  });
+
+  it('un socio que vence el 10-09 y hoy es 04-12 debe tres meses', () => {
+    expect(deber('2026-09-10', '2026-12-04', 10)).toBe(3);
+  });
+
+  it('el periodo nuevo cuenta desde el día siguiente a su inicio', () => {
+    expect(deber('2026-09-10', '2026-12-10', 10)).toBe(3);
+    expect(deber('2026-09-10', '2026-12-11', 10)).toBe(4);
+  });
+
+  it('respeta el día 31 en los meses cortos', () => {
+    expect(deber('2027-01-31', '2027-03-01', 31)).toBe(2);
+    expect(deber('2027-01-31', '2027-02-28', 31)).toBe(1);
+  });
+
+  it('un plan trimestral cuenta de a tres meses', () => {
+    expect(deber('2026-06-10', '2026-12-04', 10, trimestral)).toBe(2);
+  });
+
+  it('un plan por días debe un periodo si está vencido, sin acumular', () => {
+    const dias = { duracionDias: 1 };
+    expect(deber('2026-11-01', '2026-12-04', 1, dias)).toBe(1);
+    expect(deber('2026-12-04', '2026-12-04', 4, dias)).toBe(0);
+  });
+});
+
+describe('deudaDeMembresia', () => {
+  const mensual = { duracionDias: 30, duracionMeses: 1 };
+  const base = {
+    vencimiento: fecha('2026-09-10'),
+    hoy: fecha('2026-12-04'),
+    plan: mensual,
+    diaPago: 10,
+    precioPlan: 25_000,
+    precioEspecial: 20_000,
+  };
+
+  it('un moroso debe todos los periodos a precio normal: pierde el especial', () => {
+    expect(deudaDeMembresia({ ...base, estado: 'moroso' })).toEqual({
+      periodos: 3,
+      precioPorPeriodo: 25_000,
+      total: 75_000,
+    });
+  });
+
+  it('un vencido todavía conserva su precio especial', () => {
+    expect(
+      deudaDeMembresia({
+        ...base,
+        vencimiento: fecha('2026-12-01'),
+        diaPago: 1,
+        estado: 'vencido',
+      }),
+    ).toEqual({ periodos: 1, precioPorPeriodo: 20_000, total: 20_000 });
+  });
+
+  it('al día no debe nada y el total es lo que cuesta renovar', () => {
+    expect(
+      deudaDeMembresia({ ...base, vencimiento: fecha('2026-12-20'), estado: 'al_dia' }),
+    ).toEqual({ periodos: 0, precioPorPeriodo: 20_000, total: 20_000 });
+  });
+
+  it('sin precio especial, el moroso paga el del plan', () => {
+    expect(deudaDeMembresia({ ...base, precioEspecial: null, estado: 'moroso' }).total).toBe(
+      75_000,
+    );
+  });
+
+  it('una membresía congelada no debe periodos', () => {
+    expect(deudaDeMembresia({ ...base, estado: 'congelado' }).periodos).toBe(0);
+  });
+});
+
+describe('etiquetaDeuda', () => {
+  it.each([
+    [0, 'Renovación pendiente'],
+    [1, 'Renovación pendiente'],
+    [2, 'Debe 2 meses'],
+    [3, 'Debe 3 meses'],
+  ])('con %i periodos dice "%s"', (periodos, texto) => {
+    expect(etiquetaDeuda(periodos)).toBe(texto);
   });
 });

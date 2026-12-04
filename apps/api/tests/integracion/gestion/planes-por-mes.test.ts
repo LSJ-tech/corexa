@@ -205,16 +205,21 @@ describe('planes por meses', () => {
     });
   });
 
-  it('pagando atrasado conserva su día', async () => {
+  it('pagando atrasado suma el periodo al vencimiento y conserva su día', async () => {
     const g = await gimnasio();
     const plan = await crearPlan(g);
     const socio = await inscribir(g, plan.id, sumarDias(hoy(), -60));
-    const proxima = sumarDias(hoy(), 3);
-    await fijar(socio.id, sumarDias(hoy(), -40), diaDe(proxima));
+    const dia = diaDe(sumarDias(hoy(), 3));
+    const vencimiento = sumarDias(hoy(), -40);
+    await fijar(socio.id, vencimiento, dia);
 
     await pagar(g, socio.id);
 
-    expect(await estado(socio.id)).toEqual({ vencimiento: proxima, diaPago: diaDe(proxima) });
+    // Un pago cubre un mes desde su vencimiento, no desde el día del pago.
+    expect(await estado(socio.id)).toEqual({
+      vencimiento: sumarMesesConDia(vencimiento, 1, dia),
+      diaPago: dia,
+    });
   });
 
   it('anular devuelve el vencimiento y no cambia el día de pago', async () => {

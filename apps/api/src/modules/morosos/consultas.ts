@@ -8,6 +8,7 @@ import {
   type UltimoRecordatorio,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
+import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 
 export const MOROSOS_POR_PAGINA = 50;
 
@@ -19,30 +20,36 @@ const TRAMOS: Record<TramoAtraso, readonly [minimo: number | null, maximo: numbe
   mas30: [31, null],
 };
 
-/** Cuántos morosos hay en cada tramo y cuánto pagan al renovar. */
+function tramoDe(diasAtraso: number): 'hasta15' | 'de16a30' | 'mas30' {
+  if (diasAtraso <= 15) return 'hasta15';
+  return diasAtraso <= 30 ? 'de16a30' : 'mas30';
+}
+
+/** Cuántos morosos hay en cada tramo y cuánto deben en total. */
 async function resumenDeMorosos(tx: ClienteTx): Promise<NonNullable<ListaMorosos['resumen']>> {
-  const filas = await tx.$queryRaw<{ tramo: TramoAtraso; socios: bigint; monto: bigint }[]>`
-    SELECT CASE WHEN -v.dias_para_vencer <= 15 THEN 'hasta15'
-                WHEN -v.dias_para_vencer <= 30 THEN 'de16a30'
-                ELSE 'mas30' END AS "tramo",
-           count(*) AS "socios", sum(coalesce(m.precio_especial, p.precio)) AS "monto"
+  const filas = await tx.$queryRaw<(Omit<FilaDeuda, 'estado'> & { diasAtraso: number })[]>`
+    SELECT v.vencimiento, m.dia_pago::int AS "diaPago", p.duracion_dias::int AS "duracionDias",
+           p.duracion_meses::int AS "duracionMeses", p.precio AS "precioPlan",
+           m.precio_especial AS "precioEspecial", -v.dias_para_vencer AS "diasAtraso"
     FROM v_estado_socios v
     JOIN planes p ON p.id = v.plan_id
     JOIN membresias m ON m.id = v.membresia_id
-    WHERE v.socio_activo AND v.estado_cobranza = 'moroso'
-    GROUP BY 1`;
-  const de = (tramo: TramoAtraso) => {
-    const fila = filas.find((f) => f.tramo === tramo);
-    return { socios: Number(fila?.socios ?? 0), monto: Number(fila?.monto ?? 0) };
+    WHERE v.socio_activo AND v.estado_cobranza = 'moroso'`;
+  const tramos = {
+    hasta15: { socios: 0, monto: 0 },
+    de16a30: { socios: 0, monto: 0 },
+    mas30: { socios: 0, monto: 0 },
   };
-  const hasta15 = de('hasta15');
-  const de16a30 = de('de16a30');
-  const mas30 = de('mas30');
+  for (const fila of filas) {
+    const tramo = tramoDe(fila.diasAtraso);
+    tramos[tramo].socios += 1;
+    tramos[tramo].monto += deudaDeFila({ ...fila, estado: 'moroso' }).total;
+  }
   const todos = {
-    socios: hasta15.socios + de16a30.socios + mas30.socios,
-    monto: hasta15.monto + de16a30.monto + mas30.monto,
+    socios: tramos.hasta15.socios + tramos.de16a30.socios + tramos.mas30.socios,
+    monto: tramos.hasta15.monto + tramos.de16a30.monto + tramos.mas30.monto,
   };
-  return { todos, hasta15, de16a30, mas30 };
+  return { todos, ...tramos };
 }
 
 export async function totalDeMorosos(tx: ClienteTx): Promise<number> {
@@ -60,7 +67,11 @@ interface FilaMoroso {
   email: string | null;
   planId: string;
   planNombre: string;
-  planPrecio: number;
+  precioPlan: number;
+  precioEspecial: number | null;
+  duracionDias: number;
+  duracionMeses: number | null;
+  diaPago: number | null;
   vencimiento: Date;
   diasAtraso: number;
   aceptaWhatsapp: boolean;
@@ -80,6 +91,7 @@ function ultimoRecordatorio(fila: FilaMoroso): UltimoRecordatorio | null {
 }
 
 function aMoroso(fila: FilaMoroso): Moroso {
+  const deuda = deudaDeFila({ ...fila, estado: 'moroso' });
   return {
     id: fila.id,
     nombre: fila.nombre,
@@ -89,7 +101,8 @@ function aMoroso(fila: FilaMoroso): Moroso {
     plan: { id: fila.planId, nombre: fila.planNombre },
     vencimiento: dateAFecha(fila.vencimiento),
     diasAtraso: fila.diasAtraso,
-    renovacionPendiente: fila.planPrecio,
+    mesesAdeudados: deuda.periodos,
+    montoAdeudado: deuda.total,
     aceptaWhatsapp: fila.aceptaWhatsapp,
     ultimoRecordatorio: ultimoRecordatorio(fila),
   };
@@ -105,7 +118,9 @@ export async function listarMorosos(tx: ClienteTx, filtros: FiltrosMorosos): Pro
   const [minimo, maximo] = TRAMOS[filtros.atraso];
   const filas = await tx.$queryRaw<FilaMoroso[]>`
     SELECT s.id::text AS "id", s.nombre, s.apellido, s.telefono, s.email,
-           p.id::text AS "planId", p.nombre AS "planNombre", coalesce(vigente.precio_especial, p.precio) AS "planPrecio",
+           p.id::text AS "planId", p.nombre AS "planNombre", p.precio AS "precioPlan",
+           vigente.precio_especial AS "precioEspecial", p.duracion_dias::int AS "duracionDias",
+           p.duracion_meses::int AS "duracionMeses", vigente.dia_pago::int AS "diaPago",
            v.vencimiento, -v.dias_para_vencer AS "diasAtraso",
            s.acepta_whatsapp AS "aceptaWhatsapp",
            u.tipo::text AS "avisoTipo", u.estado::text AS "avisoEstado",

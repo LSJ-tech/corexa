@@ -8,6 +8,7 @@ import {
   esquemaPlan,
   esquemaRegistrarPago,
   esquemaSocioDetalle,
+  etiquetaDeuda,
   formatearFecha,
   formatearPesos,
   hoyEnChile,
@@ -26,7 +27,7 @@ import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { TEXTO_MEDIO } from '@/components/pagos/historial-pagos';
 import { Boton } from '@/components/ui/boton';
-import { Entrada } from '@/components/ui/campo';
+import { Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario, ErrorCarga } from '@/components/ui/estados';
 import { ErrorApi, pedir, resultadoIncierto } from '@/lib/api';
@@ -52,6 +53,11 @@ export type ConsultaPlanes = ReturnType<
 function avisoIncierto(enVentana: boolean): string {
   const accion = enVentana ? 'Cierra esta ventana y revisa' : 'Revisa';
   return `No pudimos confirmar si el pago quedó registrado. ${accion} el historial de pagos antes de reintentar.`;
+}
+
+/** Los meses que se pueden pagar: los que debe, o uno si está al día. */
+function opcionesDeMeses(adeudados: number): number[] {
+  return Array.from({ length: Math.max(1, adeudados) }, (_, i) => i + 1);
 }
 
 /** En un plan por meses la API solo registra si coincide con la fecha mostrada. */
@@ -148,9 +154,12 @@ function FormularioPago({
   planesDeLaFicha,
 }: Readonly<PropsFormularioPago>) {
   const hoy = useHoy();
-  // Lo que paga este socio: su precio especial, o el del plan.
-  const aCobrar = membresia.precioEspecial?.monto ?? membresia.plan.precio;
-  const [monto, setMonto] = useState(() => formatearPesos(aCobrar));
+  // Un moroso paga todos sus meses atrasados a precio normal; los demás, su precio de siempre.
+  const { deuda } = membresia;
+  const [periodos, setPeriodos] = useState(Math.max(1, deuda.periodos));
+  const [monto, setMonto] = useState(() =>
+    formatearPesos(Math.max(1, deuda.periodos) * deuda.precioPorPeriodo),
+  );
   const [medio, setMedio] = useState<string>(MEDIOS_PAGO[0]);
   // Mientras no se elija otra, la fecha del pago es hoy.
   const [fechaElegida, setFechaElegida] = useState<string | null>(null);
@@ -189,7 +198,7 @@ function FormularioPago({
     plan !== undefined &&
     fecha !== null &&
     validarFechaPago({ fechaPago: fecha, hoy, ultimoPago: null }) === null
-      ? calcularNuevoVencimiento({ vencimiento, fechaPago: fecha, plan, diaPago })
+      ? calcularNuevoVencimiento({ vencimiento, fechaPago: fecha, plan, diaPago, periodos })
       : null;
   const nuevoVencimiento = nuevo === null ? '—' : formatearFecha(nuevo);
 
@@ -200,6 +209,7 @@ function FormularioPago({
     claveEnvio.current ??= crypto.randomUUID();
     const resultado = validar(esquemaRegistrarPago, {
       monto: parsearPesos(monto) ?? Number.NaN,
+      periodos,
       medio,
       fechaPago,
       referencia: referencia.trim() === '' ? null : referencia,
@@ -270,10 +280,34 @@ function FormularioPago({
         <div className="rounded-control bg-surface p-3 text-sm text-text-strong">
           <p className="font-semibold text-text-titulo">{membresia.plan.nombre}</p>
           <p className="cifras">Vencimiento actual: {formatearFecha(vencimiento)}</p>
-          <p className="cifras">Renovación pendiente: {formatearPesos(aCobrar)}</p>
+          <p className="cifras">
+            {etiquetaDeuda(deuda.periodos)}: {formatearPesos(deuda.total)}
+          </p>
         </div>
       )}
       <div className="flex flex-col gap-4">
+        {deuda.periodos > 1 && (
+          <Selector
+            etiqueta="Meses que paga"
+            value={periodos}
+            error={errores.periodos}
+            onChange={(e) => {
+              const elegidos = Number(e.target.value);
+              cambiar(() => {
+                setPeriodos(elegidos);
+                setMonto(formatearPesos(elegidos * deuda.precioPorPeriodo));
+              }, '');
+            }}
+          >
+            {opcionesDeMeses(deuda.periodos).map((meses) => (
+              <option key={meses} value={meses}>
+                {meses === deuda.periodos
+                  ? `${meses} meses (todo lo atrasado)`
+                  : `${meses} ${meses === 1 ? 'mes' : 'meses'}`}
+              </option>
+            ))}
+          </Selector>
+        )}
         <Entrada
           etiqueta="Monto"
           inputMode="numeric"

@@ -6,6 +6,7 @@ import {
   formatearFecha,
   formatearPesos,
   hoyEnChile,
+  periodosAdeudados,
   validarFechaPago,
   type DatosRegistrarPago,
   type HistorialPagos,
@@ -104,6 +105,25 @@ async function pagoYaEnviado(
   return pago;
 }
 
+/**
+ * El precio especial que tenía el socio si está moroso (lo pierde al pagar), o null si no
+ * hay nada que quitar. El estado sale de la misma vista que ve el panel.
+ */
+async function quitarPrecioEspecialDeMoroso(
+  tx: ClienteTx,
+  membresia: { id: string; socioId: string },
+): Promise<number | null> {
+  const [estado] = await tx.$queryRaw<{ estado: string | null }[]>`
+    SELECT estado_cobranza AS "estado" FROM v_estado_socios
+    WHERE socio_id = ${membresia.socioId}::uuid`;
+  if (estado?.estado !== 'moroso') return null;
+  const actual = await tx.membresia.findUniqueOrThrow({
+    where: { id: membresia.id },
+    select: { precioEspecial: true },
+  });
+  return actual.precioEspecial;
+}
+
 export async function registrarPago(
   tx: ClienteTx,
   p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
@@ -163,7 +183,25 @@ export async function registrarPago(
   });
   const anterior = dateAFecha(membresia.vencimiento);
   const diaPago = membresia.diaPago ?? diaDe(anterior);
-  const nuevo = calcularNuevoVencimiento({ vencimiento: anterior, fechaPago, plan, diaPago });
+  const { periodos } = p.datos;
+  // Cada pago cubre desde el vencimiento anterior: se pueden pagar los meses atrasados, no más.
+  const maximo = plan.duracionMeses
+    ? Math.max(1, periodosAdeudados({ vencimiento: anterior, hoy: hoyEnChile(), plan, diaPago }))
+    : 1;
+  if (periodos > maximo) {
+    const mensajePeriodos =
+      maximo === 1
+        ? 'Este socio solo puede pagar un periodo.'
+        : `Este socio debe ${maximo} meses: no se pueden pagar más.`;
+    throw errorDeValidacion([{ campo: 'periodos', mensaje: mensajePeriodos }]);
+  }
+  const nuevo = calcularNuevoVencimiento({
+    vencimiento: anterior,
+    fechaPago,
+    plan,
+    diaPago,
+    periodos,
+  });
   // No se cobra con una fecha distinta de la que vio quien registra.
   const { vencimientoEsperado } = p.datos;
   const exigeFecha = plan.duracionMeses !== null;
@@ -186,9 +224,15 @@ export async function registrarPago(
     },
     include: incluirRegistrador,
   });
+  // Un moroso que paga pierde su precio especial: el administrador lo vuelve a asignar a mano.
+  const especialPerdido = await quitarPrecioEspecialDeMoroso(tx, membresia);
   await tx.membresia.update({
     where: { id: membresia.id },
-    data: { vencimiento: fechaADate(nuevo), diaPago: diaPagoPara(plan, diaPago, nuevo) },
+    data: {
+      vencimiento: fechaADate(nuevo),
+      diaPago: diaPagoPara(plan, diaPago, nuevo),
+      ...(especialPerdido === null ? {} : { precioEspecial: null, motivoPrecioEspecial: null }),
+    },
   });
   // El aviso nace `pendiente` junto con el pago; se envía después de confirmar. Si no
   // alcanza a salir, lo toma la tarea programada.
@@ -217,6 +261,10 @@ export async function registrarPago(
       medio,
       fechaPago,
       vencimiento: { antes: anterior, despues: nuevo },
+      periodos,
+      ...(especialPerdido === null
+        ? {}
+        : { precioEspecial: { antes: especialPerdido, despues: null } }),
       // Solo cuando de verdad había otro pago con esa fecha.
       ...(repetido === null ? {} : { confirmadoComoRepetido: true }),
     },

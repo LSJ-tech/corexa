@@ -127,9 +127,10 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
             </span>
           </span>
         </Dato>
-        <Dato etiqueta="Renovación pendiente">
-          <span className="text-base font-semibold">
-            {formatearPesos(moroso.renovacionPendiente)}
+        <Dato etiqueta="Debe">
+          <span className="text-base font-semibold">{formatearPesos(moroso.montoAdeudado)}</span>
+          <span className="font-normal text-text-muted">
+            {moroso.mesesAdeudados} {moroso.mesesAdeudados === 1 ? 'mes' : 'meses'}
           </span>
         </Dato>
         <Dato etiqueta="Último aviso automático">
@@ -196,7 +197,7 @@ function rutaDeMorosos(tramo: TramoAtraso, pagina: number): string {
   return consulta === '' ? '/morosos' : `/morosos?${consulta}`;
 }
 
-/** Cuadros por tramo de atraso, con cuántos son y cuánto pagan al renovar. */
+/** Cuadros por tramo de atraso, con cuántos son y cuánto deben. */
 function FiltroAtraso({
   resumen,
   elegido,
@@ -232,7 +233,7 @@ function FiltroAtraso({
   );
 }
 
-/** Cuántos son en total y cuánto pagan al renovar, sin importar el filtro. */
+/** Cuántos son en total y cuánto deben, sin importar el filtro. */
 function TotalMorosos({ datos }: Readonly<{ datos: Lista }>) {
   const cantidad = datos.resumen?.todos.socios ?? datos.total;
   if (cantidad === 0) return null;
@@ -243,7 +244,7 @@ function TotalMorosos({ datos }: Readonly<{ datos: Lista }>) {
       </p>
       {datos.resumen !== undefined && (
         <p className="cifras text-sm text-text-muted">
-          Renovaciones pendientes: {formatearPesos(datos.resumen.todos.monto)}
+          Deuda total: {formatearPesos(datos.resumen.todos.monto)}
         </p>
       )}
     </div>

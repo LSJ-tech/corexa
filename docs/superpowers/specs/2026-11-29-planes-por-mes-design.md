@@ -53,7 +53,7 @@ mantenga aunque el socio pague atrasado. Las visitas de más solo se ven en un r
   Ej.: inicio 31-01, mensual → vence 28-02 (`d` = 31).
 - **Pago con el plan vigente** (hasta el mismo día del vencimiento): vencimiento anterior + N
   meses. Ej.: vence 28-02 → 31-03 → 30-04 → 31-05.
-- **Pago atrasado** (vencido o moroso): la primera fecha con el día `d` **posterior** a la fecha de
+- **Pago atrasado** (vencido o moroso) — **reemplazado el 2026-12-04 por `2026-12-04-cuotas-atrasadas.md`: ahora el pago suma periodos al vencimiento y los meses atrasados se cobran; lo que sigue es la regla anterior**: la primera fecha con el día `d` **posterior** a la fecha de
   pago, más N − 1 meses. El día `d` no cambia.
   Ej. (`d` = 10): vence 10-01; paga 13-01 → 10-02; paga 10-02 → 10-03; paga 20-02 → 10-03.
   Trimestral, paga 20-02 → 10-05.

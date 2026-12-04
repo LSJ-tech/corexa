@@ -1,3 +1,4 @@
+import type { EstadoCobranza } from './cobranza.js';
 import { diferenciaEnDias, sumarDias, type FechaISO } from './fechas.js';
 import { diaDe, sumarMesesConDia } from './periodos.js';
 
@@ -34,29 +35,88 @@ export function diaPagoPara(plan: DuracionPlan, elegido: number, vencimiento: Fe
   return plan.duracionMeses ? elegido : diaDe(vencimiento);
 }
 
-/** La primera fecha con el día de pago que sea posterior a `fecha`. */
-function proximoDiaDePago(fecha: FechaISO, dia: number): FechaISO {
-  const esteMes = sumarMesesConDia(fecha, 0, dia);
-  return diferenciaEnDias(esteMes, fecha) > 0 ? esteMes : sumarMesesConDia(fecha, 1, dia);
+/** Tope de periodos que se cuentan: evita un ciclo larguísimo con un vencimiento erróneo. */
+const MAXIMO_PERIODOS = 120;
+
+/**
+ * Cuántos periodos de un plan por meses ya empezaron sin pagarse. Cada pago cubre un
+ * periodo a partir del vencimiento anterior, así que un periodo empezó si su inicio
+ * (el vencimiento, y luego uno cada `meses`, con el día de pago) es anterior a hoy. El
+ * plan vale hasta el final del día del vencimiento: ese día todavía no debe nada.
+ *
+ * Un plan por días no acumula: debe un periodo si está vencido y ninguno si no.
+ */
+export function periodosAdeudados(p: {
+  vencimiento: FechaISO;
+  hoy: FechaISO;
+  plan: DuracionPlan;
+  diaPago: number;
+}): number {
+  const meses = p.plan.duracionMeses;
+  if (!meses) return diferenciaEnDias(p.hoy, p.vencimiento) > 0 ? 1 : 0;
+  let adeudados = 0;
+  while (
+    adeudados < MAXIMO_PERIODOS &&
+    diferenciaEnDias(p.hoy, sumarMesesConDia(p.vencimiento, adeudados * meses, p.diaPago)) > 0
+  ) {
+    adeudados += 1;
+  }
+  return adeudados;
+}
+
+/** Lo que debe una membresía, y lo que cuesta ponerla al día (o renovarla si no debe nada). */
+export interface DeudaMembresia {
+  /** Periodos que ya empezaron sin pagarse. */
+  periodos: number;
+  precioPorPeriodo: number;
+  /** `max(1, periodos)` por el precio de cada periodo. */
+  total: number;
 }
 
 /**
- * Nuevo vencimiento tras un pago. Con el plan vigente (incluido el mismo día), la
- * duración se suma al vencimiento actual y no pierde días. Con el plan vencido, uno por
- * días cuenta desde la fecha de pago; uno por meses conserva su día de pago: parte en la
- * próxima fecha con ese día, sin acumular los meses no pagados.
+ * Un moroso pierde su precio especial: cada periodo cuesta el precio del plan. En los demás
+ * estados vale el especial, si lo tiene. Una membresía congelada no debe nada.
+ */
+export function deudaDeMembresia(p: {
+  vencimiento: FechaISO;
+  hoy: FechaISO;
+  plan: DuracionPlan;
+  diaPago: number;
+  estado: EstadoCobranza | null;
+  precioPlan: number;
+  precioEspecial: number | null;
+}): DeudaMembresia {
+  const precioPorPeriodo =
+    p.estado === 'moroso' ? p.precioPlan : (p.precioEspecial ?? p.precioPlan);
+  const periodos = p.estado === 'congelado' ? 0 : periodosAdeudados(p);
+  return { periodos, precioPorPeriodo, total: Math.max(1, periodos) * precioPorPeriodo };
+}
+
+/** Cómo se llama lo pendiente: "Debe 3 meses", o la renovación si debe uno o ninguno. */
+export function etiquetaDeuda(periodos: number): string {
+  return periodos > 1 ? `Debe ${periodos} meses` : 'Renovación pendiente';
+}
+
+/**
+ * Nuevo vencimiento tras un pago de `periodos` periodos (1 si no se indica).
+ *
+ * Un plan por meses suma los meses al vencimiento actual, con su día de pago, y nunca
+ * desde la fecha del pago: así un socio atrasado paga los meses que le faltan, en orden, y
+ * un pago parcial lo deja atrasado por el resto. Un plan por días suma su duración al
+ * vencimiento si está vigente (incluido el mismo día) y a la fecha del pago si ya venció;
+ * no acumula periodos.
  */
 export function calcularNuevoVencimiento(p: {
   vencimiento: FechaISO;
   fechaPago: FechaISO;
   plan: DuracionPlan;
   diaPago: number;
+  periodos?: number;
 }): FechaISO {
-  const vigente = diferenciaEnDias(p.fechaPago, p.vencimiento) <= 0;
   const meses = p.plan.duracionMeses;
-  if (!meses) return sumarDias(vigente ? p.vencimiento : p.fechaPago, p.plan.duracionDias);
-  if (vigente) return sumarMesesConDia(p.vencimiento, meses, p.diaPago);
-  return sumarMesesConDia(proximoDiaDePago(p.fechaPago, p.diaPago), meses - 1, p.diaPago);
+  if (meses) return sumarMesesConDia(p.vencimiento, meses * (p.periodos ?? 1), p.diaPago);
+  const vigente = diferenciaEnDias(p.fechaPago, p.vencimiento) <= 0;
+  return sumarDias(vigente ? p.vencimiento : p.fechaPago, p.plan.duracionDias);
 }
 
 /** Valida la fecha de un pago. Devuelve el mensaje de error, o null si es válida. */

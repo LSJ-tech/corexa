@@ -1,6 +1,7 @@
 import { dateAFecha, diaDe, type SocioDetalle } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
+import { deudaDeFila } from '../pagos/deuda.js';
 import { resumenDeSocio } from './consultas.js';
 
 /** Ficha completa de un socio, o null si no está en el gimnasio del contexto. */
@@ -43,6 +44,15 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
               membresia.precioEspecial === null || membresia.motivoPrecioEspecial === null
                 ? null
                 : { monto: membresia.precioEspecial, motivo: membresia.motivoPrecioEspecial },
+            deuda: deudaDeFila({
+              vencimiento: membresia.vencimiento,
+              diaPago: membresia.diaPago,
+              duracionDias: membresia.plan.duracionDias,
+              duracionMeses: membresia.plan.duracionMeses,
+              precioPlan: membresia.plan.precio,
+              precioEspecial: membresia.precioEspecial,
+              estado: resumen.estadoCobranza,
+            }),
             congelamiento:
               membresia.congeladaDesde === null
                 ? null

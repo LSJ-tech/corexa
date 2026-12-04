@@ -5,6 +5,7 @@ import {
   esquemaPlan,
   esquemaSocioDetalle,
   formatearFecha,
+  etiquetaDeuda,
   formatearPesos,
   formatearRut,
   formatearTelefono,
@@ -172,7 +173,7 @@ function TarjetaMembresia({
       <TituloPanel titulo="Membresía">
         {renovacion !== null && (
           <span className="text-sm font-semibold text-text-titulo">
-            Renovación pendiente: {formatearPesos(renovacion)}
+            {etiquetaDeuda(socio.mesesAdeudados)}: {formatearPesos(renovacion)}
           </span>
         )}
       </TituloPanel>
