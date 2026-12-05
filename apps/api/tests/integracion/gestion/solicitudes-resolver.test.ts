@@ -313,7 +313,10 @@ describe('autorizar un ingreso', () => {
     expect(ingresos).toHaveLength(1);
     expect(ingresos[0]).toMatchObject({ origen: 'recepcion', registradoPorId: e.admin.id });
     const auditoria = await migrador.prisma.auditoria.findFirstOrThrow({
-      where: { accion: ACCIONES_AUDITORIA.ASISTENCIA_AUTORIZAR },
+      where: {
+        accion: ACCIONES_AUDITORIA.ASISTENCIA_AUTORIZAR,
+        entidadId: ingresos[0]?.id,
+      },
     });
     expect(auditoria.datos).toMatchObject({
       socioId: e.socio.id,

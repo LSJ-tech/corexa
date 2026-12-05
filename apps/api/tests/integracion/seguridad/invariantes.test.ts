@@ -92,6 +92,7 @@ describe('estructura de seguridad', () => {
         'recordatorios',
         'socios',
         'socios_papelera',
+        'solicitudes_aprobacion',
         'suscripciones',
         'usuarios',
       ].sort(),
@@ -121,7 +122,7 @@ describe('estructura de seguridad', () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND a.attname = 'gimnasio_id' AND NOT a.attisdropped`;
-    expect(columnas).toHaveLength(16);
+    expect(columnas).toHaveLength(17);
     expect(columnas.filter((c) => c.puede).map((c) => c.tabla)).toEqual([]);
   });
 
