@@ -3,6 +3,7 @@ export * from './asistencia.js';
 export * from './auditoria.js';
 export * from './cobranza.js';
 export * from './esquemas/asistencia.js';
+export * from './esquemas/avisos.js';
 export * from './esquemas/auth.js';
 export * from './esquemas/campos.js';
 export * from './esquemas/gestion.js';
