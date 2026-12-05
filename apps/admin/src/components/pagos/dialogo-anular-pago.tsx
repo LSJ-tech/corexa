@@ -16,20 +16,27 @@ import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir, resultadoIncierto } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 
+/** "anular": lo hace quien puede; "pedir": el entrenador pide la aprobación del administrador. */
+export type ModoAnulacion = 'anular' | 'pedir';
+
 interface PropsFormularioAnulacion {
   pago: Pago;
+  modo: ModoAnulacion;
   enviando: boolean;
   alCambiarEnvio: (enviando: boolean) => void;
   alAnular: (respuesta: RespuestaPago) => void;
+  alPedir: () => void;
   alFallar: () => void;
   alCancelar: () => void;
 }
 
 function FormularioAnulacion({
   pago,
+  modo,
   enviando,
   alCambiarEnvio,
   alAnular,
+  alPedir,
   alFallar,
   alCancelar,
 }: Readonly<PropsFormularioAnulacion>) {
@@ -51,6 +58,15 @@ function FormularioAnulacion({
     enCurso.current = true;
     alCambiarEnvio(true);
     try {
+      if (modo === 'pedir') {
+        await pedir('/v1/solicitudes', {
+          metodo: 'POST',
+          cuerpo: { tipo: 'anular_pago', pagoId: pago.id, motivo: resultado.datos.motivo },
+        });
+        alCambiarEnvio(false);
+        alPedir();
+        return;
+      }
       const respuesta = await pedir(`/v1/pagos/${pago.id}/anular`, {
         metodo: 'POST',
         cuerpo: resultado.datos,
@@ -63,7 +79,7 @@ function FormularioAnulacion({
       setErrores(campos);
       setGeneral(
         resultadoIncierto(error_)
-          ? 'No pudimos confirmar si el pago quedó anulado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.'
+          ? 'No pudimos confirmar si quedó enviado. Cierra esta ventana y revisa "Mis solicitudes" y el historial de pagos antes de reintentar.'
           : mensaje,
       );
       alFallar();
@@ -79,7 +95,10 @@ function FormularioAnulacion({
         Pago del {formatearFecha(pago.fechaPago as FechaISO)} por {formatearPesos(pago.monto)}.
       </p>
       <p className="cifras rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-semibold text-estado-por-vencer">
-        El vencimiento volverá al {formatearFecha(pago.vencimientoAnterior as FechaISO)}
+        {modo === 'pedir'
+          ? 'Si se aprueba, el vencimiento volverá al '
+          : 'El vencimiento volverá al '}
+        {formatearFecha(pago.vencimientoAnterior as FechaISO)}
       </p>
       <Entrada
         etiqueta="Motivo de la anulación"
@@ -95,8 +114,12 @@ function FormularioAnulacion({
         <Boton variante="secundario" disabled={enviando} onClick={alCancelar}>
           Cancelar
         </Boton>
-        <Boton type="submit" variante="peligro" cargando={enviando}>
-          Anular pago
+        <Boton
+          type="submit"
+          variante={modo === 'pedir' ? 'primario' : 'peligro'}
+          cargando={enviando}
+        >
+          {modo === 'pedir' ? 'Pedir aprobación' : 'Anular pago'}
         </Boton>
       </div>
     </form>
@@ -106,32 +129,39 @@ function FormularioAnulacion({
 interface PropsDialogoAnular {
   /** El pago a anular, o null si el diálogo está cerrado. */
   pago: Pago | null;
+  modo?: ModoAnulacion;
   alCerrar: () => void;
   alAnular: (respuesta: RespuestaPago) => void;
+  /** El pedido de anulación se envió: queda esperando al administrador. */
+  alPedir?: () => void;
   /** La anulación falló: la ficha y el historial pueden haber cambiado. */
   alFallar: () => void;
 }
 
 export function DialogoAnularPago({
   pago,
+  modo = 'anular',
   alCerrar,
   alAnular,
+  alPedir = () => undefined,
   alFallar,
 }: Readonly<PropsDialogoAnular>) {
   const [enviando, setEnviando] = useState(false);
   return (
     <Dialogo
       abierto={pago !== null}
-      titulo="¿Anular este pago?"
+      titulo={modo === 'pedir' ? '¿Pedir que se anule este pago?' : '¿Anular este pago?'}
       alCerrar={alCerrar}
       bloqueado={enviando}
     >
       {pago !== null && (
         <FormularioAnulacion
           pago={pago}
+          modo={modo}
           enviando={enviando}
           alCambiarEnvio={setEnviando}
           alAnular={alAnular}
+          alPedir={alPedir}
           alFallar={alFallar}
           alCancelar={alCerrar}
         />

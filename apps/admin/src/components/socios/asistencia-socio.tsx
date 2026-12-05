@@ -91,12 +91,15 @@ function FormularioAnular({
 function FormularioNoHabilitado({
   mensaje,
   puedeAutorizar,
+  puedePedir,
   autorizando,
   alAutorizar,
   alCerrar,
 }: Readonly<{
   mensaje: string;
   puedeAutorizar: boolean;
+  /** El entrenador no autoriza: pide la autorización y la aprueba un administrador. */
+  puedePedir: boolean;
   autorizando: boolean;
   alAutorizar: (motivo: string) => void;
   alCerrar: () => void;
@@ -120,15 +123,24 @@ function FormularioNoHabilitado({
       <p role="alert" className="font-semibold text-estado-moroso">
         {mensaje}
       </p>
-      {puedeAutorizar ? (
-        <Entrada
-          etiqueta="Motivo para autorizar su ingreso"
-          value={motivo}
-          error={error}
-          onChange={(e) => {
-            setMotivo(e.target.value);
-          }}
-        />
+      {puedeAutorizar || puedePedir ? (
+        <>
+          <Entrada
+            etiqueta={
+              puedeAutorizar ? 'Motivo para autorizar su ingreso' : 'Motivo para pedir su ingreso'
+            }
+            value={motivo}
+            error={error}
+            onChange={(e) => {
+              setMotivo(e.target.value);
+            }}
+          />
+          {puedePedir && (
+            <p className="text-sm text-text-strong">
+              Un administrador debe aprobarlo y la solicitud vence en 10 minutos.
+            </p>
+          )}
+        </>
       ) : (
         <p className="text-text-strong">
           Cobra o renueva su plan para habilitarlo, o pide a un administrador que lo autorice.
@@ -136,11 +148,11 @@ function FormularioNoHabilitado({
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton variante="secundario" onClick={alCerrar}>
-          {puedeAutorizar ? 'Cancelar' : 'Entendido'}
+          {puedeAutorizar || puedePedir ? 'Cancelar' : 'Entendido'}
         </Boton>
-        {puedeAutorizar && (
+        {(puedeAutorizar || puedePedir) && (
           <Boton type="submit" cargando={autorizando}>
-            Autorizar ingreso
+            {puedeAutorizar ? 'Autorizar ingreso' : 'Pedir autorización'}
           </Boton>
         )}
       </div>
@@ -270,6 +282,22 @@ export function AsistenciaDelSocio({
     }
   }
 
+  async function pedirAutorizacion(motivo: string) {
+    setRegistrando(true);
+    try {
+      await pedir('/v1/solicitudes', {
+        metodo: 'POST',
+        cuerpo: { tipo: 'autorizar_ingreso', socioId, motivo },
+      });
+      avisar('Pedimos la autorización al administrador. La ves en "Mis solicitudes".');
+      setNoHabilitado(null);
+    } catch (error_) {
+      avisar(erroresDeApi(error_).general ?? 'No se pudo enviar la solicitud.', 'error');
+    } finally {
+      setRegistrando(false);
+    }
+  }
+
   const datos = consulta.datos;
   return (
     <Tarjeta>
@@ -368,8 +396,13 @@ export function AsistenciaDelSocio({
           <FormularioNoHabilitado
             mensaje={noHabilitado}
             puedeAutorizar={usuario !== null && tienePermiso(usuario.rol, 'asistencia.autorizar')}
+            puedePedir={usuario !== null && tienePermiso(usuario.rol, 'solicitudes.crear')}
             autorizando={registrando}
-            alAutorizar={(motivo) => void registrar({ motivo })}
+            alAutorizar={(motivo) =>
+              void (usuario !== null && tienePermiso(usuario.rol, 'asistencia.autorizar')
+                ? registrar({ motivo })
+                : pedirAutorizacion(motivo))
+            }
             alCerrar={() => {
               setNoHabilitado(null);
             }}
