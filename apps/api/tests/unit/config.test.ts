@@ -322,3 +322,47 @@ describe('mensajería y APP_URL', () => {
     ).toEqual(['uno@example.com', 'dos@example.com']);
   });
 });
+
+describe('avisos al celular (PUSH_MODO)', () => {
+  const VAPID = {
+    PUSH_MODO: 'real',
+    VAPID_PUBLIC_KEY: 'clave-publica-de-prueba',
+    VAPID_PRIVATE_KEY: 'clave-privada-de-prueba',
+    VAPID_CONTACTO: 'mailto:avisos@example.com',
+  };
+
+  it('por defecto es simulado, y apagado en producción', () => {
+    expect(cargarConfig(CONFIG_MINIMA).PUSH_MODO).toBe('fake');
+    expect(cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production' }).PUSH_MODO).toBe('apagado');
+  });
+
+  it.each([['VAPID_PUBLIC_KEY'], ['VAPID_PRIVATE_KEY'], ['VAPID_CONTACTO']])(
+    'PUSH_MODO=real sin %s no arranca y nombra lo que falta',
+    (variable) => {
+      expect(() =>
+        cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', ...VAPID, [variable]: '' }),
+      ).toThrow(new RegExp(variable));
+    },
+  );
+
+  it('con todo configurado acepta el modo real', () => {
+    expect(cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', ...VAPID })).toMatchObject({
+      PUSH_MODO: 'real',
+    });
+  });
+
+  it('en tests nunca se acepta PUSH_MODO=real', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'test', ...VAPID })).toThrow(
+      /PUSH_MODO/,
+    );
+  });
+
+  it.each([
+    ['PUSH_MODO', 'consola'],
+    ['VAPID_CONTACTO', 'avisos@example.com'],
+  ])('rechaza %s=%j', (variable, valor) => {
+    expect(() =>
+      cargarConfig({ ...CONFIG_MINIMA, ...VAPID, NODE_ENV: 'production', [variable]: valor }),
+    ).toThrow(new RegExp(variable));
+  });
+});

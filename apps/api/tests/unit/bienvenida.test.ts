@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CanalPushApagado } from '../../src/modules/avisos/push-fake.js';
 import { enviarBienvenida } from '../../src/modules/gimnasios/bienvenida.js';
 import type { Canales } from '../../src/modules/mensajeria/fabrica.js';
 import { CanalFake } from '../../src/modules/mensajeria/fake.js';
@@ -16,7 +17,12 @@ const datos = (crearEnlace = vi.fn(() => Promise.resolve<string | null>(ENLACE))
 
 function canales(permitido: boolean) {
   const correo = new CanalFake('correo');
-  const todos: Canales = { correo, whatsapp: null, correoPermitido: () => permitido };
+  const todos: Canales = {
+    correo,
+    whatsapp: null,
+    push: new CanalPushApagado(),
+    correoPermitido: () => permitido,
+  };
   return { correo, todos };
 }
 
