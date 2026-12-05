@@ -35,7 +35,7 @@ export default defineConfig({
     {
       name: 'celular',
       use: { ...devices['Pixel 7'] },
-      testMatch: /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio)\.spec/,
+      testMatch: /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes)\.spec/,
     },
   ],
   webServer: [
