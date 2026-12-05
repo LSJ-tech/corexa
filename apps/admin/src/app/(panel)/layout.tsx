@@ -16,6 +16,7 @@ import { salirDelSoporteEnApi } from '@/lib/api';
 import { MENU } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
 import { useTotalMorosos } from '@/lib/usar-total-morosos';
+import { useTotalSolicitudes } from '@/lib/usar-total-solicitudes';
 
 /**
  * Marco del panel: menú lateral Corexa Gym con el gimnasio administrado (en celular, barra
@@ -34,6 +35,14 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
     !usuario.terminosPendientes &&
     tienePermiso(usuario.rol, 'socios.gestionar');
   const morosos = useTotalMorosos(conContador, ruta);
+  const porAprobar = useTotalSolicitudes(
+    conContador && tienePermiso(usuario.rol, 'solicitudes.resolver'),
+    ruta,
+  );
+  const contadores = {
+    '/morosos': { cantidad: morosos, descripcion: 'con el pago atrasado' },
+    '/solicitudes': { cantidad: porAprobar, descripcion: 'por aprobar' },
+  };
 
   useEffect(() => {
     if (estado === 'anonimo') router.replace('/login');
@@ -64,7 +73,12 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
     setMenuAbierto(false);
   };
   const menu = (
-    <MenuLateral items={items} rutaActiva={rutaActiva} alElegir={cerrarMenu} morosos={morosos} />
+    <MenuLateral
+      items={items}
+      rutaActiva={rutaActiva}
+      alElegir={cerrarMenu}
+      contadores={contadores}
+    />
   );
   const salir = () => {
     void cerrarSesion().then(() => {
