@@ -10,6 +10,7 @@ export * from './esquemas/importaciones.js';
 export * from './esquemas/legal.js';
 export * from './esquemas/pagos.js';
 export * from './esquemas/plataforma.js';
+export * from './esquemas/solicitudes.js';
 export * from './fechas.js';
 export * from './legal.js';
 export * from './moneda.js';

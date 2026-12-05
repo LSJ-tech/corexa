@@ -469,17 +469,29 @@ Solo el superadmin.
 
 Pedido del usuario el 2026-12-04. Hay tres roles dentro de un gimnasio; los permisos viven en `packages/shared/src/permisos.ts` y la API los exige (el panel solo oculta lo que no se puede usar).
 
-| Rol           | Qué puede                                                                                                                                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Administrador | Todo en el gimnasio, incluidos los usuarios y la suscripción a COREXA. Es el único que acepta los términos.                                                                                                                                |
-| Staff         | Lo mismo que el administrador en lo del gimnasio (socios, planes, pagos y su anulación, importar, configuración, reportes, asistencia). No gestiona usuarios ni la suscripción.                                                            |
-| Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, importa, configura ni elimina datos de socios. |
+| Rol           | Qué puede                                                                                                                                                                                                                                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Administrador | Todo en el gimnasio, incluidos los usuarios y la suscripción a COREXA. Es el único que acepta los términos.                                                                                                                                                                                                          |
+| Staff         | Lo mismo que el administrador en lo del gimnasio (socios, planes, pagos y su anulación, importar, configuración, reportes, asistencia). No gestiona usuarios ni la suscripción.                                                                                                                                      |
+| Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, importa, configura ni elimina datos de socios: por ahora **pide** anular un pago o autorizar un ingreso (ver más abajo). |
 
 - **Cada usuario nuevo recibe un correo** con un botón (vence en 72 horas, sirve una vez) para crear su propia contraseña. La contraseña temporal sigue existiendo solo como respaldo: el panel la muestra si el correo no salió, y desde _Usuarios_ se puede **reenviar el acceso** a quien aún no la crea. El correo sale con el mismo cuidado que el del administrador: con `CORREO_SOLO_A` (lista de prueba) o en modo simulado no llega a nadie.
 - El superadmin también crea usuarios con rol y reenvía accesos desde la página del gimnasio (_Nuevo usuario_, _Reenviar acceso_), sin entrar como soporte; el correo y la auditoría son los mismos.
 - Solo el administrador crea, edita y desactiva usuarios desde su panel. No puede editar su propia cuenta desde ahí ni el acceso de "Soporte COREXA".
 - Un gimnasio puede tener varios administradores; el que el superadmin ve como "el administrador" es el primero que se creó.
 - **Cambiar el rol de un usuario que ya existe lo hace solo el superadmin** (el administrador del gimnasio no): en la página del gimnasio, tarjeta _Usuarios_, _Cambiar rol_. La base lo decide con `cambiar_rol_usuario()` (la aplicación no puede actualizar `rol` directo): nunca toca al superadmin ni al acceso de soporte, y no deja al gimnasio sin un administrador activo. Queda auditado (`usuario.cambiar_rol`, con el rol anterior y el nuevo) y vale al instante: la sesión abierta con el rol anterior deja de servir y al volver a entrar ya tiene el nuevo.
+
+### Solicitudes de aprobación
+
+Diseño: [docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md](docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md). Pedido del usuario para Cosmos el 2026-12-04/05. **Etapa 1 hecha:** la cola, la bandeja y dos tipos de solicitud. Faltan los avisos al celular (etapa 2), planes y precio especial (etapa 3) y eliminar datos de un socio (etapa 4); cada una se diseña y se publica por separado.
+
+- El **entrenador no gana ningún permiso directo**: en las mismas pantallas, el botón dice **Pedir anulación** (en el historial de pagos) o **Pedir autorización** (al registrar el ingreso de quien no está habilitado), con un motivo. Sin la cola sigue recibiendo 403.
+- **Aprueban el administrador y el staff**, desde **Solicitudes** (menú, grupo Gestión). El menú muestra cuántas hay por aprobar y se actualiza cada 30 segundos y al volver a la app. El entrenador ve solo las suyas, en **Mis solicitudes**, con el motivo si se rechazan.
+- **Al aprobar, el servidor ejecuta la acción real** con las reglas de hoy, como el aprobador y con el solicitante en la auditoría (`solicitud.crear`, `solicitud.aprobar`, `solicitud.rechazar`, `solicitud.no_aplicable`). Si la acción ya no corresponde (el pago ya se anuló, ya hay un pago posterior), la solicitud queda **"Ya no se pudo aplicar"** sin efecto parcial.
+- **Una sola pendiente por tipo y entidad**, y dos aprobadores a la vez no la ejecutan dos veces (la fila se bloquea al resolver). Rechazar exige un motivo, que ve quien pidió.
+- **Vencen solas:** anular un pago a las 24 horas; autorizar un ingreso a los 10 minutos. El estado "vencida" se calcula al leer; no se audita.
+- **Autorizar un ingreso exige el bloqueo encendido** (Configuración); con el bloqueo apagado el ingreso se registra sin pedir nada. Al aprobar, el ingreso se registra en ese momento.
+- La tabla `solicitudes_aprobacion` tiene RLS por gimnasio y la aplicación no puede borrar filas. Al **eliminar los datos de un socio** (Ley 21.719) se redactan el motivo de pedido y de rechazo de sus solicitudes, las que estaban pendientes quedan cerradas y ya no se pueden pedir otras, y **Restaurar** devuelve los textos. Aprobar una **anulación de pago** pide confirmar; autorizar un ingreso no, porque vence en 10 minutos.
 
 ## Plataforma comercial (superadmin)
 

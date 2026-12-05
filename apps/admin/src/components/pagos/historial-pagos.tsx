@@ -26,8 +26,10 @@ interface PropsHistorial {
   error: ErrorApi | null;
   cargando: boolean;
   reintentar: () => void;
-  /** Solo el administrador: muestra "Anular" en el único pago anulable. */
+  /** Quien puede anular: muestra "Anular" en el único pago anulable. */
   puedeAnular: boolean;
+  /** El entrenador no anula: pide la anulación al administrador. */
+  puedePedirAnulacion?: boolean;
   alAnular: (pago: Pago) => void;
   /** Para devolver el foco al historial después de anular. */
   refTitulo: Ref<HTMLHeadingElement>;
@@ -36,7 +38,8 @@ interface PropsHistorial {
 function FilaPago({
   pago,
   alAnular,
-}: Readonly<{ pago: Pago; alAnular: ((pago: Pago) => void) | null }>) {
+  textoAnular,
+}: Readonly<{ pago: Pago; alAnular: ((pago: Pago) => void) | null; textoAnular: string }>) {
   const fecha = formatearFecha(pago.fechaPago as FechaISO);
   const tachado = pago.anulado ? 'line-through' : '';
   return (
@@ -65,12 +68,12 @@ function FilaPago({
         <Boton
           variante="secundario"
           className="self-start sm:self-center"
-          aria-label={`Anular el pago del ${fecha}`}
+          aria-label={`${textoAnular === 'Anular' ? 'Anular el pago del' : 'Pedir la anulación del pago del'} ${fecha}`}
           onClick={() => {
             alAnular(pago);
           }}
         >
-          Anular
+          {textoAnular}
         </Boton>
       )}
     </li>
@@ -84,9 +87,11 @@ export function HistorialDePagos({
   cargando,
   reintentar,
   puedeAnular,
+  puedePedirAnulacion = false,
   alAnular,
   refTitulo,
 }: Readonly<PropsHistorial>) {
+  const mostrarAccion = puedeAnular || puedePedirAnulacion;
   return (
     <Tarjeta>
       <h2 ref={refTitulo} tabIndex={-1} className="mb-3 text-lg font-bold">
@@ -103,7 +108,8 @@ export function HistorialDePagos({
             <FilaPago
               key={pago.id}
               pago={pago}
-              alAnular={puedeAnular && pago.id === datos.idAnulable ? alAnular : null}
+              alAnular={mostrarAccion && pago.id === datos.idAnulable ? alAnular : null}
+              textoAnular={puedeAnular ? 'Anular' : 'Pedir anulación'}
             />
           ))}
         </ul>

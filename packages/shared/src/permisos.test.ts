@@ -28,6 +28,8 @@ const TABLA: Record<Permiso, Record<RolDeGimnasio, boolean>> = {
   'asistencia.dispositivos': { admin: true, staff: true, entrenador: false },
   'asistencia.autorizar': { admin: true, staff: true, entrenador: false },
   'terminos.aceptar': { admin: true, staff: false, entrenador: false },
+  'solicitudes.crear': { admin: false, staff: false, entrenador: true },
+  'solicitudes.resolver': { admin: true, staff: true, entrenador: false },
 };
 
 describe('permisos', () => {

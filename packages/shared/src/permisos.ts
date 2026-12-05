@@ -50,6 +50,10 @@ export const PERMISOS = {
   'asistencia.autorizar': ['admin', 'staff'],
   /** Aceptar los términos de uso y el acuerdo de tratamiento de datos en nombre del gimnasio. */
   'terminos.aceptar': ['admin'],
+  /** Pedir al administrador que apruebe una acción delicada (el entrenador no la hace directo). */
+  'solicitudes.crear': ['entrenador'],
+  /** Aprobar o rechazar lo que pide el entrenador; además se exige el permiso de la acción. */
+  'solicitudes.resolver': ['admin', 'staff'],
 } as const satisfies Record<string, readonly Rol[]>;
 
 export type Permiso = keyof typeof PERMISOS;

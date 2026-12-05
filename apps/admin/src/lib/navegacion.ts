@@ -26,9 +26,18 @@ const ICONOS = {
   configuracion:
     'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   gimnasios: 'M4 21V5l8-3 8 3v16M9 21v-5h6v5M9 9h.01M15 9h.01',
+  solicitudes:
+    'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2M9 14l2 2 4-4',
 };
 
-type Entrada = [ruta: string, texto: string, grupo: GrupoMenu, icono: string, permiso: Permiso];
+type Entrada = [
+  ruta: string,
+  texto: string,
+  grupo: GrupoMenu,
+  icono: string,
+  /** Basta con tener uno de estos permisos. */
+  permiso: Permiso | readonly Permiso[],
+];
 
 /** Solo lo que ya existe: cada módulo nuevo se agrega al construirlo. */
 const ENTRADAS: readonly Entrada[] = [
@@ -38,6 +47,13 @@ const ENTRADAS: readonly Entrada[] = [
   ['/socios/importar', 'Importar socios', 'General', ICONOS.importar, 'importaciones.ejecutar'],
   ['/planes', 'Planes', 'Gestión', ICONOS.planes, 'planes.ver'],
   ['/morosos', 'Morosos', 'Gestión', ICONOS.morosos, 'socios.gestionar'],
+  [
+    '/solicitudes',
+    'Solicitudes',
+    'Gestión',
+    ICONOS.solicitudes,
+    ['solicitudes.crear', 'solicitudes.resolver'],
+  ],
   ['/usuarios', 'Usuarios', 'Administración', ICONOS.usuarios, 'usuarios.gestionar'],
   [
     '/configuracion',
@@ -62,7 +78,7 @@ export const MENU: readonly ItemMenu[] = ENTRADAS.map(([ruta, texto, grupo, icon
   texto,
   grupo,
   icono,
-  visible: (rol) => tienePermiso(rol, permiso),
+  visible: (rol) => [permiso].flat().some((uno) => tienePermiso(rol, uno)),
 }));
 
 /** A dónde va cada usuario al entrar. */

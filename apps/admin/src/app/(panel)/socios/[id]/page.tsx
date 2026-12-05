@@ -265,6 +265,8 @@ function FichaSocio() {
   const tituloHistorial = useRef<HTMLHeadingElement>(null);
   const puedeRegistrar = usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar');
   const puedeAnular = usuario !== null && tienePermiso(usuario.rol, 'pagos.anular');
+  // El entrenador no anula: pide la anulación y la aprueba el administrador.
+  const puedePedirAnulacion = usuario !== null && tienePermiso(usuario.rol, 'solicitudes.crear');
 
   // El botón "Anular" desaparece al anular o al recargar el historial: el foco pasa a su
   // título. Este efecto corre después de que el diálogo (un hijo) ya se cerró.
@@ -399,6 +401,7 @@ function FichaSocio() {
                       cargando={historial.cargando}
                       reintentar={historial.recargar}
                       puedeAnular={puedeAnular}
+                      puedePedirAnulacion={puedePedirAnulacion}
                       alAnular={setPorAnular}
                       refTitulo={tituloHistorial}
                     />
@@ -452,6 +455,12 @@ function FichaSocio() {
           />
           <DialogoAnularPago
             pago={porAnular}
+            modo={puedeAnular ? 'anular' : 'pedir'}
+            alPedir={() => {
+              setPorAnular(null);
+              setFocosAlHistorial((n) => n + 1);
+              avisar('Pedimos la aprobación al administrador. La ves en "Mis solicitudes".');
+            }}
             alCerrar={() => {
               setPorAnular(null);
               if (falloAnulacion) {

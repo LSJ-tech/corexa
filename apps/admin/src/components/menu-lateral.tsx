@@ -3,18 +3,24 @@ import { useId } from 'react';
 import { Icono } from '@/components/ui/icono';
 import { GRUPOS_MENU, type ItemMenu } from '@/lib/navegacion';
 
+export interface Contador {
+  cantidad: number;
+  /** Ej.: "con el pago atrasado"; se lee después del número. */
+  descripcion: string;
+}
+
 /** Menú agrupado del panel. Un grupo sin elementos visibles no se muestra. */
 export function MenuLateral({
   items,
   rutaActiva,
   alElegir,
-  morosos = 0,
+  contadores = {},
 }: Readonly<{
   items: readonly ItemMenu[];
   rutaActiva: string | undefined;
   alElegir: () => void;
-  /** Cantidad que se muestra junto a "Morosos". */
-  morosos?: number;
+  /** Número que se muestra junto a una entrada, con lo que significa para un lector de pantalla. */
+  contadores?: Readonly<Record<string, Contador>>;
 }>) {
   return (
     <nav aria-label="Principal" className="flex flex-col gap-5">
@@ -30,7 +36,7 @@ export function MenuLateral({
                 item={item}
                 activo={item.ruta === rutaActiva}
                 alElegir={alElegir}
-                cantidad={item.ruta === '/morosos' ? morosos : 0}
+                contador={contadores[item.ruta]}
               />
             ))}
           </div>
@@ -44,8 +50,14 @@ function EnlaceMenu({
   item,
   activo,
   alElegir,
-  cantidad,
-}: Readonly<{ item: ItemMenu; activo: boolean; alElegir: () => void; cantidad: number }>) {
+  contador,
+}: Readonly<{
+  item: ItemMenu;
+  activo: boolean;
+  alElegir: () => void;
+  contador: Contador | undefined;
+}>) {
+  const cantidad = contador?.cantidad ?? 0;
   // El número es una descripción: el enlace se sigue llamando "Morosos".
   const idCantidad = useId();
   // El activo se marca lleno, además de aria-current.
@@ -72,7 +84,7 @@ function EnlaceMenu({
       )}
       {cantidad > 0 && (
         <span id={idCantidad} hidden>
-          {cantidad} con el pago atrasado
+          {cantidad} {contador?.descripcion}
         </span>
       )}
     </Link>

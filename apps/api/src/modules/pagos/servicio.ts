@@ -275,7 +275,14 @@ export async function registrarPago(
 /** Anula el último pago válido de la membresía y le devuelve el vencimiento que tenía. */
 export async function anularPago(
   tx: ClienteTx,
-  p: { pagoId: string; usuarioId: string; gimnasioId: string; motivo: string },
+  p: {
+    pagoId: string;
+    usuarioId: string;
+    gimnasioId: string;
+    motivo: string;
+    /** Si la anulación sale de una solicitud aprobada, quién la pidió. */
+    solicitadoPorId?: string;
+  },
 ): Promise<{ pago: Pago; socioId: string }> {
   // La membresía de un pago nunca cambia, así que se puede bloquear a partir de él.
   const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
@@ -340,6 +347,7 @@ export async function anularPago(
       motivo: p.motivo,
       anulado: { antes: false, despues: true },
       vencimiento: { antes: actual, despues: dateAFecha(pago.vencimientoAnterior) },
+      ...(p.solicitadoPorId === undefined ? {} : { solicitadoPorId: p.solicitadoPorId }),
     },
   });
   return { pago: aPago(anulado), socioId: membresia.socioId };

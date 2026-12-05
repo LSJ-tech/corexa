@@ -100,16 +100,17 @@ model Gimnasio {
   creadoEn                DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn           DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
-  usuarios      Usuario[]
-  planes        Plan[]
-  socios        Socio[]
-  membresias    Membresia[]
-  pagos         Pago[]
-  importaciones Importacion[]
-  recordatorios Recordatorio[]
-  dispositivos  DispositivoAsistencia[]
-  carteles      CartelAsistencia[]
-  asistencias   Asistencia[]
+  usuarios              Usuario[]
+  planes                Plan[]
+  socios                Socio[]
+  membresias            Membresia[]
+  pagos                 Pago[]
+  importaciones         Importacion[]
+  recordatorios         Recordatorio[]
+  dispositivos          DispositivoAsistencia[]
+  carteles              CartelAsistencia[]
+  solicitudesAprobacion SolicitudAprobacion[]
+  asistencias           Asistencia[]
 
   suscripcion          Suscripcion?           @relation("SuscripcionDelGimnasio")
   referidos            Suscripcion[]          @relation("ReferidoPor")
@@ -157,6 +158,8 @@ model Usuario {
   pagosSuscripcionAnulados    PagoSuscripcion[]       @relation("PagoSuscripcionAnuladoPor")
   avisosPagoReportados        AvisoPagoSuscripcion[]  @relation("AvisoReportadoPor")
   avisosPagoResueltos         AvisoPagoSuscripcion[]  @relation("AvisoResueltoPor")
+  solicitudesPedidas          SolicitudAprobacion[]   @relation("SolicitudPedidaPor")
+  solicitudesResueltas        SolicitudAprobacion[]   @relation("SolicitudResueltaPor")
   aceptacionesTerminos        AceptacionTerminos[]
   ajustesEditados             AjustePlataforma[]
 
@@ -624,4 +627,31 @@ model AceptacionTerminos {
 
   @@unique([gimnasioId, version])
   @@map("aceptaciones_terminos")
+}
+
+/// Lo que el entrenador pide y un administrador o staff aprueba (diseño 2026-12-05). `entidadId` y
+/// `socioId` son referencias sin llave foránea: la eliminación de datos de un socio no debe quedar
+/// bloqueada por ellas.
+model SolicitudAprobacion {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String    @map("gimnasio_id") @db.Uuid
+  tipo          String    @db.VarChar(20)
+  estado        String    @default("pendiente") @db.VarChar(12)
+  entidadId     String    @map("entidad_id") @db.Uuid
+  socioId       String?   @map("socio_id") @db.Uuid
+  motivo        String    @db.VarChar(300)
+  solicitanteId String    @map("solicitante_id") @db.Uuid
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  expiraEn      DateTime  @map("expira_en") @db.Timestamptz(6)
+  resueltaPorId String?   @map("resuelta_por") @db.Uuid
+  resueltaEn    DateTime? @map("resuelta_en") @db.Timestamptz(6)
+  motivoRechazo String?   @map("motivo_rechazo") @db.VarChar(300)
+  resultado     String?   @db.VarChar(300)
+
+  gimnasio    Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  solicitante Usuario  @relation("SolicitudPedidaPor", fields: [solicitanteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resueltaPor Usuario? @relation("SolicitudResueltaPor", fields: [resueltaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, estado, creadoEn(sort: Desc)])
+  @@map("solicitudes_aprobacion")
 }
