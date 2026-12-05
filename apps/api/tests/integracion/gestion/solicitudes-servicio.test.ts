@@ -1,5 +1,5 @@
 ﻿import { ACCIONES_AUDITORIA, fechaADate, hoyEnChile, sumarDias } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { ErrorApp } from '../../../src/lib/errores.js';
 import {
