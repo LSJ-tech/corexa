@@ -57,6 +57,10 @@ export const ACCIONES_AUDITORIA = {
   ASISTENCIA_DESACTIVAR_CARTEL: 'asistencia.desactivar_cartel',
   ASISTENCIA_ENVIAR_CODIGO: 'asistencia.enviar_codigo',
   ASISTENCIA_ENVIO_MASIVO: 'asistencia.envio_qr_masivo',
+  SOLICITUD_CREAR: 'solicitud.crear',
+  SOLICITUD_APROBAR: 'solicitud.aprobar',
+  SOLICITUD_RECHAZAR: 'solicitud.rechazar',
+  SOLICITUD_NO_APLICABLE: 'solicitud.no_aplicable',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];
