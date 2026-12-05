@@ -135,7 +135,9 @@ export async function construirApp({
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });
-  await app.register(rutasSolicitudes(prisma), { prefix: '/v1/solicitudes' });
+  await app.register(rutasSolicitudes(prisma, { canales, segundoPlano, config: opciones.config }), {
+    prefix: '/v1/solicitudes',
+  });
   await app.register(rutasAvisos(prisma, canales), { prefix: '/v1/avisos' });
   await app.register(rutasDispositivos(prisma, opciones.config), {
     prefix: '/v1/asistencia/dispositivos',

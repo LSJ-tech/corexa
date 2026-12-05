@@ -22,9 +22,9 @@ export class CanalPushFake implements CanalPush {
   readonly enviados: EnvioPush[] = [];
   private readonly fallos: { caducada: boolean; error: string }[] = [];
 
-  /** El próximo envío falla con este resultado. */
-  programarFallo(fallo: { caducada: boolean; error: string }): void {
-    this.fallos.push(fallo);
+  /** Los próximos `veces` envíos fallan con este resultado. */
+  programarFallo(fallo: { caducada: boolean; error: string }, veces = 1): void {
+    for (let i = 0; i < veces; i += 1) this.fallos.push(fallo);
   }
 
   enviar(destino: DestinoPush, aviso: AvisoPush, opciones: OpcionesPush): Promise<ResultadoPush> {
