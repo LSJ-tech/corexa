@@ -2,6 +2,7 @@
 
 import { tienePermiso } from '@corexa/shared';
 import { useEffect } from 'react';
+import { AvisosDelCelular } from '@/components/solicitudes/avisos-del-celular';
 import { Bandeja } from '@/components/solicitudes/bandeja';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { useSesion } from '@/lib/sesion';
@@ -24,6 +25,7 @@ export default function PaginaSolicitudes() {
             : 'Lo que pediste al administrador y cómo va.'
         }
       />
+      {puedeResolver && <AvisosDelCelular />}
       <Bandeja puedeResolver={puedeResolver} />
     </>
   );

@@ -34,6 +34,15 @@ const CABECERA_CAMARA = [
   { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
 ];
 
+/**
+ * El service worker (avisos al celular) nunca se guarda en caché: el navegador debe pedirlo de
+ * nuevo para enterarse de una versión nueva.
+ */
+const CABECERAS_SW = [
+  { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+  { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+];
+
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -42,6 +51,7 @@ const config: NextConfig = {
     Promise.resolve([
       { source: '/:ruta*', headers: CABECERAS_SEGURIDAD },
       { source: '/tablet', headers: CABECERA_CAMARA },
+      { source: '/sw.js', headers: CABECERAS_SW },
     ]),
 };
 
