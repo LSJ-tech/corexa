@@ -1,4 +1,4 @@
-﻿import { fechaADate, ACCIONES_AUDITORIA } from '@corexa/shared';
+﻿import { ACCIONES_AUDITORIA, fechaADate, hoyEnChile, sumarDias } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { ErrorApp } from '../../../src/lib/errores.js';
@@ -23,6 +23,8 @@ afterAll(async () => {
   await migrador.cerrar();
 });
 
+const FECHA_PAGO = sumarDias(hoyEnChile(), -2);
+const VENCIMIENTO_ANTERIOR = sumarDias(FECHA_PAGO, -30);
 const AHORA = new Date('2026-12-05T15:00:00Z');
 const minutos = (n: number) => new Date(AHORA.getTime() + n * 60_000);
 
@@ -53,10 +55,10 @@ async function escenario(bloqueo = true): Promise<Escenario> {
       membresiaId: g.membresia.id,
       monto: 25_000,
       medio: 'efectivo',
-      fechaPago: fechaADate('2026-12-03'),
+      fechaPago: fechaADate(FECHA_PAGO),
       registradoPorId: g.admin.id,
-      vencimientoAnterior: fechaADate('2026-11-03'),
-      vencimientoNuevo: fechaADate('2026-12-03'),
+      vencimientoAnterior: fechaADate(VENCIMIENTO_ANTERIOR),
+      vencimientoNuevo: fechaADate(FECHA_PAGO),
     },
   });
   return { g, entrenador, otroEntrenador, pagoId: pago.id };
@@ -105,7 +107,7 @@ describe('crear una solicitud', () => {
       solicitante: { id: e.entrenador.id },
       resolvio: null,
       socio: { id: e.g.socio.id },
-      pago: { monto: 25_000, fechaPago: '2026-12-03', vencimientoAnterior: '2026-11-03' },
+      pago: { monto: 25_000, fechaPago: FECHA_PAGO, vencimientoAnterior: VENCIMIENTO_ANTERIOR },
     });
     expect(new Date(s.venceEn).getTime() - AHORA.getTime()).toBe(24 * 60 * 60_000);
     const auditoria = await migrador.prisma.auditoria.findFirstOrThrow({
