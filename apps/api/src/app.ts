@@ -31,6 +31,7 @@ import { rutasAsignarPlan } from './modules/socios/asignar-plan.js';
 import { rutasCongelamiento } from './modules/socios/congelar.js';
 import { rutasPrecioEspecial } from './modules/socios/precio-especial.js';
 import { rutasSocios } from './modules/socios/rutas.js';
+import { rutasSolicitudes } from './modules/solicitudes/rutas.js';
 import { rutasUsuarios } from './modules/usuarios/rutas.js';
 import { rutasSaludBasica, rutasSaludLista } from './modules/salud/rutas.js';
 import { registrarAutenticacion } from './plugins/autenticacion.js';
@@ -133,6 +134,7 @@ export async function construirApp({
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });
+  await app.register(rutasSolicitudes(prisma), { prefix: '/v1/solicitudes' });
   await app.register(rutasDispositivos(prisma, opciones.config), {
     prefix: '/v1/asistencia/dispositivos',
   });

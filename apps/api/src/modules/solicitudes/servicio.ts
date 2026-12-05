@@ -1,16 +1,22 @@
-import {
+﻿import {
   ACCIONES_AUDITORIA,
   dateAFecha,
+  type AccionAuditoria,
+  PERMISO_DE_SOLICITUD,
+  tienePermiso,
   VENCIMIENTO_SOLICITUD_MINUTOS,
   type CrearSolicitud,
   type EstadoSolicitud,
+  type ResolverSolicitud,
+  type Rol,
   type Solicitud,
 } from '@corexa/shared';
-import type { ClienteTx } from '../../lib/db/index.js';
-import { esViolacionDeUnicidad } from '../../lib/db/index.js';
-import { conflicto, noEncontrado } from '../../lib/errores.js';
+import { esViolacionDeUnicidad, type ClienteTx } from '../../lib/db/index.js';
+import { conflicto, ErrorApp, noEncontrado, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { registrarIngresoDePanel } from '../asistencia/ingreso-panel.js';
 import { bloqueaIngreso } from '../asistencia/servicio.js';
+import { anularPago } from '../pagos/servicio.js';
 
 /**
  * Solicitudes de aprobación (diseño 2026-12-05). El entrenador pide; quien tiene el permiso de la
@@ -215,4 +221,126 @@ export function contarPendientes(tx: ClienteTx, ahora: Date): Promise<number> {
   return tx.solicitudAprobacion.count({
     where: { estado: 'pendiente', expiraEn: { gt: ahora } },
   });
+}
+
+/** Lo que la acción pedida deja de poder hacerse: no es un fallo, la solicitud se cierra. */
+function esMotivoParaCerrar(error: unknown): error is ErrorApp {
+  return error instanceof ErrorApp && (error.estadoHttp === 404 || error.estadoHttp === 409);
+}
+
+type FilaConPersonas = NonNullable<Awaited<ReturnType<typeof leerFila>>>;
+
+function leerFila(tx: ClienteTx, id: string) {
+  return tx.solicitudAprobacion.findUnique({ where: { id }, include: incluirPersonas });
+}
+
+/** Ejecuta lo pedido con las mismas funciones que usan las rutas directas. */
+async function ejecutar(
+  tx: ClienteTx,
+  fila: FilaConPersonas,
+  p: { gimnasioId: string; usuarioId: string; ahora: Date },
+): Promise<void> {
+  if (fila.tipo === 'anular_pago') {
+    await anularPago(tx, {
+      pagoId: fila.entidadId,
+      usuarioId: p.usuarioId,
+      gimnasioId: p.gimnasioId,
+      motivo: fila.motivo,
+      solicitadoPorId: fila.solicitanteId,
+    });
+    return;
+  }
+  await registrarIngresoDePanel(tx, {
+    gimnasioId: p.gimnasioId,
+    socioId: fila.entidadId,
+    usuarioId: p.usuarioId,
+    confirmarInactivo: true,
+    autorizacion: { motivo: fila.motivo },
+    solicitadoPorId: fila.solicitanteId,
+    ahora: p.ahora,
+  });
+}
+
+/**
+ * Aprueba o rechaza. La fila se bloquea primero: de dos aprobadores simultáneos, el segundo ve la
+ * solicitud ya resuelta. Al aprobar, la acción corre dentro de un SAVEPOINT; si ya no corresponde
+ * (otro pago posterior, el socio ya no existe) se deshace solo ella y la solicitud queda "no
+ * aplicable", con la razón, para que el cambio de estado sí se confirme.
+ */
+export async function resolverSolicitud(
+  tx: ClienteTx,
+  p: {
+    id: string;
+    gimnasioId: string;
+    usuarioId: string;
+    rol: Rol;
+    decision: ResolverSolicitud;
+    ahora: Date;
+  },
+): Promise<Solicitud> {
+  const bloqueada = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id::text AS "id" FROM solicitudes_aprobacion WHERE id = ${p.id}::uuid FOR UPDATE`;
+  if (bloqueada.length === 0) throw noEncontrado('No encontramos esa solicitud.');
+  const fila = await leerFila(tx, p.id);
+  if (fila === null) throw noEncontrado('No encontramos esa solicitud.');
+
+  if (fila.estado !== 'pendiente') {
+    const quien = fila.resueltaPor === null ? '' : ` ${fila.resueltaPor.nombre}`;
+    throw conflicto(`Ya la resolvió${quien}.`);
+  }
+  if (fila.expiraEn.getTime() <= p.ahora.getTime()) throw conflicto('Esta solicitud venció.');
+  if (fila.solicitanteId === p.usuarioId) {
+    throw prohibido('No puedes resolver tu propia solicitud.');
+  }
+  const tipo = fila.tipo as Solicitud['tipo'];
+  if (!tienePermiso(p.rol, PERMISO_DE_SOLICITUD[tipo])) throw prohibido();
+
+  const marca = { resueltaPorId: p.usuarioId, resueltaEn: p.ahora };
+  const datosAuditoria = {
+    tipo,
+    entidadId: fila.entidadId,
+    solicitadoPorId: fila.solicitanteId,
+  };
+  const auditar = (accion: AccionAuditoria, extra: object = {}) =>
+    registrarAuditoria(tx, {
+      gimnasioId: p.gimnasioId,
+      usuarioId: p.usuarioId,
+      accion,
+      entidad: 'solicitud',
+      entidadId: fila.id,
+      datos: { ...datosAuditoria, ...extra },
+    });
+
+  if (p.decision.decision === 'rechazar') {
+    await tx.solicitudAprobacion.update({
+      where: { id: fila.id },
+      data: { ...marca, estado: 'rechazada', motivoRechazo: p.decision.motivo },
+    });
+    // El motivo del rechazo es texto libre: se guarda en la solicitud, no en la auditoría.
+    await auditar(ACCIONES_AUDITORIA.SOLICITUD_RECHAZAR);
+  } else {
+    await tx.$executeRaw`SAVEPOINT aprobar_solicitud`;
+    try {
+      await ejecutar(tx, fila, p);
+      await tx.$executeRaw`RELEASE SAVEPOINT aprobar_solicitud`;
+      await tx.solicitudAprobacion.update({
+        where: { id: fila.id },
+        data: { ...marca, estado: 'aprobada' },
+      });
+      await auditar(ACCIONES_AUDITORIA.SOLICITUD_APROBAR);
+    } catch (error) {
+      if (!esMotivoParaCerrar(error)) throw error;
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT aprobar_solicitud`;
+      await tx.solicitudAprobacion.update({
+        where: { id: fila.id },
+        data: { ...marca, estado: 'no_aplicable', resultado: error.message.slice(0, 300) },
+      });
+      await auditar(ACCIONES_AUDITORIA.SOLICITUD_NO_APLICABLE, { resultado: error.message });
+    }
+  }
+
+  const resuelta = await leerFila(tx, fila.id);
+  const [solicitud] = await armarSolicitudes(tx, resuelta === null ? [] : [resuelta], p.ahora);
+  if (solicitud === undefined) throw new Error('No se pudo leer la solicitud resuelta.');
+  return solicitud;
 }
