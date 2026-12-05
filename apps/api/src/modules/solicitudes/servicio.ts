@@ -109,6 +109,20 @@ interface Objetivo {
   socioId: string;
 }
 
+/**
+ * Toma el bloqueo del socio, el mismo de `eliminar_datos_socio` y del registro de ingresos: una
+ * solicitud no puede confirmarse a medias de una eliminación (su motivo quedaría sin redactar).
+ * Devuelve false si el socio ya no existe o sus datos ya se eliminaron.
+ */
+async function socioDisponible(tx: ClienteTx, socioId: string): Promise<boolean> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${socioId}, 0))`;
+  const socio = await tx.socio.findUnique({
+    where: { id: socioId, eliminadoEn: null },
+    select: { id: true },
+  });
+  return socio !== null;
+}
+
 /** Comprueba que lo pedido existe en el gimnasio y tiene sentido pedirlo. */
 async function validarObjetivo(tx: ClienteTx, datos: CrearSolicitud, gimnasioId: string) {
   if (datos.tipo === 'anular_pago') {
@@ -116,19 +130,17 @@ async function validarObjetivo(tx: ClienteTx, datos: CrearSolicitud, gimnasioId:
       where: { id: datos.pagoId },
       select: { id: true, anulado: true, membresia: { select: { socioId: true } } },
     });
-    if (pago === null) throw noEncontrado('No encontramos ese pago.');
+    if (pago === null || !(await socioDisponible(tx, pago.membresia.socioId))) {
+      throw noEncontrado('No encontramos ese pago.');
+    }
     if (pago.anulado) throw conflicto('Este pago ya está anulado');
     return { entidadId: pago.id, socioId: pago.membresia.socioId } satisfies Objetivo;
   }
-  const socio = await tx.socio.findUnique({
-    where: { id: datos.socioId, eliminadoEn: null },
-    select: { id: true },
-  });
-  if (socio === null) throw noEncontrado('No encontramos ese socio.');
+  if (!(await socioDisponible(tx, datos.socioId))) throw noEncontrado('No encontramos ese socio.');
   if (!(await bloqueaIngreso(tx, gimnasioId))) {
     throw conflicto('No hace falta autorización: este gimnasio no bloquea ingresos.');
   }
-  return { entidadId: socio.id, socioId: socio.id } satisfies Objetivo;
+  return { entidadId: datos.socioId, socioId: datos.socioId } satisfies Objetivo;
 }
 
 export async function crearSolicitud(
@@ -285,6 +297,7 @@ export async function resolverSolicitud(
   if (fila === null) throw noEncontrado('No encontramos esa solicitud.');
 
   if (fila.estado !== 'pendiente') {
+    if (fila.estado === 'vencida') throw conflicto('Esta solicitud venció.');
     const quien = fila.resueltaPor === null ? '' : ` ${fila.resueltaPor.nombre}`;
     throw conflicto(`Ya la resolvió${quien}.`);
   }

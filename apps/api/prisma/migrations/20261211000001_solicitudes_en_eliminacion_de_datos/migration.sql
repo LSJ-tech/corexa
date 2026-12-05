@@ -35,10 +35,24 @@ BEGIN
     RETURN 'ya_eliminado';
   END IF;
 
+  -- Las solicitudes pendientes del socio se bloquean antes que el resto, en el mismo orden que
+  -- usa quien las aprueba (primero la solicitud, después el socio o su membresía): así no se
+  -- traban una a la otra.
+  PERFORM 1 FROM public.solicitudes_aprobacion
+   WHERE gimnasio_id = v_g AND socio_id = p_socio AND estado = 'pendiente' FOR UPDATE;
+
   -- Se turna con un pago o un ingreso que se esté registrando: sin esto, su texto libre
   -- (referencia, motivo) podría confirmarse después de leerlo aquí y quedar sin redactar.
-  -- Es el mismo bloqueo que toma el registro de ingresos (asistencia/servicio.ts).
+  -- Es el mismo bloqueo que toma el registro de ingresos (asistencia/servicio.ts) y el de
+  -- pedir una solicitud (solicitudes/servicio.ts).
   PERFORM pg_advisory_xact_lock(hashtextextended(p_socio::text, 0));
+
+  -- Lo que estaba pendiente deja de poder aprobarse: sin los datos del socio, ya no hay nada
+  -- que anular ni a quién autorizar, y quien la resolviera podría escribir su nombre en un
+  -- motivo de rechazo que nadie redactaría. Queda cerrada como vencida.
+  UPDATE public.solicitudes_aprobacion
+     SET estado = 'vencida', resuelta_en = now()
+   WHERE gimnasio_id = v_g AND socio_id = p_socio AND estado = 'pendiente';
   PERFORM 1 FROM public.membresias WHERE socio_id = p_socio FOR UPDATE;
 
   v_mem := ARRAY(SELECT id FROM public.membresias WHERE socio_id = p_socio);

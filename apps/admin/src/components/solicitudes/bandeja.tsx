@@ -163,6 +163,8 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
   const [ahora, setAhora] = useState(() => Date.now());
   const [ocupada, setOcupada] = useState<string | null>(null);
   const [rechazando, setRechazando] = useState<Solicitud | null>(null);
+  // Anular un pago no se deshace: se confirma antes. Autorizar un ingreso corre, vence en 10 minutos.
+  const [confirmando, setConfirmando] = useState<Solicitud | null>(null);
   const [enviandoRechazo, setEnviandoRechazo] = useState(false);
   const delMomento = respuesta?.pestana === pestana ? respuesta : null;
   const lista = delMomento?.solicitudes ?? null;
@@ -224,6 +226,11 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
     void cargar(pestana);
   }
 
+  function pedirAprobar(s: Solicitud) {
+    if (s.tipo === 'anular_pago') setConfirmando(s);
+    else void aprobar(s);
+  }
+
   async function rechazar(s: Solicitud, motivo: string) {
     setEnviandoRechazo(true);
     const resultado = await resolver(s, { decision: 'rechazar', motivo });
@@ -283,15 +290,49 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
               puedeResolver={puedeResolver}
               ahora={ahora}
               ocupada={ocupada === s.id}
-              alAprobar={(x) => {
-                void aprobar(x);
-              }}
+              alAprobar={pedirAprobar}
               alRechazar={setRechazando}
             />
           ))}
         </ul>
       )}
 
+      <Dialogo
+        abierto={confirmando !== null}
+        titulo="¿Aprobar esta solicitud?"
+        alCerrar={() => {
+          setConfirmando(null);
+        }}
+      >
+        {confirmando !== null && (
+          <>
+            <p className="font-semibold text-text-titulo">
+              {resumenDeSolicitud(confirmando).titulo}
+            </p>
+            <p className="mb-4 mt-1 text-text-strong">{resumenDeSolicitud(confirmando).detalle}</p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Boton
+                variante="secundario"
+                onClick={() => {
+                  setConfirmando(null);
+                }}
+              >
+                Cancelar
+              </Boton>
+              <Boton
+                variante="peligro"
+                onClick={() => {
+                  const s = confirmando;
+                  setConfirmando(null);
+                  void aprobar(s);
+                }}
+              >
+                Sí, anular el pago
+              </Boton>
+            </div>
+          </>
+        )}
+      </Dialogo>
       <Dialogo
         abierto={rechazando !== null}
         titulo="¿Rechazar esta solicitud?"

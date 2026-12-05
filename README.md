@@ -487,11 +487,11 @@ Diseño: [docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md](docs/super
 
 - El **entrenador no gana ningún permiso directo**: en las mismas pantallas, el botón dice **Pedir anulación** (en el historial de pagos) o **Pedir autorización** (al registrar el ingreso de quien no está habilitado), con un motivo. Sin la cola sigue recibiendo 403.
 - **Aprueban el administrador y el staff**, desde **Solicitudes** (menú, grupo Gestión). El menú muestra cuántas hay por aprobar y se actualiza cada 30 segundos y al volver a la app. El entrenador ve solo las suyas, en **Mis solicitudes**, con el motivo si se rechazan.
-- **Al aprobar, el servidor ejecuta la acción real** con las reglas de hoy, como el aprobador y con el solicitante en la auditoría (`solicitud.crear`, `solicitud.aprobar`, `solicitud.rechazar`, `solicitud.no_aplicable`). Si la acción ya no corresponde (el pago ya se anuló, el socio ya pagó), la solicitud queda **"Ya no se pudo aplicar"** sin efecto parcial.
+- **Al aprobar, el servidor ejecuta la acción real** con las reglas de hoy, como el aprobador y con el solicitante en la auditoría (`solicitud.crear`, `solicitud.aprobar`, `solicitud.rechazar`, `solicitud.no_aplicable`). Si la acción ya no corresponde (el pago ya se anuló, ya hay un pago posterior), la solicitud queda **"Ya no se pudo aplicar"** sin efecto parcial.
 - **Una sola pendiente por tipo y entidad**, y dos aprobadores a la vez no la ejecutan dos veces (la fila se bloquea al resolver). Rechazar exige un motivo, que ve quien pidió.
 - **Vencen solas:** anular un pago a las 24 horas; autorizar un ingreso a los 10 minutos. El estado "vencida" se calcula al leer; no se audita.
 - **Autorizar un ingreso exige el bloqueo encendido** (Configuración); con el bloqueo apagado el ingreso se registra sin pedir nada. Al aprobar, el ingreso se registra en ese momento.
-- La tabla `solicitudes_aprobacion` tiene RLS por gimnasio y la aplicación no puede borrar filas. Al **eliminar los datos de un socio** (Ley 21.719) se redactan el motivo de pedido y de rechazo de sus solicitudes, y **Restaurar** los devuelve.
+- La tabla `solicitudes_aprobacion` tiene RLS por gimnasio y la aplicación no puede borrar filas. Al **eliminar los datos de un socio** (Ley 21.719) se redactan el motivo de pedido y de rechazo de sus solicitudes, las que estaban pendientes quedan cerradas y ya no se pueden pedir otras, y **Restaurar** devuelve los textos. Aprobar una **anulación de pago** pide confirmar; autorizar un ingreso no, porque vence en 10 minutos.
 
 ## Plataforma comercial (superadmin)
 

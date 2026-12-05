@@ -380,3 +380,77 @@ describe('listar y contar', () => {
     expect((await aprobar(solicitud.id, ajeno.tokenAdmin)).statusCode).toBe(404);
   });
 });
+
+describe('quien pide no resuelve lo propio', () => {
+  it('un staff con una solicitud suya pendiente no puede aprobarla ni rechazarla', async () => {
+    const e = await escenario();
+    const propia = await migrador.prisma.solicitudAprobacion.create({
+      data: {
+        gimnasioId: e.gimnasio.id,
+        tipo: 'anular_pago',
+        entidadId: e.pago.id,
+        socioId: e.socio.id,
+        motivo: 'La pedí yo',
+        solicitanteId: e.staff.id,
+        expiraEn: new Date(Date.now() + 3_600_000),
+      },
+    });
+    const aprobada = await aprobar(propia.id, e.tokenStaff);
+    expect(aprobada.statusCode).toBe(403);
+    expect(aprobada.json<{ error: { mensaje: string } }>().error.mensaje).toContain('propia');
+    const rechazada = await resolver(propia.id, e.tokenStaff, {
+      decision: 'rechazar',
+      motivo: 'No la quiero',
+    });
+    expect(rechazada.statusCode).toBe(403);
+    const despues = await migrador.prisma.solicitudAprobacion.findUniqueOrThrow({
+      where: { id: propia.id },
+    });
+    expect(despues.estado).toBe('pendiente');
+    const pago = await migrador.prisma.pago.findUniqueOrThrow({ where: { id: e.pago.id } });
+    expect(pago.anulado).toBe(false);
+  });
+});
+
+describe('cuando se eliminan los datos del socio', () => {
+  const eliminarDatos = (e: Escenario) =>
+    llamar('POST', `/v1/socios/${e.socio.id}/eliminar-datos`, e.tokenAdmin, { rut: e.socio.rut });
+
+  it('las pendientes se cierran y ya no se pueden aprobar ni rechazar con texto libre', async () => {
+    const e = await escenario();
+    const { solicitud } = (await pedirAnulacion(e)).json<{ solicitud: Solicitud }>();
+
+    expect((await eliminarDatos(e)).statusCode).toBe(200);
+
+    const cerrada = await migrador.prisma.solicitudAprobacion.findUniqueOrThrow({
+      where: { id: solicitud.id },
+    });
+    expect(cerrada).toMatchObject({ estado: 'vencida', motivo: '(eliminado)' });
+    const aprobada = await aprobar(solicitud.id, e.tokenAdmin);
+    expect(aprobada.statusCode).toBe(409);
+    expect(aprobada.json<{ error: { mensaje: string } }>().error.mensaje).toContain('venció');
+    const rechazada = await resolver(solicitud.id, e.tokenAdmin, {
+      decision: 'rechazar',
+      motivo: 'María ya pagó en efectivo',
+    });
+    expect(rechazada.statusCode).toBe(409);
+    const despues = await migrador.prisma.solicitudAprobacion.findUniqueOrThrow({
+      where: { id: solicitud.id },
+    });
+    expect(despues.motivoRechazo).toBeNull();
+    const pago = await migrador.prisma.pago.findUniqueOrThrow({ where: { id: e.pago.id } });
+    expect(pago.anulado).toBe(false);
+  });
+
+  it('de un socio eliminado ya no se puede pedir nada, ni anular un pago ni autorizar un ingreso', async () => {
+    const e = await escenario();
+    expect((await eliminarDatos(e)).statusCode).toBe(200);
+
+    expect((await pedirAnulacion(e)).statusCode).toBe(404);
+    expect((await pedirIngreso(e)).statusCode).toBe(404);
+    const creadas = await migrador.prisma.solicitudAprobacion.count({
+      where: { gimnasioId: e.gimnasio.id },
+    });
+    expect(creadas).toBe(0);
+  });
+});

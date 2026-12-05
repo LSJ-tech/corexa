@@ -117,6 +117,10 @@ test('el entrenador pide anular un pago y el administrador lo aprueba desde la b
     .filter({ hasText: motivo })
     .getByRole('button', { name: 'Aprobar' })
     .click();
+  // Anular un pago pide confirmar: un toque de más no lo anula.
+  const confirmar = page.getByRole('dialog', { name: '¿Aprobar esta solicitud?' });
+  await expect(confirmar).toContainText('El vencimiento volverá al');
+  await confirmar.getByRole('button', { name: 'Sí, anular el pago' }).click();
   await expect(page.getByText('Solicitud aprobada.')).toBeVisible();
   await page.goto(ficha);
   await expect(page.getByText(`Anulado: ${motivo}`)).toBeVisible();
