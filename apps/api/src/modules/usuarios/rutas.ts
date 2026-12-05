@@ -16,6 +16,7 @@ import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
+import { desactivarAvisosDeUsuario } from '../avisos/servicio.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { aUsuario, SELECCION_USUARIO } from './mapeo.js';
 import { altaDeUsuario, enviarAcceso } from './servicio.js';
@@ -157,6 +158,7 @@ export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Confi
             });
             if (actual.activo && !actualizado.activo) {
               await tx.$queryRaw`SELECT revocar_sesiones_de_usuario(${id}::uuid, 'desactivacion'::motivo_revocacion)`;
+              await desactivarAvisosDeUsuario(tx, id, new Date());
             }
             await registrarAuditoria(tx, {
               gimnasioId: identidad.gimnasioId,
