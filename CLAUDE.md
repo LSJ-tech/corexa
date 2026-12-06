@@ -41,6 +41,7 @@ Es un SaaS comercial multi-gimnasio, no una app hecha a medida de un solo client
 10. No marques como terminado algo con errores conocidos o pruebas pendientes.
 11. Si detectas una mejora futura, regístrala en "Estado del proyecto → Propuestas" sin implementarla.
 12. Prioriza integridad de datos y seguridad por sobre velocidad.
+13. **Modelo por tipo de tarea** (regla fijada el 2026-12-06): **Haiku** para leer (explorar, buscar, revisar archivos o logs largos), **Sonnet** para programar (implementar, tests, arreglos) y **Opus** para diseñar (specs, planes, decisiones de arquitectura). Al delegar en un subagente, indica el modelo explícitamente según la tarea.
 
 ### Flujo de commits
 
