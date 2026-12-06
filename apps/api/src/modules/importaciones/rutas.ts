@@ -28,7 +28,12 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { ErrorLecturaExcel, ErrorLecturaOcupada, leerExcel, plantillaExcel } from './excel.js';
-import { MAX_BYTES_IMPORTACION, problemaDeTamano, validarImportacion } from './validar.js';
+import {
+  claveDeSocio,
+  MAX_BYTES_IMPORTACION,
+  problemaDeTamano,
+  validarImportacion,
+} from './validar.js';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const MENSAJE_ADJUNTA = 'Adjunta un solo archivo Excel (.xlsx).';
@@ -98,10 +103,26 @@ async function revisar(tx: ClienteTx, filas: unknown[][]) {
     where: { activo: true },
     select: { id: true, nombre: true, duracionDias: true, duracionMeses: true },
   });
-  const socios = await tx.socio.findMany({ select: { rut: true } });
+  const socios = await tx.socio.findMany({
+    select: {
+      rut: true,
+      nombre: true,
+      apellido: true,
+      telefono: true,
+      rutPendiente: true,
+      eliminadoEn: true,
+    },
+  });
   const resultado = validarImportacion(filas, {
     planesActivos,
     rutsExistentes: new Set(socios.map((socio) => socio.rut)),
+    // Los eliminados ya no son nadie: su nombre de reemplazo no debe frenar una fila.
+    sociosExistentes: socios
+      .filter((socio) => socio.eliminadoEn === null)
+      .map((socio) => ({
+        clave: claveDeSocio(socio.nombre, socio.apellido, socio.telefono),
+        rutPendiente: socio.rutPendiente,
+      })),
   });
   const deEstado = (estado: 'valida' | 'error' | 'existente') =>
     resultado.filas.filter((fila) => fila.estado === estado);
@@ -129,6 +150,23 @@ function inicioDe(vencimiento: FechaISO, plan: DuracionPlan): FechaISO {
     : sumarDias(vencimiento, -plan.duracionDias);
 }
 
+/** Un RUT provisorio de la base por cada fila que venía sin RUT. */
+async function ponerRutProvisorio(tx: ClienteTx, filas: DatosFilaImportacion[]) {
+  const faltan = filas.filter((fila) => fila.rut === null).length;
+  const provisorios =
+    faltan === 0
+      ? []
+      : await tx.$queryRaw<{ rut: string }[]>`
+          SELECT unnest(generar_ruts_pendientes(${faltan}::int)) AS rut`;
+  let siguiente = 0;
+  return filas.map((fila) => {
+    if (fila.rut !== null) return { ...fila, rut: fila.rut, rutPendiente: false };
+    const rut = provisorios[siguiente++]?.rut;
+    if (rut === undefined) throw new Error('Faltan RUT provisorios.');
+    return { ...fila, rut, rutPendiente: true };
+  });
+}
+
 /**
  * Crea los socios y sus membresías, y devuelve los ids de los socios. No crea pagos:
  * el historial parte en la plataforma.
@@ -142,12 +180,14 @@ async function crearSocios(
     planes: Map<string, DuracionPlan>;
   },
 ): Promise<string[]> {
-  const { gimnasioId, usuarioId, filas, planes } = datos;
+  const { gimnasioId, usuarioId, planes } = datos;
+  const filas = await ponerRutProvisorio(tx, datos.filas);
   const ahora = new Date();
   const creados = await tx.socio.createManyAndReturn({
     data: filas.map((fila) => ({
       gimnasioId,
       rut: fila.rut,
+      rutPendiente: fila.rutPendiente,
       nombre: fila.nombre,
       apellido: fila.apellido,
       telefono: fila.telefono,
@@ -198,6 +238,9 @@ function guardarImportacion(
 ) {
   const { gimnasioId, usuarioId } = identidad;
   return enContexto(prisma, contextoDe(identidad), async (tx) => {
+    // Dos importaciones del mismo gimnasio se turnan: sin RUT no hay unicidad que las frene.
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtextextended(${`importacion:${gimnasioId}`}, 0))`;
     // Se vuelve a validar: la vista previa pudo quedar desactualizada.
     const revision = await revisar(tx, filas);
     if (revision.errorArchivo !== null) throw solicitudInvalida(revision.errorArchivo);
