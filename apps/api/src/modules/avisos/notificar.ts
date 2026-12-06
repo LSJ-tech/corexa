@@ -36,7 +36,7 @@ function opcionesDe(tipo: TipoSolicitud): OpcionesPush {
 
 /** El correo de respaldo es solo para lo que puede esperar un rato: no para un ingreso. */
 function tieneCorreoDeRespaldo(tipo: TipoSolicitud): boolean {
-  return tipo === 'anular_pago';
+  return tipo !== 'autorizar_ingreso';
 }
 
 interface Destinatario {
@@ -100,8 +100,8 @@ function desactivarAparatos(pedido: Pedido, ids: string[]): Promise<void> {
 
 /**
  * Un push por aparato activo de quien resuelve, y un correo a quien no recibió ninguno (porque no
- * tiene aparatos o porque todos fallaron; solo al anular un pago). Con los avisos del celular apagados nadie tiene un aparato que sirva: el
- * correo sale a todos. Un aparato que el servicio de push da por inexistente queda inactivo.
+ * tiene aparatos o porque todos fallaron; no para un ingreso). Con los avisos del celular apagados
+ * nadie tiene un aparato que sirva: el correo sale a todos. Un aparato que el servicio de push da por inexistente queda inactivo.
  */
 export async function avisarSolicitudNueva(pedido: Pedido): Promise<ResumenDeAvisos> {
   const { canales, solicitud, urlPanel } = pedido;

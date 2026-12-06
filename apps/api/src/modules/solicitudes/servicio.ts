@@ -7,16 +7,16 @@
   VENCIMIENTO_SOLICITUD_MINUTOS,
   type CrearSolicitud,
   type EstadoSolicitud,
+  TIPOS_SOLICITUD_ETAPA_3,
   type ResolverSolicitud,
   type Rol,
   type Solicitud,
+  type TipoSolicitud,
 } from '@corexa/shared';
 import { esViolacionDeUnicidad, type ClienteTx } from '../../lib/db/index.js';
 import { conflicto, ErrorApp, noEncontrado, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { registrarIngresoDePanel } from '../asistencia/ingreso-panel.js';
-import { bloqueaIngreso } from '../asistencia/servicio.js';
-import { anularPago } from '../pagos/servicio.js';
+import { ejecutarAccion, ensayarAccion, objetivoDe, type AccionPedida } from './acciones.js';
 
 /**
  * Solicitudes de aprobación (diseño 2026-12-05). El entrenador pide; quien tiene el permiso de la
@@ -104,55 +104,29 @@ export async function armarSolicitudes(
   });
 }
 
-interface Objetivo {
-  entidadId: string;
-  socioId: string;
-}
-
-/**
- * Toma el bloqueo del socio, el mismo de `eliminar_datos_socio` y del registro de ingresos: una
- * solicitud no puede confirmarse a medias de una eliminación (su motivo quedaría sin redactar).
- * Devuelve false si el socio ya no existe o sus datos ya se eliminaron.
- */
-async function socioDisponible(tx: ClienteTx, socioId: string): Promise<boolean> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${socioId}, 0))`;
-  const socio = await tx.socio.findUnique({
-    where: { id: socioId, eliminadoEn: null },
-    select: { id: true },
-  });
-  return socio !== null;
-}
-
-/** Comprueba que lo pedido existe en el gimnasio y tiene sentido pedirlo. */
-async function validarObjetivo(tx: ClienteTx, datos: CrearSolicitud, gimnasioId: string) {
-  // Transitorio (tarea 1 de la etapa 3): los tipos nuevos se habilitan en la tarea 5.
-  if (datos.tipo !== 'anular_pago' && datos.tipo !== 'autorizar_ingreso') {
-    throw conflicto('Este tipo de solicitud aún no está disponible.');
-  }
-  if (datos.tipo === 'anular_pago') {
-    const pago = await tx.pago.findUnique({
-      where: { id: datos.pagoId },
-      select: { id: true, anulado: true, membresia: { select: { socioId: true } } },
-    });
-    if (pago === null || !(await socioDisponible(tx, pago.membresia.socioId))) {
-      throw noEncontrado('No encontramos ese pago.');
-    }
-    if (pago.anulado) throw conflicto('Este pago ya está anulado');
-    return { entidadId: pago.id, socioId: pago.membresia.socioId } satisfies Objetivo;
-  }
-  if (!(await socioDisponible(tx, datos.socioId))) throw noEncontrado('No encontramos ese socio.');
-  if (!(await bloqueaIngreso(tx, gimnasioId))) {
-    throw conflicto('No hace falta autorización: este gimnasio no bloquea ingresos.');
-  }
-  return { entidadId: datos.socioId, socioId: datos.socioId } satisfies Objetivo;
-}
+const esDeLaEtapa3 = (tipo: TipoSolicitud) => TIPOS_SOLICITUD_ETAPA_3.some((t) => t === tipo);
 
 export async function crearSolicitud(
   tx: ClienteTx,
   p: { gimnasioId: string; usuarioId: string; datos: CrearSolicitud; ahora: Date },
 ): Promise<Solicitud> {
   const { gimnasioId, usuarioId, datos, ahora } = p;
-  const objetivo = await validarObjetivo(tx, datos, gimnasioId);
+  const objetivo = await objetivoDe(tx, datos, gimnasioId);
+  if (esDeLaEtapa3(datos.tipo)) {
+    // Se prueba la acción como si se aprobara y se deshace: el error es el mismo que vería el administrador.
+    await ensayarAccion(
+      tx,
+      {
+        tipo: datos.tipo,
+        entidadId: objetivo.entidadId,
+        socioId: objetivo.socioId,
+        datos: objetivo.datos,
+        motivo: datos.motivo,
+        solicitanteId: usuarioId,
+      },
+      { gimnasioId, usuarioId, ahora },
+    );
+  }
   // Una pendiente vencida sigue "pendiente" en la tabla: se cierra antes para poder pedir otra.
   await tx.solicitudAprobacion.updateMany({
     where: {
@@ -175,6 +149,7 @@ export async function crearSolicitud(
         solicitanteId: usuarioId,
         creadoEn: ahora,
         expiraEn: vence,
+        ...(objetivo.datos === null ? {} : { datos: objetivo.datos }),
       },
       include: incluirPersonas,
     })
@@ -250,31 +225,16 @@ function leerFila(tx: ClienteTx, id: string) {
   return tx.solicitudAprobacion.findUnique({ where: { id }, include: incluirPersonas });
 }
 
-/** Ejecuta lo pedido con las mismas funciones que usan las rutas directas. */
-async function ejecutar(
-  tx: ClienteTx,
-  fila: FilaConPersonas,
-  p: { gimnasioId: string; usuarioId: string; ahora: Date },
-): Promise<void> {
-  if (fila.tipo === 'anular_pago') {
-    await anularPago(tx, {
-      pagoId: fila.entidadId,
-      usuarioId: p.usuarioId,
-      gimnasioId: p.gimnasioId,
-      motivo: fila.motivo,
-      solicitadoPorId: fila.solicitanteId,
-    });
-    return;
-  }
-  await registrarIngresoDePanel(tx, {
-    gimnasioId: p.gimnasioId,
-    socioId: fila.entidadId,
-    usuarioId: p.usuarioId,
-    confirmarInactivo: true,
-    autorizacion: { motivo: fila.motivo },
-    solicitadoPorId: fila.solicitanteId,
-    ahora: p.ahora,
-  });
+/** La solicitud guardada, lista para ejecutarse con las mismas funciones que la ruta directa. */
+function accionDe(fila: FilaConPersonas): AccionPedida {
+  return {
+    tipo: fila.tipo as TipoSolicitud,
+    entidadId: fila.entidadId,
+    socioId: fila.socioId,
+    datos: fila.datos,
+    motivo: fila.motivo,
+    solicitanteId: fila.solicitanteId,
+  };
 }
 
 /**
@@ -338,7 +298,7 @@ export async function resolverSolicitud(
   } else {
     await tx.$executeRaw`SAVEPOINT aprobar_solicitud`;
     try {
-      await ejecutar(tx, fila, p);
+      await ejecutarAccion(tx, accionDe(fila), p);
       await tx.$executeRaw`RELEASE SAVEPOINT aprobar_solicitud`;
       await tx.solicitudAprobacion.update({
         where: { id: fila.id },
