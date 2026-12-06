@@ -50,6 +50,7 @@ const esquemaUrlPanel = z
 const VARIABLES_REALES = {
   CORREO_MODO: ['RESEND_API_KEY', 'CORREO_REMITENTE'],
   WHATSAPP_MODO: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_API_VERSION'],
+  PUSH_MODO: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_CONTACTO'],
 } as const;
 
 /** Variables de mensajería: un valor vacío equivale a no definirlas. */
@@ -65,7 +66,7 @@ function validarModosReales(
   env: Record<string, unknown>,
   problema: (variable: string, mensaje: string) => void,
 ): void {
-  for (const modo of ['CORREO_MODO', 'WHATSAPP_MODO'] as const) {
+  for (const modo of ['CORREO_MODO', 'WHATSAPP_MODO', 'PUSH_MODO'] as const) {
     if (env[modo] !== 'real') continue;
     if (env.NODE_ENV === 'test') problema(modo, 'en tests nunca se envían mensajes reales');
     for (const variable of VARIABLES_REALES[modo]) {
@@ -133,6 +134,17 @@ const esquemaEnv = z
       .string()
       .regex(/^v\d+\.\d+$/, { error: 'debe tener la forma "v23.0"' })
       .optional(),
+
+    /** Avisos al celular (Web Push). Por defecto `fake`, y `apagado` en producción. */
+    PUSH_MODO: z.enum(['fake', 'real', 'apagado']).optional(),
+    VAPID_PUBLIC_KEY: z.string().optional(),
+    /** Secreto: solo vive en el entorno de la API; nunca en el repositorio, los logs ni el panel. */
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    /** A quién contactan los servicios de push si algo falla: "mailto:..." o "https://...". */
+    VAPID_CONTACTO: z
+      .string()
+      .regex(/^(mailto:|https:\/\/)\S+$/, { error: 'debe empezar con "mailto:" o "https://"' })
+      .optional(),
   })
   .superRefine((env, contexto) => {
     const problema = (variable: string, message: string) => {
@@ -158,6 +170,8 @@ const esquemaEnv = z
     CORREO_MODO: env.CORREO_MODO ?? 'fake',
     // En producción, un WhatsApp simulado daría por enviados avisos que nadie recibe.
     WHATSAPP_MODO: env.WHATSAPP_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
+    // Un push simulado en producción no llegaría a nadie: se apaga hasta que se configure.
+    PUSH_MODO: env.PUSH_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
     // CORS_ORIGINS tiene al menos un origen, y en producción todos son https.
     APP_URL: env.APP_URL ?? env.CORS_ORIGINS[0] ?? 'http://localhost:3000',
   }));

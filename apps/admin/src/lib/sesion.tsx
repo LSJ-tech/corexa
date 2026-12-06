@@ -17,6 +17,7 @@ import {
   pedir,
   renovarSesion,
 } from './api';
+import { darDeBajaAlSalir } from './avisos-push';
 import './instalacion';
 
 type EstadoSesion = 'cargando' | 'anonimo' | 'autenticado';
@@ -96,6 +97,8 @@ export function ProveedorSesion({ children }: Readonly<{ children: ReactNode }>)
         return sesion.usuario;
       },
       async cerrarSesion() {
+        // Antes de salir: la baja del aparato necesita la sesión abierta. Nunca frena la salida.
+        await darDeBajaAlSalir();
         await cerrarSesionEnApi();
         limpiar();
       },

@@ -110,6 +110,7 @@ model Gimnasio {
   dispositivos          DispositivoAsistencia[]
   carteles              CartelAsistencia[]
   solicitudesAprobacion SolicitudAprobacion[]
+  suscripcionesPush     SuscripcionPush[]
   asistencias           Asistencia[]
 
   suscripcion          Suscripcion?           @relation("SuscripcionDelGimnasio")
@@ -160,6 +161,7 @@ model Usuario {
   avisosPagoResueltos         AvisoPagoSuscripcion[]  @relation("AvisoResueltoPor")
   solicitudesPedidas          SolicitudAprobacion[]   @relation("SolicitudPedidaPor")
   solicitudesResueltas        SolicitudAprobacion[]   @relation("SolicitudResueltaPor")
+  suscripcionesPush           SuscripcionPush[]
   aceptacionesTerminos        AceptacionTerminos[]
   ajustesEditados             AjustePlataforma[]
 
@@ -654,4 +656,26 @@ model SolicitudAprobacion {
 
   @@index([gimnasioId, estado, creadoEn(sort: Desc)])
   @@map("solicitudes_aprobacion")
+}
+
+/// Un aparato que recibe avisos al celular (Web Push). Sin DELETE: se da de baja con `activa`.
+model SuscripcionPush {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String   @map("gimnasio_id") @db.Uuid
+  usuarioId     String   @map("usuario_id") @db.Uuid
+  endpoint      String   @db.VarChar(2048)
+  p256dh        String   @db.VarChar(100)
+  auth          String   @db.VarChar(32)
+  aparato       String?  @db.VarChar(80)
+  activa        Boolean  @default(true)
+  creadaEn      DateTime @default(now()) @map("creada_en") @db.Timestamptz(6)
+  actualizadaEn DateTime @default(now()) @map("actualizada_en") @db.Timestamptz(6)
+
+  gimnasio Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([gimnasioId, endpoint])
+  @@index([gimnasioId, activa])
+  @@index([usuarioId])
+  @@map("suscripciones_push")
 }

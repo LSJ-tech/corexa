@@ -281,6 +281,7 @@ Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, corr
 | --------------- | ------------------------------ | ----------------------------------------------------- |
 | `CORREO_MODO`   | `fake`, `real`                 | `fake`                                                |
 | `WHATSAPP_MODO` | `fake`, `real`, `apagado`      | `fake`; con `NODE_ENV=production`, `apagado`          |
+| `PUSH_MODO`     | `fake`, `real`, `apagado`      | `fake`; con `NODE_ENV=production`, `apagado`          |
 | `CORREO_SOLO_A` | Direcciones separadas por coma | **Sin protección:** sale correo a cualquier dirección |
 
 - `fake` no envía nada ni pide credenciales. **Los avisos quedan registrados como enviados** y gastan los límites del ciclo, aunque nadie los reciba.
@@ -483,7 +484,7 @@ Pedido del usuario el 2026-12-04. Hay tres roles dentro de un gimnasio; los perm
 
 ### Solicitudes de aprobación
 
-Diseño: [docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md](docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md). Pedido del usuario para Cosmos el 2026-12-04/05. **Etapa 1 hecha:** la cola, la bandeja y dos tipos de solicitud. Faltan los avisos al celular (etapa 2), planes y precio especial (etapa 3) y eliminar datos de un socio (etapa 4); cada una se diseña y se publica por separado.
+Diseño: [docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md](docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md). Pedido del usuario para Cosmos el 2026-12-04/05. **Etapas 1 y 2 hechas:** la cola, la bandeja y dos tipos de solicitud, y los avisos al celular. Faltan planes y precio especial (etapa 3) y eliminar datos de un socio (etapa 4); cada una se diseña y se publica por separado.
 
 - El **entrenador no gana ningún permiso directo**: en las mismas pantallas, el botón dice **Pedir anulación** (en el historial de pagos) o **Pedir autorización** (al registrar el ingreso de quien no está habilitado), con un motivo. Sin la cola sigue recibiendo 403.
 - **Aprueban el administrador y el staff**, desde **Solicitudes** (menú, grupo Gestión). El menú muestra cuántas hay por aprobar y se actualiza cada 30 segundos y al volver a la app. El entrenador ve solo las suyas, en **Mis solicitudes**, con el motivo si se rechazan.
@@ -492,6 +493,40 @@ Diseño: [docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md](docs/super
 - **Vencen solas:** anular un pago a las 24 horas; autorizar un ingreso a los 10 minutos. El estado "vencida" se calcula al leer; no se audita.
 - **Autorizar un ingreso exige el bloqueo encendido** (Configuración); con el bloqueo apagado el ingreso se registra sin pedir nada. Al aprobar, el ingreso se registra en ese momento.
 - La tabla `solicitudes_aprobacion` tiene RLS por gimnasio y la aplicación no puede borrar filas. Al **eliminar los datos de un socio** (Ley 21.719) se redactan el motivo de pedido y de rechazo de sus solicitudes, las que estaban pendientes quedan cerradas y ya no se pueden pedir otras, y **Restaurar** devuelve los textos. Aprobar una **anulación de pago** pide confirmar; autorizar un ingreso no, porque vence en 10 minutos.
+
+#### Avisos al celular (etapa 2)
+
+Plan: [docs/superpowers/plans/2026-12-05-avisos-etapa-2.md](docs/superpowers/plans/2026-12-05-avisos-etapa-2.md). Quien aprueba se entera de una solicitud nueva con el celular bloqueado.
+
+- **Qué dice el aviso:** siempre lo mismo, "COREXA Gym · Hay una solicitud por aprobar". **Nunca** lleva un nombre, un monto, un RUT ni un motivo (se ve con la pantalla bloqueada). Al tocarlo abre Solicitudes.
+- **Quién lo recibe:** los usuarios activos del gimnasio, que no sean quien pidió, con permiso para resolver ese tipo de solicitud (hoy, administrador y staff). Quien desactiva a un usuario o le cambia el rol deja de recibirlos.
+- **Cómo se activa:** cada persona, en cada aparato, desde **Solicitudes → Avisos en este celular → Activar avisos** (acepta el permiso del navegador). **Cerrar sesión da de baja el aparato**: la baja espera 2 segundos como máximo y sigue, así que no frena la salida; pero si no hay red, el cierre de sesión en sí ya fallaba antes de esta etapa (límite conocido) y ese aparato puede seguir activo en la API hasta que el servicio de push responda que ya no existe. Al abrir la tarjeta, el panel vuelve a confirmar el aparato en la API, así que lo que dice la tarjeta coincide con lo que el servidor sabe.
+- **Si a una persona no le llegó ningún aviso** (no activó ningún aparato, o todos fallaron) recibe un **correo genérico** con un enlace a Solicitudes, pero **solo al anular un pago**: una autorización de ingreso vence a los 10 minutos y un correo llegaría tarde. El correo respeta `CORREO_SOLO_A`.
+- **Un aviso caído nunca impide pedir ni resolver** una solicitud: sale después de responder, y si falla solo se registra el tipo del error (nunca la dirección ni las claves del aparato). Cuando algún aparato falla, la API deja una línea «Avisos con fallas» con los códigos de estado (por ejemplo `estado 403`), para poder diagnosticar claves mal puestas. Si el servicio de push responde que el aparato ya no existe (404 o 410), queda inactivo y no se reintenta.
+- **Servicios de push aceptados:** solo los de los navegadores (Chrome/Android, Safari/Apple, Firefox y Edge/Windows). El servidor hace una petición a la dirección que entrega el navegador, así que cualquier otra se rechaza (defensa contra SSRF).
+- **Los aparatos no se borran** (la aplicación no puede borrar filas): se marcan inactivos en `suscripciones_push`.
+
+Variables de la API (en Render: `corexa-api` → _Environment_; **no** van en `render.yaml`):
+
+| Variable            | Para qué                                                                          |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `PUSH_MODO`         | `real` para enviar de verdad. Sin definir, en producción queda `apagado`          |
+| `VAPID_PUBLIC_KEY`  | Clave pública (la API se la entrega al panel; no hay variable `NEXT_PUBLIC_`)     |
+| `VAPID_PRIVATE_KEY` | **Secreto.** Solo en el entorno de la API: nunca en el repositorio, logs ni chats |
+| `VAPID_CONTACTO`    | `mailto:<correo de DevQuad>` (o `https://…`): a quién contactan los servicios     |
+
+Genera el par con `pnpm --filter @corexa/api push:claves` (no guarda nada: imprime y listo) y pega las tres variables en Render. Al arrancar, la API comprueba que la clave pública y la privada sean un par válido y, si no lo son, **no arranca** (con un mensaje que no muestra las claves). **Si cambias las claves** (o las pierdes y generas otro par), las suscripciones hechas con el par anterior dejan de servir: cada persona abre _Solicitudes_ y toca **Activar avisos** de nuevo (la tarjeta lo ofrece sola, porque detecta que la suscripción es de otras claves, y reemplaza la vieja). Con `PUSH_MODO` apagado el panel dice que los avisos no están disponibles y el correo de respaldo sí sale.
+
+**Límites conocidos:**
+
+- **iPhone exige iOS 16.4 o superior y la app instalada** (Compartir → Agregar a pantalla de inicio, y abrirla desde ahí); desde Safari normal no hay avisos.
+- **No se puede retirar un aviso a distancia** (iPhone obliga a mostrar cada push): quien toca un aviso de una solicitud ya resuelta la ve como resuelta en la bandeja.
+- **El push real no se puede probar en el CI** (necesita el servicio de push del navegador y un teléfono): se cubre con un canal simulado y una prueba manual con el celular del administrador:
+  1. Confirmar la versión de iOS y que abre COREXA desde el ícono.
+  2. Cargar las variables en Render y esperar el reinicio de la API.
+  3. El administrador activa los avisos en Solicitudes.
+  4. Un entrenador (o cuenta de prueba) pide anular un pago de prueba: el aviso debe llegar con el teléfono bloqueado y decir solo "Hay una solicitud por aprobar".
+  5. Cerrar sesión en ese aparato y repetir el paso 4: no debe llegar nada.
 
 ## Plataforma comercial (superadmin)
 

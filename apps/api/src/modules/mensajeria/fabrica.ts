@@ -1,4 +1,6 @@
 import { ErrorConfiguracion, type Config } from '../../config/env.js';
+import { crearCanalPush } from '../avisos/fabrica.js';
+import type { CanalPush } from '../avisos/canal-push.js';
 import type { CanalCorreo, CanalMensajeria } from './canal.js';
 import { CanalFake } from './fake.js';
 import { ResendCorreo } from './resend.js';
@@ -8,6 +10,8 @@ export interface Canales {
   /** null si WhatsApp está apagado. */
   whatsapp: CanalMensajeria | null;
   correo: CanalCorreo;
+  /** Avisos al celular del administrador (Web Push). */
+  push: CanalPush;
   /**
    * Protección de CORREO_SOLO_A. Quien envía debe consultarla antes de usar `correo` y,
    * si la dirección no está permitida, dejar el aviso como omitido.
@@ -43,6 +47,7 @@ export function crearCanales(config: Config): Canales {
   return {
     whatsapp: canalWhatsapp(config),
     correo: canalCorreo(config),
+    push: crearCanalPush(config),
     correoPermitido: (destino) =>
       soloA === undefined || soloA.includes(destino.trim().toLowerCase()),
   };

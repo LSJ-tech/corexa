@@ -15,6 +15,10 @@ import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import type { Config } from '../../config/env.js';
+import type { SegundoPlano } from '../../lib/segundo-plano.js';
+import { avisarSolicitudNueva } from '../avisos/notificar.js';
+import type { Canales } from '../mensajeria/fabrica.js';
 import {
   contarPendientes,
   crearSolicitud,
@@ -42,7 +46,10 @@ function paraLaBandeja(
  * Solicitudes de aprobación (diseño 2026-12-05): el entrenador pide anular un pago o autorizar un
  * ingreso; el administrador o staff aprueba o rechaza. Aprobar ejecuta la acción real.
  */
-export function rutasSolicitudes(prisma: ClienteBD) {
+export function rutasSolicitudes(
+  prisma: ClienteBD,
+  avisos: { canales: Canales; segundoPlano: SegundoPlano; config: Pick<Config, 'APP_URL'> },
+) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
 
@@ -56,8 +63,27 @@ export function rutasSolicitudes(prisma: ClienteBD) {
         const identidad = identidadDe(request);
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
-        const solicitud = await enContexto(prisma, contextoDe(identidad), (tx) =>
+        const contexto = contextoDe(identidad);
+        const solicitud = await enContexto(prisma, contexto, (tx) =>
           crearSolicitud(tx, { gimnasioId, usuarioId, datos: request.body, ahora: new Date() }),
+        );
+        // Después de responder: un aviso caído nunca impide pedir ni demora la respuesta.
+        const log = request.log;
+        avisos.segundoPlano.lanzar(
+          async () => {
+            const resumen = await avisarSolicitudNueva({
+              prisma,
+              canales: avisos.canales,
+              contexto,
+              urlPanel: avisos.config.APP_URL,
+              solicitud: { id: solicitud.id, tipo: solicitud.tipo, solicitanteId: usuarioId },
+            });
+            // Sin esto, un push roto (claves mal puestas, servicio caído) no deja ninguna pista.
+            if (resumen.fallidos > 0) log.warn(resumen, 'Avisos con fallas');
+          },
+          (tipo) => {
+            log.warn({ tipo }, 'No se pudo avisar de la solicitud');
+          },
         );
         return reply.status(201).send({ solicitud });
       },

@@ -1,40 +1,14 @@
 import { MENSAJES_INGRESO } from '@corexa/shared';
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { abrirCobro, entrar, entrarComoAdmin, irAlMenu } from './datos';
+import { expect, test, type Page } from '@playwright/test';
+import { abrirCobro, entrarComoAdmin, irAlMenu } from './datos';
+import { entrenadorConSesion } from './entrenador';
 
 /**
  * Solicitudes de aprobación (diseño 2026-12-05, etapa 1): el entrenador pide y el administrador
  * resuelve desde la bandeja. Corre en escritorio y en celular, siempre con un solo trabajador.
  * El bloqueo del ingreso con deuda se enciende solo en el segundo test y se apaga siempre.
  */
-const CLAVE_ENTRENADOR = 'una-clave-nueva-y-larga-123';
 const ETIQUETA_BLOQUEO = 'No registrar el ingreso de quien tiene deuda o no está inscrito';
-
-/** El administrador crea un entrenador y este entra, ya con su propia contraseña. */
-async function entrenadorConSesion(admin: Page, browser: Browser): Promise<Page> {
-  const correo = `entrenador.solicitudes.${Date.now()}@example.com`;
-  await admin.goto('/usuarios');
-  await admin.getByRole('button', { name: 'Nuevo usuario' }).click();
-  const formulario = admin.getByRole('dialog', { name: 'Nuevo usuario' });
-  await formulario.getByLabel('Nombre').fill('Entrenadora de Solicitudes');
-  await formulario.getByLabel('Correo').fill(correo);
-  await formulario.getByLabel('Rol').selectOption('entrenador');
-  await formulario.getByRole('button', { name: 'Crear usuario' }).click();
-  const respaldo = admin.getByRole('dialog', { name: 'Contraseña temporal' });
-  const temporal = (await respaldo.locator('p.select-all').innerText()).trim();
-  await respaldo.getByRole('button', { name: 'Listo' }).click();
-
-  const contexto = await browser.newContext();
-  const suPagina = await contexto.newPage();
-  await entrar(suPagina, correo, temporal);
-  await expect(suPagina.getByRole('heading', { name: 'Cambia tu contraseña' })).toBeVisible();
-  await suPagina.getByLabel('Contraseña temporal').fill(temporal);
-  await suPagina.getByLabel('Contraseña nueva', { exact: true }).fill(CLAVE_ENTRENADOR);
-  await suPagina.getByLabel('Repite la contraseña nueva').fill(CLAVE_ENTRENADOR);
-  await suPagina.getByRole('button', { name: 'Guardar contraseña' }).click();
-  await expect(suPagina.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
-  return suPagina;
-}
 
 /** Abre una socia de la lista de morosos y deja la página en su ficha. */
 async function abrirMoroso(page: Page, cual: 'primero' | 'ultimo'): Promise<string> {
