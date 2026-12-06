@@ -235,6 +235,8 @@ model Socio {
   id                    String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   gimnasioId            String    @map("gimnasio_id") @db.Uuid
   rut                   String    @db.VarChar(10)
+  /// `rut` es provisorio (lo puso la base al importar sin RUT) y no se muestra en ninguna parte.
+  rutPendiente          Boolean   @default(false) @map("rut_pendiente")
   nombre                String    @db.VarChar(80)
   apellido              String    @db.VarChar(80)
   telefono              String    @db.VarChar(16)
