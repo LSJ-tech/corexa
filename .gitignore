@@ -40,3 +40,6 @@ apps/admin/playwright-report/
 
 # Salida de `cf deploy` del sitio
 apps/sitio/.cloudflare/
+
+# Datos reales de socios de clientes (personales: nunca se suben)
+gimnasio_cosmos/
