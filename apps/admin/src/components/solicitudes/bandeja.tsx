@@ -147,6 +147,11 @@ function FilaSolicitud({
   );
 }
 
+function tituloSinSolicitudes(pestana: string, puedeResolver: boolean): string {
+  if (pestana !== 'pendientes') return 'Todavía no hay solicitudes resueltas';
+  return puedeResolver ? 'No hay solicitudes por aprobar' : 'No tienes solicitudes pendientes';
+}
+
 /**
  * Bandeja de solicitudes. Quien resuelve (administrador y staff) ve las de todo el gimnasio y las
  * aprueba o rechaza; el entrenador ve solo las que pidió y cómo terminaron.
@@ -241,16 +246,12 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
     void cargar(pestana);
   }
 
-  const tituloVacio =
-    pestana === 'pendientes'
-      ? puedeResolver
-        ? 'No hay solicitudes por aprobar'
-        : 'No tienes solicitudes pendientes'
-      : 'Todavía no hay solicitudes resueltas';
+  const tituloVacio = tituloSinSolicitudes(pestana, puedeResolver);
 
   return (
     <>
-      <div className="mb-4 flex gap-2" role="group" aria-label="Qué solicitudes ver">
+      <fieldset className="mb-4 flex min-w-0 gap-2">
+        <legend className="sr-only">Qué solicitudes ver</legend>
         <Boton
           variante={pestana === 'pendientes' ? 'primario' : 'secundario'}
           aria-pressed={pestana === 'pendientes'}
@@ -269,7 +270,7 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
         >
           Resueltas
         </Boton>
-      </div>
+      </fieldset>
 
       {error !== null && lista === null && (
         <ErrorCarga

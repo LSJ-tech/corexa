@@ -40,140 +40,164 @@ const vistaDe = (p: PlanGuardado): VistaPlan => ({
   activo: p.activo,
 });
 
+const esPendiente = (f: FilaDetalle, ahora: Date) =>
+  f.estado === 'pendiente' && f.expiraEn.getTime() > ahora.getTime();
+
+function leerPlanes(tx: ClienteTx, ids: string[]) {
+  if (ids.length === 0) return Promise.resolve([]);
+  return tx.plan.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      nombre: true,
+      precio: true,
+      duracionDias: true,
+      duracionMeses: true,
+      visitasSemana: true,
+      activo: true,
+    },
+  });
+}
+
+function leerMembresias(tx: ClienteTx, socioIds: string[]) {
+  if (socioIds.length === 0) return Promise.resolve([]);
+  return tx.membresia.findMany({
+    where: { socioId: { in: socioIds }, estado: { not: 'terminada' } },
+    select: {
+      id: true,
+      socioId: true,
+      vencimiento: true,
+      congeladaDesde: true,
+      precioEspecial: true,
+      plan: { select: { nombre: true, precio: true } },
+    },
+  });
+}
+
+/** Lo que hay hoy en la base, para comparar con lo pedido. */
+interface Hoy {
+  ahora: Date;
+  planPorId: Map<string, Awaited<ReturnType<typeof leerPlanes>>[number]>;
+  membresiaPorSocio: Map<string, Awaited<ReturnType<typeof leerMembresias>>[number]>;
+}
+
+/** La membresía de hoy, solo si la solicitud espera y sigue siendo la que se pidió. */
+function vigenteDe(hoy: Hoy, f: FilaDetalle, membresiaId: string) {
+  if (!esPendiente(f, hoy.ahora) || f.socioId === null) return null;
+  const m = hoy.membresiaPorSocio.get(f.socioId);
+  return m?.id === membresiaId ? m : null;
+}
+
+function detalleDeCrearPlan(f: FilaDetalle): DetalleSolicitud | null {
+  const datos = leerDatosGuardados('crear_plan', f.datos);
+  if (datos === null) return null;
+  const guardado = planAGuardar(datos.plan, null);
+  return {
+    clase: 'plan',
+    actual: null,
+    propuesto: vistaDe({ ...guardado, visitasSemana: guardado.visitasSemana ?? null }),
+  };
+}
+
+function detalleDeEditarPlan(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
+  const datos = leerDatosGuardados('editar_plan', f.datos);
+  if (datos === null) return null;
+  const plan = hoy.planPorId.get(f.entidadId);
+  const guardado = planAGuardar(datos.plan, plan?.duracionMeses ?? null);
+  const visitas =
+    datos.plan.visitasSemana === undefined ? plan?.visitasSemana : datos.plan.visitasSemana;
+  return {
+    clase: 'plan',
+    actual: plan !== undefined && esPendiente(f, hoy.ahora) ? vistaDe(plan) : null,
+    propuesto: vistaDe({ ...guardado, visitasSemana: visitas ?? null }),
+  };
+}
+
+function detalleDePrecio(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
+  const datos = leerDatosGuardados('precio_especial', f.datos);
+  if (datos === null) return null;
+  const m = vigenteDe(hoy, f, datos.membresiaId);
+  return {
+    clase: 'precio',
+    nuevo: datos.monto,
+    plan: m === null ? null : { nombre: m.plan.nombre, precio: m.plan.precio },
+    actual: m === null ? null : m.precioEspecial,
+  };
+}
+
+function detalleDeCongelar(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
+  const datos = leerDatosGuardados('congelar', f.datos);
+  if (datos === null) return null;
+  const m = vigenteDe(hoy, f, datos.membresiaId);
+  return {
+    clase: 'congelar',
+    desde: datos.desde,
+    vencimiento: m === null ? null : dateAFecha(m.vencimiento),
+  };
+}
+
+function detalleDeReactivar(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
+  const datos = leerDatosGuardados('reactivar', f.datos);
+  if (datos === null) return null;
+  const m = vigenteDe(hoy, f, datos.membresiaId);
+  if (m === null) {
+    return {
+      clase: 'reactivar',
+      congeladaDesde: null,
+      dias: null,
+      vencimientoAntes: null,
+      vencimientoDespues: null,
+    };
+  }
+  const congeladaDesde = m.congeladaDesde === null ? null : dateAFecha(m.congeladaDesde);
+  const r = calcularReactivacion(
+    { vencimiento: dateAFecha(m.vencimiento), congeladaDesde },
+    hoyEnChile(hoy.ahora),
+  );
+  return {
+    clase: 'reactivar',
+    congeladaDesde,
+    dias: r.dias,
+    vencimientoAntes: r.vencimientoAntes,
+    vencimientoDespues: r.vencimientoDespues,
+  };
+}
+
+function detalleDe(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
+  switch (f.tipo) {
+    case 'crear_plan':
+      return detalleDeCrearPlan(f);
+    case 'editar_plan':
+      return detalleDeEditarPlan(hoy, f);
+    case 'precio_especial':
+      return detalleDePrecio(hoy, f);
+    case 'congelar':
+      return detalleDeCongelar(hoy, f);
+    case 'reactivar':
+      return detalleDeReactivar(hoy, f);
+    default:
+      return null;
+  }
+}
+
 export async function detallesDelMomento(
   tx: ClienteTx,
   filas: FilaDetalle[],
   ahora: Date,
 ): Promise<Map<string, DetalleSolicitud | null>> {
-  const esPendiente = (f: FilaDetalle) =>
-    f.estado === 'pendiente' && f.expiraEn.getTime() > ahora.getTime();
   const planIds = filas.filter((f) => f.tipo === 'editar_plan').map((f) => f.entidadId);
+  const conMembresia = filas.filter((f) => esPendiente(f, ahora) && TIPOS_DE_MEMBRESIA.has(f.tipo));
   const socioIds = [
-    ...new Set(
-      filas.flatMap((f) =>
-        esPendiente(f) && TIPOS_DE_MEMBRESIA.has(f.tipo) && f.socioId !== null ? [f.socioId] : [],
-      ),
-    ),
+    ...new Set(conMembresia.flatMap((f) => (f.socioId === null ? [] : [f.socioId]))),
   ];
   const [planes, membresias] = await Promise.all([
-    planIds.length === 0
-      ? []
-      : tx.plan.findMany({
-          where: { id: { in: planIds } },
-          select: {
-            id: true,
-            nombre: true,
-            precio: true,
-            duracionDias: true,
-            duracionMeses: true,
-            visitasSemana: true,
-            activo: true,
-          },
-        }),
-    socioIds.length === 0
-      ? []
-      : tx.membresia.findMany({
-          where: { socioId: { in: socioIds }, estado: { not: 'terminada' } },
-          select: {
-            id: true,
-            socioId: true,
-            vencimiento: true,
-            congeladaDesde: true,
-            precioEspecial: true,
-            plan: { select: { nombre: true, precio: true } },
-          },
-        }),
+    leerPlanes(tx, planIds),
+    leerMembresias(tx, socioIds),
   ]);
-  const planPorId = new Map(planes.map((p) => [p.id, p]));
-  const membresiaPorSocio = new Map(membresias.map((m) => [m.socioId, m]));
-
-  const detalles = new Map<string, DetalleSolicitud | null>();
-  for (const f of filas) {
-    detalles.set(f.id, detalleDe(f));
-  }
-  return detalles;
-
-  function detalleDe(f: FilaDetalle): DetalleSolicitud | null {
-    switch (f.tipo) {
-      case 'crear_plan': {
-        const datos = leerDatosGuardados('crear_plan', f.datos);
-        if (datos === null) return null;
-        const guardado = planAGuardar(datos.plan, null);
-        return {
-          clase: 'plan',
-          actual: null,
-          propuesto: vistaDe({ ...guardado, visitasSemana: guardado.visitasSemana ?? null }),
-        };
-      }
-      case 'editar_plan': {
-        const datos = leerDatosGuardados('editar_plan', f.datos);
-        if (datos === null) return null;
-        const hoy = planPorId.get(f.entidadId);
-        const guardado = planAGuardar(datos.plan, hoy?.duracionMeses ?? null);
-        const visitas =
-          datos.plan.visitasSemana === undefined ? hoy?.visitasSemana : datos.plan.visitasSemana;
-        return {
-          clase: 'plan',
-          actual: hoy !== undefined && esPendiente(f) ? vistaDe(hoy) : null,
-          propuesto: vistaDe({ ...guardado, visitasSemana: visitas ?? null }),
-        };
-      }
-      case 'precio_especial': {
-        const datos = leerDatosGuardados('precio_especial', f.datos);
-        if (datos === null) return null;
-        const m = vigenteDe(f, datos.membresiaId);
-        return {
-          clase: 'precio',
-          nuevo: datos.monto,
-          plan: m === null ? null : { nombre: m.plan.nombre, precio: m.plan.precio },
-          actual: m === null ? null : m.precioEspecial,
-        };
-      }
-      case 'congelar': {
-        const datos = leerDatosGuardados('congelar', f.datos);
-        if (datos === null) return null;
-        const m = vigenteDe(f, datos.membresiaId);
-        return {
-          clase: 'congelar',
-          desde: datos.desde,
-          vencimiento: m === null ? null : dateAFecha(m.vencimiento),
-        };
-      }
-      case 'reactivar': {
-        const datos = leerDatosGuardados('reactivar', f.datos);
-        if (datos === null) return null;
-        const m = vigenteDe(f, datos.membresiaId);
-        if (m === null) {
-          return {
-            clase: 'reactivar',
-            congeladaDesde: null,
-            dias: null,
-            vencimientoAntes: null,
-            vencimientoDespues: null,
-          };
-        }
-        const congeladaDesde = m.congeladaDesde === null ? null : dateAFecha(m.congeladaDesde);
-        const r = calcularReactivacion(
-          { vencimiento: dateAFecha(m.vencimiento), congeladaDesde },
-          hoyEnChile(ahora),
-        );
-        return {
-          clase: 'reactivar',
-          congeladaDesde,
-          dias: r.dias,
-          vencimientoAntes: r.vencimientoAntes,
-          vencimientoDespues: r.vencimientoDespues,
-        };
-      }
-      default:
-        return null;
-    }
-  }
-
-  /** La membresía de hoy, solo si la solicitud espera y sigue siendo la que se pidió. */
-  function vigenteDe(f: FilaDetalle, membresiaId: string) {
-    if (!esPendiente(f) || f.socioId === null) return null;
-    const m = membresiaPorSocio.get(f.socioId);
-    return m?.id === membresiaId ? m : null;
-  }
+  const hoy: Hoy = {
+    ahora,
+    planPorId: new Map(planes.map((p) => [p.id, p])),
+    membresiaPorSocio: new Map(membresias.map((m) => [m.socioId, m])),
+  };
+  return new Map(filas.map((f) => [f.id, detalleDe(hoy, f)]));
 }

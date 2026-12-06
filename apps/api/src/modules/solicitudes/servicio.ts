@@ -107,7 +107,8 @@ export async function armarSolicitudes(
   });
 }
 
-const esDeLaEtapa3 = (tipo: TipoSolicitud) => TIPOS_SOLICITUD_ETAPA_3.some((t) => t === tipo);
+const esDeLaEtapa3 = (tipo: TipoSolicitud) =>
+  (TIPOS_SOLICITUD_ETAPA_3 as readonly TipoSolicitud[]).includes(tipo);
 
 export async function crearSolicitud(
   tx: ClienteTx,
@@ -251,6 +252,53 @@ function accionDe(fila: FilaConPersonas): AccionPedida {
   };
 }
 
+/** Solo se resuelve una solicitud pendiente, vigente, ajena y de un tipo que el rol puede aprobar. */
+function exigirResoluble(
+  fila: FilaConPersonas,
+  p: { usuarioId: string; rol: Rol; ahora: Date },
+): void {
+  if (fila.estado !== 'pendiente') {
+    if (fila.estado === 'vencida') throw conflicto('Esta solicitud venció.');
+    const quien = fila.resueltaPor === null ? '' : ` ${fila.resueltaPor.nombre}`;
+    throw conflicto(`Ya la resolvió${quien}.`);
+  }
+  if (fila.expiraEn.getTime() <= p.ahora.getTime()) throw conflicto('Esta solicitud venció.');
+  if (fila.solicitanteId === p.usuarioId) {
+    throw prohibido('No puedes resolver tu propia solicitud.');
+  }
+  if (!tienePermiso(p.rol, PERMISO_DE_SOLICITUD[fila.tipo as TipoSolicitud])) throw prohibido();
+}
+
+/** Ejecuta la acción pedida; si ya no corresponde, se deshace y la solicitud queda "no aplicable". */
+async function aprobar(
+  tx: ClienteTx,
+  fila: FilaConPersonas,
+  p: { gimnasioId: string; usuarioId: string; rol: Rol; ahora: Date },
+  auditar: (accion: AccionAuditoria, extra?: object) => Promise<unknown>,
+): Promise<void> {
+  const marca = { resueltaPorId: p.usuarioId, resueltaEn: p.ahora };
+  await tx.$executeRaw`SAVEPOINT aprobar_solicitud`;
+  try {
+    await ejecutarAccion(tx, accionDe(fila), p);
+    await tx.$executeRaw`RELEASE SAVEPOINT aprobar_solicitud`;
+    await tx.solicitudAprobacion.update({
+      where: { id: fila.id },
+      data: { ...marca, estado: 'aprobada' },
+    });
+    await auditar(ACCIONES_AUDITORIA.SOLICITUD_APROBAR);
+  } catch (error) {
+    if (!esMotivoParaCerrar(error)) throw error;
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT aprobar_solicitud`;
+    await tx.solicitudAprobacion.update({
+      where: { id: fila.id },
+      data: { ...marca, estado: 'no_aplicable', resultado: mensajeDeCierre(error) },
+    });
+    await auditar(ACCIONES_AUDITORIA.SOLICITUD_NO_APLICABLE, {
+      resultado: mensajeDeCierre(error),
+    });
+  }
+}
+
 /**
  * Aprueba o rechaza. La fila se bloquea primero: de dos aprobadores simultáneos, el segundo ve la
  * solicitud ya resuelta. Al aprobar, la acción corre dentro de un SAVEPOINT; si ya no corresponde
@@ -274,17 +322,8 @@ export async function resolverSolicitud(
   const fila = await leerFila(tx, p.id);
   if (fila === null) throw noEncontrado('No encontramos esa solicitud.');
 
-  if (fila.estado !== 'pendiente') {
-    if (fila.estado === 'vencida') throw conflicto('Esta solicitud venció.');
-    const quien = fila.resueltaPor === null ? '' : ` ${fila.resueltaPor.nombre}`;
-    throw conflicto(`Ya la resolvió${quien}.`);
-  }
-  if (fila.expiraEn.getTime() <= p.ahora.getTime()) throw conflicto('Esta solicitud venció.');
-  if (fila.solicitanteId === p.usuarioId) {
-    throw prohibido('No puedes resolver tu propia solicitud.');
-  }
+  exigirResoluble(fila, p);
   const tipo = fila.tipo as Solicitud['tipo'];
-  if (!tienePermiso(p.rol, PERMISO_DE_SOLICITUD[tipo])) throw prohibido();
 
   const marca = { resueltaPorId: p.usuarioId, resueltaEn: p.ahora };
   const datosAuditoria = {
@@ -310,26 +349,7 @@ export async function resolverSolicitud(
     // El motivo del rechazo es texto libre: se guarda en la solicitud, no en la auditoría.
     await auditar(ACCIONES_AUDITORIA.SOLICITUD_RECHAZAR);
   } else {
-    await tx.$executeRaw`SAVEPOINT aprobar_solicitud`;
-    try {
-      await ejecutarAccion(tx, accionDe(fila), p);
-      await tx.$executeRaw`RELEASE SAVEPOINT aprobar_solicitud`;
-      await tx.solicitudAprobacion.update({
-        where: { id: fila.id },
-        data: { ...marca, estado: 'aprobada' },
-      });
-      await auditar(ACCIONES_AUDITORIA.SOLICITUD_APROBAR);
-    } catch (error) {
-      if (!esMotivoParaCerrar(error)) throw error;
-      await tx.$executeRaw`ROLLBACK TO SAVEPOINT aprobar_solicitud`;
-      await tx.solicitudAprobacion.update({
-        where: { id: fila.id },
-        data: { ...marca, estado: 'no_aplicable', resultado: mensajeDeCierre(error) },
-      });
-      await auditar(ACCIONES_AUDITORIA.SOLICITUD_NO_APLICABLE, {
-        resultado: mensajeDeCierre(error),
-      });
-    }
+    await aprobar(tx, fila, p, auditar);
   }
 
   const resuelta = await leerFila(tx, fila.id);

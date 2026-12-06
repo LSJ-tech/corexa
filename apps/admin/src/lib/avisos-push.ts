@@ -40,7 +40,7 @@ function aBytes(base64url: string): Uint8Array<ArrayBuffer> {
   const base64 = (base64url + relleno).replaceAll('-', '+').replaceAll('_', '/');
   const texto = atob(base64);
   const bytes = new Uint8Array(new ArrayBuffer(texto.length));
-  for (let i = 0; i < texto.length; i += 1) bytes[i] = texto.charCodeAt(i);
+  for (let i = 0; i < texto.length; i += 1) bytes[i] = texto.codePointAt(i) ?? 0;
   return bytes;
 }
 

@@ -37,7 +37,7 @@ describe('lo que dicen el aviso y el correo', () => {
   });
 
   it('la función no recibe datos de socios: solo la dirección del panel', () => {
-    expect(armarCorreoDeAviso.length).toBe(1);
+    expect(armarCorreoDeAviso).toHaveLength(1);
   });
 });
 

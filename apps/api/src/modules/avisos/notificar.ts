@@ -8,6 +8,7 @@ import {
   type TipoSolicitud,
 } from '@corexa/shared';
 import { enContexto, type ClienteBD, type ContextoBD } from '../../lib/db/index.js';
+import { enSerie } from '../../lib/serie.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import type { OpcionesPush } from './canal-push.js';
 import { armarCorreoDeAviso } from './texto-correo.js';
@@ -98,50 +99,67 @@ function desactivarAparatos(pedido: Pedido, ids: string[]): Promise<void> {
   });
 }
 
+/** Un push a cada aparato. Devuelve cuántos aceptó el servicio y anota las fallas. */
+async function enviarPush(
+  pedido: Pedido,
+  aparatos: Destinatario['aparatos'],
+  resumen: ResumenDeAvisos,
+  caducadas: string[],
+): Promise<number> {
+  const opciones = opcionesDe(pedido.solicitud.tipo);
+  let aceptados = 0;
+  await enSerie(aparatos, async (aparato) => {
+    const resultado = await pedido.canales.push
+      .enviar(aparato, AVISO_SOLICITUD, opciones)
+      // Una excepción del canal es una falla más: no se registra nada que lleve el aparato.
+      .catch(() => ({ ok: false as const, caducada: false, error: 'falla del canal' }));
+    if (resultado.ok) {
+      aceptados += 1;
+      resumen.push += 1;
+    } else {
+      resumen.fallidos += 1;
+      resumen.codigos.push(resultado.error);
+      if (resultado.caducada) caducadas.push(aparato.id);
+    }
+    return true;
+  });
+  return aceptados;
+}
+
+/** El correo de respaldo a una persona. Devuelve si salió. */
+async function enviarRespaldo(pedido: Pedido, destinatario: Destinatario): Promise<boolean> {
+  const { canales, solicitud, urlPanel } = pedido;
+  if (!canales.correoPermitido(destinatario.email)) return false;
+  const enviado = await canales.correo
+    .enviarCorreo({
+      destino: destinatario.email,
+      ...armarCorreoDeAviso(urlPanel),
+      claveIdempotencia: `solicitud-${solicitud.id}-${destinatario.id}`,
+    })
+    .catch(() => ({ ok: false as const }));
+  return enviado.ok;
+}
+
 /**
  * Un push por aparato activo de quien resuelve, y un correo a quien no recibió ninguno (porque no
  * tiene aparatos o porque todos fallaron; no para un ingreso). Con los avisos del celular apagados
  * nadie tiene un aparato que sirva: el correo sale a todos. Un aparato que el servicio de push da por inexistente queda inactivo.
  */
 export async function avisarSolicitudNueva(pedido: Pedido): Promise<ResumenDeAvisos> {
-  const { canales, solicitud, urlPanel } = pedido;
+  const { canales, solicitud } = pedido;
   const resumen: ResumenDeAvisos = { push: 0, fallidos: 0, correos: 0, caducadas: 0, codigos: [] };
   const destinatarios = await leerDestinatarios(pedido);
   const pushEncendido = canales.push.modo !== 'apagado';
-  const opciones = opcionesDe(solicitud.tipo);
   const caducadas: string[] = [];
 
-  for (const destinatario of destinatarios) {
+  await enSerie(destinatarios, async (destinatario) => {
     const aparatos = pushEncendido ? destinatario.aparatos : [];
-    let aceptados = 0;
-    for (const aparato of aparatos) {
-      const resultado = await canales.push
-        .enviar(aparato, AVISO_SOLICITUD, opciones)
-        // Una excepción del canal es una falla más: no se registra nada que lleve el aparato.
-        .catch(() => ({ ok: false as const, caducada: false, error: 'falla del canal' }));
-      if (resultado.ok) {
-        aceptados += 1;
-        resumen.push += 1;
-        continue;
-      }
-      resumen.fallidos += 1;
-      resumen.codigos.push(resultado.error);
-      if (resultado.caducada) caducadas.push(aparato.id);
-    }
-
+    const aceptados = await enviarPush(pedido, aparatos, resumen, caducadas);
     // El respaldo es para quien no se enteró por el celular: sin aparatos, o con todos caídos.
-    if (aceptados > 0 || !tieneCorreoDeRespaldo(solicitud.tipo)) continue;
-    if (!canales.correoPermitido(destinatario.email)) continue;
-    const correo = armarCorreoDeAviso(urlPanel);
-    const enviado = await canales.correo
-      .enviarCorreo({
-        destino: destinatario.email,
-        ...correo,
-        claveIdempotencia: `solicitud-${solicitud.id}-${destinatario.id}`,
-      })
-      .catch(() => ({ ok: false as const }));
-    if (enviado.ok) resumen.correos += 1;
-  }
+    const falta = aceptados === 0 && tieneCorreoDeRespaldo(solicitud.tipo);
+    if (falta && (await enviarRespaldo(pedido, destinatario))) resumen.correos += 1;
+    return true;
+  });
 
   await desactivarAparatos(pedido, caducadas);
   resumen.caducadas = caducadas.length;

@@ -60,6 +60,11 @@ function opcionesDeMeses(adeudados: number): number[] {
   return Array.from({ length: Math.max(1, adeudados) }, (_, i) => i + 1);
 }
 
+function etiquetaDeMeses(meses: number, adeudados: number): string {
+  if (meses === adeudados) return `${meses} meses (todo lo atrasado)`;
+  return `${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+}
+
 /** En un plan por meses la API solo registra si coincide con la fecha mostrada. */
 function fechaMostrada(plan: Plan, nuevo: FechaISO | null) {
   return plan.duracionMeses && nuevo !== null ? { vencimientoEsperado: nuevo } : {};
@@ -301,9 +306,7 @@ function FormularioPago({
           >
             {opcionesDeMeses(deuda.periodos).map((meses) => (
               <option key={meses} value={meses}>
-                {meses === deuda.periodos
-                  ? `${meses} meses (todo lo atrasado)`
-                  : `${meses} ${meses === 1 ? 'mes' : 'meses'}`}
+                {etiquetaDeMeses(meses, deuda.periodos)}
               </option>
             ))}
           </Selector>

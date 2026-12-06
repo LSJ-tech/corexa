@@ -78,17 +78,30 @@ function resumenDePlan(s: Solicitud, d: DetalleDe<'plan'> | null): Resumen {
   };
 }
 
+function tituloDePrecio(d: DetalleDe<'precio'> | null, nombre: string): string {
+  if (d === null) return `Precio especial para ${nombre}`;
+  if (d.nuevo === null) return `Quitar el precio especial de ${nombre}`;
+  return `Precio especial de ${formatearPesos(d.nuevo)} para ${nombre}`;
+}
+
 function resumenDePrecio(s: Solicitud, d: DetalleDe<'precio'> | null): Resumen {
-  const nombre = nombreDelSocio(s);
-  const nuevo = d?.nuevo ?? null;
-  const titulo =
-    d !== null && nuevo === null
-      ? `Quitar el precio especial de ${nombre}`
-      : `Precio especial${nuevo === null ? '' : ` de ${formatearPesos(nuevo)}`} para ${nombre}`;
+  const titulo = tituloDePrecio(d, nombreDelSocio(s));
   if (d === null || d.plan === null) return { titulo, detalle: null };
   return {
     titulo,
     detalle: `Plan ${d.plan.nombre}: ${formatearPesos(d.plan.precio)}. Hoy paga ${formatearPesos(d.actual ?? d.plan.precio)}.`,
+  };
+}
+
+function resumenDeCongelar(s: Solicitud, d: DetalleDe<'congelar'> | null): Resumen {
+  const titulo = `Congelar la membresía de ${nombreDelSocio(s)}`;
+  if (d === null) return { titulo, detalle: null };
+  return {
+    titulo: `${titulo} desde el ${fecha(d.desde)}`,
+    detalle:
+      d.vencimiento === null
+        ? null
+        : `Vence el ${fecha(d.vencimiento)}; al reactivar se corre por los días congelados.`,
   };
 }
 
@@ -125,17 +138,8 @@ export function resumenDeSolicitud(s: Solicitud): Resumen {
       return resumenDePlan(s, detalle?.clase === 'plan' ? detalle : null);
     case 'precio_especial':
       return resumenDePrecio(s, detalle?.clase === 'precio' ? detalle : null);
-    case 'congelar': {
-      const d = detalle?.clase === 'congelar' ? detalle : null;
-      const titulo = `Congelar la membresía de ${nombreDelSocio(s)}${d === null ? '' : ` desde el ${fecha(d.desde)}`}`;
-      return {
-        titulo,
-        detalle:
-          d === null || d.vencimiento === null
-            ? null
-            : `Vence el ${fecha(d.vencimiento)}; al reactivar se corre por los días congelados.`,
-      };
-    }
+    case 'congelar':
+      return resumenDeCongelar(s, detalle?.clase === 'congelar' ? detalle : null);
     case 'reactivar':
       return resumenDeReactivar(s, detalle?.clase === 'reactivar' ? detalle : null);
     case 'anular_pago':
