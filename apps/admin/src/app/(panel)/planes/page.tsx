@@ -19,9 +19,9 @@ import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { AlertaFormulario, ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
-import { pedir, resultadoIncierto } from '@/lib/api';
+import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
-import { AVISO_PEDIDO, MENSAJE_PEDIDO_INCIERTO, pedirAprobacion } from '@/lib/pedir-aprobacion';
+import { AVISO_PEDIDO, erroresDePedido, pedirAprobacion } from '@/lib/pedir-aprobacion';
 import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
 
@@ -109,9 +109,10 @@ function FormularioPlan({
       avisar(plan === null ? 'Plan creado.' : 'Plan actualizado.');
       alTerminar(true);
     } catch (error_) {
-      const { campos, general: mensaje } = erroresDeApi(error_);
+      const { campos, general: mensaje } =
+        modo === 'pedir' ? erroresDePedido(error_) : erroresDeApi(error_);
       setErrores(modo === 'pedir' ? camposDelPlan(campos) : campos);
-      setGeneral(modo === 'pedir' && resultadoIncierto(error_) ? MENSAJE_PEDIDO_INCIERTO : mensaje);
+      setGeneral(mensaje);
       setGuardando(false);
     }
   }

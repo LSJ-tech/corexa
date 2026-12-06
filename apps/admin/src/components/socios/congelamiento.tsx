@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  esquemaAutorizacionIngreso,
   esquemaCongelar,
   esquemaSocioDetalle,
   formatearFecha,
@@ -18,6 +19,7 @@ import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { AVISO_PEDIDO, erroresDePedido, pedirAprobacion } from '@/lib/pedir-aprobacion';
 import { useSesion } from '@/lib/sesion';
 
 const respuesta = z.object({ socio: esquemaSocioDetalle });
@@ -29,12 +31,17 @@ interface Props {
   alCambiar: (socio: SocioDetalle) => void;
 }
 
+/** "guardar": lo hace quien gestiona planes; "pedir": el entrenador pide la aprobación. */
+type Modo = 'guardar' | 'pedir';
+
 function FormularioCongelar({
   socioId,
   membresia,
+  modo,
   alCambiar,
   alCerrar,
-}: Readonly<Props & { alCerrar: () => void }>) {
+}: Readonly<Props & { modo: Modo; alCerrar: () => void }>) {
+  const { avisar } = useAvisos();
   const [desde, setDesde] = useState<string>(hoyEnChile());
   const [motivo, setMotivo] = useState('');
   const [errores, setErrores] = useState<ErroresCampos>({});
@@ -51,6 +58,12 @@ function FormularioCongelar({
     setErrores({});
     setGuardando(true);
     try {
+      if (modo === 'pedir') {
+        await pedirAprobacion({ tipo: 'congelar', socioId, ...resultado.datos });
+        avisar(AVISO_PEDIDO);
+        alCerrar();
+        return;
+      }
       const { socio } = await pedir(`/v1/socios/${socioId}/congelar`, {
         metodo: 'POST',
         cuerpo: resultado.datos,
@@ -59,7 +72,8 @@ function FormularioCongelar({
       alCambiar(socio);
       alCerrar();
     } catch (error_) {
-      const { campos, general: mensaje } = erroresDeApi(error_);
+      const { campos, general: mensaje } =
+        modo === 'pedir' ? erroresDePedido(error_) : erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
       setGuardando(false);
@@ -97,20 +111,86 @@ function FormularioCongelar({
           Cancelar
         </Boton>
         <Boton type="submit" cargando={guardando}>
-          Congelar
+          {modo === 'pedir' ? 'Pedir aprobación' : 'Congelar'}
         </Boton>
       </div>
     </form>
   );
 }
 
-/** Congelar o reactivar la membresía desde la ficha. Solo el administrador. */
+function textoDelBoton(pide: boolean, congelada: boolean): string {
+  if (pide) return congelada ? 'Pedir reactivar' : 'Pedir congelar';
+  return congelada ? 'Reactivar membresía' : 'Congelar membresía';
+}
+
+/** El entrenador pide reactivar: el administrador ve el motivo y decide. */
+function FormularioPedirReactivar({
+  socioId,
+  alCerrar,
+}: Readonly<{ socioId: string; alCerrar: () => void }>) {
+  const { avisar } = useAvisos();
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [general, setGeneral] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const resultado = validar(esquemaAutorizacionIngreso.shape.motivo, motivo);
+    if (!resultado.ok) {
+      setError(resultado.errores[''] ?? 'Cuéntale al administrador por qué.');
+      return;
+    }
+    setError(null);
+    setEnviando(true);
+    try {
+      await pedirAprobacion({ tipo: 'reactivar', socioId, motivo: resultado.datos });
+      avisar(AVISO_PEDIDO);
+      alCerrar();
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDePedido(error_);
+      setError(campos.motivo ?? null);
+      setGeneral(mensaje);
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4" noValidate>
+      <AlertaFormulario mensaje={general} />
+      <p className="text-sm text-text-strong">
+        Si se aprueba, el vencimiento se correrá los días que estuvo congelada, contados hasta el
+        día en que se apruebe.
+      </p>
+      <Entrada
+        etiqueta="Motivo"
+        maxLength={300}
+        value={motivo}
+        error={error ?? undefined}
+        onChange={(e) => {
+          setMotivo(e.target.value);
+        }}
+      />
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Boton variante="secundario" disabled={enviando} onClick={alCerrar}>
+          Cancelar
+        </Boton>
+        <Boton type="submit" cargando={enviando}>
+          Pedir aprobación
+        </Boton>
+      </div>
+    </form>
+  );
+}
+
+/** Congelar o reactivar la membresía desde la ficha. El administrador lo hace; el entrenador lo pide. */
 export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>) {
   const { usuario } = useSesion();
   const { avisar } = useAvisos();
   const [abierto, setAbierto] = useState(false);
   const [reactivando, setReactivando] = useState(false);
   const puede = usuario !== null && tienePermiso(usuario.rol, 'planes.gestionar');
+  const puedePedir = usuario !== null && !puede && tienePermiso(usuario.rol, 'solicitudes.crear');
   const congelada = membresia.estado === 'congelada';
   const vigente = membresia.vencimiento >= hoyEnChile();
 
@@ -142,7 +222,7 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
           {membresia.congelamiento.motivo}
         </p>
       )}
-      {puede && (congelada || vigente) && (
+      {(puede || puedePedir) && (congelada || vigente) && (
         <div>
           <Boton
             variante="secundario"
@@ -151,13 +231,13 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
               else setAbierto(true);
             }}
           >
-            {congelada ? 'Reactivar membresía' : 'Congelar membresía'}
+            {textoDelBoton(puedePedir, congelada)}
           </Boton>
         </div>
       )}
       <Dialogo
         abierto={abierto}
-        titulo="Congelar membresía"
+        titulo={puedePedir ? 'Pedir congelar la membresía' : 'Congelar membresía'}
         alCerrar={() => {
           setAbierto(false);
         }}
@@ -166,6 +246,7 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
           <FormularioCongelar
             socioId={socioId}
             membresia={membresia}
+            modo={puedePedir ? 'pedir' : 'guardar'}
             alCambiar={(socio) => {
               alCambiar(socio);
               avisar('Membresía congelada.');
@@ -178,25 +259,38 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
       </Dialogo>
       <Dialogo
         abierto={reactivando}
-        titulo="¿Reactivar la membresía?"
+        titulo={puedePedir ? '¿Pedir reactivar la membresía?' : '¿Reactivar la membresía?'}
         alCerrar={() => {
           setReactivando(false);
         }}
       >
-        <p className="mb-6 text-text-strong">
-          El vencimiento se correrá los días que estuvo congelada, contados hasta hoy.
-        </p>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Boton
-            variante="secundario"
-            onClick={() => {
-              setReactivando(false);
-            }}
-          >
-            Cancelar
-          </Boton>
-          <Boton onClick={() => void reactivar()}>Sí, reactivar</Boton>
-        </div>
+        {puedePedir ? (
+          reactivando && (
+            <FormularioPedirReactivar
+              socioId={socioId}
+              alCerrar={() => {
+                setReactivando(false);
+              }}
+            />
+          )
+        ) : (
+          <>
+            <p className="mb-6 text-text-strong">
+              El vencimiento se correrá los días que estuvo congelada, contados hasta hoy.
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Boton
+                variante="secundario"
+                onClick={() => {
+                  setReactivando(false);
+                }}
+              >
+                Cancelar
+              </Boton>
+              <Boton onClick={() => void reactivar()}>Sí, reactivar</Boton>
+            </div>
+          </>
+        )}
       </Dialogo>
     </div>
   );
