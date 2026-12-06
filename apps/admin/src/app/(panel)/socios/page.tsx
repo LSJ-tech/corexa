@@ -18,6 +18,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { z } from 'zod';
 import { BotonExportar } from '@/components/socios/boton-exportar';
+import { CompletarRut } from '@/components/socios/completar-rut';
 import { FiltroEstado } from '@/components/socios/filtro-estado';
 import { Avatar } from '@/components/ui/avatar';
 import { Boton, clasesBoton } from '@/components/ui/boton';
@@ -73,11 +74,29 @@ function EstadoSocio({ socio }: Readonly<{ socio: SocioResumen }>) {
   );
 }
 
+/** El RUT de la fila o, si falta, la marca y el botón para completarlo. */
+function RutSocio({
+  socio,
+  idNombre,
+  alCompletar,
+}: Readonly<{ socio: SocioResumen; idNombre: string; alCompletar: () => void }>) {
+  if (socio.rut !== null) {
+    return <span className="cifras text-sm text-text-muted">{formatearRut(socio.rut)}</span>;
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="text-sm font-semibold text-estado-vencido">RUT pendiente</span>
+      <CompletarRut socio={socio} alCompletar={alCompletar} descritoPor={idNombre} />
+    </span>
+  );
+}
+
 /** Toda la fila abre la ficha; "Cobrar" lleva directo al cobro. */
 function FilaSocio({
   socio,
   puedeCobrar,
-}: Readonly<{ socio: SocioResumen; puedeCobrar: boolean }>) {
+  alCompletar,
+}: Readonly<{ socio: SocioResumen; puedeCobrar: boolean; alCompletar: () => void }>) {
   const idNombre = `socio-${socio.id}`;
   const cobrable = puedeCobrar && socio.activo && socio.estadoMembresia === 'activa';
   return (
@@ -95,7 +114,7 @@ function FilaSocio({
           >
             {socio.nombre} {socio.apellido}
           </Link>
-          <span className="cifras text-sm text-text-muted">{formatearRut(socio.rut)}</span>
+          <RutSocio socio={socio} idNombre={idNombre} alCompletar={alCompletar} />
         </span>
       </span>
       <span className="cifras col-span-2 text-sm text-text-strong sm:col-span-1">
@@ -141,6 +160,7 @@ function ListaSocios() {
   const estado = parametros.get('estado') ?? '';
   const activo = parametros.get('activo') ?? 'si';
   const planId = parametros.get('planId') ?? '';
+  const sinRut = parametros.get('rutPendiente') === 'si';
   const pagina = Number(parametros.get('pagina') ?? '1');
   // Puede venir del buscador del encabezado.
   const [busqueda, setBusqueda] = useState(() => busquedaInicial(parametros.get('q')));
@@ -175,6 +195,7 @@ function ListaSocios() {
   if (q !== '') filtros.set('q', q);
   if (estado !== '') filtros.set('estado', estado);
   if (planId !== '') filtros.set('planId', planId);
+  if (sinRut) filtros.set('rutPendiente', 'si');
   filtros.set('activo', activo);
   if (pagina > 1) filtros.set('pagina', String(pagina));
   const consulta = filtros.toString();
@@ -192,6 +213,7 @@ function ListaSocios() {
     router.replace(`/socios?${nuevos.toString()}`);
   }
 
+  const sinFiltros = q === '' && estado === '' && !sinRut;
   const totalPaginas = datos === null ? 1 : Math.max(1, Math.ceil(datos.total / datos.porPagina));
   // Las cantidades del filtro son de los socios activos; si fallan, se filtra sin ellas.
   const conteos = useConsulta(
@@ -227,7 +249,7 @@ function ListaSocios() {
         }}
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_14rem_10rem]">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_14rem_10rem_10rem]">
         <Entrada
           etiqueta="Buscar"
           type="search"
@@ -262,18 +284,24 @@ function ListaSocios() {
           <option value="no">Inactivos</option>
           <option value="todos">Todos</option>
         </Selector>
+        <Selector
+          etiqueta="RUT"
+          value={sinRut ? 'si' : ''}
+          onChange={(e) => {
+            cambiarFiltro('rutPendiente', e.target.value);
+          }}
+        >
+          <option value="">Todos</option>
+          <option value="si">Sin RUT</option>
+        </Selector>
       </div>
 
       {cargando && <Esqueleto filas={6} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
       {datos !== null && !cargando && datos.socios.length === 0 && (
         <EstadoVacio
-          titulo={
-            q === '' && estado === ''
-              ? 'Aún no hay socios'
-              : 'No encontramos socios con esos filtros'
-          }
-          {...(q === '' && estado === ''
+          titulo={sinFiltros ? 'Aún no hay socios' : 'No encontramos socios con esos filtros'}
+          {...(sinFiltros
             ? { descripcion: 'Registra el primero para empezar a controlar sus vencimientos.' }
             : {})}
         />
@@ -282,6 +310,7 @@ function ListaSocios() {
         <>
           <p className="mb-2 text-sm text-text-strong">
             {datos.total} {datos.total === 1 ? 'socio' : 'socios'}
+            {sinRut && ' sin RUT'}
           </p>
           <div className="overflow-hidden rounded-tarjeta border border-borde bg-white">
             <div
@@ -297,7 +326,12 @@ function ListaSocios() {
             </div>
             <ul className="divide-y divide-borde">
               {datos.socios.map((socio) => (
-                <FilaSocio key={socio.id} socio={socio} puedeCobrar={puedeCobrar} />
+                <FilaSocio
+                  key={socio.id}
+                  socio={socio}
+                  puedeCobrar={puedeCobrar}
+                  alCompletar={recargar}
+                />
               ))}
             </ul>
           </div>

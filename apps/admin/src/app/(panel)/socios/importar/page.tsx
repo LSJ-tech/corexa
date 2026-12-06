@@ -47,15 +47,21 @@ function textoResumen({ resumen, errorArchivo }: VistaPreviaImportacion): string
 /** Cuántos quedarán activos e inactivos, antes de confirmar. */
 function notaDeValidas(validas: FilaRevisada[]): string {
   const inactivos = validas.filter((f) => f.datos?.activo === false).length;
-  const reparto = `${validas.length - inactivos} activos y ${inactivos} inactivos.`;
-  return validas.length > MAX_VALIDAS_VISIBLES
-    ? `${reparto} Mostrando las primeras ${MAX_VALIDAS_VISIBLES} de ${validas.length}.`
-    : reparto;
+  const notas = [`${validas.length - inactivos} activos y ${inactivos} inactivos.`];
+  const sinRut = validas.filter((f) => f.datos?.rut === null).length;
+  if (sinRut > 0) {
+    notas.push(`${cantidad(sinRut, 'quedará', 'quedarán')} con RUT pendiente.`);
+  }
+  if (validas.length > MAX_VALIDAS_VISIBLES) {
+    notas.push(`Mostrando las primeras ${MAX_VALIDAS_VISIBLES} de ${validas.length}.`);
+  }
+  return notas.join(' ');
 }
 
 function datosDeFila({ datos }: FilaRevisada): string {
   if (datos === null) return '';
-  return `${datos.nombre} ${datos.apellido} · ${formatearRut(datos.rut)}`;
+  const rut = datos.rut === null ? 'RUT pendiente' : formatearRut(datos.rut);
+  return `${datos.nombre} ${datos.apellido} · ${rut}`;
 }
 
 function Grupo({
@@ -290,8 +296,9 @@ function ImportarSocios() {
           <Tarjeta className="flex flex-col items-start gap-3">
             <h2 className="font-bold">1. Completa la plantilla</h2>
             <p className="text-sm text-text-strong">
-              Usa las columnas de la plantilla, sin cambiarlas. Si dejas vacío “Acepta WhatsApp” o
-              “Acepta correo”, cuenta como “No”. No se registran pagos.
+              Usa las columnas de la plantilla, sin cambiarlas. El RUT es opcional: los socios sin
+              RUT quedan con “RUT pendiente” y lo completas después en Socios. Si dejas vacío
+              “Acepta WhatsApp” o “Acepta correo”, cuenta como “No”. No se registran pagos.
             </p>
             <Boton
               variante="secundario"

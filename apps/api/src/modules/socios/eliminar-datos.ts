@@ -1,7 +1,9 @@
 import {
   ACCIONES_AUDITORIA,
   CODIGOS_ERROR,
+  normalizarNombre,
   normalizarRut,
+  type DatosEliminarSocio,
   type ResultadoEliminarDatos,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
@@ -9,27 +11,42 @@ import { ErrorApp, noEncontrado } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 
 const MENSAJE_RUT = 'El RUT no coincide con el del socio.';
+const MENSAJE_NOMBRE = 'El nombre no coincide con el del socio.';
+
+const noCoincide = (campo: keyof DatosEliminarSocio, mensaje: string) =>
+  new ErrorApp(400, CODIGOS_ERROR.VALIDACION, mensaje, [{ campo, mensaje }]);
+
+/** Quien elimina escribe el RUT del socio o, si lo tiene pendiente, su nombre y apellido. */
+function exigirConfirmacion(
+  socio: { rut: string; rutPendiente: boolean; nombre: string; apellido: string },
+  { rut, nombreCompleto }: DatosEliminarSocio,
+): void {
+  if (socio.rutPendiente) {
+    const esperado = normalizarNombre(`${socio.nombre} ${socio.apellido}`);
+    if (normalizarNombre(nombreCompleto ?? '') !== esperado) {
+      throw noCoincide('nombreCompleto', MENSAJE_NOMBRE);
+    }
+  } else if (rut === undefined || normalizarRut(socio.rut) !== normalizarRut(rut)) {
+    throw noCoincide('rut', MENSAJE_RUT);
+  }
+}
 
 /**
  * Elimina los datos personales de un socio (Ley 21.719). Con historial de pagos o ingresos el
  * socio queda anonimizado; sin historial se borra. En los dos casos los datos reales pasan a la
- * papelera por 7 días (ver la migración `eliminar_datos_socio`). La confirmación es el RUT del
- * socio, escrito por quien lo elimina.
+ * papelera por 7 días (ver la migración `eliminar_datos_socio`). La confirmación la escribe quien
+ * lo elimina (ver `exigirConfirmacion`).
  */
 export async function eliminarDatosDeSocio(
   tx: ClienteTx,
-  p: { socioId: string; rutConfirmado: string; gimnasioId: string; usuarioId: string },
+  p: { socioId: string; confirmacion: DatosEliminarSocio; gimnasioId: string; usuarioId: string },
 ): Promise<ResultadoEliminarDatos['resultado']> {
   const socio = await tx.socio.findUnique({
     where: { id: p.socioId, eliminadoEn: null },
-    select: { rut: true },
+    select: { rut: true, rutPendiente: true, nombre: true, apellido: true },
   });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
-  if (normalizarRut(socio.rut) !== normalizarRut(p.rutConfirmado)) {
-    throw new ErrorApp(400, CODIGOS_ERROR.VALIDACION, MENSAJE_RUT, [
-      { campo: 'rut', mensaje: MENSAJE_RUT },
-    ]);
-  }
+  exigirConfirmacion(socio, p.confirmacion);
 
   const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
     SELECT eliminar_datos_socio(${p.socioId}::uuid) AS "resultado"`;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  claveDeSocio,
   COLUMNAS_IMPORTACION,
   MAX_BYTES_IMPORTACION,
   MAX_FILAS_IMPORTACION,
@@ -10,6 +11,10 @@ import { ENCABEZADOS, type Celda } from '../apoyo/excel.js';
 const contexto = {
   planesActivos: [{ id: 'plan-mensual', nombre: 'Plan Mensual', duracionDias: 30 }],
   rutsExistentes: new Set(['11111111-1']),
+  sociosExistentes: [
+    { clave: claveDeSocio('José', 'Núñez', '+56911112222'), rutPendiente: false },
+    { clave: claveDeSocio('Rosa', 'Díaz', '+56933334444'), rutPendiente: true },
+  ],
 };
 
 const base: Record<string, Celda> = {
@@ -173,7 +178,6 @@ describe('socios activos e inactivos', () => {
 describe('errores por columna', () => {
   it.each<[string, Record<string, Celda>, string]>([
     ['RUT inválido', { RUT: '12.345.678-9' }, 'RUT'],
-    ['RUT vacío', { RUT: null }, 'RUT'],
     ['nombre vacío', { Nombre: '' }, 'Nombre'],
     ['nombre de una letra', { Nombre: 'A' }, 'Nombre'],
     ['nombre demasiado largo', { Nombre: 'a'.repeat(81) }, 'Nombre'],
@@ -297,5 +301,82 @@ describe('estructura del archivo', () => {
     const filas = Array.from({ length: 2000 }, () => fila());
     expect(validar(...filas).errorArchivo).toBeNull();
     expect(validar(...filas, fila()).errorArchivo).toMatch(/2\.000/);
+  });
+});
+
+const JOSE = { Nombre: 'JOSE', Apellido: '  nunez ', Teléfono: '9 1111 2222' };
+const ROSA = { Nombre: 'Rosa', Apellido: 'Diaz', Teléfono: '+56 9 3333 4444' };
+const PENDIENTE =
+  'Ya existe este socio con RUT pendiente. Completa su RUT en el panel (Socios, Sin RUT).';
+
+describe('filas sin RUT', () => {
+  it('una celda de RUT vacía deja la fila válida con rut null', () => {
+    const revisada = primera({ RUT: '  ' });
+    expect(revisada).toMatchObject({ estado: 'valida', errores: [] });
+    expect(revisada.datos).toEqual({ ...primera().datos, rut: null });
+  });
+
+  it('un RUT mal escrito sigue siendo error, no se toma como vacío', () => {
+    const revisada = primera({ RUT: 'sin rut' });
+    expect(revisada.estado).toBe('error');
+    expect(revisada.errores.map((e) => e.columna)).toEqual(['RUT']);
+  });
+
+  it('sigue informando los errores de las otras columnas', () => {
+    const revisada = primera({ RUT: null, Plan: 'otro' });
+    expect(revisada.estado).toBe('error');
+    expect(revisada.errores.map((e) => e.columna)).toEqual(['Plan']);
+  });
+
+  it.each([
+    ['con RUT', JOSE],
+    ['con RUT pendiente', ROSA],
+  ])('se omite si ya existe un socio %s con ese nombre, apellido y teléfono', (_caso, quien) => {
+    expect(primera({ RUT: null, ...quien })).toMatchObject({ estado: 'existente', errores: [] });
+    expect(primera({ RUT: null, ...quien, Plan: 'otro' })).toMatchObject({
+      estado: 'existente',
+      errores: [],
+    });
+  });
+
+  it('con otro teléfono es otra persona', () => {
+    expect(primera({ RUT: null, ...JOSE, Teléfono: '9 5555 6666' }).estado).toBe('valida');
+  });
+});
+
+describe('filas con RUT que coinciden con un socio', () => {
+  it('si el socio tiene el RUT pendiente, la fila queda en error', () => {
+    const revisada = primera(ROSA);
+    expect(revisada).toMatchObject({ estado: 'error', datos: null });
+    expect(revisada.errores).toEqual([{ columna: 'RUT', mensaje: PENDIENTE }]);
+  });
+
+  it('si el socio ya tiene otro RUT, se acepta como hasta ahora', () => {
+    expect(primera(JOSE).estado).toBe('valida');
+  });
+});
+
+describe('la misma persona dos veces en el archivo', () => {
+  const repetido = (filas: string) => [
+    {
+      columna: 'Nombre',
+      mensaje: `Socio repetido en las filas ${filas}: mismo nombre, apellido y teléfono.`,
+    },
+  ];
+
+  it.each([
+    ['las dos sin RUT', null, null],
+    ['una con RUT y otra sin', '12.345.678-5', null],
+  ])('%s: ambas quedan en error', (_caso, uno, otro) => {
+    const { filas } = validar(fila({ RUT: uno }), fila({ RUT: otro, Nombre: 'ANA' }));
+    expect(filas.map((f) => f.estado)).toEqual(['error', 'error']);
+    expect(filas[0]?.errores).toEqual(repetido('2 y 3'));
+    expect(filas[1]?.errores).toEqual(repetido('2 y 3'));
+    expect(filas[0]?.datos).toBeNull();
+  });
+
+  it('dos con RUT distinto: ambas válidas', () => {
+    const { filas } = validar(fila(), fila({ RUT: '11.111.112-K' }));
+    expect(filas.map((f) => f.estado)).toEqual(['valida', 'valida']);
   });
 });

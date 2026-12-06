@@ -9,7 +9,8 @@ import { SEXOS } from '../sexo.js';
 export const ESTADOS_FILA_IMPORTACION = ['valida', 'error', 'existente'] as const;
 
 const datosFila = z.object({
-  rut: z.string(),
+  /** Nulo: la celda venía vacía y el socio quedará con RUT pendiente. */
+  rut: z.string().nullable(),
   nombre: z.string(),
   apellido: z.string(),
   telefono: z.string(),

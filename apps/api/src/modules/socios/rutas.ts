@@ -1,5 +1,6 @@
 import {
   ACCIONES_AUDITORIA,
+  esquemaCompletarRut,
   esquemaCrearSocio,
   esquemaEditarSocio,
   esquemaEliminarDatosSocio,
@@ -23,12 +24,21 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
+import { completarRut } from './completar-rut.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
 import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 import { eliminarDatosDeSocio } from './eliminar-datos.js';
 
 const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
+
+/** En la edición, el RUT es obligatorio salvo mientras está pendiente, y entonces no se acepta. */
+function exigirRutDeEdicion(pendiente: boolean, rut: string | undefined): void {
+  const mensaje = pendiente
+    ? 'Completa el RUT con el botón Completar RUT.'
+    : 'El RUT es obligatorio.';
+  if (pendiente === (rut !== undefined)) throw errorDeValidacion([{ campo: 'rut', mensaje }]);
+}
 
 /** Fecha del consentimiento: se conserva si sigue vigente, se fija si es nuevo y se borra si se retira. */
 function fechaConsentimiento(
@@ -212,6 +222,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
           const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
             const actual = await tx.socio.findUnique({ where: { id, eliminadoEn: null } });
             if (actual === null) throw noEncontrado('No encontramos ese socio.');
+            exigirRutDeEdicion(actual.rutPendiente, datos.rut);
             const nuevos = {
               ...datos,
               fechaNacimiento:
@@ -245,6 +256,39 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
       },
     );
 
+    app.put(
+      '/:id/rut',
+      {
+        preHandler: permiso,
+        schema: {
+          params: esquemaParamId,
+          body: esquemaCompletarRut,
+          response: { 200: respuestaDetalle },
+        },
+      },
+      async (request) => {
+        const identidad = identidadDe(request);
+        const { gimnasioId } = identidad;
+        if (gimnasioId === null) throw prohibido();
+        const { id } = request.params;
+        try {
+          const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+            await completarRut(tx, {
+              socioId: id,
+              rut: request.body.rut,
+              gimnasioId,
+              usuarioId: identidad.usuarioId,
+            });
+            return detalleExistente(tx, id);
+          });
+          return { socio };
+        } catch (error) {
+          if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_RUT_REPETIDO);
+          throw error;
+        }
+      },
+    );
+
     app.post(
       '/:id/eliminar-datos',
       {
@@ -262,7 +306,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
         const resultado = await enContexto(prisma, contextoDe(identidad), (tx) =>
           eliminarDatosDeSocio(tx, {
             socioId: request.params.id,
-            rutConfirmado: request.body.rut,
+            confirmacion: request.body,
             gimnasioId,
             usuarioId: identidad.usuarioId,
           }),

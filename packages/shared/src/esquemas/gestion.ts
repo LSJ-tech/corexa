@@ -224,9 +224,17 @@ export const esquemaCrearSocio = z
   })
   .superRefine(validarConsentimientos);
 
+/**
+ * El RUT es opcional solo para poder editar a un socio con RUT pendiente; la API lo exige en los
+ * demás y lo rechaza en esos.
+ */
 export const esquemaEditarSocio = z
-  .strictObject({ ...camposSocio, activo: z.boolean() })
+  .strictObject({ ...camposSocio, rut: esquemaRut.optional(), activo: z.boolean() })
   .superRefine(validarConsentimientos);
+
+/** El RUT de un socio importado sin él. */
+export const esquemaCompletarRut = z.strictObject({ rut: esquemaRut });
+export type DatosCompletarRut = z.infer<typeof esquemaCompletarRut>;
 
 /** Tope de la paginación: un número enorme desbordaría el OFFSET de la consulta. */
 export const MAXIMO_PAGINA = 100_000;
@@ -238,12 +246,17 @@ export const esquemaFiltrosSocios = z.strictObject({
   activo: z.enum(['si', 'no', 'todos']).default('si'),
   estado: z.enum([...ESTADOS_COBRANZA, 'sin_membresia']).optional(),
   planId: z.uuid({ error: 'Identificador inválido.' }).optional(),
+  /** Solo los socios a los que les falta el RUT. */
+  rutPendiente: z.enum(['si']).optional(),
   pagina: esquemaPagina,
 });
 
 export const esquemaSocioResumen = z.object({
   id: z.string(),
-  rut: z.string(),
+  /** Nulo mientras está pendiente: el provisorio de la base no sale de ella. */
+  rut: z.string().nullable(),
+  // Con valor por defecto: el panel puede publicarse antes que la API sin romper Socios.
+  rutPendiente: z.boolean().default(false),
   nombre: z.string(),
   apellido: z.string(),
   telefono: z.string(),
@@ -273,8 +286,18 @@ export const esquemaListaSocios = z.object({
   porPagina: z.number(),
 });
 
-/** El administrador confirma escribiendo el RUT del socio (se normaliza y se valida aquí). */
-export const esquemaEliminarDatosSocio = z.strictObject({ rut: esquemaRut });
+/**
+ * El administrador confirma escribiendo el RUT del socio (se normaliza y se valida aquí) o, si
+ * el RUT está pendiente, su nombre y apellido.
+ */
+export const esquemaEliminarDatosSocio = z
+  .strictObject({
+    rut: esquemaRut.optional(),
+    nombreCompleto: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((datos) => (datos.rut === undefined) !== (datos.nombreCompleto === undefined), {
+    error: 'Confirma con el RUT o con el nombre completo.',
+  });
 export const esquemaResultadoEliminarDatos = z.object({
   resultado: z.enum(['borrado', 'anonimizado']),
 });

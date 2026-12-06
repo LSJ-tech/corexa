@@ -49,6 +49,8 @@ export function FormularioSocio({
   alCancelar,
 }: Readonly<PropsFormularioSocio>) {
   const esAlta = socio === undefined;
+  // Un socio importado sin RUT lo completa con su propio botón, no por aquí.
+  const conRut = socio?.rutPendiente !== true;
   const planesActivos = planes.filter((p) => p.activo);
   const [datos, setDatos] = useState<DatosFormulario>({
     rut: socio?.rut ?? '',
@@ -78,7 +80,7 @@ export function FormularioSocio({
     evento.preventDefault();
     setGeneral(null);
     const base = {
-      rut: datos.rut,
+      ...(conRut ? { rut: datos.rut } : {}),
       nombre: datos.nombre,
       apellido: datos.apellido,
       telefono: datos.telefono,
@@ -115,15 +117,17 @@ export function FormularioSocio({
     <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4" noValidate>
       <AlertaFormulario mensaje={general} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Entrada
-          etiqueta="RUT"
-          placeholder="12.345.678-5"
-          value={datos.rut}
-          error={errores.rut}
-          onChange={(e) => {
-            cambiar('rut', e.target.value);
-          }}
-        />
+        {conRut && (
+          <Entrada
+            etiqueta="RUT"
+            placeholder="12.345.678-5"
+            value={datos.rut}
+            error={errores.rut}
+            onChange={(e) => {
+              cambiar('rut', e.target.value);
+            }}
+          />
+        )}
         <Entrada
           etiqueta="Teléfono"
           type="tel"

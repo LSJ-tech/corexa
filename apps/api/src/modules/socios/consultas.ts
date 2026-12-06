@@ -11,9 +11,11 @@ import { deudaDeFila } from '../pagos/deuda.js';
 
 export const SOCIOS_POR_PAGINA = 50;
 
+/** El RUT provisorio no sale de la base: mientras está pendiente se entrega nulo. */
 interface FilaSocio {
   id: string;
-  rut: string;
+  rut: string | null;
+  rutPendiente: boolean;
   nombre: string;
   apellido: string;
   telefono: string;
@@ -56,6 +58,7 @@ function aResumen(fila: FilaSocio): SocioResumen {
   return {
     id: fila.id,
     rut: fila.rut,
+    rutPendiente: fila.rutPendiente,
     nombre: fila.nombre,
     apellido: fila.apellido,
     telefono: fila.telefono,
@@ -110,12 +113,14 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
   const activo = filtros.activo === 'todos' ? null : filtros.activo === 'si';
   const estado = filtros.estado ?? null;
   const planId = filtros.planId ?? null;
+  const soloSinRut = filtros.rutPendiente === 'si';
   const hoy = hoyEnChile();
   const lunes = lunesDe(hoy);
   const desplazamiento = (filtros.pagina - 1) * SOCIOS_POR_PAGINA;
 
   const condiciones = tx.$queryRaw<FilaSocio[]>`
-    SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
+    SELECT s.id::text AS "id", CASE WHEN s.rut_pendiente THEN NULL ELSE s.rut END AS "rut",
+           s.rut_pendiente AS "rutPendiente", s.nombre, s.apellido, s.telefono, s.email, s.activo,
            v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", m.precio_especial AS "precioEspecial",
            p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",
            m.dia_pago::int AS "diaPago", v.vencimiento,
@@ -132,14 +137,16 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
     WHERE s.eliminado_en IS NULL
       AND (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
       AND (${planId}::uuid IS NULL OR v.plan_id = ${planId}::uuid)
+      AND (NOT ${soloSinRut}::boolean OR s.rut_pendiente)
       AND (${estado}::text IS NULL
            OR (${estado}::text = 'sin_membresia' AND v.estado_cobranza IS NULL)
            OR v.estado_cobranza = ${estado}::text)
       AND (${busqueda.nombre}::text IS NULL
            OR lower(s.nombre || ' ' || s.apellido) LIKE ${busqueda.nombre}::text ESCAPE '\\'
            OR lower(s.apellido || ' ' || s.nombre) LIKE ${busqueda.nombre}::text ESCAPE '\\'
-           OR s.rut = ${busqueda.rutExacto}::text
-           OR (${busqueda.rut}::text IS NOT NULL AND replace(s.rut, '-', '') LIKE ${busqueda.rut}::text ESCAPE '\\')
+           OR (NOT s.rut_pendiente AND s.rut = ${busqueda.rutExacto}::text)
+           OR (NOT s.rut_pendiente AND ${busqueda.rut}::text IS NOT NULL
+               AND replace(s.rut, '-', '') LIKE ${busqueda.rut}::text ESCAPE '\\')
            OR (${busqueda.telefono}::text IS NOT NULL AND s.telefono LIKE ${busqueda.telefono}::text ESCAPE '\\'))
     ORDER BY lower(s.apellido), lower(s.nombre), s.id
     LIMIT ${SOCIOS_POR_PAGINA} OFFSET ${desplazamiento}`;
@@ -156,7 +163,8 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
 /** Estado de cobranza de un socio (o null si no está o no tiene membresía vigente). */
 export async function resumenDeSocio(tx: ClienteTx, socioId: string): Promise<SocioResumen | null> {
   const filas = await tx.$queryRaw<FilaSocio[]>`
-    SELECT s.id::text AS "id", s.rut, s.nombre, s.apellido, s.telefono, s.email, s.activo,
+    SELECT s.id::text AS "id", CASE WHEN s.rut_pendiente THEN NULL ELSE s.rut END AS "rut",
+           s.rut_pendiente AS "rutPendiente", s.nombre, s.apellido, s.telefono, s.email, s.activo,
            v.plan_id::text AS "planId", p.nombre AS "planNombre", p.precio AS "planPrecio", m.precio_especial AS "precioEspecial",
            p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",
            m.dia_pago::int AS "diaPago", v.vencimiento,

@@ -37,7 +37,7 @@ test('el admin entra, crea un plan, registra un socio y lo encuentra por RUT', a
     .getByRole('link', { name: 'Socios', exact: true })
     .click();
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
-  await page.getByLabel('RUT').fill(rut);
+  await page.getByRole('textbox', { name: 'RUT' }).fill(rut);
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill('Antonia');
   await page.getByLabel('Apellido').fill(`Prueba${sufijo}`);
@@ -72,7 +72,7 @@ test('con datos inválidos el formulario de socio muestra los errores junto a ca
 }) => {
   await entrarComoAdmin(page);
   await page.goto('/socios/nuevo');
-  await page.getByLabel('RUT').fill('12.345.678-9');
+  await page.getByRole('textbox', { name: 'RUT' }).fill('12.345.678-9');
   await page.getByLabel('Teléfono').fill('123');
   await page.getByRole('button', { name: 'Registrar socio' }).click();
   await expect(page.getByText('Ingresa un RUT válido, por ejemplo 12.345.678-5.')).toBeVisible();

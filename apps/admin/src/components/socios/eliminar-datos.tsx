@@ -3,6 +3,7 @@
 import {
   esquemaResultadoEliminarDatos,
   mismoRut,
+  normalizarNombre,
   tienePermiso,
   type ResultadoEliminarDatos,
   type SocioDetalle,
@@ -23,10 +24,15 @@ interface Props {
 }
 
 function Formulario({ socio, alEliminar, alCerrar }: Readonly<Props & { alCerrar: () => void }>) {
-  const [rut, setRut] = useState('');
+  const [escrito, setEscrito] = useState('');
   const [general, setGeneral] = useState<string | null>(null);
   const [eliminando, setEliminando] = useState(false);
-  const coincide = mismoRut(rut, socio.rut);
+  // Sin RUT todavía, se confirma con el nombre (misma comparación que la API).
+  const coincide =
+    socio.rut === null
+      ? normalizarNombre(escrito) === normalizarNombre(`${socio.nombre} ${socio.apellido}`)
+      : mismoRut(escrito, socio.rut);
+  const confirmacion = socio.rut === null ? { nombreCompleto: escrito } : { rut: escrito };
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -36,7 +42,7 @@ function Formulario({ socio, alEliminar, alCerrar }: Readonly<Props & { alCerrar
     try {
       const { resultado } = await pedir(`/v1/socios/${socio.id}/eliminar-datos`, {
         metodo: 'POST',
-        cuerpo: { rut },
+        cuerpo: confirmacion,
         esquema: esquemaResultadoEliminarDatos,
       });
       alEliminar(resultado);
@@ -58,11 +64,15 @@ function Formulario({ socio, alEliminar, alCerrar }: Readonly<Props & { alCerrar
         panel: si fue un error, avísanos dentro de 7 días.
       </p>
       <Entrada
-        etiqueta="Para confirmar, escribe el RUT del socio"
+        etiqueta={
+          socio.rut === null
+            ? 'Para confirmar, escribe el nombre y apellido del socio'
+            : 'Para confirmar, escribe el RUT del socio'
+        }
         autoComplete="off"
-        value={rut}
+        value={escrito}
         onChange={(e) => {
-          setRut(e.target.value);
+          setEscrito(e.target.value);
         }}
       />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

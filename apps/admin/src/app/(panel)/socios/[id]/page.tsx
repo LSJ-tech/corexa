@@ -33,6 +33,7 @@ import { useAvisos } from '@/components/ui/avisos';
 import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
+import { CompletarRut } from '@/components/socios/completar-rut';
 import { Congelamiento } from '@/components/socios/congelamiento';
 import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
@@ -92,12 +93,26 @@ function Cabecera({ socio, children }: Readonly<{ socio: SocioDetalle; children:
           <EtiquetaEstado estado={socio.activo ? socio.estadoCobranza : 'inactivo'} />
         </div>
         <p className="cifras mt-1 flex flex-wrap gap-x-4 text-sm text-intenso-suave">
-          <span>RUT {formatearRut(socio.rut)}</span>
+          {socio.rut !== null && <span>RUT {formatearRut(socio.rut)}</span>}
           <span>{formatearTelefono(socio.telefono)}</span>
         </p>
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
     </header>
+  );
+}
+
+/** Se muestra mientras el socio importado no tenga su RUT. */
+function FaltaRut({
+  socio,
+  alCompletar,
+}: Readonly<{ socio: SocioDetalle; alCompletar: () => void }>) {
+  if (!socio.rutPendiente) return null;
+  return (
+    <Tarjeta className="flex flex-wrap items-center justify-between gap-3">
+      <p className="font-semibold text-text-titulo">Falta el RUT de este socio</p>
+      <CompletarRut socio={socio} alCompletar={alCompletar} />
+    </Tarjeta>
   );
 }
 
@@ -381,6 +396,15 @@ function FichaSocio() {
                   Editar datos
                 </button>
               </Cabecera>
+
+              <FaltaRut
+                socio={socio}
+                alCompletar={() => {
+                  versionFicha.current += 1;
+                  setActualizado(null);
+                  recargar();
+                }}
+              />
 
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
                 <div className="flex min-w-0 flex-col gap-4">
