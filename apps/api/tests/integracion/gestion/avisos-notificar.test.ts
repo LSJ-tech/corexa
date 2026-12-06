@@ -17,8 +17,8 @@ import { crearMembresia, crearPlan, crearSocio, crearUsuario } from '../../apoyo
 
 /**
  * Avisos de una solicitud nueva (diseño 2026-12-05, etapa 2): un push a cada aparato activo de
- * quien resuelve, y un correo solo a quien no tiene ninguno y solo para anular un pago. Un aviso
- * caído nunca impide crear la solicitud, y ninguno lleva datos del socio.
+ * quien resuelve, y un correo solo a quien no tiene ninguno (salvo en un ingreso). Un aviso caído
+ * nunca impide crear la solicitud, y ninguno lleva datos del socio.
  */
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
@@ -241,6 +241,33 @@ describe('el correo de respaldo', () => {
     await aparato(e.gimnasio.id, e.staff.id, false);
     await pedir(pedirAnulacion, e);
     expect(correosA(e.staff.email)).toHaveLength(1);
+  });
+});
+
+describe('solicitudes de planes (etapa 3)', () => {
+  it('al pedir crear un plan sale push a admin y staff y correo a quien no tiene aparato', async () => {
+    limpiarEnviados();
+    const e = await escenario();
+    const deAdmin = await aparato(e.gimnasio.id, e.admin.id);
+
+    const respuesta = await prueba.app.inject({
+      method: 'POST',
+      url: '/v1/solicitudes',
+      headers: conToken(e.tokenEntrenador),
+      payload: {
+        tipo: 'crear_plan',
+        plan: { nombre: 'Plan Trimestral', precio: 60_000, duracionDias: 90 },
+        motivo: 'Lo pidió un grupo de socios',
+      },
+    });
+    await prueba.esperarSegundoPlano();
+
+    expect(respuesta.statusCode).toBe(201);
+    expect(destinosDePush()).toEqual([deAdmin.endpoint]);
+    expect(prueba.canales.push.enviados[0]?.aviso).toEqual(AVISO_SOLICITUD);
+    expect(correosA(e.admin.email)).toHaveLength(0);
+    expect(correosA(e.staff.email)).toHaveLength(1);
+    expect(correosA(e.entrenador.email)).toHaveLength(0);
   });
 });
 

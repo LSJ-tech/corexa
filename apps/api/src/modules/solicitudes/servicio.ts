@@ -7,16 +7,17 @@
   VENCIMIENTO_SOLICITUD_MINUTOS,
   type CrearSolicitud,
   type EstadoSolicitud,
+  TIPOS_SOLICITUD_ETAPA_3,
   type ResolverSolicitud,
   type Rol,
   type Solicitud,
+  type TipoSolicitud,
 } from '@corexa/shared';
 import { esViolacionDeUnicidad, type ClienteTx } from '../../lib/db/index.js';
 import { conflicto, ErrorApp, noEncontrado, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { registrarIngresoDePanel } from '../asistencia/ingreso-panel.js';
-import { bloqueaIngreso } from '../asistencia/servicio.js';
-import { anularPago } from '../pagos/servicio.js';
+import { ejecutarAccion, ensayarAccion, objetivoDe, type AccionPedida } from './acciones.js';
+import { detallesDelMomento } from './detalle.js';
 
 /**
  * Solicitudes de aprobación (diseño 2026-12-05). El entrenador pide; quien tiene el permiso de la
@@ -59,7 +60,7 @@ export async function armarSolicitudes(
 ): Promise<Solicitud[]> {
   const socioIds = [...new Set(filas.flatMap((f) => (f.socioId === null ? [] : [f.socioId])))];
   const pagoIds = filas.filter((f) => f.tipo === 'anular_pago').map((f) => f.entidadId);
-  const [socios, pagos] = await Promise.all([
+  const [socios, pagos, detalles] = await Promise.all([
     socioIds.length === 0
       ? []
       : tx.socio.findMany({
@@ -72,6 +73,7 @@ export async function armarSolicitudes(
           where: { id: { in: pagoIds } },
           select: { id: true, monto: true, fechaPago: true, vencimientoAnterior: true },
         }),
+    detallesDelMomento(tx, filas, ahora),
   ]);
   const sociosPorId = new Map(socios.map((s) => [s.id, s]));
   const pagosPorId = new Map(pagos.map((p) => [p.id, p]));
@@ -92,6 +94,7 @@ export async function armarSolicitudes(
       motivoRechazo: f.motivoRechazo,
       resultado: f.resultado,
       socio: (f.socioId === null ? undefined : sociosPorId.get(f.socioId)) ?? null,
+      detalle: detalles.get(f.id) ?? null,
       pago:
         pago === undefined
           ? null
@@ -104,51 +107,29 @@ export async function armarSolicitudes(
   });
 }
 
-interface Objetivo {
-  entidadId: string;
-  socioId: string;
-}
-
-/**
- * Toma el bloqueo del socio, el mismo de `eliminar_datos_socio` y del registro de ingresos: una
- * solicitud no puede confirmarse a medias de una eliminación (su motivo quedaría sin redactar).
- * Devuelve false si el socio ya no existe o sus datos ya se eliminaron.
- */
-async function socioDisponible(tx: ClienteTx, socioId: string): Promise<boolean> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${socioId}, 0))`;
-  const socio = await tx.socio.findUnique({
-    where: { id: socioId, eliminadoEn: null },
-    select: { id: true },
-  });
-  return socio !== null;
-}
-
-/** Comprueba que lo pedido existe en el gimnasio y tiene sentido pedirlo. */
-async function validarObjetivo(tx: ClienteTx, datos: CrearSolicitud, gimnasioId: string) {
-  if (datos.tipo === 'anular_pago') {
-    const pago = await tx.pago.findUnique({
-      where: { id: datos.pagoId },
-      select: { id: true, anulado: true, membresia: { select: { socioId: true } } },
-    });
-    if (pago === null || !(await socioDisponible(tx, pago.membresia.socioId))) {
-      throw noEncontrado('No encontramos ese pago.');
-    }
-    if (pago.anulado) throw conflicto('Este pago ya está anulado');
-    return { entidadId: pago.id, socioId: pago.membresia.socioId } satisfies Objetivo;
-  }
-  if (!(await socioDisponible(tx, datos.socioId))) throw noEncontrado('No encontramos ese socio.');
-  if (!(await bloqueaIngreso(tx, gimnasioId))) {
-    throw conflicto('No hace falta autorización: este gimnasio no bloquea ingresos.');
-  }
-  return { entidadId: datos.socioId, socioId: datos.socioId } satisfies Objetivo;
-}
+const esDeLaEtapa3 = (tipo: TipoSolicitud) => TIPOS_SOLICITUD_ETAPA_3.some((t) => t === tipo);
 
 export async function crearSolicitud(
   tx: ClienteTx,
   p: { gimnasioId: string; usuarioId: string; datos: CrearSolicitud; ahora: Date },
 ): Promise<Solicitud> {
   const { gimnasioId, usuarioId, datos, ahora } = p;
-  const objetivo = await validarObjetivo(tx, datos, gimnasioId);
+  const objetivo = await objetivoDe(tx, datos, gimnasioId);
+  if (esDeLaEtapa3(datos.tipo)) {
+    // Se prueba la acción como si se aprobara y se deshace: el error es el mismo que vería el administrador.
+    await ensayarAccion(
+      tx,
+      {
+        tipo: datos.tipo,
+        entidadId: objetivo.entidadId,
+        socioId: objetivo.socioId,
+        datos: objetivo.datos,
+        motivo: datos.motivo,
+        solicitanteId: usuarioId,
+      },
+      { gimnasioId, usuarioId, ahora },
+    );
+  }
   // Una pendiente vencida sigue "pendiente" en la tabla: se cierra antes para poder pedir otra.
   await tx.solicitudAprobacion.updateMany({
     where: {
@@ -171,6 +152,7 @@ export async function crearSolicitud(
         solicitanteId: usuarioId,
         creadoEn: ahora,
         expiraEn: vence,
+        ...(objetivo.datos === null ? {} : { datos: objetivo.datos }),
       },
       include: incluirPersonas,
     })
@@ -235,9 +217,20 @@ export function contarPendientes(tx: ClienteTx, ahora: Date): Promise<number> {
   });
 }
 
-/** Lo que la acción pedida deja de poder hacerse: no es un fallo, la solicitud se cierra. */
+/**
+ * Lo que la acción pedida deja de poder hacerse (ya no existe, otro la cambió, una regla de hoy
+ * la rechaza): no es un fallo, la solicitud se cierra como no aplicable.
+ */
 function esMotivoParaCerrar(error: unknown): error is ErrorApp {
-  return error instanceof ErrorApp && (error.estadoHttp === 404 || error.estadoHttp === 409);
+  return (
+    error instanceof ErrorApp &&
+    (error.estadoHttp === 400 || error.estadoHttp === 404 || error.estadoHttp === 409)
+  );
+}
+
+/** Lo que se le dice a quien pidió: la razón del campo si la hay (400), si no el mensaje. */
+function mensajeDeCierre(error: ErrorApp): string {
+  return (error.detalles?.[0]?.mensaje ?? error.message).slice(0, 300);
 }
 
 type FilaConPersonas = NonNullable<Awaited<ReturnType<typeof leerFila>>>;
@@ -246,31 +239,16 @@ function leerFila(tx: ClienteTx, id: string) {
   return tx.solicitudAprobacion.findUnique({ where: { id }, include: incluirPersonas });
 }
 
-/** Ejecuta lo pedido con las mismas funciones que usan las rutas directas. */
-async function ejecutar(
-  tx: ClienteTx,
-  fila: FilaConPersonas,
-  p: { gimnasioId: string; usuarioId: string; ahora: Date },
-): Promise<void> {
-  if (fila.tipo === 'anular_pago') {
-    await anularPago(tx, {
-      pagoId: fila.entidadId,
-      usuarioId: p.usuarioId,
-      gimnasioId: p.gimnasioId,
-      motivo: fila.motivo,
-      solicitadoPorId: fila.solicitanteId,
-    });
-    return;
-  }
-  await registrarIngresoDePanel(tx, {
-    gimnasioId: p.gimnasioId,
-    socioId: fila.entidadId,
-    usuarioId: p.usuarioId,
-    confirmarInactivo: true,
-    autorizacion: { motivo: fila.motivo },
-    solicitadoPorId: fila.solicitanteId,
-    ahora: p.ahora,
-  });
+/** La solicitud guardada, lista para ejecutarse con las mismas funciones que la ruta directa. */
+function accionDe(fila: FilaConPersonas): AccionPedida {
+  return {
+    tipo: fila.tipo as TipoSolicitud,
+    entidadId: fila.entidadId,
+    socioId: fila.socioId,
+    datos: fila.datos,
+    motivo: fila.motivo,
+    solicitanteId: fila.solicitanteId,
+  };
 }
 
 /**
@@ -334,7 +312,7 @@ export async function resolverSolicitud(
   } else {
     await tx.$executeRaw`SAVEPOINT aprobar_solicitud`;
     try {
-      await ejecutar(tx, fila, p);
+      await ejecutarAccion(tx, accionDe(fila), p);
       await tx.$executeRaw`RELEASE SAVEPOINT aprobar_solicitud`;
       await tx.solicitudAprobacion.update({
         where: { id: fila.id },
@@ -346,9 +324,11 @@ export async function resolverSolicitud(
       await tx.$executeRaw`ROLLBACK TO SAVEPOINT aprobar_solicitud`;
       await tx.solicitudAprobacion.update({
         where: { id: fila.id },
-        data: { ...marca, estado: 'no_aplicable', resultado: error.message.slice(0, 300) },
+        data: { ...marca, estado: 'no_aplicable', resultado: mensajeDeCierre(error) },
       });
-      await auditar(ACCIONES_AUDITORIA.SOLICITUD_NO_APLICABLE, { resultado: error.message });
+      await auditar(ACCIONES_AUDITORIA.SOLICITUD_NO_APLICABLE, {
+        resultado: mensajeDeCierre(error),
+      });
     }
   }
 

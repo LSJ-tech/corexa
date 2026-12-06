@@ -1,9 +1,12 @@
 import {
   formatearFecha,
   formatearPesos,
+  textoDuracion,
+  type DetalleSolicitud,
   type EstadoSolicitud,
   type FechaISO,
   type Solicitud,
+  type VistaPlan,
 } from '@corexa/shared';
 
 /** Cómo se llama cada estado de una solicitud, para quien la mira. */
@@ -18,18 +21,131 @@ export const TEXTO_ESTADO_SOLICITUD: Record<EstadoSolicitud, string> = {
 const nombreDelSocio = (s: Solicitud) =>
   s.socio === null ? 'un socio que ya no existe' : `${s.socio.nombre} ${s.socio.apellido}`;
 
-/** Qué se haría si se aprueba, con los datos de hoy. */
-export function resumenDeSolicitud(s: Solicitud): { titulo: string; detalle: string | null } {
-  if (s.tipo === 'autorizar_ingreso') {
-    return { titulo: `Autorizar el ingreso de ${nombreDelSocio(s)}`, detalle: null };
+const fecha = (f: string) => formatearFecha(f as FechaISO);
+const dias = (n: number) => (n === 1 ? '1 día' : `${String(n)} días`);
+const visitas = (v: number | null) => (v === null ? 'sin límite' : String(v));
+
+/** Cómo queda un plan: "$25.000 · 1 mes, máximo 3 por semana". */
+function descripcionDePlan(p: VistaPlan): string {
+  const limite = p.visitasSemana === null ? '' : `, máximo ${String(p.visitasSemana)} por semana`;
+  return `${formatearPesos(p.precio)} · ${textoDuracion(p)}${limite}`;
+}
+
+/** Qué cambia entre el plan de hoy y lo pedido, una línea por cambio. */
+export function lineasDeCambioDePlan(actual: VistaPlan, propuesto: VistaPlan): string[] {
+  const lineas: string[] = [];
+  if (actual.precio !== propuesto.precio) {
+    lineas.push(`Precio: ${formatearPesos(actual.precio)} → ${formatearPesos(propuesto.precio)}`);
   }
-  if (s.pago === null) {
-    return { titulo: `Anular un pago de ${nombreDelSocio(s)}`, detalle: null };
+  const duracionAntes = textoDuracion(actual);
+  const duracionDespues = textoDuracion(propuesto);
+  if (duracionAntes !== duracionDespues) {
+    lineas.push(`Duración: ${duracionAntes} → ${duracionDespues}`);
+  }
+  if (actual.nombre !== propuesto.nombre) {
+    lineas.push(`Nombre: ${actual.nombre} → ${propuesto.nombre}`);
+  }
+  if (actual.visitasSemana !== propuesto.visitasSemana) {
+    lineas.push(
+      `Visitas por semana: ${visitas(actual.visitasSemana)} → ${visitas(propuesto.visitasSemana)}`,
+    );
+  }
+  // Solo lo hace un administrador: lo que se pide nunca cambia si el plan está activo.
+  if (actual.activo !== propuesto.activo) {
+    lineas.push(propuesto.activo ? 'Pasa a activo' : 'Pasa a inactivo');
+  }
+  return lineas;
+}
+
+type Resumen = { titulo: string; detalle: string | null };
+type DetalleDe<C extends DetalleSolicitud['clase']> = Extract<DetalleSolicitud, { clase: C }>;
+
+function resumenDePlan(s: Solicitud, d: DetalleDe<'plan'> | null): Resumen {
+  if (s.tipo === 'crear_plan') {
+    if (d === null) return { titulo: 'Crear un plan', detalle: null };
+    return {
+      titulo: `Crear el plan «${d.propuesto.nombre}»`,
+      detalle: descripcionDePlan(d.propuesto),
+    };
+  }
+  if (d === null) return { titulo: 'Cambiar un plan', detalle: null };
+  const titulo = `Cambiar el plan «${(d.actual ?? d.propuesto).nombre}»`;
+  if (d.actual === null) return { titulo, detalle: `Queda así: ${descripcionDePlan(d.propuesto)}` };
+  const lineas = lineasDeCambioDePlan(d.actual, d.propuesto);
+  return {
+    titulo,
+    detalle: lineas.length === 0 ? 'Sin cambios respecto del plan de hoy.' : lineas.join(' · '),
+  };
+}
+
+function resumenDePrecio(s: Solicitud, d: DetalleDe<'precio'> | null): Resumen {
+  const nombre = nombreDelSocio(s);
+  const nuevo = d?.nuevo ?? null;
+  const titulo =
+    d !== null && nuevo === null
+      ? `Quitar el precio especial de ${nombre}`
+      : `Precio especial${nuevo === null ? '' : ` de ${formatearPesos(nuevo)}`} para ${nombre}`;
+  if (d === null || d.plan === null) return { titulo, detalle: null };
+  return {
+    titulo,
+    detalle: `Plan ${d.plan.nombre}: ${formatearPesos(d.plan.precio)}. Hoy paga ${formatearPesos(d.actual ?? d.plan.precio)}.`,
+  };
+}
+
+function resumenDeReactivar(s: Solicitud, d: DetalleDe<'reactivar'> | null): Resumen {
+  const titulo = `Reactivar la membresía de ${nombreDelSocio(s)}`;
+  if (
+    d === null ||
+    d.dias === null ||
+    d.vencimientoAntes === null ||
+    d.vencimientoDespues === null
+  ) {
+    return { titulo, detalle: null };
+  }
+  if (d.dias === 0) {
+    return {
+      titulo,
+      detalle: `No hay días congelados: el vencimiento sigue el ${fecha(d.vencimientoAntes)}.`,
+    };
   }
   return {
-    titulo: `Anular el pago de ${formatearPesos(s.pago.monto)} del ${formatearFecha(s.pago.fechaPago as FechaISO)} de ${nombreDelSocio(s)}`,
-    detalle: `El vencimiento volverá al ${formatearFecha(s.pago.vencimientoAnterior as FechaISO)}.`,
+    titulo,
+    detalle: `Estuvo congelada ${dias(d.dias)}: el vencimiento pasa del ${fecha(d.vencimientoAntes)} al ${fecha(d.vencimientoDespues)}.`,
   };
+}
+
+/** Qué se haría si se aprueba, con los datos de hoy. */
+export function resumenDeSolicitud(s: Solicitud): Resumen {
+  const detalle = s.detalle ?? null;
+  switch (s.tipo) {
+    case 'autorizar_ingreso':
+      return { titulo: `Autorizar el ingreso de ${nombreDelSocio(s)}`, detalle: null };
+    case 'crear_plan':
+    case 'editar_plan':
+      return resumenDePlan(s, detalle?.clase === 'plan' ? detalle : null);
+    case 'precio_especial':
+      return resumenDePrecio(s, detalle?.clase === 'precio' ? detalle : null);
+    case 'congelar': {
+      const d = detalle?.clase === 'congelar' ? detalle : null;
+      const titulo = `Congelar la membresía de ${nombreDelSocio(s)}${d === null ? '' : ` desde el ${fecha(d.desde)}`}`;
+      return {
+        titulo,
+        detalle:
+          d === null || d.vencimiento === null
+            ? null
+            : `Vence el ${fecha(d.vencimiento)}; al reactivar se corre por los días congelados.`,
+      };
+    }
+    case 'reactivar':
+      return resumenDeReactivar(s, detalle?.clase === 'reactivar' ? detalle : null);
+    case 'anular_pago':
+      if (s.pago === null)
+        return { titulo: `Anular un pago de ${nombreDelSocio(s)}`, detalle: null };
+      return {
+        titulo: `Anular el pago de ${formatearPesos(s.pago.monto)} del ${fecha(s.pago.fechaPago)} de ${nombreDelSocio(s)}`,
+        detalle: `El vencimiento volverá al ${fecha(s.pago.vencimientoAnterior)}.`,
+      };
+  }
 }
 
 /** Cuánto falta para que venza una solicitud pendiente, en palabras. */
