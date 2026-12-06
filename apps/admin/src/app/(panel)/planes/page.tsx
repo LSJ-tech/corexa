@@ -8,6 +8,7 @@ import {
   parsearPesos,
   tienePermiso,
   type Plan,
+  type DatosPlan,
   textoDuracion,
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
@@ -37,6 +38,53 @@ const camposDelPlan = (campos: ErroresCampos): ErroresCampos =>
     Object.entries(campos).map(([campo, mensaje]) => [campo.replace(/^plan\./, ''), mensaje]),
   );
 
+interface CamposDelFormulario {
+  nombre: string;
+  precio: string;
+  enMeses: boolean;
+  duracion: string;
+  visitas: string;
+  activo: boolean;
+}
+
+/** Lo escrito en el formulario, como lo espera la API. */
+function entradaDelPlan(campos: CamposDelFormulario, plan: Plan | null) {
+  const { nombre, precio, enMeses, duracion, visitas, activo } = campos;
+  const meses = enMeses ? Number(duracion) : null;
+  const maximo = visitas.trim() === '' ? null : Number(visitas);
+  return {
+    nombre,
+    precio: parsearPesos(precio) ?? Number.NaN,
+    // En un plan por meses los días solo informan a versiones anteriores del panel.
+    duracionDias: Number(duracion) * (enMeses ? 30 : 1),
+    // Van solo si hay algo que guardar o borrar: así una API anterior acepta el resto.
+    ...(meses !== null || plan?.duracionMeses ? { duracionMeses: meses } : {}),
+    ...(maximo !== null || plan?.visitasSemana ? { visitasSemana: maximo } : {}),
+    // Pedir no cambia si el plan está activo: eso lo decide un administrador.
+    activo,
+  };
+}
+
+/** Valida el plan y, al pedir aprobación, también el motivo (nulo si se guarda directo). */
+function revisarFormulario(
+  entrada: unknown,
+  modo: ModoPlan,
+  motivo: string,
+): { ok: true; datos: DatosPlan; motivo: string | null } | { ok: false; errores: ErroresCampos } {
+  const plan = validar(esquemaPlanEntrada, entrada);
+  const pedido = modo === 'pedir' ? validar(esquemaMotivo, motivo) : null;
+  if (plan.ok && pedido === null) return { ok: true, datos: plan.datos, motivo: null };
+  if (plan.ok && pedido?.ok) return { ok: true, datos: plan.datos, motivo: pedido.datos };
+  const errores: ErroresCampos = plan.ok ? {} : { ...plan.errores };
+  if (pedido?.ok === false) errores.motivo = pedido.errores[''] ?? '';
+  return { ok: false, errores };
+}
+
+function pedidoDePlan(plan: Plan | null, datos: DatosPlan, motivo: string) {
+  if (plan === null) return { tipo: 'crear_plan' as const, plan: datos, motivo };
+  return { tipo: 'editar_plan' as const, planId: plan.id, plan: datos, motivo };
+}
+
 function FormularioPlan({
   plan,
   modo,
@@ -60,50 +108,27 @@ function FormularioPlan({
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
     setGeneral(null);
-    const meses = enMeses ? Number(duracion) : null;
-    const maximo = visitas.trim() === '' ? null : Number(visitas);
-    const resultado = validar(esquemaPlanEntrada, {
-      nombre,
-      precio: parsearPesos(precio) ?? Number.NaN,
-      // En un plan por meses los días solo informan a versiones anteriores del panel.
-      duracionDias: Number(duracion) * (enMeses ? 30 : 1),
-      // Van solo si hay algo que guardar o borrar: así una API anterior acepta el resto.
-      ...(meses !== null || plan?.duracionMeses ? { duracionMeses: meses } : {}),
-      ...(maximo !== null || plan?.visitasSemana ? { visitasSemana: maximo } : {}),
-      // Pedir no cambia si el plan está activo: eso lo decide un administrador.
-      activo,
-    });
-    const motivoValido = modo === 'pedir' ? validar(esquemaMotivo, motivo) : null;
-    if (!resultado.ok || (motivoValido !== null && !motivoValido.ok)) {
-      setErrores({
-        ...(resultado.ok ? {} : resultado.errores),
-        ...(motivoValido !== null && !motivoValido.ok
-          ? { motivo: motivoValido.errores[''] ?? '' }
-          : {}),
-      });
+    const revisado = revisarFormulario(
+      entradaDelPlan({ nombre, precio, enMeses, duracion, visitas, activo }, plan),
+      modo,
+      motivo,
+    );
+    if (!revisado.ok) {
+      setErrores(revisado.errores);
       return;
     }
     setErrores({});
     setGuardando(true);
     try {
-      if (modo === 'pedir' && motivoValido?.ok === true) {
-        await pedirAprobacion(
-          plan === null
-            ? { tipo: 'crear_plan', plan: resultado.datos, motivo: motivoValido.datos }
-            : {
-                tipo: 'editar_plan',
-                planId: plan.id,
-                plan: resultado.datos,
-                motivo: motivoValido.datos,
-              },
-        );
+      if (revisado.motivo !== null) {
+        await pedirAprobacion(pedidoDePlan(plan, revisado.datos, revisado.motivo));
         avisar(AVISO_PEDIDO);
         alTerminar(false);
         return;
       }
       await pedir(plan === null ? '/v1/planes' : `/v1/planes/${plan.id}`, {
         metodo: plan === null ? 'POST' : 'PUT',
-        cuerpo: resultado.datos,
+        cuerpo: revisado.datos,
         esquema: respuestaPlan,
       });
       avisar(plan === null ? 'Plan creado.' : 'Plan actualizado.');

@@ -124,6 +124,22 @@ async function quitarPrecioEspecialDeMoroso(
   return actual.precioEspecial;
 }
 
+/** Cada pago cubre desde el vencimiento anterior: se pueden pagar los meses atrasados, no más. */
+function exigirPeriodos(
+  periodos: number,
+  membresia: Omit<Parameters<typeof periodosAdeudados>[0], 'hoy'>,
+): void {
+  const maximo = membresia.plan.duracionMeses
+    ? Math.max(1, periodosAdeudados({ ...membresia, hoy: hoyEnChile() }))
+    : 1;
+  if (periodos <= maximo) return;
+  const mensaje =
+    maximo === 1
+      ? 'Este socio solo puede pagar un periodo.'
+      : `Este socio debe ${maximo} meses: no se pueden pagar más.`;
+  throw errorDeValidacion([{ campo: 'periodos', mensaje }]);
+}
+
 export async function registrarPago(
   tx: ClienteTx,
   p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
@@ -184,17 +200,7 @@ export async function registrarPago(
   const anterior = dateAFecha(membresia.vencimiento);
   const diaPago = membresia.diaPago ?? diaDe(anterior);
   const { periodos } = p.datos;
-  // Cada pago cubre desde el vencimiento anterior: se pueden pagar los meses atrasados, no más.
-  const maximo = plan.duracionMeses
-    ? Math.max(1, periodosAdeudados({ vencimiento: anterior, hoy: hoyEnChile(), plan, diaPago }))
-    : 1;
-  if (periodos > maximo) {
-    const mensajePeriodos =
-      maximo === 1
-        ? 'Este socio solo puede pagar un periodo.'
-        : `Este socio debe ${maximo} meses: no se pueden pagar más.`;
-    throw errorDeValidacion([{ campo: 'periodos', mensaje: mensajePeriodos }]);
-  }
+  exigirPeriodos(periodos, { vencimiento: anterior, plan, diaPago });
   const nuevo = calcularNuevoVencimiento({
     vencimiento: anterior,
     fechaPago,
