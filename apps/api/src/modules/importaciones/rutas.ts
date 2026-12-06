@@ -239,8 +239,8 @@ function guardarImportacion(
   const { gimnasioId, usuarioId } = identidad;
   return enContexto(prisma, contextoDe(identidad), async (tx) => {
     // Dos importaciones del mismo gimnasio se turnan: sin RUT no hay unicidad que las frene.
-    await tx.$executeRaw`
-      SELECT pg_advisory_xact_lock(hashtextextended(${`importacion:${gimnasioId}`}, 0))`;
+    const turno = `importacion:${gimnasioId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${turno}, 0))`;
     // Se vuelve a validar: la vista previa pudo quedar desactualizada.
     const revision = await revisar(tx, filas);
     if (revision.errorArchivo !== null) throw solicitudInvalida(revision.errorArchivo);
