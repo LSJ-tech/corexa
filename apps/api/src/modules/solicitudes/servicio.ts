@@ -17,6 +17,7 @@ import { esViolacionDeUnicidad, type ClienteTx } from '../../lib/db/index.js';
 import { conflicto, ErrorApp, noEncontrado, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { ejecutarAccion, ensayarAccion, objetivoDe, type AccionPedida } from './acciones.js';
+import { detallesDelMomento } from './detalle.js';
 
 /**
  * Solicitudes de aprobación (diseño 2026-12-05). El entrenador pide; quien tiene el permiso de la
@@ -59,7 +60,7 @@ export async function armarSolicitudes(
 ): Promise<Solicitud[]> {
   const socioIds = [...new Set(filas.flatMap((f) => (f.socioId === null ? [] : [f.socioId])))];
   const pagoIds = filas.filter((f) => f.tipo === 'anular_pago').map((f) => f.entidadId);
-  const [socios, pagos] = await Promise.all([
+  const [socios, pagos, detalles] = await Promise.all([
     socioIds.length === 0
       ? []
       : tx.socio.findMany({
@@ -72,6 +73,7 @@ export async function armarSolicitudes(
           where: { id: { in: pagoIds } },
           select: { id: true, monto: true, fechaPago: true, vencimientoAnterior: true },
         }),
+    detallesDelMomento(tx, filas, ahora),
   ]);
   const sociosPorId = new Map(socios.map((s) => [s.id, s]));
   const pagosPorId = new Map(pagos.map((p) => [p.id, p]));
@@ -92,6 +94,7 @@ export async function armarSolicitudes(
       motivoRechazo: f.motivoRechazo,
       resultado: f.resultado,
       socio: (f.socioId === null ? undefined : sociosPorId.get(f.socioId)) ?? null,
+      detalle: detalles.get(f.id) ?? null,
       pago:
         pago === undefined
           ? null

@@ -398,3 +398,150 @@ describe('quién resuelve y el rechazo', () => {
     );
   });
 });
+
+describe('resumen', () => {
+  const listar = async (e: Escenario, estado: 'pendientes' | 'resueltas') => {
+    const r = await llamar('GET', `/v1/solicitudes?estado=${estado}`, e.tokenAdmin);
+    return r.json<{ solicitudes: (Solicitud & { detalle?: unknown })[] }>().solicitudes;
+  };
+  const detalleDe = async (e: Escenario, id: string, estado: 'pendientes' | 'resueltas') =>
+    (await listar(e, estado)).find((s) => s.id === id)?.detalle;
+
+  it('editar_plan pendiente muestra el plan de hoy y lo propuesto; si el admin sube el precio, el resumen lo refleja', async () => {
+    const e = await escenario();
+    const id = idDe(await pedirEditarPlan(e, { precio: 31_000 }));
+    await llamar(
+      'PUT',
+      `/v1/planes/${e.plan.id}`,
+      e.tokenAdmin,
+      cuerpoDePlan(e, { precio: 40_000 }),
+    );
+
+    expect(await detalleDe(e, id, 'pendientes')).toMatchObject({
+      clase: 'plan',
+      actual: { nombre: e.plan.nombre, precio: 40_000, activo: true },
+      propuesto: { nombre: e.plan.nombre, precio: 31_000, duracionDias: e.plan.duracionDias },
+    });
+  });
+
+  it('crear_plan muestra solo lo propuesto', async () => {
+    const e = await escenario();
+    const id = idDe(await pedirCrearPlan(e));
+
+    expect(await detalleDe(e, id, 'pendientes')).toMatchObject({
+      clase: 'plan',
+      actual: null,
+      propuesto: { nombre: PLAN_NUEVO.nombre, precio: 29_000, duracionMeses: null },
+    });
+  });
+
+  it('precio_especial muestra el plan, el precio especial de hoy y el nuevo', async () => {
+    const e = await escenario();
+    const id = idDe(await pedirPrecio(e, 18_000));
+    await migrador.prisma.membresia.update({
+      where: { id: e.membresia.id },
+      data: { precioEspecial: 20_000, motivoPrecioEspecial: 'Convenio anterior' },
+    });
+
+    expect(await detalleDe(e, id, 'pendientes')).toEqual({
+      clase: 'precio',
+      nuevo: 18_000,
+      plan: { nombre: e.plan.nombre, precio: e.plan.precio },
+      actual: 20_000,
+    });
+  });
+
+  it('congelar muestra desde cuándo y el vencimiento de hoy', async () => {
+    const e = await escenario();
+    const id = idDe(await pedirCongelar(e));
+
+    expect(await detalleDe(e, id, 'pendientes')).toEqual({
+      clase: 'congelar',
+      desde: hoyEnChile(),
+      vencimiento: dateAFecha(e.membresia.vencimiento),
+    });
+  });
+
+  it('reactivar calcula días y vencimiento con la fecha de la consulta', async () => {
+    const e = await escenario();
+    const vencimiento = dateAFecha(e.membresia.vencimiento);
+    const desde = sumarDias(hoyEnChile(), -3);
+    await migrador.prisma.membresia.update({
+      where: { id: e.membresia.id },
+      data: { estado: 'congelada', congeladaDesde: fechaADate(desde) },
+    });
+    const id = idDe(await pedir(e, { tipo: 'reactivar', socioId: e.socio.id, motivo: 'Volvió' }));
+
+    expect(await detalleDe(e, id, 'pendientes')).toEqual({
+      clase: 'reactivar',
+      congeladaDesde: desde,
+      dias: 3,
+      vencimientoAntes: vencimiento,
+      vencimientoDespues: sumarDias(vencimiento, 3),
+    });
+  });
+
+  it('una solicitud resuelta muestra lo pedido y deja en null los datos del momento', async () => {
+    const e = await escenario();
+    const id = idDe(await pedirPrecio(e, 18_000));
+    await aprobar(id, e.tokenAdmin);
+
+    expect(await detalleDe(e, id, 'resueltas')).toEqual({
+      clase: 'precio',
+      nuevo: 18_000,
+      plan: null,
+      actual: null,
+    });
+  });
+
+  it('si la membresía cambió, los datos del momento son null', async () => {
+    const e = await escenario();
+    const id = idDe(await pedirPrecio(e, 18_000));
+    await migrador.prisma.membresia.update({
+      where: { id: e.membresia.id },
+      data: { estado: 'terminada' },
+    });
+    await crearMembresia(migrador.prisma, {
+      gimnasioId: e.gimnasio.id,
+      socioId: e.socio.id,
+      planId: e.plan.id,
+      creadoPorId: e.admin.id,
+    });
+
+    expect(await detalleDe(e, id, 'pendientes')).toEqual({
+      clase: 'precio',
+      nuevo: 18_000,
+      plan: null,
+      actual: null,
+    });
+  });
+
+  it('anular_pago y autorizar_ingreso tienen detalle null', async () => {
+    const e = await escenario();
+    await migrador.prisma.gimnasio.update({
+      where: { id: e.gimnasio.id },
+      data: { bloquearIngresoConDeuda: true },
+    });
+    const pago = await migrador.prisma.pago.create({
+      data: {
+        gimnasioId: e.gimnasio.id,
+        membresiaId: e.membresia.id,
+        monto: 25_000,
+        medio: 'efectivo',
+        fechaPago: fechaADate(hoyEnChile()),
+        registradoPorId: e.admin.id,
+        vencimientoAnterior: fechaADate(sumarDias(dateAFecha(e.membresia.vencimiento), -30)),
+        vencimientoNuevo: e.membresia.vencimiento,
+      },
+    });
+    const anular = idDe(
+      await pedir(e, { tipo: 'anular_pago', pagoId: pago.id, motivo: 'Se cobró dos veces' }),
+    );
+    const ingreso = idDe(
+      await pedir(e, { tipo: 'autorizar_ingreso', socioId: e.socio.id, motivo: 'Dice que pagó' }),
+    );
+
+    expect(await detalleDe(e, anular, 'pendientes')).toBeNull();
+    expect(await detalleDe(e, ingreso, 'pendientes')).toBeNull();
+  });
+});

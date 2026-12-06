@@ -174,13 +174,24 @@ const DATOS_GUARDADOS = {
   reactivar: z.object({ membresiaId }),
 } as const;
 
+type DatosDe<T extends keyof typeof DATOS_GUARDADOS> = z.infer<(typeof DATOS_GUARDADOS)[T]>;
+
+/** Lo guardado al pedir, o null si ya no pasa el esquema (para mostrarlo sin fallar). */
+export function leerDatosGuardados<T extends keyof typeof DATOS_GUARDADOS>(
+  tipo: T,
+  datos: unknown,
+): DatosDe<T> | null {
+  const r = DATOS_GUARDADOS[tipo].safeParse(datos);
+  return r.success ? (r.data as DatosDe<T>) : null;
+}
+
 function datosGuardados<T extends keyof typeof DATOS_GUARDADOS>(
   tipo: T,
   datos: unknown,
-): z.infer<(typeof DATOS_GUARDADOS)[T]> {
-  const r = DATOS_GUARDADOS[tipo].safeParse(datos);
-  if (!r.success) throw conflicto(MENSAJE_DATOS_INVALIDOS);
-  return r.data as z.infer<(typeof DATOS_GUARDADOS)[T]>;
+): DatosDe<T> {
+  const leidos = leerDatosGuardados(tipo, datos);
+  if (leidos === null) throw conflicto(MENSAJE_DATOS_INVALIDOS);
+  return leidos;
 }
 
 /** Ejecuta lo pedido con las mismas funciones que usan las rutas directas. */
