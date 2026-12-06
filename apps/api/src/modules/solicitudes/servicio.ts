@@ -125,6 +125,10 @@ async function socioDisponible(tx: ClienteTx, socioId: string): Promise<boolean>
 
 /** Comprueba que lo pedido existe en el gimnasio y tiene sentido pedirlo. */
 async function validarObjetivo(tx: ClienteTx, datos: CrearSolicitud, gimnasioId: string) {
+  // Transitorio (tarea 1 de la etapa 3): los tipos nuevos se habilitan en la tarea 5.
+  if (datos.tipo !== 'anular_pago' && datos.tipo !== 'autorizar_ingreso') {
+    throw conflicto('Este tipo de solicitud aún no está disponible.');
+  }
   if (datos.tipo === 'anular_pago') {
     const pago = await tx.pago.findUnique({
       where: { id: datos.pagoId },
