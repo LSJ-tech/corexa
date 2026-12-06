@@ -649,6 +649,8 @@ model SolicitudAprobacion {
   resueltaEn    DateTime? @map("resuelta_en") @db.Timestamptz(6)
   motivoRechazo String?   @map("motivo_rechazo") @db.VarChar(300)
   resultado     String?   @db.VarChar(300)
+  /// Lo pedido en los tipos de la etapa 3, sin texto libre. Inmutable (sin GRANT UPDATE).
+  datos         Json?     @db.JsonB
 
   gimnasio    Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   solicitante Usuario  @relation("SolicitudPedidaPor", fields: [solicitanteId], references: [id], onDelete: Restrict, onUpdate: Restrict)

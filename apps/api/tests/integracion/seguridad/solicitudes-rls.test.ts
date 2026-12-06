@@ -167,3 +167,47 @@ describe('una sola pendiente por tipo y entidad', () => {
     expect(nuevaPendiente.estado).toBe('pendiente');
   });
 });
+
+describe('tipos y datos de la etapa 3', () => {
+  const nuevaPlan = (extra: object = {}) =>
+    nueva(a, entrenadorA.id, {
+      tipo: 'crear_plan',
+      entidadId: crypto.randomUUID(),
+      socioId: null,
+      datos: { plan: { nombre: 'Verano' } },
+      ...extra,
+    });
+
+  it('acepta un tipo nuevo con datos y rechaza un tipo desconocido', async () => {
+    const creada = await migrador.prisma.solicitudAprobacion.create({ data: nuevaPlan() });
+    expect(creada.tipo).toBe('crear_plan');
+    await expect(
+      migrador.prisma.solicitudAprobacion.create({ data: nuevaPlan({ tipo: 'borrar_todo' }) }),
+    ).rejects.toThrow(/solicitudes_aprobacion_tipo_check/);
+  });
+
+  it('un tipo nuevo sin datos, o con datos que no son un objeto, choca con el CHECK', async () => {
+    await expect(
+      migrador.prisma.solicitudAprobacion.create({ data: nuevaPlan({ datos: undefined }) }),
+    ).rejects.toThrow(/solicitudes_aprobacion_datos_check/);
+    await expect(
+      migrador.prisma.solicitudAprobacion.create({ data: nuevaPlan({ datos: [1, 2] }) }),
+    ).rejects.toThrow(/solicitudes_aprobacion_datos_check/);
+  });
+
+  it('los tipos de la etapa 1 siguen sin datos', async () => {
+    const creada = await migrador.prisma.solicitudAprobacion.create({
+      data: nueva(a, entrenadorA.id, { entidadId: crypto.randomUUID() }),
+    });
+    expect(creada.datos).toBeNull();
+  });
+
+  it('la aplicación no puede actualizar datos', async () => {
+    const creada = await migrador.prisma.solicitudAprobacion.create({ data: nuevaPlan() });
+    await expect(
+      comoA((tx) =>
+        tx.solicitudAprobacion.update({ where: { id: creada.id }, data: { datos: {} } }),
+      ),
+    ).rejects.toThrow(SIN_PERMISO);
+  });
+});
