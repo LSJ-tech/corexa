@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  esquemaAutorizacionIngreso,
   esquemaPlan,
   esquemaPlanEntrada,
   formatearPesos,
@@ -18,17 +19,29 @@ import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
 import { AlertaFormulario, ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
-import { pedir } from '@/lib/api';
+import { pedir, resultadoIncierto } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { AVISO_PEDIDO, MENSAJE_PEDIDO_INCIERTO, pedirAprobacion } from '@/lib/pedir-aprobacion';
 import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
 
 const respuestaPlan = z.object({ plan: esquemaPlan });
+const esquemaMotivo = esquemaAutorizacionIngreso.shape.motivo;
+
+/** "guardar": lo hace quien gestiona planes; "pedir": el entrenador pide la aprobación. */
+type ModoPlan = 'guardar' | 'pedir';
+
+/** La API nombra los errores del plan pedido como `plan.<campo>`; el formulario los muestra en `<campo>`. */
+const camposDelPlan = (campos: ErroresCampos): ErroresCampos =>
+  Object.fromEntries(
+    Object.entries(campos).map(([campo, mensaje]) => [campo.replace(/^plan\./, ''), mensaje]),
+  );
 
 function FormularioPlan({
   plan,
+  modo,
   alTerminar,
-}: Readonly<{ plan: Plan | null; alTerminar: (guardado: boolean) => void }>) {
+}: Readonly<{ plan: Plan | null; modo: ModoPlan; alTerminar: (guardado: boolean) => void }>) {
   const { avisar } = useAvisos();
   const [nombre, setNombre] = useState(plan?.nombre ?? '');
   const [precio, setPrecio] = useState(plan === null ? '' : String(plan.precio));
@@ -39,6 +52,7 @@ function FormularioPlan({
   );
   const [visitas, setVisitas] = useState(String(plan?.visitasSemana ?? ''));
   const [activo, setActivo] = useState(plan?.activo ?? true);
+  const [motivo, setMotivo] = useState('');
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -56,15 +70,37 @@ function FormularioPlan({
       // Van solo si hay algo que guardar o borrar: así una API anterior acepta el resto.
       ...(meses !== null || plan?.duracionMeses ? { duracionMeses: meses } : {}),
       ...(maximo !== null || plan?.visitasSemana ? { visitasSemana: maximo } : {}),
+      // Pedir no cambia si el plan está activo: eso lo decide un administrador.
       activo,
     });
-    if (!resultado.ok) {
-      setErrores(resultado.errores);
+    const motivoValido = modo === 'pedir' ? validar(esquemaMotivo, motivo) : null;
+    if (!resultado.ok || (motivoValido !== null && !motivoValido.ok)) {
+      setErrores({
+        ...(resultado.ok ? {} : resultado.errores),
+        ...(motivoValido !== null && !motivoValido.ok
+          ? { motivo: motivoValido.errores[''] ?? '' }
+          : {}),
+      });
       return;
     }
     setErrores({});
     setGuardando(true);
     try {
+      if (modo === 'pedir' && motivoValido?.ok === true) {
+        await pedirAprobacion(
+          plan === null
+            ? { tipo: 'crear_plan', plan: resultado.datos, motivo: motivoValido.datos }
+            : {
+                tipo: 'editar_plan',
+                planId: plan.id,
+                plan: resultado.datos,
+                motivo: motivoValido.datos,
+              },
+        );
+        avisar(AVISO_PEDIDO);
+        alTerminar(false);
+        return;
+      }
       await pedir(plan === null ? '/v1/planes' : `/v1/planes/${plan.id}`, {
         metodo: plan === null ? 'POST' : 'PUT',
         cuerpo: resultado.datos,
@@ -74,8 +110,8 @@ function FormularioPlan({
       alTerminar(true);
     } catch (error_) {
       const { campos, general: mensaje } = erroresDeApi(error_);
-      setErrores(campos);
-      setGeneral(mensaje);
+      setErrores(modo === 'pedir' ? camposDelPlan(campos) : campos);
+      setGeneral(modo === 'pedir' && resultadoIncierto(error_) ? MENSAJE_PEDIDO_INCIERTO : mensaje);
       setGuardando(false);
     }
   }
@@ -140,14 +176,28 @@ function FormularioPlan({
           }}
         />
       </div>
-      <Casilla
-        etiqueta="Plan activo"
-        descripcion="Los planes inactivos no se ofrecen para nuevas membresías. Las existentes siguen igual."
-        checked={activo}
-        onChange={(e) => {
-          setActivo(e.target.checked);
-        }}
-      />
+      {modo === 'guardar' ? (
+        <Casilla
+          etiqueta="Plan activo"
+          descripcion="Los planes inactivos no se ofrecen para nuevas membresías. Las existentes siguen igual."
+          checked={activo}
+          onChange={(e) => {
+            setActivo(e.target.checked);
+          }}
+        />
+      ) : (
+        <Entrada
+          etiqueta="Motivo"
+          ayuda="Se lo mostramos al administrador junto con el pedido."
+          autoComplete="off"
+          maxLength={300}
+          value={motivo}
+          error={errores.motivo}
+          onChange={(e) => {
+            setMotivo(e.target.value);
+          }}
+        />
+      )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton
           variante="secundario"
@@ -158,16 +208,30 @@ function FormularioPlan({
           Cancelar
         </Boton>
         <Boton type="submit" cargando={guardando}>
-          Guardar
+          {modo === 'pedir' ? 'Pedir aprobación' : 'Guardar'}
         </Boton>
       </div>
     </form>
   );
 }
 
+function descripcionDePlanes(puedeGestionar: boolean, puedePedir: boolean): string {
+  if (puedeGestionar) return 'Precio y duración de cada plan.';
+  if (puedePedir) return 'Planes del gimnasio. Los cambios los aprueba un administrador.';
+  return 'Planes del gimnasio (solo lectura).';
+}
+
+function tituloDelDialogo(pide: boolean, esNuevo: boolean): string {
+  if (pide) return esNuevo ? 'Pedir plan nuevo' : 'Pedir cambio del plan';
+  return esNuevo ? 'Nuevo plan' : 'Editar plan';
+}
+
 export default function PaginaPlanes() {
   const { usuario } = useSesion();
   const puedeGestionar = usuario !== null && tienePermiso(usuario.rol, 'planes.gestionar');
+  const puedePedir =
+    usuario !== null && !puedeGestionar && tienePermiso(usuario.rol, 'solicitudes.crear');
+  const puedeCambiar = puedeGestionar || puedePedir;
   const [editando, setEditando] = useState<Plan | 'nuevo' | null>(null);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/planes', { esquema: z.object({ planes: z.array(esquemaPlan) }) }),
@@ -182,17 +246,15 @@ export default function PaginaPlanes() {
     <>
       <EncabezadoPagina
         titulo="Planes"
-        descripcion={
-          puedeGestionar ? 'Precio y duración de cada plan.' : 'Planes del gimnasio (solo lectura).'
-        }
+        descripcion={descripcionDePlanes(puedeGestionar, puedePedir)}
         acciones={
-          puedeGestionar && (
+          puedeCambiar && (
             <Boton
               onClick={() => {
                 setEditando('nuevo');
               }}
             >
-              Nuevo plan
+              {puedePedir ? 'Pedir plan nuevo' : 'Nuevo plan'}
             </Boton>
           )
         }
@@ -225,14 +287,14 @@ export default function PaginaPlanes() {
                 {plan.membresiasVigentes}{' '}
                 {plan.membresiasVigentes === 1 ? 'membresía vigente' : 'membresías vigentes'}
               </p>
-              {puedeGestionar && (
+              {puedeCambiar && (
                 <Boton
                   variante="secundario"
                   onClick={() => {
                     setEditando(plan);
                   }}
                 >
-                  Editar
+                  {puedePedir ? 'Pedir cambio' : 'Editar'}
                 </Boton>
               )}
             </li>
@@ -241,7 +303,7 @@ export default function PaginaPlanes() {
       )}
       <Dialogo
         abierto={editando !== null}
-        titulo={editando === 'nuevo' ? 'Nuevo plan' : 'Editar plan'}
+        titulo={tituloDelDialogo(puedePedir, editando === 'nuevo')}
         alCerrar={() => {
           setEditando(null);
         }}
@@ -249,6 +311,7 @@ export default function PaginaPlanes() {
         {editando !== null && (
           <FormularioPlan
             plan={editando === 'nuevo' ? null : editando}
+            modo={puedePedir ? 'pedir' : 'guardar'}
             alTerminar={(guardado) => {
               setEditando(null);
               if (guardado) recargar();
