@@ -35,7 +35,7 @@ test('un plan por meses vence el mismo día y la vista previa del pago coincide'
 
   await irAlMenu(page, 'Socios');
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
-  await page.getByLabel('RUT').fill(rutUnico());
+  await page.getByRole('textbox', { name: 'RUT' }).fill(rutUnico());
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill('Marta');
   await page.getByLabel('Apellido').fill(`Mensual${sufijo}`);

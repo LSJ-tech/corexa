@@ -80,6 +80,9 @@ test('el admin importa socios sin RUT y los va completando', async ({ page }) =>
   await test.step('el filtro Sin RUT muestra los que faltan', async () => {
     await page.getByRole('main').getByRole('link', { name: 'Ver socios' }).click();
     await page.getByLabel('Buscar').fill(apellido);
+    // La búsqueda espera a que se deje de escribir; si llega tarde, recarga la lista y cierra
+    // el diálogo que esté abierto.
+    await expect(page.getByText('3 socios', { exact: true })).toBeVisible();
     await expect(filaDe('Ema').getByText('RUT pendiente')).toBeVisible();
     await expect(filaDe('Gina').getByText(rutDeGina)).toBeVisible();
 
