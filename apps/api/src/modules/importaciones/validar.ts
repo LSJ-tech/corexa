@@ -9,6 +9,7 @@ import {
   sexoDeTexto,
   type Sexo,
   hoyEnChile,
+  normalizarNombre,
 } from '@corexa/shared';
 
 /**
@@ -38,10 +39,16 @@ const OPCIONALES: ReadonlySet<string> = new Set(['Activo', 'Sexo', 'Fecha de ing
 
 export const MAX_BYTES_IMPORTACION = 2 * 1024 * 1024;
 export const MAX_FILAS_IMPORTACION = 2000;
-/** Filas que se nombran en el aviso de RUT repetido antes de resumir el resto. */
+/** Filas que se nombran en el aviso de repetidos antes de resumir el resto. */
 const MAX_FILAS_NOMBRADAS = 5;
+const MENSAJE_YA_PENDIENTE =
+  'Ya existe este socio con RUT pendiente. Completa su RUT en el panel (Socios, Sin RUT).';
 
 type Columna = (typeof COLUMNAS_IMPORTACION)[number];
+
+/** Con qué se reconoce a una persona sin RUT. El teléfono va en formato E.164. */
+export const claveDeSocio = (nombre: string, apellido: string, telefono: string): string =>
+  `${normalizarNombre(nombre)}|${normalizarNombre(apellido)}|${telefono}`;
 
 export interface ContextoImportacion {
   planesActivos: {
@@ -52,6 +59,8 @@ export interface ContextoImportacion {
   }[];
   /** RUT normalizados de los socios que ya existen en el gimnasio (activos o no). */
   rutsExistentes: Set<string>;
+  /** Los mismos socios por nombre, apellido y teléfono (ver `claveDeSocio`). */
+  sociosExistentes: { clave: string; rutPendiente: boolean }[];
 }
 
 export interface ResultadoImportacion {
@@ -238,6 +247,10 @@ function leerConsentimiento(celda: unknown): Leido<boolean> {
 interface FilaLeida {
   numero: number;
   rut: string | null;
+  /** La celda del RUT venía vacía (distinto de un RUT mal escrito, que también deja `rut` nulo). */
+  sinRut: boolean;
+  /** Nula si el nombre, el apellido o el teléfono no son válidos. */
+  clave: string | null;
   datos: FilaRevisada['datos'];
   errores: FilaRevisada['errores'];
 }
@@ -255,7 +268,10 @@ function leerFila(
     return null;
   };
 
-  const rut = anotar('RUT', leerConEsquema(celda('RUT'), esquemaRut, 'El RUT es obligatorio.'));
+  const sinRut = estaVacia(celda('RUT'));
+  const rut = sinRut
+    ? null
+    : anotar('RUT', leerConEsquema(celda('RUT'), esquemaRut, 'Ingresa un RUT válido.'));
   const nombre = anotar('Nombre', leerNombre(celda('Nombre'), 'El nombre'));
   const apellido = anotar('Apellido', leerNombre(celda('Apellido'), 'El apellido'));
   const telefono = anotar(
@@ -293,7 +309,7 @@ function leerFila(
 
   const completa =
     errores.length === 0 &&
-    rut !== null &&
+    (sinRut || rut !== null) &&
     nombre !== null &&
     apellido !== null &&
     telefono !== null &&
@@ -302,9 +318,16 @@ function leerFila(
     aceptaWhatsapp !== null &&
     aceptaCorreo !== null;
 
+  const clave =
+    nombre === null || apellido === null || telefono === null
+      ? null
+      : claveDeSocio(nombre, apellido, telefono);
+
   return {
     numero,
     rut,
+    sinRut,
+    clave,
     errores,
     datos: completa
       ? {
@@ -334,6 +357,80 @@ function enumerar(numeros: number[]): string {
   return `${numeros.slice(0, -1).join(', ')} y ${numeros.at(-1) ?? ''}`;
 }
 
+/** Números de fila de cada valor que aparece más de una vez. */
+function repetidos(
+  leidas: FilaLeida[],
+  valor: (fila: FilaLeida) => string | null,
+): Map<string, FilaLeida[]> {
+  const grupos = new Map<string, FilaLeida[]>();
+  for (const fila of leidas) {
+    const clave = valor(fila);
+    if (clave === null) continue;
+    const grupo = grupos.get(clave);
+    if (grupo === undefined) grupos.set(clave, [fila]);
+    else grupo.push(fila);
+  }
+  return new Map([...grupos].filter(([, grupo]) => grupo.length > 1));
+}
+
+const numerosDe = (grupo: FilaLeida[]): string => enumerar(grupo.map((fila) => fila.numero));
+
+/** Qué es cada fila frente al resto del archivo y a los socios que ya existen. */
+function revisorDeFilas(
+  leidas: FilaLeida[],
+  contexto: ContextoImportacion,
+): (leida: FilaLeida) => FilaRevisada {
+  const porRut = repetidos(leidas, (fila) => fila.rut);
+  // La misma persona solo es un problema si alguna de sus filas no trae RUT: con RUT distintos
+  // se aceptan, como siempre.
+  const porClave = new Map(
+    [...repetidos(leidas, (fila) => fila.clave)].filter(([, grupo]) =>
+      grupo.some((fila) => fila.sinRut),
+    ),
+  );
+  const claves = new Set(contexto.sociosExistentes.map((socio) => socio.clave));
+  const pendientes = new Set(
+    contexto.sociosExistentes.filter((socio) => socio.rutPendiente).map((socio) => socio.clave),
+  );
+
+  const problemaEnElArchivo = ({ rut, clave }: FilaLeida) => {
+    const mismoRut = rut === null ? undefined : porRut.get(rut);
+    if (mismoRut !== undefined) {
+      return { columna: 'RUT', mensaje: `RUT repetido en las filas ${numerosDe(mismoRut)}.` };
+    }
+    const misma = clave === null ? undefined : porClave.get(clave);
+    if (misma === undefined) return null;
+    return {
+      columna: 'Nombre',
+      mensaje: `Socio repetido en las filas ${numerosDe(misma)}: mismo nombre, apellido y teléfono.`,
+    };
+  };
+
+  const yaExiste = ({ rut, sinRut, clave }: FilaLeida): boolean => {
+    if (sinRut) return clave !== null && claves.has(clave);
+    return rut !== null && contexto.rutsExistentes.has(rut);
+  };
+
+  return (leida) => {
+    const { numero: fila, rut, clave, datos, errores } = leida;
+    const conError = (problema: FilaRevisada['errores'][number]): FilaRevisada => ({
+      fila,
+      estado: 'error',
+      datos: null,
+      errores: [problema, ...errores],
+    });
+    const repetido = problemaEnElArchivo(leida);
+    if (repetido !== null) return conError(repetido);
+    // Un socio que ya existe se omite sin modificarlo: sus otros errores no importan.
+    if (yaExiste(leida)) return { fila, estado: 'existente', datos, errores: [] };
+    // Con el RUT recién escrito en la planilla se crearía un segundo socio para la persona.
+    if (rut !== null && clave !== null && pendientes.has(clave)) {
+      return conError({ columna: 'RUT', mensaje: MENSAJE_YA_PENDIENTE });
+    }
+    return { fila, estado: datos === null ? 'error' : 'valida', datos, errores };
+  };
+}
+
 export function validarImportacion(
   filas: unknown[][],
   contexto: ContextoImportacion,
@@ -347,36 +444,6 @@ export function validarImportacion(
   if (!columnas.ok) return rechazar(columnas.mensaje);
 
   const leidas = datos.map((fila) => leerFila(fila, columnas.valor, contexto.planesActivos));
-
-  const filasPorRut = new Map<string, number[]>();
-  for (const { rut, numero } of leidas) {
-    if (rut === null) continue;
-    const numeros = filasPorRut.get(rut);
-    if (numeros === undefined) filasPorRut.set(rut, [numero]);
-    else numeros.push(numero);
-  }
-  const avisos = new Map<string, string>();
-  for (const [rut, numeros] of filasPorRut) {
-    if (numeros.length > 1) avisos.set(rut, `RUT repetido en las filas ${enumerar(numeros)}.`);
-  }
-
-  return {
-    errorArchivo: null,
-    filas: leidas.map(({ numero: fila, rut, datos: validos, errores }): FilaRevisada => {
-      const repetido = rut === null ? undefined : avisos.get(rut);
-      if (repetido !== undefined) {
-        return {
-          fila,
-          estado: 'error',
-          datos: null,
-          errores: [{ columna: 'RUT', mensaje: repetido }, ...errores],
-        };
-      }
-      // Un socio que ya existe se omite sin modificarlo: sus otros errores no importan.
-      if (rut !== null && contexto.rutsExistentes.has(rut)) {
-        return { fila, estado: 'existente', datos: validos, errores: [] };
-      }
-      return { fila, estado: validos === null ? 'error' : 'valida', datos: validos, errores };
-    }),
-  };
+  const revisar = revisorDeFilas(leidas, contexto);
+  return { errorArchivo: null, filas: leidas.map(revisar) };
 }
