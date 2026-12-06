@@ -53,7 +53,7 @@
 
 ---
 
-## Tarea 1 — Tipos, esquemas y detalle compartidos
+### Task 1: Tipos, esquemas y detalle compartidos
 
 **Archivos:**
 - Modificar: `packages/shared/src/esquemas/solicitudes.ts`, `packages/shared/src/esquemas/solicitudes.test.ts`, `apps/api/src/modules/solicitudes/servicio.ts` (guarda transitoria, paso 4)
@@ -115,7 +115,7 @@ it('esquemaSolicitud acepta detalle null y sin detalle', ...);
 - [ ] **Paso 4:** para que la API siga compilando, al comienzo de `validarObjetivo` (`apps/api/src/modules/solicitudes/servicio.ts`) los tipos que no son de la etapa 1 responden `conflicto('Este tipo de solicitud aún no está disponible.')` (lo reemplaza la tarea 5). `pnpm --filter @corexa/shared test`, `pnpm --filter @corexa/shared build` y `pnpm --filter @corexa/api typecheck` → pasan.
 - [ ] **Paso 5:** commit "Define los tipos de solicitud de planes, precio especial y congelamiento".
 
-## Tarea 2 — Migración: tipos nuevos y columna `datos`
+### Task 2: Migración: tipos nuevos y columna `datos`
 
 **Archivos:**
 - Crear: `apps/api/prisma/migrations/20261213000000_solicitudes_planes_y_membresias/migration.sql`
@@ -149,7 +149,7 @@ it('la aplicación no puede actualizar datos', ...); // UPDATE … SET datos = '
 - [ ] **Paso 4:** el archivo en verde, `invariantes.test.ts` en verde sin cambios (no hay tabla nueva) y `pnpm db:drift` sin diferencias.
 - [ ] **Paso 5:** commit "Permite guardar lo pedido en las solicitudes de planes y membresías".
 
-## Tarea 3 — Extraer la lógica de planes (sin cambiar la ruta)
+### Task 3: Extraer la lógica de planes (sin cambiar la ruta)
 
 **Archivos:**
 - Crear: `apps/api/src/modules/planes/servicio.ts`
@@ -183,7 +183,7 @@ it('editarPlan sin versionEsperada se comporta como la ruta', ...);
 - [ ] **Paso 5:** el archivo nuevo y las cuatro suites de la línea base en verde, **sin tocar sus tests**.
 - [ ] **Paso 6:** commit "Extrae la creación y edición de planes para reutilizarlas".
 
-## Tarea 4 — Extraer precio especial, congelar y reactivar (sin cambiar las rutas)
+### Task 4: Extraer precio especial, congelar y reactivar (sin cambiar las rutas)
 
 **Archivos:**
 - Crear: `apps/api/src/modules/socios/acciones-membresia.ts`, `apps/api/src/modules/socios/acciones-membresia.test.ts` (unitario)
@@ -219,7 +219,7 @@ it('solicitadoPorId llega a membresia.precio_especial, membresia.congelar y memb
 - [ ] **Paso 5:** unitarios (`pnpm --filter @corexa/api test`), el archivo nuevo y las tres suites de la línea base en verde **sin tocar sus tests**.
 - [ ] **Paso 6:** commit "Extrae precio especial, congelar y reactivar para reutilizarlos".
 
-## Tarea 5 — Pedir: objetivo, ensayo y aviso
+### Task 5: Pedir: objetivo, ensayo y aviso
 
 **Archivos:**
 - Crear: `apps/api/src/modules/solicitudes/acciones.ts`
@@ -277,7 +277,7 @@ it('al pedir crear un plan sale push a admin y staff y correo a quien no tiene a
 - [ ] **Paso 4:** los dos archivos en verde, y de a una `solicitudes-servicio.test.ts`, `solicitudes-resolver.test.ts` y `solicitudes-eliminar-datos.test.ts` siguen en verde; `pnpm --filter @corexa/api typecheck`.
 - [ ] **Paso 5:** commit "El entrenador puede pedir cambios de planes, precio especial y congelamiento".
 
-## Tarea 6 — Aprobar: ejecutor y cierre como no aplicable
+### Task 6: Aprobar: ejecutor y cierre como no aplicable
 
 **Archivos:**
 - Modificar: `apps/api/src/modules/solicitudes/servicio.ts` (`resolverSolicitud` llama a `ejecutarAccion` con la fila; `esMotivoParaCerrar` y `mensajeDeCierre`)
@@ -310,7 +310,7 @@ it('rechazar congelar no cambia la membresía y el entrenador ve el motivo en su
 - [ ] **Paso 4:** el archivo en verde y `solicitudes-resolver.test.ts` (etapa 1) sigue en verde.
 - [ ] **Paso 5:** commit "Aprobar ejecuta los cambios de planes y membresías con las reglas de hoy".
 
-## Tarea 7 — Resumen con datos del momento
+### Task 7: Resumen con datos del momento
 
 **Archivos:**
 - Crear: `apps/api/src/modules/solicitudes/detalle.ts`
@@ -336,7 +336,7 @@ it('anular_pago y autorizar_ingreso tienen detalle null', ...);
 - [ ] **Paso 2:** corre; fallan. **Paso 3:** implementa. **Paso 4:** en verde, más `solicitudes-servicio.test.ts`.
 - [ ] **Paso 5:** commit "Muestra al aprobador lo que cambiaría con los datos de hoy".
 
-## Tarea 8 — Panel: resumen y bandeja
+### Task 8: Panel: resumen y bandeja
 
 **Archivos:**
 - Modificar: `apps/admin/src/components/solicitudes/resumen.ts`, `apps/admin/src/components/solicitudes/bandeja.tsx` (solo si hace falta para mostrar un `detalle` de varias partes)
@@ -356,7 +356,7 @@ it('anular_pago y autorizar_ingreso tienen detalle null', ...);
 - [ ] **Paso 2:** revisa la bandeja en el navegador de desarrollo (escritorio y 390 px) con una solicitud de cada tipo creada por la API: sin desbordes, el motivo como texto.
 - [ ] **Paso 3:** commit "La bandeja resume los pedidos de planes y membresías".
 
-## Tarea 9 — Panel: pedir en Planes
+### Task 9: Panel: pedir en Planes
 
 **Archivos:**
 - Modificar: `apps/admin/src/app/(panel)/planes/page.tsx`
@@ -368,7 +368,7 @@ it('anular_pago y autorizar_ingreso tienen detalle null', ...);
 - [ ] **Paso 1:** implementa; `typecheck` y `lint` del panel.
 - [ ] **Paso 2:** commit "El entrenador pide crear o cambiar planes".
 
-## Tarea 10 — Panel: pedir en la ficha (precio especial, congelar, reactivar)
+### Task 10: Panel: pedir en la ficha (precio especial, congelar, reactivar)
 
 **Archivos:**
 - Modificar: `apps/admin/src/components/socios/precio-especial.tsx`, `apps/admin/src/components/socios/congelamiento.tsx`, `apps/admin/src/components/pagos/dialogo-anular-pago.tsx` (solo para usar `MENSAJE_PEDIDO_INCIERTO`)
@@ -383,7 +383,7 @@ it('anular_pago y autorizar_ingreso tienen detalle null', ...);
 - [ ] **Paso 2:** revisa en el navegador como entrenador (escritorio y 390 px) los tres botones y diálogos.
 - [ ] **Paso 3:** commit "El entrenador pide precio especial, congelar y reactivar desde la ficha".
 
-## Tarea 11 — E2E
+### Task 11: E2E
 
 **Archivos:**
 - Crear: `apps/admin/e2e/solicitudes-planes.spec.ts` (estilo de `solicitudes.spec.ts`; usa `entrarComoAdmin` y `entrenadorConSesion`; escritorio y celular)
@@ -400,7 +400,7 @@ test('el entrenador pide congelar; el administrador rechaza con motivo y ella lo
 - [ ] **Paso 2:** `cd apps/admin; pnpm exec playwright test e2e/solicitudes-planes.spec.ts` → pasan (con la base sin otra suite corriendo), y una segunda corrida seguida también.
 - [ ] **Paso 3:** commit "Prueba de punta a punta de las solicitudes de planes y membresías".
 
-## Tarea 12 — Documentación, verificación completa y publicación
+### Task 12: Documentación, verificación completa y publicación
 
 **Archivos:**
 - Modificar: `README.md` (_Roles del gimnasio_ → _Solicitudes de aprobación_: los cinco tipos, la huella que hace `no_aplicable`, reactivar cuenta hasta la aprobación, correo de respaldo para todo menos el ingreso), `CLAUDE.md` (**solo** "Estado del proyecto": etapa 3 lista; la tabla de §7 no se toca sin pedido del usuario)
