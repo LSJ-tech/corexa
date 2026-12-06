@@ -1,5 +1,4 @@
 import {
-  ACCIONES_AUDITORIA,
   esquemaParamId,
   esquemaPrecioEspecial,
   esquemaSocioDetalle,
@@ -8,14 +7,14 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
-import { conflicto, noEncontrado, prohibido } from '../../lib/errores.js';
+import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
-import { registrarAuditoria } from '../auditoria/registrar.js';
+import { cambiarPrecioEspecial } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
-/** Pone (o quita, con null) el precio especial de la membresía vigente, y lo audita. */
+/** Pone (o quita, con null) el precio especial de la membresía vigente y devuelve al socio. */
 function cambiarPrecio(
   prisma: ClienteBD,
   identidad: Identidad,
@@ -25,34 +24,7 @@ function cambiarPrecio(
   const { usuarioId, gimnasioId } = identidad;
   if (gimnasioId === null) throw prohibido();
   return enContexto(prisma, contextoDe(identidad), async (tx) => {
-    const socio = await tx.socio.findUnique({
-      where: { id: socioId, eliminadoEn: null },
-      select: { id: true },
-    });
-    if (socio === null) throw noEncontrado('No encontramos ese socio.');
-    const membresia = await tx.membresia.findFirst({
-      where: { socioId, estado: { not: 'terminada' } },
-    });
-    if (membresia === null) throw conflicto('Este socio no tiene un plan vigente.');
-    const antes =
-      membresia.precioEspecial === null
-        ? null
-        : { monto: membresia.precioEspecial, motivo: membresia.motivoPrecioEspecial };
-    await tx.membresia.update({
-      where: { id: membresia.id },
-      data: {
-        precioEspecial: nuevo?.monto ?? null,
-        motivoPrecioEspecial: nuevo?.motivo ?? null,
-      },
-    });
-    await registrarAuditoria(tx, {
-      gimnasioId,
-      usuarioId,
-      accion: ACCIONES_AUDITORIA.PRECIO_ESPECIAL,
-      entidad: 'membresia',
-      entidadId: membresia.id,
-      datos: { antes, despues: nuevo },
-    });
+    await cambiarPrecioEspecial(tx, { socioId, gimnasioId, usuarioId, nuevo });
     return { socio: await detalleExistente(tx, socioId) };
   });
 }
