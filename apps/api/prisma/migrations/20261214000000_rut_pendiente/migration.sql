@@ -7,9 +7,30 @@
 -- entrega rut nulo mientras `rut_pendiente` sea verdadero.
 -- ===========================================================================
 
+-- Módulo 11. La usan el CHECK (un pendiente nunca tiene un RUT válido) y el generador.
+CREATE FUNCTION digito_verificador_rut(p_cuerpo text) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  v_suma integer := 0;
+  v_factor integer := 2;
+  v_resto integer;
+BEGIN
+  FOR i IN REVERSE length(p_cuerpo)..1 LOOP
+    v_suma := v_suma + substr(p_cuerpo, i, 1)::integer * v_factor;
+    v_factor := CASE WHEN v_factor = 7 THEN 2 ELSE v_factor + 1 END;
+  END LOOP;
+  v_resto := 11 - (v_suma % 11);
+  RETURN CASE v_resto WHEN 11 THEN '0' WHEN 10 THEN 'K' ELSE v_resto::text END;
+END
+$$;
+
 ALTER TABLE "socios" ADD COLUMN "rut_pendiente" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "socios" ADD CONSTRAINT "socios_rut_pendiente_check"
-  CHECK (NOT "rut_pendiente" OR "rut" ~ '^8[0-9]{7}-[0-9K]$');
+  CHECK (NOT "rut_pendiente" OR (
+    "rut" ~ '^8[0-9]{7}-[0-9K]$' AND right("rut", 1) <> digito_verificador_rut(left("rut", 8))
+  ));
 GRANT UPDATE ("rut_pendiente") ON "socios" TO corexa_aplicacion;
 
 CREATE SEQUENCE socios_rut_pendiente_seq MINVALUE 1 MAXVALUE 9999999;
@@ -21,10 +42,6 @@ AS $$
 DECLARE
   v_ruts text[] := '{}';
   v_cuerpo text;
-  v_suma integer;
-  v_factor integer;
-  v_resto integer;
-  v_dv text;
 BEGIN
   IF p_cantidad IS NULL OR p_cantidad < 1 OR p_cantidad > 2000 THEN
     RAISE EXCEPTION 'la cantidad de RUT provisorios debe estar entre 1 y 2000'
@@ -33,15 +50,8 @@ BEGIN
 
   FOR n IN 1..p_cantidad LOOP
     v_cuerpo := '8' || lpad(nextval('public.socios_rut_pendiente_seq')::text, 7, '0');
-    v_suma := 0;
-    v_factor := 2;
-    FOR i IN REVERSE length(v_cuerpo)..1 LOOP
-      v_suma := v_suma + substr(v_cuerpo, i, 1)::integer * v_factor;
-      v_factor := CASE WHEN v_factor = 7 THEN 2 ELSE v_factor + 1 END;
-    END LOOP;
-    v_resto := 11 - (v_suma % 11);
-    v_dv := CASE v_resto WHEN 11 THEN '0' WHEN 10 THEN 'K' ELSE v_resto::text END;
-    v_ruts := v_ruts || (v_cuerpo || '-' || CASE WHEN v_dv = '0' THEN '1' ELSE '0' END);
+    v_ruts := v_ruts || (v_cuerpo || '-' ||
+      CASE WHEN public.digito_verificador_rut(v_cuerpo) = '0' THEN '1' ELSE '0' END);
   END LOOP;
   RETURN v_ruts;
 END

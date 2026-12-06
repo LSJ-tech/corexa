@@ -1,4 +1,5 @@
 import {
+  calcularDigitoVerificador,
   ACCIONES_AUDITORIA,
   fechaADate,
   formatearRut,
@@ -53,7 +54,9 @@ async function escenario() {
   const plan = await crearPlan(migrador.prisma, gimnasio.id);
   const conRut = await crearSocio(migrador.prisma, gimnasio.id);
   correlativo += 1;
-  const provisorio = `8${String(9_000_000 + correlativo)}-0`;
+  const cuerpo = `8${String(9_000_000 + correlativo)}`;
+  // Dígito incorrecto a propósito, como los que entrega la base.
+  const provisorio = `${cuerpo}-${calcularDigitoVerificador(cuerpo) === '0' ? '1' : '0'}`;
   const pendiente = await migrador.prisma.socio.create({
     data: {
       gimnasioId: gimnasio.id,

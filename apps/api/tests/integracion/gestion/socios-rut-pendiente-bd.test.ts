@@ -1,4 +1,4 @@
-import { esRutValido, fechaADate, hoyEnChile } from '@corexa/shared';
+import { calcularDigitoVerificador, esRutValido, fechaADate, hoyEnChile } from '@corexa/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
@@ -106,6 +106,21 @@ describe('columna rut_pendiente', () => {
       rutPendiente: true,
     });
   });
+
+  it.each(['80000001', '81234567', '88888888'])(
+    'el CHECK rechaza marcar como pendiente un RUT real que empieza con 8 (%s)',
+    async (cuerpo) => {
+      const g = await crearGimnasioCompleto(migrador.prisma);
+      const real = `${cuerpo}-${calcularDigitoVerificador(cuerpo)}`;
+
+      await expect(
+        migrador.prisma.socio.update({
+          where: { id: g.socio.id },
+          data: { rut: real, rutPendiente: true },
+        }),
+      ).rejects.toThrow(/socios_rut_pendiente_check/);
+    },
+  );
 
   it('la aplicación puede completar el RUT y apagar la marca', async () => {
     const g = await crearGimnasioCompleto(migrador.prisma);

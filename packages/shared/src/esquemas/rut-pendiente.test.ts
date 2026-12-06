@@ -36,6 +36,13 @@ describe('RUT al crear y editar', () => {
   });
 });
 
+describe('panel nuevo con una API anterior', () => {
+  it('una respuesta sin rutPendiente se lee como socio con su RUT', () => {
+    const campo = esquemaSocioResumen.shape.rutPendiente;
+    expect(campo.parse(undefined)).toBe(false);
+  });
+});
+
 describe('completar el RUT', () => {
   it('normaliza un RUT válido y rechaza uno con el dígito incorrecto', () => {
     expect(esquemaCompletarRut.parse({ rut: '12.345.678-5' })).toEqual({ rut: '12345678-5' });

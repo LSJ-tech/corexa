@@ -255,7 +255,8 @@ export const esquemaSocioResumen = z.object({
   id: z.string(),
   /** Nulo mientras está pendiente: el provisorio de la base no sale de ella. */
   rut: z.string().nullable(),
-  rutPendiente: z.boolean(),
+  // Con valor por defecto: el panel puede publicarse antes que la API sin romper Socios.
+  rutPendiente: z.boolean().default(false),
   nombre: z.string(),
   apellido: z.string(),
   telefono: z.string(),
