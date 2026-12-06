@@ -185,6 +185,7 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 | POST / PUT       | `/v1/planes`, `/:id`               | admin         | Crea o edita un plan                                                                    |
 | GET              | `/v1/socios`                       | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación                               |
 | GET / POST / PUT | `/v1/socios`, `/:id`               | admin y staff | Ficha, alta con membresía inicial y edición                                             |
+| PUT              | `/v1/socios/:id/rut`               | admin y staff | Completa el RUT de un socio que está con RUT pendiente                                  |
 | GET              | `/v1/morosos`                      | admin y staff | Socios morosos, 50 por página, con su último aviso                                      |
 | GET / PATCH      | `/v1/configuracion`                | admin         | Días de aviso y de gracia                                                               |
 | GET              | `/v1/dashboard`                    | admin y staff | Socios activos por estado de cobranza                                                   |
@@ -202,24 +203,34 @@ Solo el administrador. En **Importar socios** se descarga la plantilla, se revis
 
 **Archivo:** `.xlsx` de hasta 2 MB y 2.000 filas. Se lee solo la primera hoja. La primera fila lleva los encabezados, en cualquier orden y sin distinguir mayúsculas ni tildes; si falta una columna o sobra una desconocida, se rechaza el archivo completo. Las filas vacías se ignoran.
 
-| Columna              | Regla                                                                              |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| RUT                  | Obligatorio, válido, en cualquier formato (se guarda como `12345678-5`)            |
-| Nombre, Apellido     | Obligatorios, de 2 a 80 caracteres                                                 |
-| Teléfono             | Obligatorio, número chileno válido                                                 |
-| Correo               | Opcional; si viene, válido                                                         |
-| Plan                 | Obligatorio: nombre de un plan **activo** del gimnasio (sin distinguir mayúsculas) |
-| Fecha de vencimiento | Obligatoria: celda de fecha o texto `dd-mm-aaaa`; puede estar en el pasado         |
-| Acepta WhatsApp      | "Sí" o "No". Vacío es "No". "Sí" exige un celular                                  |
-| Acepta correo        | "Sí" o "No". Vacío es "No". "Sí" exige un correo                                   |
+| Columna              | Regla                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| RUT                  | Opcional; si viene, válido, en cualquier formato (se guarda como `12345678-5`). Vacío deja al socio con **RUT pendiente** |
+| Nombre, Apellido     | Obligatorios, de 2 a 80 caracteres                                                                                        |
+| Teléfono             | Obligatorio, número chileno válido                                                                                        |
+| Correo               | Opcional; si viene, válido                                                                                                |
+| Plan                 | Obligatorio: nombre de un plan **activo** del gimnasio (sin distinguir mayúsculas)                                        |
+| Fecha de vencimiento | Obligatoria: celda de fecha o texto `dd-mm-aaaa`; puede estar en el pasado                                                |
+| Acepta WhatsApp      | "Sí" o "No". Vacío es "No". "Sí" exige un celular                                                                         |
+| Acepta correo        | "Sí" o "No". Vacío es "No". "Sí" exige un correo                                                                          |
 
 - La vista previa separa las filas que se importarán, las que tienen error (por fila y columna) y los socios que ya existen.
 - **Un socio que ya existe (mismo RUT, activo o no) se omite y no se modifica.** Para corregirlo se edita su ficha.
-- Un RUT repetido dentro del archivo deja con error todas sus filas.
+- Un RUT repetido dentro del archivo deja con error todas sus filas. Si alguna de las filas no trae RUT, lo mismo pasa con dos filas de igual nombre, apellido y teléfono.
+- **Sin RUT**, un socio ya existe si coinciden nombre, apellido (sin distinguir mayúsculas ni tildes) y teléfono: se omite, así que volver a subir el archivo no duplica a nadie. Una fila **con** RUT que coincide así con un socio pendiente da error y no se importa: el RUT se completa en el panel.
 - Se importan solo las filas válidas, todas en **una transacción**: si algo falla al guardar, no se guarda nada.
 - Al confirmar, la API vuelve a leer y validar el archivo. El panel envía los conteos que mostró (`?validas=45&errores=3&existentes=2`, obligatorios): si ya no coinciden (por ejemplo, alguien registró uno de esos socios o se desactivó un plan), responde 409 "La revisión cambió; vuelve a revisar el archivo. No se guardó nada."
 - Cada socio queda con su membresía: inicio = vencimiento − duración del plan. **No se crean pagos.**
 - La importación queda registrada (con el detalle de errores) y auditada, con los ids de los socios creados.
+
+### RUT pendiente
+
+Diseño: [docs/superpowers/specs/2026-12-06-rut-pendiente-importacion.md](docs/superpowers/specs/2026-12-06-rut-pendiente-importacion.md). **Nuevo socio** sigue exigiendo el RUT: solo la importación admite dejarlo vacío.
+
+- La base le asigna un RUT provisorio, inválido a propósito, que no sale de la base: ninguna pantalla, respuesta de la API, exportación ni registro de auditoría lo muestra (la columna del RUT en los Excel queda en blanco).
+- En **Socios** aparece "RUT pendiente"; el filtro **RUT → Sin RUT** lista los que faltan y dice cuántos son. El botón **Completar RUT** (en la fila o en la ficha) lo guarda; una vez completo, se corrige desde _Editar datos_.
+- Lo puede hacer quien gestiona socios (administrador, staff y entrenador).
+- Mientras falte, el socio **no puede marcar en el cartel** de entrada (pide el RUT); sí con su código QR o desde recepción.
 
 **Protecciones al leer el archivo** (no es de fiar): se lee en un hilo aparte, con memoria y tiempo limitados, y de a uno (si hay otro en curso, la API responde 429). Antes se rechaza un archivo que descomprima más de 10 MB, que tenga filas más allá de la 20.000 o columnas más allá de la 100 (en cualquier hoja). En las filas que se leen, las de la primera hoja, también se rechazan las celdas de más de 1.000 caracteres. Las fórmulas no se evalúan.
 
@@ -567,7 +578,7 @@ Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/super
 
 Diseño: [docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md](docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md). Revisión legal aprobada el 2026-12-03 (el plazo de 7 días y la conservación de pagos).
 
-- **Qué hace:** en la ficha del socio, el administrador pulsa _Eliminar datos del socio_ y escribe el RUT para confirmar. Con pagos o ingresos el socio queda anonimizado ("Socio eliminado": su membresía termina y se pierden RUT, nombre, teléfono, correo y consentimientos); sin historial se borra del todo. Los pagos e ingresos se conservan sin identidad. También se limpian el RUT y el nombre de la auditoría y los textos libres (referencia de pago, motivos).
+- **Qué hace:** en la ficha del socio, el administrador pulsa _Eliminar datos del socio_ y escribe el RUT para confirmar (si está con RUT pendiente, escribe su nombre y apellido). Con pagos o ingresos el socio queda anonimizado ("Socio eliminado": su membresía termina y se pierden RUT, nombre, teléfono, correo y consentimientos); sin historial se borra del todo. Los pagos e ingresos se conservan sin identidad. También se limpian el RUT y el nombre de la auditoría y los textos libres (referencia de pago, motivos).
 - **Papelera de 7 días:** los datos reales quedan en `socios_papelera`, una tabla que la aplicación no puede leer. Vencen a los 7 días menos 1 hora y se borran: lo hace la tarea de recordatorios y, cada hora, el propio servidor (por si la tarea no está encendida).
 - **Restaurar un error (solo desarrolladores, dentro de los 7 días):** conéctate con la URL del rol de migraciones (en Render, la conexión externa de la base, con tu IP en la lista permitida) y ejecuta:
 

@@ -2,11 +2,7 @@ import { esRutValido, fechaADate, hoyEnChile } from '@corexa/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
-import {
-  crearGimnasioCompleto,
-  rutFicticio,
-  type GimnasioCompleto,
-} from '../../apoyo/fabricas.js';
+import { crearGimnasioCompleto, rutFicticio, type GimnasioCompleto } from '../../apoyo/fabricas.js';
 
 /**
  * RUT pendiente (diseño 2026-12-06): la base entrega los RUT provisorios, impide marcar como
