@@ -39,6 +39,10 @@ export function rutasAuth(servicio: ServicioAuth, config: Config) {
   const cookie = nombreCookie(config);
   const cookieSoporte = nombreCookieSoporte(config);
   const limiteLogin = { ...LIMITE_LOGIN, max: LIMITE_LOGIN.max * config.FACTOR_LIMITES_AUTH };
+  const limiteCambioPassword = {
+    ...LIMITE_CAMBIO_PASSWORD,
+    max: LIMITE_CAMBIO_PASSWORD.max * config.FACTOR_LIMITES_AUTH,
+  };
 
   /** Una sesión de soporte va en su propia cookie; la del superadmin se queda en la suya. */
   function responderSesion(reply: FastifyReply, sesion: SesionIniciada) {
@@ -133,7 +137,7 @@ export function rutasAuth(servicio: ServicioAuth, config: Config) {
     app.post(
       '/cambiar-password',
       {
-        config: { permitirPasswordTemporal: true, rateLimit: LIMITE_CAMBIO_PASSWORD },
+        config: { permitirPasswordTemporal: true, rateLimit: limiteCambioPassword },
         schema: { body: esquemaCambioPassword },
       },
       async (request, reply) => {
