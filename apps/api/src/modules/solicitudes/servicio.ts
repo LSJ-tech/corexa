@@ -214,9 +214,20 @@ export function contarPendientes(tx: ClienteTx, ahora: Date): Promise<number> {
   });
 }
 
-/** Lo que la acción pedida deja de poder hacerse: no es un fallo, la solicitud se cierra. */
+/**
+ * Lo que la acción pedida deja de poder hacerse (ya no existe, otro la cambió, una regla de hoy
+ * la rechaza): no es un fallo, la solicitud se cierra como no aplicable.
+ */
 function esMotivoParaCerrar(error: unknown): error is ErrorApp {
-  return error instanceof ErrorApp && (error.estadoHttp === 404 || error.estadoHttp === 409);
+  return (
+    error instanceof ErrorApp &&
+    (error.estadoHttp === 400 || error.estadoHttp === 404 || error.estadoHttp === 409)
+  );
+}
+
+/** Lo que se le dice a quien pidió: la razón del campo si la hay (400), si no el mensaje. */
+function mensajeDeCierre(error: ErrorApp): string {
+  return (error.detalles?.[0]?.mensaje ?? error.message).slice(0, 300);
 }
 
 type FilaConPersonas = NonNullable<Awaited<ReturnType<typeof leerFila>>>;
@@ -310,9 +321,11 @@ export async function resolverSolicitud(
       await tx.$executeRaw`ROLLBACK TO SAVEPOINT aprobar_solicitud`;
       await tx.solicitudAprobacion.update({
         where: { id: fila.id },
-        data: { ...marca, estado: 'no_aplicable', resultado: error.message.slice(0, 300) },
+        data: { ...marca, estado: 'no_aplicable', resultado: mensajeDeCierre(error) },
       });
-      await auditar(ACCIONES_AUDITORIA.SOLICITUD_NO_APLICABLE, { resultado: error.message });
+      await auditar(ACCIONES_AUDITORIA.SOLICITUD_NO_APLICABLE, {
+        resultado: mensajeDeCierre(error),
+      });
     }
   }
 
