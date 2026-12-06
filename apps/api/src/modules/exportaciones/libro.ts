@@ -86,8 +86,11 @@ export function hoja(sheet: string, encabezados: string[], filas: Valor[][]) {
   };
 }
 
+/** Celda del RUT: en blanco si está pendiente (el provisorio no sale de la base). */
+const celdaRut = (rut: string | null): string | null => (rut === null ? null : formatearRut(rut));
+
 interface FilaSocio {
-  rut: string;
+  rut: string | null;
   nombre: string;
   apellido: string;
   telefono: string;
@@ -108,7 +111,8 @@ interface FilaSocio {
 
 async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
   const socios = await tx.$queryRaw<FilaSocio[]>`
-    SELECT s.rut, s.nombre, s.apellido, s.telefono, s.email, s.sexo,
+    SELECT CASE WHEN s.rut_pendiente THEN NULL ELSE s.rut END AS "rut",
+           s.nombre, s.apellido, s.telefono, s.email, s.sexo,
            s.fecha_ingreso AS "fechaIngreso",
            s.fecha_nacimiento AS "fechaNacimiento", s.activo, p.nombre AS "plan", v.vencimiento,
            v.estado_cobranza AS "estado", s.acepta_whatsapp AS "aceptaWhatsapp",
@@ -121,7 +125,7 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     WHERE s.eliminado_en IS NULL
     ORDER BY lower(s.apellido), lower(s.nombre), s.id`;
   return socios.map((s) => [
-    formatearRut(s.rut),
+    celdaRut(s.rut),
     s.nombre,
     s.apellido,
     s.telefono,
@@ -146,11 +150,15 @@ async function filasDePagos(tx: ClienteTx): Promise<Valor[][]> {
     orderBy: { id: 'asc' },
     include: {
       registradoPor: { select: { nombre: true } },
-      membresia: { select: { socio: { select: { rut: true, nombre: true, apellido: true } } } },
+      membresia: {
+        select: {
+          socio: { select: { rut: true, rutPendiente: true, nombre: true, apellido: true } },
+        },
+      },
     },
   });
   return pagos.map((p) => [
-    formatearRut(p.membresia.socio.rut),
+    celdaRut(p.membresia.socio.rutPendiente ? null : p.membresia.socio.rut),
     p.membresia.socio.nombre,
     p.membresia.socio.apellido,
     fecha(p.fechaPago),
@@ -187,7 +195,7 @@ export async function filasDeAsistencia(
     {
       fecha: Date;
       hora: string;
-      rut: string;
+      rut: string | null;
       nombre: string;
       apellido: string;
       origen: string;
@@ -196,7 +204,8 @@ export async function filasDeAsistencia(
     }[]
   >`
     SELECT a.fecha, to_char(a.registrado_en AT TIME ZONE 'America/Santiago', 'HH24:MI') AS "hora",
-           s.rut, s.nombre, s.apellido, a.origen, a.estado_cobranza AS "estado", a.alerta
+           CASE WHEN s.rut_pendiente THEN NULL ELSE s.rut END AS "rut",
+           s.nombre, s.apellido, a.origen, a.estado_cobranza AS "estado", a.alerta
     FROM asistencias a JOIN socios s ON s.id = a.socio_id
     WHERE a.anulada_en IS NULL
       AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
@@ -204,7 +213,7 @@ export async function filasDeAsistencia(
   return filas.map((f) => [
     fecha(f.fecha),
     f.hora,
-    formatearRut(f.rut),
+    celdaRut(f.rut),
     f.nombre,
     f.apellido,
     ORIGENES[f.origen] ?? f.origen,
