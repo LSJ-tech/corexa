@@ -33,6 +33,7 @@ export const ACCIONES_AUDITORIA = {
   PLAN_EDITAR: 'plan.editar',
   SOCIO_CREAR: 'socio.crear',
   SOCIO_EDITAR: 'socio.editar',
+  SOCIO_RUT_COMPLETAR: 'socio.rut_completar',
   SOCIO_DATOS_ELIMINAR: 'socio.datos_eliminados',
   SOCIO_PAPELERA_PURGAR: 'socio.papelera_purgada',
   SOCIO_RESTAURAR: 'socio.restaurado',
