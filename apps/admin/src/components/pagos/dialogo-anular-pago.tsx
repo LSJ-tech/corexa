@@ -15,6 +15,7 @@ import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir, resultadoIncierto } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { MENSAJE_PEDIDO_INCIERTO, pedirAprobacion } from '@/lib/pedir-aprobacion';
 
 /** "anular": lo hace quien puede; "pedir": el entrenador pide la aprobación del administrador. */
 export type ModoAnulacion = 'anular' | 'pedir';
@@ -29,6 +30,12 @@ interface PropsFormularioAnulacion {
   alFallar: () => void;
   alCancelar: () => void;
 }
+
+/** Al anular directo, además de las solicitudes hay que mirar el historial de pagos. */
+const textoIncierto = (modo: ModoAnulacion) =>
+  modo === 'pedir'
+    ? MENSAJE_PEDIDO_INCIERTO
+    : 'No pudimos confirmar si quedó anulado. Cierra esta ventana y revisa el historial de pagos antes de reintentar.';
 
 function FormularioAnulacion({
   pago,
@@ -59,9 +66,10 @@ function FormularioAnulacion({
     alCambiarEnvio(true);
     try {
       if (modo === 'pedir') {
-        await pedir('/v1/solicitudes', {
-          metodo: 'POST',
-          cuerpo: { tipo: 'anular_pago', pagoId: pago.id, motivo: resultado.datos.motivo },
+        await pedirAprobacion({
+          tipo: 'anular_pago',
+          pagoId: pago.id,
+          motivo: resultado.datos.motivo,
         });
         alCambiarEnvio(false);
         alPedir();
@@ -77,11 +85,7 @@ function FormularioAnulacion({
     } catch (error_) {
       const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
-      setGeneral(
-        resultadoIncierto(error_)
-          ? 'No pudimos confirmar si quedó enviado. Cierra esta ventana y revisa "Mis solicitudes" y el historial de pagos antes de reintentar.'
-          : mensaje,
-      );
+      setGeneral(resultadoIncierto(error_) ? textoIncierto(modo) : mensaje);
       alFallar();
       enCurso.current = false;
       alCambiarEnvio(false);
