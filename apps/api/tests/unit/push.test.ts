@@ -1,4 +1,4 @@
-import { WebPushError } from 'web-push';
+import { generateVAPIDKeys, WebPushError } from 'web-push';
 import { describe, expect, it } from 'vitest';
 import type {
   AvisoPush,
@@ -7,7 +7,8 @@ import type {
   OpcionesPush,
 } from '../../src/modules/avisos/canal-push.js';
 import { CanalPushApagado, CanalPushFake } from '../../src/modules/avisos/push-fake.js';
-import { CanalWebPush } from '../../src/modules/avisos/push-web.js';
+import { CanalWebPush, validarClavesVapid } from '../../src/modules/avisos/push-web.js';
+import { ErrorConfiguracion } from '../../src/config/env.js';
 
 const DESTINO: DestinoPush = {
   endpoint: 'https://fcm.googleapis.com/fcm/send/secreto-del-aparato',
@@ -95,5 +96,35 @@ describe('canales simulado y apagado', () => {
     const canal: CanalPush = new CanalPushApagado();
     expect(canal.clavePublica).toBeNull();
     expect(await canal.enviar(DESTINO, AVISO, OPCIONES)).toMatchObject({ ok: false });
+  });
+});
+
+describe('validarClavesVapid', () => {
+  it('acepta un par generado por la librería', () => {
+    const { publicKey, privateKey } = generateVAPIDKeys();
+    expect(() => {
+      validarClavesVapid(publicKey, privateKey);
+    }).not.toThrow();
+  });
+
+  it('rechaza una privada que no corresponde a la pública, sin mostrar las claves', () => {
+    const uno = generateVAPIDKeys();
+    const otro = generateVAPIDKeys();
+    const intento = () => {
+      validarClavesVapid(uno.publicKey, otro.privateKey);
+    };
+    expect(intento).toThrow(ErrorConfiguracion);
+    expect(intento).toThrow(/VAPID_PRIVATE_KEY/);
+    expect(intento).not.toThrow(new RegExp(otro.privateKey));
+  });
+
+  it.each([
+    ['vacías', '', ''],
+    ['texto cualquiera', 'publica', 'privada'],
+    ['pública de largo incorrecto', 'AAAA', generateVAPIDKeys().privateKey],
+  ])('rechaza claves %s', (_nombre, publica, privada) => {
+    expect(() => {
+      validarClavesVapid(publica, privada);
+    }).toThrow(ErrorConfiguracion);
   });
 });

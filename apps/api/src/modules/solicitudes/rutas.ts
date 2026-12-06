@@ -70,14 +70,17 @@ export function rutasSolicitudes(
         // Después de responder: un aviso caído nunca impide pedir ni demora la respuesta.
         const log = request.log;
         avisos.segundoPlano.lanzar(
-          () =>
-            avisarSolicitudNueva({
+          async () => {
+            const resumen = await avisarSolicitudNueva({
               prisma,
               canales: avisos.canales,
               contexto,
               urlPanel: avisos.config.APP_URL,
               solicitud: { id: solicitud.id, tipo: solicitud.tipo, solicitanteId: usuarioId },
-            }),
+            });
+            // Sin esto, un push roto (claves mal puestas, servicio caído) no deja ninguna pista.
+            if (resumen.fallidos > 0) log.warn(resumen, 'Avisos con fallas');
+          },
           (tipo) => {
             log.warn({ tipo }, 'No se pudo avisar de la solicitud');
           },

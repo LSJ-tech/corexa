@@ -47,8 +47,12 @@ interface Destinatario {
 
 export interface ResumenDeAvisos {
   push: number;
+  /** Envíos que el servicio de push no aceptó (incluye los aparatos caducados). */
+  fallidos: number;
   correos: number;
   caducadas: number;
+  /** Solo los códigos de las fallas ("estado 403"): nunca la dirección ni las claves. */
+  codigos: string[];
 }
 
 interface Pedido {
@@ -95,13 +99,13 @@ function desactivarAparatos(pedido: Pedido, ids: string[]): Promise<void> {
 }
 
 /**
- * Un push por aparato activo de quien resuelve, y un correo a quien no tiene ninguno (solo al
- * anular un pago). Con los avisos del celular apagados nadie tiene un aparato que sirva: el
+ * Un push por aparato activo de quien resuelve, y un correo a quien no recibió ninguno (porque no
+ * tiene aparatos o porque todos fallaron; solo al anular un pago). Con los avisos del celular apagados nadie tiene un aparato que sirva: el
  * correo sale a todos. Un aparato que el servicio de push da por inexistente queda inactivo.
  */
 export async function avisarSolicitudNueva(pedido: Pedido): Promise<ResumenDeAvisos> {
   const { canales, solicitud, urlPanel } = pedido;
-  const resumen: ResumenDeAvisos = { push: 0, correos: 0, caducadas: 0 };
+  const resumen: ResumenDeAvisos = { push: 0, fallidos: 0, correos: 0, caducadas: 0, codigos: [] };
   const destinatarios = await leerDestinatarios(pedido);
   const pushEncendido = canales.push.modo !== 'apagado';
   const opciones = opcionesDe(solicitud.tipo);
@@ -109,17 +113,24 @@ export async function avisarSolicitudNueva(pedido: Pedido): Promise<ResumenDeAvi
 
   for (const destinatario of destinatarios) {
     const aparatos = pushEncendido ? destinatario.aparatos : [];
+    let aceptados = 0;
     for (const aparato of aparatos) {
       const resultado = await canales.push
         .enviar(aparato, AVISO_SOLICITUD, opciones)
         // Una excepción del canal es una falla más: no se registra nada que lleve el aparato.
         .catch(() => ({ ok: false as const, caducada: false, error: 'falla del canal' }));
-      if (resultado.ok) resumen.push += 1;
-      else if (resultado.caducada) caducadas.push(aparato.id);
+      if (resultado.ok) {
+        aceptados += 1;
+        resumen.push += 1;
+        continue;
+      }
+      resumen.fallidos += 1;
+      resumen.codigos.push(resultado.error);
+      if (resultado.caducada) caducadas.push(aparato.id);
     }
 
-    const sinAparatos = aparatos.length === 0;
-    if (!sinAparatos || !tieneCorreoDeRespaldo(solicitud.tipo)) continue;
+    // El respaldo es para quien no se enteró por el celular: sin aparatos, o con todos caídos.
+    if (aceptados > 0 || !tieneCorreoDeRespaldo(solicitud.tipo)) continue;
     if (!canales.correoPermitido(destinatario.email)) continue;
     const correo = armarCorreoDeAviso(urlPanel);
     const enviado = await canales.correo

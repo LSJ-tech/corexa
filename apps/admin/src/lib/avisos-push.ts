@@ -55,14 +55,43 @@ async function pedirClave(): Promise<string | null> {
   return disponible ? clave : null;
 }
 
+/** ¿Esta suscripción se hizo con la clave que la API entrega hoy? Si se cambiaron, ya no sirve. */
+function esConLaClaveVigente(suscripcion: PushSubscription, clave: string): boolean {
+  const usada = suscripcion.options.applicationServerKey;
+  if (usada === null) return false;
+  const actual = new Uint8Array(usada);
+  const vigente = aBytes(clave);
+  return actual.length === vigente.length && actual.every((byte, i) => byte === vigente[i]);
+}
+
+/** Registra (o reactiva) este aparato en la API. Repetirlo es seguro: no duplica. */
+async function registrarEnLaApi(suscripcion: PushSubscription): Promise<void> {
+  const datos = suscripcion.toJSON();
+  await pedir('/v1/avisos/suscripcion', {
+    metodo: 'POST',
+    cuerpo: {
+      endpoint: suscripcion.endpoint,
+      claves: { p256dh: datos.keys?.p256dh, auth: datos.keys?.auth },
+      aparato: nombreDelAparato(),
+    },
+  });
+}
+
 export async function leerEstadoAvisos(): Promise<EstadoAvisos> {
   if (esIos() && !esAppInstalada()) return 'instalar';
   if (!haySoporte()) return 'no-soportado';
   if (Notification.permission === 'denied') return 'bloqueado';
   try {
-    if ((await pedirClave()) === null) return 'no-disponible';
+    const clave = await pedirClave();
+    if (clave === null) return 'no-disponible';
     const suscripcion = await suscripcionActual();
-    return suscripcion !== null && Notification.permission === 'granted' ? 'activo' : 'inactivo';
+    if (suscripcion === null || Notification.permission !== 'granted') return 'inactivo';
+    // Una suscripción hecha con claves anteriores ya no recibe nada: se pide activar de nuevo.
+    if (!esConLaClaveVigente(suscripcion, clave)) return 'inactivo';
+    // El navegador dice "activo", pero la API puede no saberlo (aparato dado de baja desde otro
+    // lugar, o desactivado por un error): se confirma con ella para que la tarjeta no mienta.
+    await registrarEnLaApi(suscripcion);
+    return 'activo';
   } catch {
     // Sin red o sin respuesta: se ofrece activar y el error aparece al intentarlo.
     return 'inactivo';
@@ -85,22 +114,21 @@ export async function activarAvisos(): Promise<EstadoAvisos> {
   await navigator.serviceWorker.register('/sw.js');
   const registro = await navigator.serviceWorker.ready;
 
+  // Una suscripción hecha con otras claves se descarta: con ella la API no podría avisar.
+  const existente = await registro.pushManager.getSubscription();
+  const vigente = existente !== null && esConLaClaveVigente(existente, clave) ? existente : null;
+  if (existente !== null && vigente === null) {
+    await darDeBaja(existente.endpoint).catch(() => undefined);
+    await existente.unsubscribe();
+  }
   const suscripcion =
-    (await registro.pushManager.getSubscription()) ??
+    vigente ??
     (await registro.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: aBytes(clave),
     }));
-  const datos = suscripcion.toJSON();
   try {
-    await pedir('/v1/avisos/suscripcion', {
-      metodo: 'POST',
-      cuerpo: {
-        endpoint: suscripcion.endpoint,
-        claves: { p256dh: datos.keys?.p256dh, auth: datos.keys?.auth },
-        aparato: nombreDelAparato(),
-      },
-    });
+    await registrarEnLaApi(suscripcion);
   } catch (error) {
     await suscripcion.unsubscribe().catch(() => false);
     throw error;

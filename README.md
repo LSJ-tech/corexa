@@ -500,9 +500,9 @@ Plan: [docs/superpowers/plans/2026-12-05-avisos-etapa-2.md](docs/superpowers/pla
 
 - **Qué dice el aviso:** siempre lo mismo, "COREXA Gym · Hay una solicitud por aprobar". **Nunca** lleva un nombre, un monto, un RUT ni un motivo (se ve con la pantalla bloqueada). Al tocarlo abre Solicitudes.
 - **Quién lo recibe:** los usuarios activos del gimnasio, que no sean quien pidió, con permiso para resolver ese tipo de solicitud (hoy, administrador y staff). Quien desactiva a un usuario o le cambia el rol deja de recibirlos.
-- **Cómo se activa:** cada persona, en cada aparato, desde **Solicitudes → Avisos en este celular → Activar avisos** (acepta el permiso del navegador). **Cerrar sesión da de baja el aparato**, aunque no haya red (espera 2 segundos como máximo y sigue).
-- **Si no activó ningún aparato** recibe un **correo genérico** con un enlace a Solicitudes, pero **solo al anular un pago**: una autorización de ingreso vence a los 10 minutos y un correo llegaría tarde. El correo respeta `CORREO_SOLO_A`.
-- **Un aviso caído nunca impide pedir ni resolver** una solicitud: sale después de responder, y si falla solo se registra el tipo del error (nunca la dirección ni las claves del aparato). Si el servicio de push responde que el aparato ya no existe (404 o 410), queda inactivo y no se reintenta.
+- **Cómo se activa:** cada persona, en cada aparato, desde **Solicitudes → Avisos en este celular → Activar avisos** (acepta el permiso del navegador). **Cerrar sesión da de baja el aparato**; el cierre de sesión nunca depende de la red: espera 2 segundos como máximo y sigue (si no alcanzó a avisar a la API, ese aparato puede seguir activo en ella hasta que el servicio de push responda que ya no existe). Al abrir la tarjeta, el panel vuelve a confirmar el aparato en la API, así que lo que dice la tarjeta coincide con lo que el servidor sabe.
+- **Si a una persona no le llegó ningún aviso** (no activó ningún aparato, o todos fallaron) recibe un **correo genérico** con un enlace a Solicitudes, pero **solo al anular un pago**: una autorización de ingreso vence a los 10 minutos y un correo llegaría tarde. El correo respeta `CORREO_SOLO_A`.
+- **Un aviso caído nunca impide pedir ni resolver** una solicitud: sale después de responder, y si falla solo se registra el tipo del error (nunca la dirección ni las claves del aparato). Cuando algún aparato falla, la API deja una línea «Avisos con fallas» con los códigos de estado (por ejemplo `estado 403`), para poder diagnosticar claves mal puestas. Si el servicio de push responde que el aparato ya no existe (404 o 410), queda inactivo y no se reintenta.
 - **Servicios de push aceptados:** solo los de los navegadores (Chrome/Android, Safari/Apple, Firefox y Edge/Windows). El servidor hace una petición a la dirección que entrega el navegador, así que cualquier otra se rechaza (defensa contra SSRF).
 - **Los aparatos no se borran** (la aplicación no puede borrar filas): se marcan inactivos en `suscripciones_push`.
 
@@ -515,7 +515,7 @@ Variables de la API (en Render: `corexa-api` → _Environment_; **no** van en `r
 | `VAPID_PRIVATE_KEY` | **Secreto.** Solo en el entorno de la API: nunca en el repositorio, logs ni chats |
 | `VAPID_CONTACTO`    | `mailto:<correo de DevQuad>` (o `https://…`): a quién contactan los servicios     |
 
-Genera el par con `pnpm --filter @corexa/api push:claves` (no guarda nada: imprime y listo) y pega las tres variables en Render. Si las pierdes, genera otro par: cada persona debe volver a activar sus avisos. Con `PUSH_MODO` apagado el panel dice que los avisos no están disponibles y el correo de respaldo sí sale.
+Genera el par con `pnpm --filter @corexa/api push:claves` (no guarda nada: imprime y listo) y pega las tres variables en Render. Al arrancar, la API comprueba que la clave pública y la privada sean un par válido y, si no lo son, **no arranca** (con un mensaje que no muestra las claves). **Si cambias las claves** (o las pierdes y generas otro par), las suscripciones hechas con el par anterior dejan de servir: cada persona abre _Solicitudes_ y toca **Activar avisos** de nuevo (la tarjeta lo ofrece sola, porque detecta que la suscripción es de otras claves, y reemplaza la vieja). Con `PUSH_MODO` apagado el panel dice que los avisos no están disponibles y el correo de respaldo sí sale.
 
 **Límites conocidos:**
 

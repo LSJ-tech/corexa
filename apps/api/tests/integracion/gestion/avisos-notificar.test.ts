@@ -129,6 +129,7 @@ const correosA = (email: string) =>
 function limpiarEnviados(): void {
   prueba.canales.push.enviados.length = 0;
   prueba.canales.correo.correos.length = 0;
+  prueba.lineasLog.length = 0;
 }
 
 describe('a quién le llega el push', () => {
@@ -305,11 +306,89 @@ describe('cuando un aviso falla', () => {
     } finally {
       Object.assign(prueba.canales, { push: original });
     }
-    expect(prueba.lineasLog.join('\n')).not.toContain(sigue.endpoint);
+    expect(prueba.lineasLog.join(' ')).not.toContain(sigue.endpoint);
     const fila = await migrador.prisma.suscripcionPush.findUniqueOrThrow({
       where: { id: sigue.id },
     });
     expect(fila.activa).toBe(true);
+  });
+});
+
+describe('cuando ningún push le llega a una persona', () => {
+  it('si su único aparato ya no existe, recibe el correo de respaldo', async () => {
+    limpiarEnviados();
+    const e = await escenario();
+    await aparato(e.gimnasio.id, e.admin.id);
+    prueba.canales.push.programarFallo({ caducada: true, error: 'estado 410' });
+
+    await pedir(pedirAnulacion, e);
+
+    expect(correosA(e.admin.email)).toHaveLength(1);
+  });
+
+  it('si el servicio de push falla (500), también recibe el correo y el aparato sigue activo', async () => {
+    limpiarEnviados();
+    const e = await escenario();
+    const sigue = await aparato(e.gimnasio.id, e.admin.id);
+    prueba.canales.push.programarFallo({ caducada: false, error: 'estado 500' });
+
+    await pedir(pedirAnulacion, e);
+
+    expect(correosA(e.admin.email)).toHaveLength(1);
+    const fila = await migrador.prisma.suscripcionPush.findUniqueOrThrow({
+      where: { id: sigue.id },
+    });
+    expect(fila.activa).toBe(true);
+  });
+
+  it('si le llega en al menos un aparato, no recibe correo', async () => {
+    limpiarEnviados();
+    const e = await escenario();
+    await aparato(e.gimnasio.id, e.admin.id);
+    await aparato(e.gimnasio.id, e.admin.id);
+    prueba.canales.push.programarFallo({ caducada: false, error: 'estado 500' });
+
+    await pedir(pedirAnulacion, e);
+
+    expect(prueba.canales.push.enviados).toHaveLength(1);
+    expect(correosA(e.admin.email)).toHaveLength(0);
+  });
+
+  it('un autorizar_ingreso con el push caído no manda correo (llegaría tarde)', async () => {
+    limpiarEnviados();
+    const e = await escenario();
+    await aparato(e.gimnasio.id, e.admin.id);
+    prueba.canales.push.programarFallo({ caducada: false, error: 'estado 500' });
+
+    await pedir(pedirIngreso, e);
+
+    expect(prueba.canales.correo.correos).toHaveLength(0);
+  });
+});
+
+describe('lo que queda en los registros', () => {
+  it('las fallas de push quedan anotadas con su código y sin la dirección del aparato', async () => {
+    limpiarEnviados();
+    const e = await escenario();
+    const sigue = await aparato(e.gimnasio.id, e.admin.id);
+    prueba.canales.push.programarFallo({ caducada: false, error: 'estado 403' });
+
+    await pedir(pedirAnulacion, e);
+
+    const lineas = prueba.lineasLog.filter((linea) => linea.includes('Avisos con fallas'));
+    expect(lineas).toHaveLength(1);
+    expect(lineas[0]).toContain('estado 403');
+    expect(prueba.lineasLog.join(' ')).not.toContain(sigue.endpoint);
+  });
+
+  it('cuando todo sale bien no se anota ninguna falla', async () => {
+    limpiarEnviados();
+    const e = await escenario();
+    await aparato(e.gimnasio.id, e.admin.id);
+
+    await pedir(pedirAnulacion, e);
+
+    expect(prueba.lineasLog.some((linea) => linea.includes('Avisos con fallas'))).toBe(false);
   });
 });
 
