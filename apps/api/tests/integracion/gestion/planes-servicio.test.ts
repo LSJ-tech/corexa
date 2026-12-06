@@ -102,6 +102,47 @@ describe('editarPlan', () => {
     expect(despues.precio).toBe(e.plan.precio);
   });
 
+  it('si el administrador guarda el plan justo mientras se aprueba, gana el administrador y la aprobación recibe 409', async () => {
+    const e = await escenario();
+    const base = { id: e.plan.id, gimnasioId: e.g.gimnasio.id, usuarioId: e.g.admin.id };
+    let soltar: () => void = () => undefined;
+    const espera = new Promise<void>((resolver) => {
+      soltar = resolver;
+    });
+    let yaEdito: () => void = () => undefined;
+    const aEdito = new Promise<void>((resolver) => {
+      yaEdito = resolver;
+    });
+    // El administrador guarda y su transacción sigue abierta un momento.
+    const directa = e.comoAdmin(async (tx) => {
+      await editarPlan(tx, {
+        ...base,
+        datos: { ...DATOS, nombre: e.plan.nombre, precio: 40_000 },
+      });
+      yaEdito();
+      await espera;
+    });
+    await aEdito;
+    // Mientras tanto se aprueba la solicitud, pedida con la versión de antes.
+    const aprobada = e
+      .comoAdmin((tx) =>
+        editarPlan(tx, {
+          ...base,
+          datos: { ...DATOS, nombre: e.plan.nombre, precio: 31_000 },
+          versionEsperada: e.plan.actualizadoEn,
+          solicitadoPorId: e.entrenador.id,
+        }),
+      )
+      .catch((fallo: unknown) => fallo);
+    await new Promise((resolver) => setTimeout(resolver, 500));
+    soltar();
+    await directa;
+
+    expect(await aprobada).toMatchObject({ estadoHttp: 409, message: MENSAJE_PLAN_CAMBIO });
+    const despues = await migrador.prisma.plan.findUniqueOrThrow({ where: { id: e.plan.id } });
+    expect(despues.precio).toBe(40_000);
+  });
+
   it('con la versión vigente edita y deja solicitadoPorId en plan.editar', async () => {
     const e = await escenario();
     const editado = await e.comoAdmin((tx) =>

@@ -106,6 +106,9 @@ export async function editarPlan(
     solicitadoPorId?: string;
   },
 ): Promise<Plan> {
+  // La fila se bloquea antes de leerla: si otra edición está en curso, esta espera y después ve
+  // la versión nueva (con `versionEsperada`, así no se pisa lo que acaba de guardar el administrador).
+  await tx.$queryRaw`SELECT 1 FROM planes WHERE id = ${p.id}::uuid FOR UPDATE`;
   const actual = await tx.plan.findUnique({ where: { id: p.id } });
   if (actual === null) throw noEncontrado('No encontramos ese plan.');
   if (
