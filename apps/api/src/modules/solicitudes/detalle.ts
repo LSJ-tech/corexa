@@ -43,8 +43,8 @@ const vistaDe = (p: PlanGuardado): VistaPlan => ({
 const esPendiente = (f: FilaDetalle, ahora: Date) =>
   f.estado === 'pendiente' && f.expiraEn.getTime() > ahora.getTime();
 
-async function leerPlanes(tx: ClienteTx, ids: string[]) {
-  if (ids.length === 0) return [];
+function leerPlanes(tx: ClienteTx, ids: string[]) {
+  if (ids.length === 0) return Promise.resolve([]);
   return tx.plan.findMany({
     where: { id: { in: ids } },
     select: {
@@ -59,8 +59,8 @@ async function leerPlanes(tx: ClienteTx, ids: string[]) {
   });
 }
 
-async function leerMembresias(tx: ClienteTx, socioIds: string[]) {
-  if (socioIds.length === 0) return [];
+function leerMembresias(tx: ClienteTx, socioIds: string[]) {
+  if (socioIds.length === 0) return Promise.resolve([]);
   return tx.membresia.findMany({
     where: { socioId: { in: socioIds }, estado: { not: 'terminada' } },
     select: {

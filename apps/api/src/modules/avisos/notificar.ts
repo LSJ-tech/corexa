@@ -116,11 +116,11 @@ async function enviarPush(
     if (resultado.ok) {
       aceptados += 1;
       resumen.push += 1;
-      return true;
+    } else {
+      resumen.fallidos += 1;
+      resumen.codigos.push(resultado.error);
+      if (resultado.caducada) caducadas.push(aparato.id);
     }
-    resumen.fallidos += 1;
-    resumen.codigos.push(resultado.error);
-    if (resultado.caducada) caducadas.push(aparato.id);
     return true;
   });
   return aceptados;
@@ -156,8 +156,8 @@ export async function avisarSolicitudNueva(pedido: Pedido): Promise<ResumenDeAvi
     const aparatos = pushEncendido ? destinatario.aparatos : [];
     const aceptados = await enviarPush(pedido, aparatos, resumen, caducadas);
     // El respaldo es para quien no se enteró por el celular: sin aparatos, o con todos caídos.
-    if (aceptados > 0 || !tieneCorreoDeRespaldo(solicitud.tipo)) return true;
-    if (await enviarRespaldo(pedido, destinatario)) resumen.correos += 1;
+    const falta = aceptados === 0 && tieneCorreoDeRespaldo(solicitud.tipo);
+    if (falta && (await enviarRespaldo(pedido, destinatario))) resumen.correos += 1;
     return true;
   });
 
