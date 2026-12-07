@@ -172,7 +172,7 @@ export type PrevisionDeCambio =
   | { ok: true; vencimiento: FechaISO; diaPago: number; periodos: number }
   | { ok: false; campo: 'planId' | 'inicio'; mensaje: string };
 
-function mismaDuracion(a: DuracionPlan, b: DuracionPlan): boolean {
+export function mismaDuracion(a: DuracionPlan, b: DuracionPlan): boolean {
   const meses = a.duracionMeses ?? null;
   if (meses !== (b.duracionMeses ?? null)) return false;
   return meses !== null || a.duracionDias === b.duracionDias;

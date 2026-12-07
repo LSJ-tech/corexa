@@ -3,6 +3,7 @@ import { parsearFechaISO, type FechaISO } from './fechas.js';
 import {
   previsionDeAsignacion,
   previsionDeCambio,
+  mismaDuracion,
   type CambioDePlan,
   calcularNuevoVencimiento,
   deudaDeMembresia,
@@ -450,5 +451,20 @@ describe('previsionDeCambio', () => {
     ['sin cambios', {}, 'No hay cambios para guardar.'],
   ] as const)('%s: no se puede', (_caso, p, mensaje) => {
     expect(previsionDeCambio(cambio(p))).toEqual({ ok: false, campo: 'planId', mensaje });
+  });
+});
+
+describe('mismaDuracion', () => {
+  const dias = (duracionDias: number) => ({ duracionDias, duracionMeses: null });
+  const meses = (duracionMeses: number) => ({ duracionDias: duracionMeses * 30, duracionMeses });
+
+  it.each([
+    ['dos de 30 días', dias(30), dias(30), true],
+    ['30 y 90 días', dias(30), dias(90), false],
+    ['dos mensuales', meses(1), meses(1), true],
+    ['mensual y anual', meses(1), meses(12), false],
+    ['30 días y 1 mes', dias(30), meses(1), false],
+  ])('%s', (_caso, a, b, esperado) => {
+    expect(mismaDuracion(a, b)).toBe(esperado);
   });
 });

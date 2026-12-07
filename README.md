@@ -419,8 +419,9 @@ guardar se ve cómo quedará. "Con pagos" es tener al menos un pago sin anular.
 | Con pagos, vencido | primero se paga lo atrasado           | se corrige                    | no se mueve                                                            |
 | Congelado          | primero reactivar                     | primero reactivar             | no se mueve                                                            |
 
-- Cambiar de plan **quita el precio especial**, que se acordó para el plan anterior. Una solicitud de
-  precio especial pedida para ese plan queda "Ya no se pudo aplicar".
+- **El precio especial no se borra al cambiar de plan.** Si el plan nuevo dura lo mismo, queda igual; si
+  dura distinto, hay que confirmar el monto o escribir otro (para quitarlo está **Quitar**, en la
+  ficha). Una solicitud de precio especial pedida para el plan anterior queda "Ya no se pudo aplicar".
 - La fecha de inicio no puede quedar después del vencimiento.
 - Los pagos no se tocan. Queda auditado (`membresia.editar`) con el antes y el después.
 - Un cobro que quedó abierto en otra pantalla con el plan anterior no se registra: la API responde 409

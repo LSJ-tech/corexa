@@ -6,6 +6,7 @@ import {
   esquemaSocioDetalle,
   fechaADate,
   hoyEnChile,
+  mismaDuracion,
   previsionDeCambio,
   type DatosCambiarPlan,
 } from '@corexa/shared';
@@ -22,6 +23,25 @@ import { detalleExistente } from './detalle.js';
 
 const MENSAJE_OTRA_FECHA =
   'El nuevo vencimiento no es el que muestra tu pantalla. Recarga la página y revisa antes de guardar.';
+
+/**
+ * El precio especial que queda. Nunca se borra solo (decisión del dueño); si cambia la duración
+ * hay que confirmarlo, porque el mismo monto pasaría a cubrir otro periodo.
+ */
+function precioEspecialQueQueda(p: {
+  actual: number | null;
+  confirmado: number | undefined;
+  mismaDuracion: boolean;
+}): number | null {
+  const error = (mensaje: string) => errorDeValidacion([{ campo: 'precioEspecial', mensaje }]);
+  if (p.actual === null) {
+    if (p.confirmado === undefined) return null;
+    throw error('Este socio no tiene precio especial. Recarga la página.');
+  }
+  if (p.confirmado !== undefined) return p.confirmado;
+  if (p.mismaDuracion) return p.actual;
+  throw error('Este socio tiene precio especial: confírmalo para la nueva duración.');
+}
 
 /** Cambia el plan o la fecha de inicio de la membresía vigente. Los pagos no se tocan. */
 async function cambiarPlan(
@@ -67,8 +87,11 @@ async function cambiarPlan(
     inicio,
     vencimiento: prevision.vencimiento,
     diaPago: prevision.diaPago,
-    // El precio especial se acordó para el plan anterior.
-    precioEspecial: cambiaDePlan ? null : membresia.precioEspecial,
+    precioEspecial: precioEspecialQueQueda({
+      actual: membresia.precioEspecial,
+      confirmado: p.datos.precioEspecial,
+      mismaDuracion: mismaDuracion(actual, nuevo),
+    }),
   };
   await tx.membresia.update({
     where: { id: membresia.id },
@@ -77,7 +100,7 @@ async function cambiarPlan(
       inicio: fechaADate(inicio),
       vencimiento: fechaADate(prevision.vencimiento),
       diaPago: prevision.diaPago,
-      ...(cambiaDePlan ? { precioEspecial: null, motivoPrecioEspecial: null } : {}),
+      precioEspecial: despues.precioEspecial,
     },
   });
   await registrarAuditoria(tx, {

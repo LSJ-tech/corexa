@@ -371,6 +371,10 @@ export const esquemaCambiarPlan = z.strictObject({
   planId: id,
   inicio: esquemaFecha,
   vencimientoEsperado: esquemaFecha,
+  /** El precio especial confirmado: obligatorio si lo tiene y cambia la duración. */
+  precioEspecial: esquemaPesos
+    .refine((monto) => monto > 0, { error: 'El precio debe ser mayor que cero.' })
+    .optional(),
 });
 export type DatosCambiarPlan = z.infer<typeof esquemaCambiarPlan>;
 

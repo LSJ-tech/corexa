@@ -417,6 +417,8 @@ function FichaSocio() {
                     alCambiar={(alDia) => {
                       versionFicha.current += 1;
                       setActualizado(alDia);
+                      // El plan elegido puede ser uno creado después de abrir la ficha.
+                      planes.recargar();
                     }}
                   />
                   <AsistenciaDelSocio socioId={id} visitasSemana={plan?.visitasSemana ?? null} />

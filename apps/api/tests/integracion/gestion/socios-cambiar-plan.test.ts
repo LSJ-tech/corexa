@@ -95,7 +95,12 @@ type Escenario = Awaited<ReturnType<typeof escenario>>;
 
 const cambiar = (
   e: Escenario,
-  cambios: { planId?: string; inicio?: FechaISO; vencimientoEsperado: FechaISO },
+  cambios: {
+    planId?: string;
+    inicio?: FechaISO;
+    vencimientoEsperado: FechaISO;
+    precioEspecial?: number;
+  },
   token = e.token,
 ) =>
   llamar('PUT', `/v1/socios/${e.socio.id}/membresia`, token, {
@@ -106,6 +111,12 @@ const cambiar = (
 /** Pasar al trimestral teniendo pagos: el vencimiento no se mueve. */
 const aTrimestral = (e: Escenario, vencimiento: FechaISO = e.vencimiento) =>
   cambiar(e, { planId: e.trimestral.id, vencimientoEsperado: vencimiento });
+
+const conPrecioEspecial = (e: Escenario) =>
+  migrador.prisma.membresia.update({
+    where: { id: e.membresia.id },
+    data: { precioEspecial: 20_000, motivoPrecioEspecial: 'Convenio' },
+  });
 
 const pagar = (e: Escenario, cambios: object = {}) =>
   llamar('POST', `/v1/socios/${e.socio.id}/pagos`, e.token, {
@@ -154,13 +165,9 @@ describe('cambiar el plan y la fecha de inicio', () => {
     });
   });
 
-  it('con pagos al día: cambia el plan sin mover el vencimiento y quita el precio especial', async () => {
+  it('con pagos al día: cambia el plan sin mover el vencimiento', async () => {
     const e = await escenario();
     await pagar(e);
-    await migrador.prisma.membresia.update({
-      where: { id: e.membresia.id },
-      data: { precioEspecial: 20_000, motivoPrecioEspecial: 'Convenio' },
-    });
     const vigente = dateAFecha((await fila(e)).vencimiento);
 
     const r = await aTrimestral(e, vigente);
@@ -170,8 +177,78 @@ describe('cambiar el plan y la fecha de inicio', () => {
       planId: e.trimestral.id,
       vencimiento: fechaADate(vigente),
       precioEspecial: null,
-      motivoPrecioEspecial: null,
     });
+  });
+
+  it('a un plan que dura lo mismo, el precio especial queda', async () => {
+    const e = await escenario();
+    await conPrecioEspecial(e);
+    const otro = await migrador.prisma.plan.create({
+      data: { gimnasioId: e.gimnasio.id, nombre: 'Otro de 30', precio: 40_000, duracionDias: 30 },
+    });
+
+    const r = await cambiar(e, { planId: otro.id, vencimientoEsperado: e.vencimiento });
+
+    expect(r.statusCode).toBe(200);
+    await expect(fila(e)).resolves.toMatchObject({
+      planId: otro.id,
+      precioEspecial: 20_000,
+      motivoPrecioEspecial: 'Convenio',
+    });
+  });
+
+  it('a otra duración hay que confirmar el precio especial: sin él, 400 y nada cambia', async () => {
+    const e = await escenario();
+    await conPrecioEspecial(e);
+
+    const r = await aTrimestral(e, vencimientoInicial(e.inicio, TRIMESTRAL));
+
+    expect(r.statusCode).toBe(400);
+    const { error } = r.json<{ error: { detalles: { campo: string; mensaje: string }[] } }>();
+    expect(error.detalles).toEqual([
+      {
+        campo: 'precioEspecial',
+        mensaje: 'Este socio tiene precio especial: confírmalo para la nueva duración.',
+      },
+    ]);
+    await expect(fila(e)).resolves.toMatchObject({ planId: e.plan.id, precioEspecial: 20_000 });
+  });
+
+  it.each([20_000, 55_000])('a otra duración queda el monto confirmado: %i', async (monto) => {
+    const e = await escenario();
+    await conPrecioEspecial(e);
+
+    const r = await cambiar(e, {
+      planId: e.trimestral.id,
+      vencimientoEsperado: vencimientoInicial(e.inicio, TRIMESTRAL),
+      precioEspecial: monto,
+    });
+
+    expect(r.statusCode).toBe(200);
+    await expect(fila(e)).resolves.toMatchObject({
+      precioEspecial: monto,
+      motivoPrecioEspecial: 'Convenio',
+    });
+    const [registro] = await migrador.prisma.auditoria.findMany({
+      where: { gimnasioId: e.gimnasio.id, accion: ACCIONES_AUDITORIA.MEMBRESIA_EDITAR },
+    });
+    expect(registro?.datos).toMatchObject({
+      antes: { precioEspecial: 20_000 },
+      despues: { precioEspecial: monto },
+    });
+  });
+
+  it('no se puede poner un precio especial a quien no lo tiene', async () => {
+    const e = await escenario();
+
+    const r = await cambiar(e, {
+      planId: e.trimestral.id,
+      vencimientoEsperado: vencimientoInicial(e.inicio, TRIMESTRAL),
+      precioEspecial: 1_000,
+    });
+
+    expect(r.statusCode).toBe(400);
+    expect(r.body).toContain('Este socio no tiene precio especial. Recarga la página.');
   });
 
   it('corregir solo el inicio conserva el precio especial', async () => {
@@ -423,6 +500,21 @@ describe('las solicitudes de precio especial del plan anterior', () => {
     });
 
     expect((await aprobar(e, id)).statusCode).toBe(200);
+    await expect(solicitudEn(id)).resolves.toMatchObject({ estado: 'no_aplicable' });
+    await expect(fila(e)).resolves.toMatchObject({ precioEspecial: null });
+  });
+
+  it('una pedida antes (sin plan guardado) no se aplica si la membresía ya se editó', async () => {
+    const e = await escenario();
+    const id = await pedirPrecio(e);
+    await migrador.prisma.solicitudAprobacion.update({
+      where: { id },
+      data: { datos: { monto: 18_000, membresiaId: e.membresia.id } },
+    });
+    await aTrimestral(e, vencimientoInicial(e.inicio, TRIMESTRAL));
+
+    await aprobar(e, id);
+
     await expect(solicitudEn(id)).resolves.toMatchObject({ estado: 'no_aplicable' });
     await expect(fila(e)).resolves.toMatchObject({ precioEspecial: null });
   });

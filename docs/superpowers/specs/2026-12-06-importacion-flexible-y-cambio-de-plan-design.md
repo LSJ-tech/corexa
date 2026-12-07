@@ -57,7 +57,10 @@ Un botón junto a la membresía vigente, con el plan, la fecha de inicio y el ve
 
 - Solo **administrador y staff**. El entrenador puede seguir asignando el primer plan, pero no cambiarlo,
   porque corregir una membresía sin pagos puede borrar deuda.
-- Cambiar de plan **quita el precio especial** (se acordó para el plan anterior); el diálogo lo avisa.
+- **El precio especial se conserva** (decisión del dueño del 2026-12-07, reemplaza a "se quita"). Si el
+  plan nuevo dura lo mismo, queda igual. Si dura distinto, el diálogo pide confirmar el monto o escribir
+  otro, porque el mismo número pasaría a cubrir otro periodo (descartado: conservarlo sin preguntar; de
+  mensual a anual se cobraría un año al precio de un mes). El motivo no cambia.
 - La fecha de inicio no puede quedar después del vencimiento.
 - Queda en la auditoría quién cambió qué, antes y después.
 - Los pagos no se tocan: historial y anulación siguen igual.
