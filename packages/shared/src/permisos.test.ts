@@ -18,6 +18,7 @@ const TABLA: Record<Permiso, Record<RolDeGimnasio, boolean>> = {
   'planes.ver': { admin: true, staff: true, entrenador: true },
   'planes.gestionar': { admin: true, staff: true, entrenador: false },
   'membresias.gestionar': { admin: true, staff: true, entrenador: true },
+  'membresias.cambiar': { admin: true, staff: true, entrenador: false },
   'pagos.registrar': { admin: true, staff: true, entrenador: true },
   'pagos.anular': { admin: true, staff: true, entrenador: false },
   'importaciones.ejecutar': { admin: true, staff: true, entrenador: false },

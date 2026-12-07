@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  ACCIONES_AUDITORIA,
   esquemaCongelar,
   esquemaPlanEntrada,
   esquemaPrecioEspecial,
@@ -17,6 +18,7 @@ import { anularPago } from '../pagos/servicio.js';
 import {
   cambiarPrecioEspecial,
   congelarMembresia,
+  MENSAJE_MEMBRESIA_CAMBIO,
   reactivarMembresia,
 } from '../socios/acciones-membresia.js';
 
@@ -77,7 +79,7 @@ async function membresiaVigente(tx: ClienteTx, socioId: string) {
   if (!(await socioDisponible(tx, socioId))) throw noEncontrado('No encontramos ese socio.');
   const membresia = await tx.membresia.findFirst({
     where: { socioId, estado: { not: 'terminada' } },
-    select: { id: true, precioEspecial: true },
+    select: { id: true, planId: true, precioEspecial: true },
   });
   if (membresia === null) throw conflicto('Este socio no tiene un plan vigente.');
   return membresia;
@@ -136,7 +138,8 @@ export async function objetivoDe(
       return {
         entidadId: datos.socioId,
         socioId: datos.socioId,
-        datos: { monto: datos.monto, membresiaId: membresia.id },
+        // El precio se pide para un plan: si el socio cambia de plan, ya no corresponde.
+        datos: { monto: datos.monto, membresiaId: membresia.id, planId: membresia.planId },
       };
     }
     case 'congelar': {
@@ -169,6 +172,8 @@ const DATOS_GUARDADOS = {
   precio_especial: z.object({
     monto: esquemaPrecioEspecial.shape.monto.nullable(),
     membresiaId,
+    // Las solicitudes pendientes de antes no lo guardaron.
+    planId: z.uuid().optional(),
   }),
   congelar: z.object({ desde: esquemaCongelar.shape.desde, membresiaId }),
   reactivar: z.object({ membresiaId }),
@@ -192,6 +197,17 @@ function datosGuardados<T extends keyof typeof DATOS_GUARDADOS>(
   const leidos = leerDatosGuardados(tipo, datos);
   if (leidos === null) throw conflicto(MENSAJE_DATOS_INVALIDOS);
   return leidos;
+}
+
+/**
+ * Las solicitudes de precio especial de antes no guardaron el plan: si la membresía se editó
+ * (esa edición no existía cuando se pidieron), ya no corresponden.
+ */
+async function exigirSinEdiciones(tx: ClienteTx, membresia: string): Promise<void> {
+  const ediciones = await tx.auditoria.count({
+    where: { accion: ACCIONES_AUDITORIA.MEMBRESIA_EDITAR, entidadId: membresia },
+  });
+  if (ediciones > 0) throw conflicto(MENSAJE_MEMBRESIA_CAMBIO);
 }
 
 /** Ejecuta lo pedido con las mismas funciones que usan las rutas directas. */
@@ -249,11 +265,17 @@ export async function ejecutarAccion(
       return;
     }
     case 'precio_especial': {
-      const { monto, membresiaId: esperada } = datosGuardados('precio_especial', accion.datos);
+      const {
+        monto,
+        membresiaId: esperada,
+        planId,
+      } = datosGuardados('precio_especial', accion.datos);
+      if (planId === undefined) await exigirSinEdiciones(tx, esperada);
       await cambiarPrecioEspecial(tx, {
         ...quien,
         socioId: accion.entidadId,
         membresiaEsperadaId: esperada,
+        ...(planId === undefined ? {} : { planEsperadoId: planId }),
         nuevo: monto === null ? null : { monto, motivo: accion.motivo },
       });
       return;

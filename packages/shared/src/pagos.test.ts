@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, type FechaISO } from './fechas.js';
 import {
   previsionDeAsignacion,
+  previsionDeCambio,
+  mismaDuracion,
+  type CambioDePlan,
   calcularNuevoVencimiento,
   deudaDeMembresia,
   diaPagoPara,
@@ -13,6 +16,7 @@ import {
   validarFechaPago,
   vencimientoInicial,
 } from './pagos.js';
+import { diaDe } from './periodos.js';
 
 function fecha(valor: string): FechaISO {
   const resultado = parsearFechaISO(valor);
@@ -352,5 +356,115 @@ describe('previsionDeAsignacion', () => {
       vencimiento: '2026-01-31',
       periodos: 1,
     });
+  });
+});
+
+describe('previsionDeCambio', () => {
+  const mensual = { duracionDias: 30, duracionMeses: 1 };
+  const trimestral = { duracionDias: 90, duracionMeses: 3 };
+
+  /** Membresía mensual al día: partió el 10 de noviembre y vence el 10 de diciembre. */
+  const cambio = (
+    p: {
+      tienePagos?: boolean;
+      congelada?: boolean;
+      vencimiento?: string;
+      planId?: string;
+      plan?: DuracionPlan;
+      inicio?: string;
+    } = {},
+  ): CambioDePlan => ({
+    hoy: fecha('2026-12-06'),
+    congelada: p.congelada ?? false,
+    tienePagos: p.tienePagos ?? false,
+    actual: {
+      planId: 'a',
+      plan: mensual,
+      inicio: fecha('2026-11-10'),
+      vencimiento: fecha(p.vencimiento ?? '2026-12-10'),
+      // En un plan por meses el día de pago es el del vencimiento.
+      diaPago: diaDe(fecha(p.vencimiento ?? '2026-12-10')),
+    },
+    nuevo: {
+      planId: p.planId ?? 'a',
+      plan: p.plan ?? mensual,
+      inicio: fecha(p.inicio ?? '2026-11-10'),
+    },
+  });
+
+  it.each([
+    ['cambia el inicio', { inicio: '2026-12-01' }, '2027-01-01', 1, 0],
+    ['pasa a trimestral', { planId: 'b', plan: trimestral }, '2027-02-10', 10, 0],
+    ['pasa a otro mensual: no se mueve', { planId: 'b' }, '2026-12-10', 10, 0],
+    ['inicio a fin de mes', { inicio: '2026-01-31' }, '2026-02-28', 31, 10],
+  ] as const)('sin pagos, %s', (_caso, p, vencimiento, diaPago, periodos) => {
+    expect(previsionDeCambio(cambio(p))).toEqual({ ok: true, vencimiento, diaPago, periodos });
+  });
+
+  it('con pagos y al día, el plan nuevo no mueve el vencimiento', () => {
+    const p = { tienePagos: true, planId: 'b', plan: trimestral };
+    expect(previsionDeCambio(cambio(p))).toEqual({
+      ok: true,
+      vencimiento: '2026-12-10',
+      diaPago: 10,
+      periodos: 0,
+    });
+  });
+
+  it('con pagos, el día del vencimiento todavía está al día', () => {
+    const p = { tienePagos: true, planId: 'b', vencimiento: '2026-12-06' };
+    expect(previsionDeCambio(cambio(p)).ok).toBe(true);
+  });
+
+  it('con pagos y vencida, no se cambia el plan', () => {
+    const p = { tienePagos: true, planId: 'b', vencimiento: '2026-12-05' };
+    expect(previsionDeCambio(cambio(p))).toEqual({
+      ok: false,
+      campo: 'planId',
+      mensaje: 'Primero registra el pago de lo atrasado; después se puede cambiar el plan.',
+    });
+  });
+
+  it('con pagos y vencida, el inicio sí se corrige', () => {
+    const p = { tienePagos: true, vencimiento: '2026-12-05', inicio: '2026-11-01' };
+    expect(previsionDeCambio(cambio(p))).toMatchObject({
+      ok: true,
+      vencimiento: '2026-12-05',
+      periodos: 1,
+    });
+  });
+
+  it('el inicio no puede quedar después del vencimiento', () => {
+    expect(previsionDeCambio(cambio({ tienePagos: true, inicio: '2026-12-11' }))).toEqual({
+      ok: false,
+      campo: 'inicio',
+      mensaje: 'La fecha de inicio no puede ser posterior al vencimiento.',
+    });
+  });
+
+  it.each([
+    [
+      'congelada',
+      { congelada: true, planId: 'b' },
+      'La membresía está congelada. Reactívala antes de continuar.',
+    ],
+    ['sin cambios', {}, 'No hay cambios para guardar.'],
+  ] as const)('%s: no se puede', (_caso, p, mensaje) => {
+    expect(previsionDeCambio(cambio(p))).toEqual({ ok: false, campo: 'planId', mensaje });
+  });
+});
+
+describe('mismaDuracion', () => {
+  const dias = (duracionDias: number) => ({ duracionDias, duracionMeses: null });
+  const meses = (duracionMeses: number) => ({ duracionDias: duracionMeses * 30, duracionMeses });
+
+  it.each([
+    ['dos de 30 días', dias(30), dias(30), true],
+    ['30 y 90 días', dias(30), dias(90), false],
+    ['dos mensuales', meses(1), meses(1), true],
+    ['mensual y anual', meses(1), meses(12), false],
+    ['30 días y 1 mes', dias(30), meses(1), false],
+  ])('%s', (_caso, a, b, esperado) => {
+    expect(mismaDuracion(a, b)).toBe(esperado);
   });
 });

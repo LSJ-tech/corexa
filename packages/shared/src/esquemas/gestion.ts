@@ -333,6 +333,8 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
       diaPago: z.number().optional(),
       estado: z.enum(ESTADOS_MEMBRESIA),
       plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }),
+      /** Si tiene pagos sin anular. Por defecto sí: es lo que menos cambia. */
+      tienePagos: z.boolean().default(true),
       precioEspecial: z.object({ monto: z.number(), motivo: z.string() }).nullable(),
       /** Lo que debe hoy, con la cuenta hecha por la API (usa los días de gracia del gimnasio). */
       deuda: z.object({
@@ -360,6 +362,21 @@ export const esquemaCongelar = z.strictObject({
 
 /** Plan para un socio que no tiene ninguno vigente. */
 export const esquemaAsignarPlan = z.strictObject({ planId: id, inicio: esquemaFecha });
+
+/**
+ * Cambiar el plan o la fecha de inicio de la membresía vigente. `vencimientoEsperado` es el
+ * que mostró la pantalla: si ya no coincide, la API no cambia nada.
+ */
+export const esquemaCambiarPlan = z.strictObject({
+  planId: id,
+  inicio: esquemaFecha,
+  vencimientoEsperado: esquemaFecha,
+  /** El precio especial confirmado: obligatorio si lo tiene y cambia la duración. */
+  precioEspecial: esquemaPesos
+    .refine((monto) => monto > 0, { error: 'El precio debe ser mayor que cero.' })
+    .optional(),
+});
+export type DatosCambiarPlan = z.infer<typeof esquemaCambiarPlan>;
 
 // --- Dashboard --------------------------------------------------------------
 

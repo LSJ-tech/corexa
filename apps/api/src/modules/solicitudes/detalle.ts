@@ -69,6 +69,7 @@ function leerMembresias(tx: ClienteTx, socioIds: string[]) {
       vencimiento: true,
       congeladaDesde: true,
       precioEspecial: true,
+      planId: true,
       plan: { select: { nombre: true, precio: true } },
     },
   });
@@ -116,7 +117,10 @@ function detalleDeEditarPlan(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null 
 function detalleDePrecio(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
   const datos = leerDatosGuardados('precio_especial', f.datos);
   if (datos === null) return null;
-  const m = vigenteDe(hoy, f, datos.membresiaId);
+  const vigente = vigenteDe(hoy, f, datos.membresiaId);
+  // Si cambió de plan, el de hoy no es aquel para el que se pidió el precio.
+  const otroPlan = datos.planId !== undefined && vigente?.planId !== datos.planId;
+  const m = otroPlan ? null : vigente;
   return {
     clase: 'precio',
     nuevo: datos.monto,

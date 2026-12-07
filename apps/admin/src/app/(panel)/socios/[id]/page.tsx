@@ -32,6 +32,7 @@ import { HistorialDePagos } from '@/components/pagos/historial-pagos';
 import { useAvisos } from '@/components/ui/avisos';
 import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
+import { CambiarPlan } from '@/components/socios/cambiar-plan';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
 import { CompletarRut } from '@/components/socios/completar-rut';
 import { Congelamiento } from '@/components/socios/congelamiento';
@@ -205,6 +206,7 @@ function TarjetaMembresia({
       </p>
       {membresia !== null && (
         <>
+          <CambiarPlan socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
           <PrecioEspecial socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
           <Congelamiento socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
         </>
@@ -415,6 +417,8 @@ function FichaSocio() {
                     alCambiar={(alDia) => {
                       versionFicha.current += 1;
                       setActualizado(alDia);
+                      // El plan elegido puede ser uno creado después de abrir la ficha.
+                      planes.recargar();
                     }}
                   />
                   <AsistenciaDelSocio socioId={id} visitasSemana={plan?.visitasSemana ?? null} />

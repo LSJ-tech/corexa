@@ -10,7 +10,6 @@ import {
   parsearFechaISO,
   previsionDeAsignacion,
   type FechaISO,
-  type Plan,
   type SocioDetalle,
   textoDuracion,
 } from '@corexa/shared';
@@ -32,17 +31,19 @@ interface Props {
   alAsignar: (socio: SocioDetalle) => void;
 }
 
-/** Con qué vencimiento quedará, antes de guardar. */
-function Prevision({ plan, inicio }: Readonly<{ plan: Plan; inicio: FechaISO }>) {
-  const { vencimiento, periodos } = previsionDeAsignacion({ inicio, hoy: hoyEnChile(), plan });
+/** Con qué vencimiento quedará, antes de guardar. Con `precio` null no se anticipa el monto. */
+export function Prevision({
+  vencimiento,
+  periodos,
+  precio,
+}: Readonly<{ vencimiento: FechaISO; periodos: number; precio: number | null }>) {
   const meses = periodos > 1 ? ` (${periodos} meses)` : '';
+  const deuda = precio === null ? '' : ` y deberá ${formatearPesos(periodos * precio)}`;
   return (
     <div className="cifras flex flex-col gap-1 text-sm" aria-live="polite">
       <p className="text-text-strong">{`Vence el ${formatearFecha(vencimiento)}.`}</p>
       {periodos > 0 && (
-        <p className="font-semibold text-estado-vencido">
-          {`Quedará vencido y deberá ${formatearPesos(periodos * plan.precio)}${meses}.`}
-        </p>
+        <p className="font-semibold text-estado-vencido">{`Quedará vencido${deuda}${meses}.`}</p>
       )}
     </div>
   );
@@ -119,7 +120,12 @@ function Formulario({ socioId, alAsignar, alCerrar }: Readonly<Props & { alCerra
           setInicio(e.target.value);
         }}
       />
-      {plan !== undefined && desde !== null && <Prevision plan={plan} inicio={desde} />}
+      {plan !== undefined && desde !== null && (
+        <Prevision
+          {...previsionDeAsignacion({ inicio: desde, hoy: hoyEnChile(), plan })}
+          precio={plan.precio}
+        />
+      )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton variante="secundario" onClick={alCerrar}>
           Cancelar
