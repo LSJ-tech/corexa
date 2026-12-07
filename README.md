@@ -406,6 +406,25 @@ siempre en orden (no se perdona ni se salta un mes).
 Un plan puede tener **máximo de visitas por semana** (de lunes a domingo). No bloquea ni avisa:
 Asistencia → Reportes → "Excedieron su plan".
 
+## Cambiar el plan de un socio
+
+En la ficha, **Cambiar plan** (administrador y staff; el entrenador no, porque corregir una membresía
+sin pagos puede borrar deuda) permite cambiar el plan y el **inicio del periodo pagado**. Antes de
+guardar se ve cómo quedará. "Con pagos" es tener al menos un pago sin anular.
+
+| Situación          | Plan                                  | Fecha de inicio               | Vencimiento                                                            |
+| ------------------ | ------------------------------------- | ----------------------------- | ---------------------------------------------------------------------- |
+| Sin pagos          | se cambia                             | se corrige                    | inicio más un periodo; se mueve solo si cambia el inicio o la duración |
+| Con pagos, al día  | se cambia; rige desde el próximo pago | se corrige (solo informativa) | no se mueve                                                            |
+| Con pagos, vencido | primero se paga lo atrasado           | se corrige                    | no se mueve                                                            |
+| Congelado          | primero reactivar                     | primero reactivar             | no se mueve                                                            |
+
+- Cambiar de plan **quita el precio especial**, que se acordó para el plan anterior. Una solicitud de
+  precio especial pedida para ese plan queda "Ya no se pudo aplicar".
+- La fecha de inicio no puede quedar después del vencimiento.
+- Los pagos no se tocan. Queda auditado (`membresia.editar`) con el antes y el después.
+- Un socio importado con plan no tiene pagos en Corexa: se puede corregir aunque venga vencido.
+
 ## Proyección del mes
 
 En Inicio, quien puede ver reportes ve lo **esperado** del mes: lo cobrado más lo que vence de hoy
@@ -483,11 +502,11 @@ Solo el superadmin.
 
 Pedido del usuario el 2026-12-04. Hay tres roles dentro de un gimnasio; los permisos viven en `packages/shared/src/permisos.ts` y la API los exige (el panel solo oculta lo que no se puede usar).
 
-| Rol           | Qué puede                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Administrador | Todo en el gimnasio, incluidos los usuarios y la suscripción a COREXA. Es el único que acepta los términos.                                                                                                                                                                                                                                                                                 |
-| Staff         | Lo mismo que el administrador en lo del gimnasio (socios, planes, pagos y su anulación, importar, configuración, reportes, asistencia). No gestiona usuarios ni la suscripción.                                                                                                                                                                                                             |
-| Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, importa, configura ni elimina datos de socios: **pide** anular un pago, autorizar un ingreso, crear o cambiar un plan, poner o quitar un precio especial, congelar y reactivar (ver más abajo). |
+| Rol           | Qué puede                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Administrador | Todo en el gimnasio, incluidos los usuarios y la suscripción a COREXA. Es el único que acepta los términos.                                                                                                                                                                                                                                                                                                             |
+| Staff         | Lo mismo que el administrador en lo del gimnasio (socios, planes, pagos y su anulación, importar, configuración, reportes, asistencia). No gestiona usuarios ni la suscripción.                                                                                                                                                                                                                                         |
+| Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, cambia el plan de un socio, importa, configura ni elimina datos de socios: **pide** anular un pago, autorizar un ingreso, crear o cambiar un plan, poner o quitar un precio especial, congelar y reactivar (ver más abajo). |
 
 - **Cada usuario nuevo recibe un correo** con un botón (vence en 72 horas, sirve una vez) para crear su propia contraseña. La contraseña temporal sigue existiendo solo como respaldo: el panel la muestra si el correo no salió, y desde _Usuarios_ se puede **reenviar el acceso** a quien aún no la crea. El correo sale con el mismo cuidado que el del administrador: con `CORREO_SOLO_A` (lista de prueba) o en modo simulado no llega a nadie.
 - El superadmin también crea usuarios con rol y reenvía accesos desde la página del gimnasio (_Nuevo usuario_, _Reenviar acceso_), sin entrar como soporte; el correo y la auditoría son los mismos.
