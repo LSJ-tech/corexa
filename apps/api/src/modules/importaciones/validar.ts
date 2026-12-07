@@ -10,6 +10,7 @@ import {
   type Sexo,
   hoyEnChile,
   normalizarNombre,
+  tituloDePersona,
 } from '@corexa/shared';
 
 /**
@@ -216,7 +217,7 @@ function leerNombre(celda: unknown, campo: 'El nombre' | 'El apellido'): Leido<s
   if (texto.length < 2 || texto.length > 80) {
     return mal(`${campo} debe tener entre 2 y 80 caracteres.`);
   }
-  return bien(texto);
+  return bien(tituloDePersona(texto));
 }
 
 function leerPlan(

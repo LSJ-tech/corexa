@@ -26,10 +26,10 @@ async function crearPlan(page: Page, nombre: string, precio: string, meses = '1'
 
 test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page }) => {
   const sufijo = String(Date.now()).slice(-6);
-  const primero = `Cambio base ${sufijo}`;
-  const segundo = `Cambio nuevo ${sufijo}`;
-  const trimestre = `Cambio trimestre ${sufijo}`;
-  const tardio = `Cambio tarde ${sufijo}`;
+  const primero = `Cambio Base ${sufijo}`;
+  const segundo = `Cambio Nuevo ${sufijo}`;
+  const trimestre = `Cambio Trimestre ${sufijo}`;
+  const tardio = `Cambio Tarde ${sufijo}`;
   const hoy = hoyEnChile();
   const inicio = sumarDias(hoy, -5);
   const vence = sumarMesesConDia(inicio, 1, diaDe(inicio));

@@ -452,3 +452,12 @@ describe('esLaMismaPersona', () => {
     expect(esLaMismaPersona(persona('', null), persona('Pérez', null))).toBe(false);
   });
 });
+
+describe('mayúscula inicial', () => {
+  it('guarda el nombre y el apellido con mayúscula inicial', () => {
+    expect(primera({ Nombre: 'ANA MARÍA', Apellido: 'de la fuente' }).datos).toMatchObject({
+      nombre: 'Ana María',
+      apellido: 'De la Fuente',
+    });
+  });
+});

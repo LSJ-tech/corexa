@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ROLES, ROLES_DE_GIMNASIO } from '../permisos.js';
 import { CANALES_AVISO, ESTADOS_RECORDATORIO, TIPOS_AVISO } from '../recordatorios.js';
 import { hoyEnChile } from '../fechas.js';
+import { tituloDePersona, tituloDePlan } from '../nombres.js';
 import { SEXOS } from '../sexo.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
@@ -135,7 +136,7 @@ export const esquemaGimnasioEditado = z.object({
 // --- Planes -----------------------------------------------------------------
 
 export const esquemaPlanEntrada = z.strictObject({
-  nombre: texto(1, 80, 'El nombre'),
+  nombre: texto(1, 80, 'El nombre').transform(tituloDePlan),
   precio: esquemaPesos.refine((precio) => precio > 0, {
     error: 'El precio debe ser mayor que cero.',
   }),
@@ -181,8 +182,8 @@ export const esquemaPlan = z.object({
 
 const camposSocio = {
   rut: esquemaRut,
-  nombre: texto(1, 80, 'El nombre'),
-  apellido: texto(1, 80, 'El apellido'),
+  nombre: texto(1, 80, 'El nombre').transform(tituloDePersona),
+  apellido: texto(1, 80, 'El apellido').transform(tituloDePersona),
   telefono: esquemaTelefono,
   email: esquemaEmail.nullable().default(null),
   fechaNacimiento: esquemaFecha.nullable().default(null),
@@ -238,7 +239,11 @@ export const esquemaEditarSocio = z
   .strictObject({
     ...camposSocio,
     rut: esquemaRut.optional(),
-    apellido: z.string().trim().max(80, { error: 'El apellido es demasiado largo.' }),
+    apellido: z
+      .string()
+      .trim()
+      .max(80, { error: 'El apellido es demasiado largo.' })
+      .transform(tituloDePersona),
     telefono: esquemaTelefono.nullable(),
     activo: z.boolean(),
   })
