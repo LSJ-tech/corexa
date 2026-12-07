@@ -51,6 +51,7 @@ export function BotonWhatsapp({
     membresia === null ||
     !socio.activo ||
     !socio.aceptaWhatsapp ||
+    telefono === null ||
     !esCelular(telefono)
   ) {
     return null;

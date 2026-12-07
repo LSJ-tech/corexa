@@ -4,8 +4,13 @@ import {
   esquemaAsignarPlan,
   esquemaPlan,
   esquemaSocioDetalle,
+  formatearFecha,
   formatearPesos,
   hoyEnChile,
+  parsearFechaISO,
+  previsionDeAsignacion,
+  type FechaISO,
+  type Plan,
   type SocioDetalle,
   textoDuracion,
 } from '@corexa/shared';
@@ -25,6 +30,22 @@ const respuesta = z.object({ socio: esquemaSocioDetalle });
 interface Props {
   socioId: string;
   alAsignar: (socio: SocioDetalle) => void;
+}
+
+/** Con qué vencimiento quedará, antes de guardar. */
+function Prevision({ plan, inicio }: Readonly<{ plan: Plan; inicio: FechaISO }>) {
+  const { vencimiento, periodos } = previsionDeAsignacion({ inicio, hoy: hoyEnChile(), plan });
+  const meses = periodos > 1 ? ` (${periodos} meses)` : '';
+  return (
+    <div className="cifras flex flex-col gap-1 text-sm" aria-live="polite">
+      <p className="text-text-strong">{`Vence el ${formatearFecha(vencimiento)}.`}</p>
+      {periodos > 0 && (
+        <p className="font-semibold text-estado-vencido">
+          {`Quedará vencido y deberá ${formatearPesos(periodos * plan.precio)}${meses}.`}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function Formulario({ socioId, alAsignar, alCerrar }: Readonly<Props & { alCerrar: () => void }>) {
@@ -63,6 +84,9 @@ function Formulario({ socioId, alAsignar, alCerrar }: Readonly<Props & { alCerra
     }
   }
 
+  const plan = datos?.planes.find((p) => p.id === planId);
+  const desde = parsearFechaISO(inicio);
+
   if (cargando) return <Esqueleto filas={2} />;
   if (error !== null) return <ErrorCarga mensaje={error.message} reintentar={recargar} />;
 
@@ -87,7 +111,7 @@ function Formulario({ socioId, alAsignar, alCerrar }: Readonly<Props & { alCerra
           ))}
       </Selector>
       <Entrada
-        etiqueta="Inicio"
+        etiqueta="Inicio del periodo pagado"
         type="date"
         value={inicio}
         error={errores.inicio}
@@ -95,6 +119,7 @@ function Formulario({ socioId, alAsignar, alCerrar }: Readonly<Props & { alCerra
           setInicio(e.target.value);
         }}
       />
+      {plan !== undefined && desde !== null && <Prevision plan={plan} inicio={desde} />}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton variante="secundario" onClick={alCerrar}>
           Cancelar

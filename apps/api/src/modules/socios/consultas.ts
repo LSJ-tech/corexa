@@ -18,7 +18,7 @@ interface FilaSocio {
   rutPendiente: boolean;
   nombre: string;
   apellido: string;
-  telefono: string;
+  telefono: string | null;
   email: string | null;
   activo: boolean;
   planId: string | null;

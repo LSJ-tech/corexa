@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, type FechaISO } from './fechas.js';
 import {
+  previsionDeAsignacion,
   calcularNuevoVencimiento,
   deudaDeMembresia,
   diaPagoPara,
@@ -327,5 +328,29 @@ describe('etiquetaDeuda', () => {
     [3, 'Debe 3 meses'],
   ])('con %i periodos dice "%s"', (periodos, texto) => {
     expect(etiquetaDeuda(periodos)).toBe(texto);
+  });
+});
+
+describe('previsionDeAsignacion', () => {
+  const hoy = fecha('2026-12-06');
+  const mensual = { duracionDias: 30, duracionMeses: 1 };
+
+  it.each([
+    ['empieza este mes', '2026-12-01', '2027-01-01', 0],
+    ['empezó hace meses', '2026-08-15', '2026-09-15', 3],
+    ['vence hoy: todavía no debe', '2026-11-06', '2026-12-06', 0],
+  ] as const)('plan por meses: %s', (_caso, inicio, vencimiento, periodos) => {
+    expect(previsionDeAsignacion({ inicio: fecha(inicio), hoy, plan: mensual })).toEqual({
+      vencimiento,
+      periodos,
+    });
+  });
+
+  it('un plan por días vencido debe un solo periodo', () => {
+    const plan = { duracionDias: 30 };
+    expect(previsionDeAsignacion({ inicio: fecha('2026-01-01'), hoy, plan })).toEqual({
+      vencimiento: '2026-01-31',
+      periodos: 1,
+    });
   });
 });

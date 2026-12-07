@@ -40,6 +40,21 @@ function exigirRutDeEdicion(pendiente: boolean, rut: string | undefined): void {
   if (pendiente === (rut !== undefined)) throw errorDeValidacion([{ campo: 'rut', mensaje }]);
 }
 
+/** Un apellido o un teléfono que ya existen no se borran; si faltaban, pueden seguir faltando. */
+function exigirDatosDeEdicion(
+  actual: { apellido: string; telefono: string | null },
+  datos: { apellido: string; telefono: string | null },
+): void {
+  const errores = [];
+  if (actual.apellido !== '' && datos.apellido === '') {
+    errores.push({ campo: 'apellido', mensaje: 'El apellido es obligatorio.' });
+  }
+  if (actual.telefono !== null && datos.telefono === null) {
+    errores.push({ campo: 'telefono', mensaje: 'El teléfono es obligatorio.' });
+  }
+  if (errores.length > 0) throw errorDeValidacion(errores);
+}
+
 /** Fecha del consentimiento: se conserva si sigue vigente, se fija si es nuevo y se borra si se retira. */
 function fechaConsentimiento(
   acepta: boolean,
@@ -223,6 +238,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
             const actual = await tx.socio.findUnique({ where: { id, eliminadoEn: null } });
             if (actual === null) throw noEncontrado('No encontramos ese socio.');
             exigirRutDeEdicion(actual.rutPendiente, datos.rut);
+            exigirDatosDeEdicion(actual, datos);
             const nuevos = {
               ...datos,
               fechaNacimiento:

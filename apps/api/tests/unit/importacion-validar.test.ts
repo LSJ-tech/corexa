@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  claveDeSocio,
   COLUMNAS_IMPORTACION,
+  esLaMismaPersona,
   MAX_BYTES_IMPORTACION,
   MAX_FILAS_IMPORTACION,
   validarImportacion,
@@ -12,8 +12,8 @@ const contexto = {
   planesActivos: [{ id: 'plan-mensual', nombre: 'Plan Mensual', duracionDias: 30 }],
   rutsExistentes: new Set(['11111111-1']),
   sociosExistentes: [
-    { clave: claveDeSocio('José', 'Núñez', '+56911112222'), rutPendiente: false },
-    { clave: claveDeSocio('Rosa', 'Díaz', '+56933334444'), rutPendiente: true },
+    { nombre: 'José', apellido: 'Núñez', telefono: '+56911112222', rutPendiente: false },
+    { nombre: 'Rosa', apellido: 'Díaz', telefono: '+56933334444', rutPendiente: true },
   ],
 };
 
@@ -42,6 +42,20 @@ const primera = (cambios: Record<string, Celda> = {}) => {
   const [revisada] = validar(fila(cambios)).filas;
   if (revisada === undefined) throw new Error('No hay filas revisadas.');
   return revisada;
+};
+
+const columnas = (cambios: Record<string, Celda>) =>
+  primera(cambios).errores.map((error) => error.columna);
+
+/** Una fila que solo trae el nombre. */
+const VACIA: Record<string, Celda> = {
+  RUT: null,
+  Apellido: null,
+  Teléfono: '   ',
+  Correo: null,
+  Plan: null,
+  'Fecha de vencimiento': null,
+  'Acepta WhatsApp': null,
 };
 
 describe('límites y columnas', () => {
@@ -123,24 +137,49 @@ describe('socios activos e inactivos', () => {
     expect(primera({ Activo: valor }).datos?.activo).toBe(esperado);
   });
 
-  it('un inactivo puede venir sin plan ni fecha', () => {
-    const revisada = primera({ Activo: 'No', Plan: null, 'Fecha de vencimiento': null });
-    expect(revisada.errores).toEqual([]);
-    expect(revisada.datos).toMatchObject({ activo: false, planId: null, vencimiento: null });
+  it('una fila con solo el nombre es válida', () => {
+    expect(primera(VACIA)).toMatchObject({
+      estado: 'valida',
+      errores: [],
+      datos: {
+        nombre: 'Ana',
+        apellido: '',
+        telefono: null,
+        planId: null,
+        plan: null,
+        vencimiento: null,
+        activo: true,
+      },
+    });
   });
 
-  it('si trae solo el plan o solo la fecha, o un activo sin ellos, es un error', () => {
-    const columnas = (cambios: Record<string, Celda>) =>
-      primera(cambios).errores.map((error) => error.columna);
-    expect(columnas({ Activo: 'No', Plan: null })).toEqual(['Plan']);
-    expect(columnas({ Activo: 'No', 'Fecha de vencimiento': null })).toEqual([
-      'Fecha de vencimiento',
-    ]);
-    expect(columnas({ Plan: null, 'Fecha de vencimiento': null })).toEqual([
-      'Plan',
-      'Fecha de vencimiento',
-    ]);
+  it('un inactivo también puede venir sin plan ni fecha', () => {
+    expect(primera({ ...VACIA, Activo: 'No' }).datos).toMatchObject({
+      activo: false,
+      planId: null,
+    });
     expect(columnas({ Activo: 'quizás' })).toEqual(['Activo']);
+  });
+
+  it.each([
+    ['Plan', { Plan: null }],
+    ['Fecha de vencimiento', { 'Fecha de vencimiento': null }],
+  ])('sin %s pero con el otro es error en esa columna', (columna, cambios) => {
+    expect(columnas(cambios)).toEqual([columna]);
+    expect(columnas({ ...cambios, Activo: 'No' })).toEqual([columna]);
+  });
+
+  it.each(['no tiene', '-'])('un teléfono escrito como %j es error, no vacío', (telefono) => {
+    expect(columnas({ Teléfono: telefono, 'Acepta WhatsApp': 'No' })).toEqual(['Teléfono']);
+  });
+
+  it('aceptar WhatsApp sin teléfono es error', () => {
+    expect(primera({ Teléfono: null }).errores).toEqual([
+      {
+        columna: 'Acepta WhatsApp',
+        mensaje: 'Para aceptar avisos por WhatsApp, ingresa un celular.',
+      },
+    ]);
   });
 
   it.each([
@@ -183,13 +222,10 @@ describe('errores por columna', () => {
     ['nombre demasiado largo', { Nombre: 'a'.repeat(81) }, 'Nombre'],
     ['apellido con caracteres de control', { Apellido: 'Pé\u0000rez' }, 'Apellido'],
     ['teléfono inválido', { Teléfono: '123', 'Acepta WhatsApp': 'No' }, 'Teléfono'],
-    ['teléfono vacío', { Teléfono: null, 'Acepta WhatsApp': 'No' }, 'Teléfono'],
     ['correo inválido', { Correo: 'ana@' }, 'Correo'],
     ['plan inexistente o inactivo', { Plan: 'Plan Anual' }, 'Plan'],
-    ['plan vacío', { Plan: null }, 'Plan'],
     ['fecha imposible', { 'Fecha de vencimiento': '31-02-2026' }, 'Fecha de vencimiento'],
     ['fecha como número', { 'Fecha de vencimiento': 46000 }, 'Fecha de vencimiento'],
-    ['fecha vacía', { 'Fecha de vencimiento': null }, 'Fecha de vencimiento'],
     ['consentimiento inválido', { 'Acepta correo': 'tal vez' }, 'Acepta correo'],
     ['WhatsApp con teléfono fijo', { Teléfono: '22 123 4567' }, 'Acepta WhatsApp'],
     ['correo aceptado sin correo', { Correo: null, 'Acepta correo': 'Sí' }, 'Acepta correo'],
@@ -360,7 +396,7 @@ describe('la misma persona dos veces en el archivo', () => {
   const repetido = (filas: string) => [
     {
       columna: 'Nombre',
-      mensaje: `Socio repetido en las filas ${filas}: mismo nombre, apellido y teléfono.`,
+      mensaje: `Socio repetido en las filas ${filas}. Si es la misma persona, deja una sola fila; si son dos, escribe el teléfono de cada una.`,
     },
   ];
 
@@ -375,8 +411,44 @@ describe('la misma persona dos veces en el archivo', () => {
     expect(filas[0]?.datos).toBeNull();
   });
 
+  it('una sin teléfono y otra con teléfono, mismo nombre y apellido: ambas en error', () => {
+    const { filas } = validar(
+      fila({ RUT: null }),
+      fila({ RUT: null, Teléfono: null, 'Acepta WhatsApp': null }),
+    );
+    expect(filas.map((f) => f.estado)).toEqual(['error', 'error']);
+    expect(filas[1]?.errores).toEqual(repetido('2 y 3'));
+  });
+
   it('dos con RUT distinto: ambas válidas', () => {
     const { filas } = validar(fila(), fila({ RUT: '11.111.112-K' }));
     expect(filas.map((f) => f.estado)).toEqual(['valida', 'valida']);
+  });
+});
+
+describe('esLaMismaPersona', () => {
+  const persona = (apellido: string, telefono: string | null, nombre = 'Ana') => ({
+    nombre,
+    apellido,
+    telefono,
+  });
+  const completa = persona('Pérez', '+56911111111');
+
+  it.each([
+    ['con otras mayúsculas y tildes', persona('perez', '+56911111111', 'ANA'), true],
+    ['otro teléfono', persona('Pérez', '+56922222222'), false],
+    ['sin teléfono, mismo apellido', persona('Pérez', null), true],
+    ['sin teléfono ni apellido', persona('', null), false],
+    ['mismo teléfono, sin apellido', persona('', '+56911111111'), true],
+    ['otro nombre', persona('Pérez', '+56911111111', 'Berta'), false],
+  ])('%s', (_caso, otra, esperado) => {
+    expect(esLaMismaPersona(completa, otra)).toBe(esperado);
+    expect(esLaMismaPersona(otra, completa)).toBe(esperado);
+  });
+
+  it('sin apellido ni teléfono solo coincide con quien tampoco tiene apellido', () => {
+    expect(esLaMismaPersona(persona('', null), persona('', null))).toBe(true);
+    expect(esLaMismaPersona(persona('', null), persona('', '+56911111111'))).toBe(true);
+    expect(esLaMismaPersona(persona('', null), persona('Pérez', null))).toBe(false);
   });
 });

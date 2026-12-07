@@ -12,10 +12,11 @@ const datosFila = z.object({
   /** Nulo: la celda venía vacía y el socio quedará con RUT pendiente. */
   rut: z.string().nullable(),
   nombre: z.string(),
+  /** Vacío si la celda venía vacía. */
   apellido: z.string(),
-  telefono: z.string(),
+  telefono: z.string().nullable(),
   email: z.string().nullable(),
-  /** Nulos solo en un socio inactivo importado sin plan. */
+  /** Nulos en un socio importado sin plan. */
   planId: z.string().nullable(),
   plan: z.string().nullable(),
   vencimiento: z.string().nullable(),

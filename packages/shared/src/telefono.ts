@@ -51,3 +51,8 @@ export function formatearTelefono(valor: string): string {
   }
   return `+${CODIGO_PAIS} ${nacional.slice(0, 2)} ${nacional.slice(2, 5)} ${nacional.slice(5)}`;
 }
+
+/** Para las pantallas: un socio importado puede no tener teléfono. */
+export function textoTelefono(telefono: string | null): string {
+  return telefono === null ? 'Sin teléfono' : formatearTelefono(telefono);
+}

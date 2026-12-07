@@ -4,7 +4,7 @@ import {
   esquemaListaMorosos,
   formatearFecha,
   formatearPesos,
-  formatearTelefono,
+  textoTelefono,
   MAXIMO_PAGINA,
   TRAMOS_ATRASO,
   type FechaISO,
@@ -101,12 +101,18 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
             {nombre}
           </Link>
         </h2>
-        <a
-          href={`tel:${moroso.telefono}`}
-          className="cifras inline-flex min-h-11 items-center text-sm text-text-strong hover:text-brand-primary hover:underline lg:min-h-7"
-        >
-          {formatearTelefono(moroso.telefono)}
-        </a>
+        {moroso.telefono === null ? (
+          <span className="inline-flex min-h-11 items-center text-sm text-text-muted lg:min-h-7">
+            {textoTelefono(moroso.telefono)}
+          </span>
+        ) : (
+          <a
+            href={`tel:${moroso.telefono}`}
+            className="cifras inline-flex min-h-11 items-center text-sm text-text-strong hover:text-brand-primary hover:underline lg:min-h-7"
+          >
+            {textoTelefono(moroso.telefono)}
+          </a>
+        )}
         {moroso.email !== null && (
           <a
             href={`mailto:${moroso.email}`}

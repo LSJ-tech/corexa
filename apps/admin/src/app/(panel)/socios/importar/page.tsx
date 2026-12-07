@@ -26,6 +26,8 @@ const MAX_VALIDAS_VISIBLES = 100;
 
 const ENLACE_PRIMARIO = clasesBoton('primario');
 
+type DatosFila = NonNullable<FilaRevisada['datos']>;
+
 const cantidad = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 function textoBotonImportar({ validas, errores }: VistaPreviaImportacion['resumen']): string {
@@ -44,14 +46,18 @@ function textoResumen({ resumen, errorArchivo }: VistaPreviaImportacion): string
   return `Archivo revisado: ${resumen.validas} se importarán, ${resumen.errores} con errores y ${resumen.existentes} ya existen.`;
 }
 
-/** Cuántos quedarán activos e inactivos, antes de confirmar. */
+/** Cuántos quedarán activos e inactivos, y con qué datos pendientes, antes de confirmar. */
 function notaDeValidas(validas: FilaRevisada[]): string {
   const inactivos = validas.filter((f) => f.datos?.activo === false).length;
   const notas = [`${validas.length - inactivos} activos y ${inactivos} inactivos.`];
-  const sinRut = validas.filter((f) => f.datos?.rut === null).length;
-  if (sinRut > 0) {
-    notas.push(`${cantidad(sinRut, 'quedará', 'quedarán')} con RUT pendiente.`);
-  }
+  const quedaran = (falta: (datos: DatosFila) => boolean, como: string) => {
+    const total = validas.filter((f) => f.datos !== null && falta(f.datos)).length;
+    if (total > 0) notas.push(`${cantidad(total, 'quedará', 'quedarán')} ${como}.`);
+  };
+  quedaran((datos) => datos.rut === null, 'con RUT pendiente');
+  quedaran((datos) => datos.planId === null, 'sin plan');
+  quedaran((datos) => datos.telefono === null, 'sin teléfono');
+  quedaran((datos) => datos.apellido === '', 'sin apellido');
   if (validas.length > MAX_VALIDAS_VISIBLES) {
     notas.push(`Mostrando las primeras ${MAX_VALIDAS_VISIBLES} de ${validas.length}.`);
   }
@@ -61,7 +67,8 @@ function notaDeValidas(validas: FilaRevisada[]): string {
 function datosDeFila({ datos }: FilaRevisada): string {
   if (datos === null) return '';
   const rut = datos.rut === null ? 'RUT pendiente' : formatearRut(datos.rut);
-  return `${datos.nombre} ${datos.apellido} · ${rut}`;
+  const nombre = [datos.nombre, datos.apellido].filter(Boolean).join(' ');
+  return `${nombre} · ${rut}`;
 }
 
 function Grupo({
@@ -296,7 +303,8 @@ function ImportarSocios() {
           <Tarjeta className="flex flex-col items-start gap-3">
             <h2 className="font-bold">1. Completa la plantilla</h2>
             <p className="text-sm text-text-strong">
-              Usa las columnas de la plantilla, sin cambiarlas. El RUT es opcional: los socios sin
+              Usa las columnas de la plantilla, sin cambiarlas. Solo el nombre es obligatorio; si
+              pones el plan, pon también su fecha de vencimiento. El RUT es opcional: los socios sin
               RUT quedan con “RUT pendiente” y lo completas después en Socios. Si dejas vacío
               “Acepta WhatsApp” o “Acepta correo”, cuenta como “No”. No se registran pagos.
             </p>

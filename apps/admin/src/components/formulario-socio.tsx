@@ -83,7 +83,8 @@ export function FormularioSocio({
       ...(conRut ? { rut: datos.rut } : {}),
       nombre: datos.nombre,
       apellido: datos.apellido,
-      telefono: datos.telefono,
+      // Un socio importado puede no tener teléfono: al editar, en blanco es "sin teléfono".
+      telefono: !esAlta && datos.telefono.trim() === '' ? null : datos.telefono,
       email: datos.email.trim() === '' ? null : datos.email,
       fechaNacimiento: datos.fechaNacimiento === '' ? null : datos.fechaNacimiento,
       sexo: datos.sexo === '' ? null : datos.sexo,

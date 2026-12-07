@@ -93,7 +93,7 @@ interface FilaSocio {
   rut: string | null;
   nombre: string;
   apellido: string;
-  telefono: string;
+  telefono: string | null;
   email: string | null;
   fechaNacimiento: Date | null;
   activo: boolean;

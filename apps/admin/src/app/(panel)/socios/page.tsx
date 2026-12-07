@@ -8,7 +8,7 @@ import {
   etiquetaDeuda,
   formatearPesos,
   formatearRut,
-  formatearTelefono,
+  textoTelefono,
   tienePermiso,
   type FechaISO,
   type SocioResumen,
@@ -118,7 +118,7 @@ function FilaSocio({
         </span>
       </span>
       <span className="cifras col-span-2 text-sm text-text-strong sm:col-span-1">
-        {formatearTelefono(socio.telefono)}
+        {textoTelefono(socio.telefono)}
       </span>
       <span className="col-span-2 flex flex-wrap gap-x-2 text-sm sm:col-span-1 sm:flex-col">
         <span className="text-text-strong">{socio.plan?.nombre ?? 'Sin plan vigente'}</span>

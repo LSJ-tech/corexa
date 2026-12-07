@@ -47,8 +47,52 @@ const MENSAJE_YA_PENDIENTE =
 type Columna = (typeof COLUMNAS_IMPORTACION)[number];
 
 /** Con qué se reconoce a una persona sin RUT. El teléfono va en formato E.164. */
-export const claveDeSocio = (nombre: string, apellido: string, telefono: string): string =>
-  `${normalizarNombre(nombre)}|${normalizarNombre(apellido)}|${telefono}`;
+export interface Persona {
+  nombre: string;
+  /** Vacío si no lo tiene. */
+  apellido: string;
+  telefono: string | null;
+}
+
+/**
+ * Mismo nombre y, según lo que se sepa de cada uno: el mismo teléfono (y el mismo apellido,
+ * salvo que a uno le falte) o, si a alguno le falta el teléfono, exactamente el mismo apellido.
+ */
+export function esLaMismaPersona(a: Persona, b: Persona): boolean {
+  if (normalizarNombre(a.nombre) !== normalizarNombre(b.nombre)) return false;
+  const apellidoA = normalizarNombre(a.apellido);
+  const apellidoB = normalizarNombre(b.apellido);
+  if (a.telefono === null || b.telefono === null) return apellidoA === apellidoB;
+  return (
+    a.telefono === b.telefono && (apellidoA === apellidoB || apellidoA === '' || apellidoB === '')
+  );
+}
+
+/**
+ * Busca entre `elementos` los que son la misma persona. No sirve una clave única porque la
+ * comparación no es transitiva: se agrupa por nombre y se compara dentro del grupo.
+ */
+function buscadorDePersonas<T>(
+  elementos: T[],
+  personaDe: (elemento: T) => Persona | null,
+): (persona: Persona | null) => T[] {
+  const porNombre = new Map<string, { persona: Persona; elemento: T }[]>();
+  for (const elemento of elementos) {
+    const persona = personaDe(elemento);
+    if (persona === null) continue;
+    const nombre = normalizarNombre(persona.nombre);
+    const grupo = porNombre.get(nombre);
+    if (grupo === undefined) porNombre.set(nombre, [{ persona, elemento }]);
+    else grupo.push({ persona, elemento });
+  }
+  return (persona) => {
+    if (persona === null) return [];
+    const grupo = porNombre.get(normalizarNombre(persona.nombre)) ?? [];
+    return grupo
+      .filter((otro) => esLaMismaPersona(persona, otro.persona))
+      .map((otro) => otro.elemento);
+  };
+}
 
 export interface ContextoImportacion {
   planesActivos: {
@@ -59,8 +103,8 @@ export interface ContextoImportacion {
   }[];
   /** RUT normalizados de los socios que ya existen en el gimnasio (activos o no). */
   rutsExistentes: Set<string>;
-  /** Los mismos socios por nombre, apellido y teléfono (ver `claveDeSocio`). */
-  sociosExistentes: { clave: string; rutPendiente: boolean }[];
+  /** Los mismos socios como personas (ver `esLaMismaPersona`). */
+  sociosExistentes: (Persona & { rutPendiente: boolean })[];
 }
 
 export interface ResultadoImportacion {
@@ -211,6 +255,11 @@ function leerVencimiento(celda: unknown): Leido<FechaISO> {
   return fecha === null ? mal(MENSAJE_FECHA) : bien(fecha);
 }
 
+/** Vacío queda sin apellido: el gimnasio lo completa después. */
+function leerApellido(celda: unknown): Leido<string> {
+  return estaVacia(celda) ? bien('') : leerNombre(celda, 'El apellido');
+}
+
 /** Vacía queda sin dato: no se inventa con la fecha de la carga. */
 function leerFechaIngreso(celda: unknown): Leido<FechaISO | null> {
   if (estaVacia(celda)) return bien(null);
@@ -244,13 +293,33 @@ function leerConsentimiento(celda: unknown): Leido<boolean> {
   return texto === 'no' ? bien(false) : mal('Escribe "Sí" o "No" (o deja la celda vacía).');
 }
 
+/** Por qué no se puede aceptar WhatsApp con ese teléfono, o null si no hay problema. */
+function problemaDeWhatsapp(sinTelefono: boolean, telefono: string | null): string | null {
+  if (sinTelefono) return 'Para aceptar avisos por WhatsApp, ingresa un celular.';
+  // Un teléfono mal escrito (nulo) ya tiene su propio error.
+  if (telefono === null || esCelular(telefono)) return null;
+  return 'Para aceptar avisos por WhatsApp, el teléfono debe ser un celular.';
+}
+
+/** La persona de la fila, o null si algún dato con que reconocerla no es válido. */
+function personaDeFila(p: {
+  nombre: string | null;
+  apellido: string | null;
+  telefono: string | null;
+  sinTelefono: boolean;
+}): Persona | null {
+  const { nombre, apellido, telefono, sinTelefono } = p;
+  if (nombre === null || apellido === null) return null;
+  return !sinTelefono && telefono === null ? null : { nombre, apellido, telefono };
+}
+
 interface FilaLeida {
   numero: number;
   rut: string | null;
   /** La celda del RUT venía vacía (distinto de un RUT mal escrito, que también deja `rut` nulo). */
   sinRut: boolean;
   /** Nula si el nombre, el apellido o el teléfono no son válidos. */
-  clave: string | null;
+  persona: Persona | null;
   datos: FilaRevisada['datos'];
   errores: FilaRevisada['errores'];
 }
@@ -273,11 +342,14 @@ function leerFila(
     ? null
     : anotar('RUT', leerConEsquema(celda('RUT'), esquemaRut, 'Ingresa un RUT válido.'));
   const nombre = anotar('Nombre', leerNombre(celda('Nombre'), 'El nombre'));
-  const apellido = anotar('Apellido', leerNombre(celda('Apellido'), 'El apellido'));
-  const telefono = anotar(
-    'Teléfono',
-    leerConEsquema(celda('Teléfono'), esquemaTelefono, 'El teléfono es obligatorio.'),
-  );
+  const apellido = anotar('Apellido', leerApellido(celda('Apellido')));
+  const sinTelefono = estaVacia(celda('Teléfono'));
+  const telefono = sinTelefono
+    ? null
+    : anotar(
+        'Teléfono',
+        leerConEsquema(celda('Teléfono'), esquemaTelefono, 'Ingresa un teléfono válido.'),
+      );
   const sinCorreo = estaVacia(celda('Correo'));
   const email = sinCorreo
     ? null
@@ -285,20 +357,15 @@ function leerFila(
   const activo = anotar('Activo', leerActivo(celda('Activo')));
   const sexo = anotar('Sexo', leerSexo(celda('Sexo')));
   const fechaIngreso = anotar('Fecha de ingreso', leerFechaIngreso(celda('Fecha de ingreso')));
-  // Un inactivo puede venir sin plan ni fecha (los dos); si trae uno, se exige el otro.
-  const sinPlan =
-    activo === false && estaVacia(celda('Plan')) && estaVacia(celda('Fecha de vencimiento'));
+  // Pueden faltar los dos (queda sin plan); si trae uno, se exige el otro.
+  const sinPlan = estaVacia(celda('Plan')) && estaVacia(celda('Fecha de vencimiento'));
   const plan = sinPlan ? null : anotar('Plan', leerPlan(celda('Plan'), planes));
   const vencimiento = sinPlan
     ? null
     : anotar('Fecha de vencimiento', leerVencimiento(celda('Fecha de vencimiento')));
   const aceptaWhatsapp = anotar('Acepta WhatsApp', leerConsentimiento(celda('Acepta WhatsApp')));
-  if (aceptaWhatsapp === true && telefono !== null && !esCelular(telefono)) {
-    errores.push({
-      columna: 'Acepta WhatsApp',
-      mensaje: 'Para aceptar avisos por WhatsApp, el teléfono debe ser un celular.',
-    });
-  }
+  const sinCelular = aceptaWhatsapp === true ? problemaDeWhatsapp(sinTelefono, telefono) : null;
+  if (sinCelular !== null) errores.push({ columna: 'Acepta WhatsApp', mensaje: sinCelular });
   const aceptaCorreo = anotar('Acepta correo', leerConsentimiento(celda('Acepta correo')));
   if (aceptaCorreo === true && sinCorreo) {
     errores.push({
@@ -312,22 +379,19 @@ function leerFila(
     (sinRut || rut !== null) &&
     nombre !== null &&
     apellido !== null &&
-    telefono !== null &&
+    (sinTelefono || telefono !== null) &&
     activo !== null &&
     (sinPlan || (plan !== null && vencimiento !== null)) &&
     aceptaWhatsapp !== null &&
     aceptaCorreo !== null;
 
-  const clave =
-    nombre === null || apellido === null || telefono === null
-      ? null
-      : claveDeSocio(nombre, apellido, telefono);
+  const persona = personaDeFila({ nombre, apellido, telefono, sinTelefono });
 
   return {
     numero,
     rut,
     sinRut,
-    clave,
+    persona,
     errores,
     datos: completa
       ? {
@@ -381,38 +445,31 @@ function revisorDeFilas(
   contexto: ContextoImportacion,
 ): (leida: FilaLeida) => FilaRevisada {
   const porRut = repetidos(leidas, (fila) => fila.rut);
-  // La misma persona solo es un problema si alguna de sus filas no trae RUT: con RUT distintos
-  // se aceptan, como siempre.
-  const porClave = new Map(
-    [...repetidos(leidas, (fila) => fila.clave)].filter(([, grupo]) =>
-      grupo.some((fila) => fila.sinRut),
-    ),
-  );
-  const claves = new Set(contexto.sociosExistentes.map((socio) => socio.clave));
-  const pendientes = new Set(
-    contexto.sociosExistentes.filter((socio) => socio.rutPendiente).map((socio) => socio.clave),
-  );
+  const enElArchivo = buscadorDePersonas(leidas, (fila) => fila.persona);
+  const guardados = buscadorDePersonas(contexto.sociosExistentes, (socio) => socio);
 
-  const problemaEnElArchivo = ({ rut, clave }: FilaLeida) => {
+  const problemaEnElArchivo = ({ rut, persona }: FilaLeida) => {
     const mismoRut = rut === null ? undefined : porRut.get(rut);
     if (mismoRut !== undefined) {
       return { columna: 'RUT', mensaje: `RUT repetido en las filas ${numerosDe(mismoRut)}.` };
     }
-    const misma = clave === null ? undefined : porClave.get(clave);
-    if (misma === undefined) return null;
+    // La misma persona solo es un problema si alguna de sus filas no trae RUT: con RUT
+    // distintos se aceptan, como siempre.
+    const mismas = enElArchivo(persona);
+    if (mismas.length < 2 || !mismas.some((fila) => fila.sinRut)) return null;
     return {
       columna: 'Nombre',
-      mensaje: `Socio repetido en las filas ${numerosDe(misma)}: mismo nombre, apellido y teléfono.`,
+      mensaje: `Socio repetido en las filas ${numerosDe(mismas)}. Si es la misma persona, deja una sola fila; si son dos, escribe el teléfono de cada una.`,
     };
   };
 
-  const yaExiste = ({ rut, sinRut, clave }: FilaLeida): boolean => {
-    if (sinRut) return clave !== null && claves.has(clave);
+  const yaExiste = ({ rut, sinRut, persona }: FilaLeida): boolean => {
+    if (sinRut) return guardados(persona).length > 0;
     return rut !== null && contexto.rutsExistentes.has(rut);
   };
 
   return (leida) => {
-    const { numero: fila, rut, clave, datos, errores } = leida;
+    const { numero: fila, rut, persona, datos, errores } = leida;
     const conError = (problema: FilaRevisada['errores'][number]): FilaRevisada => ({
       fila,
       estado: 'error',
@@ -424,7 +481,7 @@ function revisorDeFilas(
     // Un socio que ya existe se omite sin modificarlo: sus otros errores no importan.
     if (yaExiste(leida)) return { fila, estado: 'existente', datos, errores: [] };
     // Con el RUT recién escrito en la planilla se crearía un segundo socio para la persona.
-    if (rut !== null && clave !== null && pendientes.has(clave)) {
+    if (rut !== null && guardados(persona).some((socio) => socio.rutPendiente)) {
       return conError({ columna: 'RUT', mensaje: MENSAJE_YA_PENDIENTE });
     }
     return { fila, estado: datos === null ? 'error' : 'valida', datos, errores };
