@@ -38,6 +38,7 @@ export const ACCIONES_AUDITORIA = {
   SOCIO_PAPELERA_PURGAR: 'socio.papelera_purgada',
   SOCIO_RESTAURAR: 'socio.restaurado',
   MEMBRESIA_CREAR: 'membresia.crear',
+  MEMBRESIA_EDITAR: 'membresia.editar',
   PRECIO_ESPECIAL: 'membresia.precio_especial',
   MEMBRESIA_CONGELAR: 'membresia.congelar',
   MEMBRESIA_REACTIVAR: 'membresia.reactivar',

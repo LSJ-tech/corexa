@@ -35,6 +35,8 @@ export const PERMISOS = {
   'planes.ver': ['admin', 'staff', 'entrenador'],
   'planes.gestionar': ['admin', 'staff'],
   'membresias.gestionar': ['admin', 'staff', 'entrenador'],
+  /** Cambiar el plan o la fecha de inicio de una membresía: puede borrar deuda. */
+  'membresias.cambiar': ['admin', 'staff'],
   'pagos.registrar': ['admin', 'staff', 'entrenador'],
   'pagos.anular': ['admin', 'staff'],
   'importaciones.ejecutar': ['admin', 'staff'],

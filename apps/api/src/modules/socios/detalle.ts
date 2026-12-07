@@ -35,6 +35,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
             vencimiento: dateAFecha(membresia.vencimiento),
             diaPago: membresia.diaPago ?? diaDe(dateAFecha(membresia.vencimiento)),
             estado: membresia.estado,
+            tienePagos: true,
             plan: {
               id: membresia.plan.id,
               nombre: membresia.plan.nombre,

@@ -151,3 +151,68 @@ export function previsionDeAsignacion(p: { inicio: FechaISO; hoy: FechaISO; plan
     periodos: periodosAdeudados({ vencimiento, hoy: p.hoy, plan: p.plan, diaPago }),
   };
 }
+
+/** El plan y la fecha de inicio que se quieren para una membresía vigente. */
+export interface CambioDePlan {
+  hoy: FechaISO;
+  congelada: boolean;
+  /** Si tiene al menos un pago sin anular. */
+  tienePagos: boolean;
+  actual: {
+    planId: string;
+    plan: DuracionPlan;
+    inicio: FechaISO;
+    vencimiento: FechaISO;
+    diaPago: number | null;
+  };
+  nuevo: { planId: string; plan: DuracionPlan; inicio: FechaISO };
+}
+
+export type PrevisionDeCambio =
+  | { ok: true; vencimiento: FechaISO; diaPago: number; periodos: number }
+  | { ok: false; campo: 'planId' | 'inicio'; mensaje: string };
+
+function mismaDuracion(a: DuracionPlan, b: DuracionPlan): boolean {
+  const meses = a.duracionMeses ?? null;
+  if (meses !== (b.duracionMeses ?? null)) return false;
+  return meses !== null || a.duracionDias === b.duracionDias;
+}
+
+function motivoParaNoCambiar({ hoy, congelada, tienePagos, actual, nuevo }: CambioDePlan) {
+  if (congelada) return 'La membresía está congelada. Reactívala antes de continuar.';
+  const otroPlan = nuevo.planId !== actual.planId;
+  if (!otroPlan && nuevo.inicio === actual.inicio) return 'No hay cambios para guardar.';
+  if (otroPlan && tienePagos && diferenciaEnDias(hoy, actual.vencimiento) > 0) {
+    return 'Primero registra el pago de lo atrasado; después se puede cambiar el plan.';
+  }
+  return null;
+}
+
+/**
+ * Cómo queda una membresía al cambiarle el plan o la fecha de inicio. Con pagos el
+ * vencimiento no se mueve; sin pagos se recalcula si cambia el inicio o la duración.
+ */
+export function previsionDeCambio(p: CambioDePlan): PrevisionDeCambio {
+  const motivo = motivoParaNoCambiar(p);
+  if (motivo) return { ok: false, campo: 'planId', mensaje: motivo };
+
+  const { actual, nuevo } = p;
+  const recalcula =
+    !p.tienePagos && (nuevo.inicio !== actual.inicio || !mismaDuracion(actual.plan, nuevo.plan));
+  const vencimiento = recalcula ? vencimientoInicial(nuevo.inicio, nuevo.plan) : actual.vencimiento;
+  if (diferenciaEnDias(nuevo.inicio, vencimiento) > 0) {
+    return {
+      ok: false,
+      campo: 'inicio',
+      mensaje: 'La fecha de inicio no puede ser posterior al vencimiento.',
+    };
+  }
+  const elegido = recalcula ? diaDe(nuevo.inicio) : (actual.diaPago ?? diaDe(vencimiento));
+  const diaPago = diaPagoPara(nuevo.plan, elegido, vencimiento);
+  return {
+    ok: true,
+    vencimiento,
+    diaPago,
+    periodos: periodosAdeudados({ vencimiento, hoy: p.hoy, plan: nuevo.plan, diaPago }),
+  };
+}
