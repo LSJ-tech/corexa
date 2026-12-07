@@ -5,6 +5,7 @@ dist/
 .expo/
 coverage/
 apps/api/src/generated/
+apps/sitio/publico/js/escena/
 
 # La especificación se mantiene tal como fue aprobada.
 CLAUDE.md

@@ -37,6 +37,7 @@
     <link rel="preload" href="/fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/estilos.css" />
     <script type="module" src="/js/demo.js"></script>
+    <script type="module" src="/js/escena/inicio.js"></script>
   </head>
   <body>
     <a class="saltar" href="#contenido">Ir al contenido</a>
@@ -61,7 +62,7 @@
       </div>
     </header>
 
-    <div class="fondo" aria-hidden="true"></div>
+    <div class="fondo" aria-hidden="true"><canvas id="escena"></canvas></div>
 
     <main id="contenido">
       <section class="hero" id="inicio" data-escena="0" aria-labelledby="titulo-hero">

@@ -1,6 +1,6 @@
 // Servidor para revisar el sitio en el computador, con las mismas cabeceras de `_headers`:
 // así un recurso que la CSP bloquearía en producción también falla aquí.
-// Se corre con: node apps/sitio/servir.js
+// Se corre con: pnpm --filter @corexa/sitio vista
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';

@@ -43,3 +43,6 @@ apps/sitio/.cloudflare/
 
 # Datos reales de socios de clientes (personales: nunca se suben)
 gimnasio_cosmos/
+
+# Escena 3D compilada (se genera con `pnpm --filter @corexa/sitio build`)
+apps/sitio/publico/js/escena/

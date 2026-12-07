@@ -269,13 +269,27 @@ a {
   display: none;
 }
 
-/* ---------- Fondo (la escena 3D se dibujará aquí) ---------- */
+/* ---------- Fondo y escena 3D ---------- */
 
 .fondo {
   position: fixed;
   inset: 0;
   z-index: -1;
   background: radial-gradient(ellipse at 50% 38%, #1a1838 0%, var(--hondo) 66%);
+}
+
+/* Altura fija: que no salte cuando el celular esconde la barra del navegador. */
+.fondo canvas {
+  display: block;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.fondo canvas.visible {
+  opacity: 1;
 }
 
 /* ---------- Héroe ---------- */
@@ -438,6 +452,36 @@ a {
 .deuda {
   color: var(--coral);
   font-weight: 600;
+}
+
+/* Con la escena, cada capítulo da recorrido para que la figura cambie detrás. */
+.con-escena .capitulo {
+  display: flex;
+  flex-direction: column;
+  min-height: 150vh;
+}
+
+.con-escena .capitulo__fila {
+  flex: 1;
+  align-items: flex-start;
+  padding-top: 45vh;
+}
+
+/* Los paneles quedan fijos solo donde caben enteros en la pantalla. */
+@media (min-width: 960px) and (min-height: 660px) {
+  .con-escena .capitulo {
+    min-height: 170vh;
+  }
+
+  .con-escena .capitulo__fila {
+    padding-top: 0;
+  }
+
+  .con-escena .panel {
+    position: sticky;
+    top: 96px;
+    margin-top: 24vh;
+  }
 }
 
 /* ---------- Correo de ejemplo ---------- */
@@ -1069,5 +1113,9 @@ a {
 
   .hero__raton::after {
     animation: none;
+  }
+
+  .fondo canvas {
+    transition: none;
   }
 }

@@ -1,4 +1,4 @@
-// Se corre con: node --test apps/sitio/pruebas/*.test.js
+// Se corre con: pnpm --filter @corexa/sitio test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WHATSAPP_NUMBER, enlaceDeDemo, faltantes } from '../publico/js/demo.js';

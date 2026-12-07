@@ -1,0 +1,24 @@
+{
+  "name": "@corexa/sitio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node construir.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "node --test pruebas/*.test.js pruebas/*.test.ts",
+    "vista": "node construir.js && node servir.js",
+    "publicar": "node construir.js && cf deploy publico"
+  },
+  "devDependencies": {
+    "@corexa/config-eslint": "workspace:*",
+    "@corexa/config-typescript": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/three": "0.187.0",
+    "esbuild": "0.28.2",
+    "eslint": "catalog:",
+    "three": "0.187.0",
+    "typescript": "catalog:"
+  }
+}
