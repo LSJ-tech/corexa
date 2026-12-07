@@ -135,3 +135,19 @@ export function validarFechaPago(p: {
   }
   return null;
 }
+
+/**
+ * Lo que resultará al dar un plan que parte en `inicio`, para mostrarlo antes de guardar: con
+ * una fecha antigua (la de ingreso al gimnasio, por ejemplo) el socio quedaría debiendo.
+ */
+export function previsionDeAsignacion(p: { inicio: FechaISO; hoy: FechaISO; plan: DuracionPlan }): {
+  vencimiento: FechaISO;
+  periodos: number;
+} {
+  const vencimiento = vencimientoInicial(p.inicio, p.plan);
+  const diaPago = diaPagoPara(p.plan, diaDe(p.inicio), vencimiento);
+  return {
+    vencimiento,
+    periodos: periodosAdeudados({ vencimiento, hoy: p.hoy, plan: p.plan, diaPago }),
+  };
+}
