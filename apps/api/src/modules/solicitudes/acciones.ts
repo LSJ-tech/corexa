@@ -77,7 +77,7 @@ async function membresiaVigente(tx: ClienteTx, socioId: string) {
   if (!(await socioDisponible(tx, socioId))) throw noEncontrado('No encontramos ese socio.');
   const membresia = await tx.membresia.findFirst({
     where: { socioId, estado: { not: 'terminada' } },
-    select: { id: true, precioEspecial: true },
+    select: { id: true, planId: true, precioEspecial: true },
   });
   if (membresia === null) throw conflicto('Este socio no tiene un plan vigente.');
   return membresia;
@@ -136,7 +136,8 @@ export async function objetivoDe(
       return {
         entidadId: datos.socioId,
         socioId: datos.socioId,
-        datos: { monto: datos.monto, membresiaId: membresia.id },
+        // El precio se pide para un plan: si el socio cambia de plan, ya no corresponde.
+        datos: { monto: datos.monto, membresiaId: membresia.id, planId: membresia.planId },
       };
     }
     case 'congelar': {
@@ -169,6 +170,8 @@ const DATOS_GUARDADOS = {
   precio_especial: z.object({
     monto: esquemaPrecioEspecial.shape.monto.nullable(),
     membresiaId,
+    // Las solicitudes pendientes de antes no lo guardaron.
+    planId: z.uuid().optional(),
   }),
   congelar: z.object({ desde: esquemaCongelar.shape.desde, membresiaId }),
   reactivar: z.object({ membresiaId }),
@@ -249,11 +252,16 @@ export async function ejecutarAccion(
       return;
     }
     case 'precio_especial': {
-      const { monto, membresiaId: esperada } = datosGuardados('precio_especial', accion.datos);
+      const {
+        monto,
+        membresiaId: esperada,
+        planId,
+      } = datosGuardados('precio_especial', accion.datos);
       await cambiarPrecioEspecial(tx, {
         ...quien,
         socioId: accion.entidadId,
         membresiaEsperadaId: esperada,
+        ...(planId === undefined ? {} : { planEsperadoId: planId }),
         nuevo: monto === null ? null : { monto, motivo: accion.motivo },
       });
       return;

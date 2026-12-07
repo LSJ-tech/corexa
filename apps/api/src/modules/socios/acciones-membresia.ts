@@ -75,18 +75,12 @@ export function calcularReactivacion(
 /** Pone (o quita, con null) el precio especial de la membresía vigente, y lo audita. */
 export async function cambiarPrecioEspecial(
   tx: ClienteTx,
-  p: Quien & { nuevo: DatosPrecioEspecial | null },
+  p: Quien & { nuevo: DatosPrecioEspecial | null; planEsperadoId?: string },
 ): Promise<void> {
-  const socio = await tx.socio.findUnique({
-    where: { id: p.socioId, eliminadoEn: null },
-    select: { id: true },
-  });
-  if (socio === null) throw noEncontrado('No encontramos ese socio.');
-  const membresia = await tx.membresia.findFirst({
-    where: { socioId: p.socioId, estado: { not: 'terminada' } },
-  });
-  if (membresia === null) throw conflicto('Este socio no tiene un plan vigente.');
+  // Bloqueada: un cambio de plan a la vez no puede dejar este precio en el plan nuevo.
+  const membresia = await membresiaBloqueada(tx, p.socioId);
   exigirLaMisma(membresia.id, p.membresiaEsperadaId);
+  exigirLaMisma(membresia.planId, p.planEsperadoId);
   const antes =
     membresia.precioEspecial === null
       ? null

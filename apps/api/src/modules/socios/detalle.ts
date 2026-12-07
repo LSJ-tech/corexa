@@ -10,7 +10,11 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     tx.socio.findUnique({
       where: { id, eliminadoEn: null },
       include: {
-        membresias: { where: { estado: { not: 'terminada' } }, include: { plan: true }, take: 1 },
+        membresias: {
+          where: { estado: { not: 'terminada' } },
+          include: { plan: true, _count: { select: { pagos: { where: { anulado: false } } } } },
+          take: 1,
+        },
       },
     }),
     resumenDeSocio(tx, id),
@@ -35,7 +39,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
             vencimiento: dateAFecha(membresia.vencimiento),
             diaPago: membresia.diaPago ?? diaDe(dateAFecha(membresia.vencimiento)),
             estado: membresia.estado,
-            tienePagos: true,
+            tienePagos: membresia._count.pagos > 0,
             plan: {
               id: membresia.plan.id,
               nombre: membresia.plan.nombre,
