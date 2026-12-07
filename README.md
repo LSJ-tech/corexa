@@ -203,24 +203,26 @@ Solo el administrador. En **Importar socios** se descarga la plantilla, se revis
 
 **Archivo:** `.xlsx` de hasta 2 MB y 2.000 filas. Se lee solo la primera hoja. La primera fila lleva los encabezados, en cualquier orden y sin distinguir mayúsculas ni tildes; si falta una columna o sobra una desconocida, se rechaza el archivo completo. Las filas vacías se ignoran.
 
-| Columna              | Regla                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| RUT                  | Opcional; si viene, válido, en cualquier formato (se guarda como `12345678-5`). Vacío deja al socio con **RUT pendiente** |
-| Nombre, Apellido     | Obligatorios, de 2 a 80 caracteres                                                                                        |
-| Teléfono             | Obligatorio, número chileno válido                                                                                        |
-| Correo               | Opcional; si viene, válido                                                                                                |
-| Plan                 | Obligatorio: nombre de un plan **activo** del gimnasio (sin distinguir mayúsculas)                                        |
-| Fecha de vencimiento | Obligatoria: celda de fecha o texto `dd-mm-aaaa`; puede estar en el pasado                                                |
-| Acepta WhatsApp      | "Sí" o "No". Vacío es "No". "Sí" exige un celular                                                                         |
-| Acepta correo        | "Sí" o "No". Vacío es "No". "Sí" exige un correo                                                                          |
+| Columna              | Regla                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| RUT                  | Opcional; si viene, válido, en cualquier formato (se guarda como `12345678-5`). Vacío deja al socio con **RUT pendiente**     |
+| Nombre               | Obligatorio, de 2 a 80 caracteres                                                                                             |
+| Apellido             | Opcional; si viene, de 2 a 80 caracteres                                                                                      |
+| Teléfono             | Opcional; si viene, número chileno válido                                                                                     |
+| Correo               | Opcional; si viene, válido                                                                                                    |
+| Plan                 | Opcional: nombre de un plan **activo** del gimnasio (sin distinguir mayúsculas). Va junto con la fecha de vencimiento o no va |
+| Fecha de vencimiento | Opcional, junto con el plan: celda de fecha o texto `dd-mm-aaaa`; puede estar en el pasado                                    |
+| Acepta WhatsApp      | "Sí" o "No". Vacío es "No". "Sí" exige un celular                                                                             |
+| Acepta correo        | "Sí" o "No". Vacío es "No". "Sí" exige un correo                                                                              |
 
 - La vista previa separa las filas que se importarán, las que tienen error (por fila y columna) y los socios que ya existen.
 - **Un socio que ya existe (mismo RUT, activo o no) se omite y no se modifica.** Para corregirlo se edita su ficha.
-- Un RUT repetido dentro del archivo deja con error todas sus filas. Si alguna de las filas no trae RUT, lo mismo pasa con dos filas de igual nombre, apellido y teléfono.
-- **Sin RUT**, un socio ya existe si coinciden nombre, apellido (sin distinguir mayúsculas ni tildes) y teléfono: se omite, así que volver a subir el archivo no duplica a nadie. Una fila **con** RUT que coincide así con un socio pendiente da error y no se importa: el RUT se completa en el panel.
+- Un RUT repetido dentro del archivo deja con error todas sus filas. Si alguna de las filas no trae RUT, lo mismo pasa con dos filas de la misma persona (regla de abajo).
+- **Sin RUT**, es la misma persona si coincide el nombre (sin distinguir mayúsculas ni tildes) y: el teléfono, con el mismo apellido o faltando en uno; o, si a alguno le falta el teléfono, exactamente el mismo apellido. Un socio que ya existe se omite, así que volver a subir el archivo no duplica a nadie. Una fila **con** RUT que coincide así con un socio pendiente da error y no se importa: el RUT se completa en el panel.
 - Se importan solo las filas válidas, todas en **una transacción**: si algo falla al guardar, no se guarda nada.
 - Al confirmar, la API vuelve a leer y validar el archivo. El panel envía los conteos que mostró (`?validas=45&errores=3&existentes=2`, obligatorios): si ya no coinciden (por ejemplo, alguien registró uno de esos socios o se desactivó un plan), responde 409 "La revisión cambió; vuelve a revisar el archivo. No se guardó nada."
-- Cada socio queda con su membresía: inicio = vencimiento − duración del plan. **No se crean pagos.**
+- Con plan, el socio queda con su membresía: inicio = vencimiento − duración del plan. Sin plan queda **Sin plan** (filtro en Socios) y se le asigna desde la ficha, que antes de guardar muestra el vencimiento y lo que quedaría debiendo. **No se crean pagos.**
+- Un socio sin plan no aparece en Morosos ni recibe recordatorios; sin teléfono no recibe WhatsApp. "Nuevo socio" sigue exigiendo apellido y teléfono, y al editar no se pueden borrar los que existen.
 - La importación queda registrada (con el detalle de errores) y auditada, con los ids de los socios creados.
 
 ### RUT pendiente
