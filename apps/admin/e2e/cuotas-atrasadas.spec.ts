@@ -19,7 +19,7 @@ const dato = (page: Page, etiqueta: string) =>
 
 test('un moroso con varios meses atrasados los paga en orden desde la ficha', async ({ page }) => {
   const sufijo = String(Date.now()).slice(-6);
-  const nombre = `Mensual atrasado ${sufijo}`;
+  const nombre = `Mensual Atrasado ${sufijo}`;
   const rut = rutUnico();
 
   await entrarComoAdmin(page);

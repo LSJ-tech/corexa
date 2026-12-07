@@ -197,6 +197,13 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 
 El estado de cobranza sale de la vista `v_estado_socios`, que se calcula con la fecha de hoy en Chile y la configuración de cada gimnasio. Todas las altas y ediciones quedan en la auditoría con el antes y el después. El superadmin opera con un contexto explícito y auditado; sin él no ve datos de los gimnasios.
 
+## Mayúscula inicial en nombres y planes
+
+Nombres y apellidos de socios y nombres de planes se guardan con la inicial en mayúscula (alta, edición,
+importación y solicitudes de plan): `JUAN PÉREZ` queda `Juan Pérez`. Lo que ya mezcla mayúsculas y minúsculas se
+respeta (`McDonald`, `Pase VIP`) y no se agregan tildes. Un plan escrito todo en mayúsculas no distingue siglas
+(`PLAN VIP` queda `Plan Vip`). La regla está en `packages/shared/src/nombres.ts`.
+
 ## Importación desde Excel
 
 Solo el administrador. En **Importar socios** se descarga la plantilla, se revisa el archivo (vista previa, sin guardar nada) y se confirma.
