@@ -293,6 +293,26 @@ function leerConsentimiento(celda: unknown): Leido<boolean> {
   return texto === 'no' ? bien(false) : mal('Escribe "Sí" o "No" (o deja la celda vacía).');
 }
 
+/** Por qué no se puede aceptar WhatsApp con ese teléfono, o null si no hay problema. */
+function problemaDeWhatsapp(sinTelefono: boolean, telefono: string | null): string | null {
+  if (sinTelefono) return 'Para aceptar avisos por WhatsApp, ingresa un celular.';
+  // Un teléfono mal escrito (nulo) ya tiene su propio error.
+  if (telefono === null || esCelular(telefono)) return null;
+  return 'Para aceptar avisos por WhatsApp, el teléfono debe ser un celular.';
+}
+
+/** La persona de la fila, o null si algún dato con que reconocerla no es válido. */
+function personaDeFila(p: {
+  nombre: string | null;
+  apellido: string | null;
+  telefono: string | null;
+  sinTelefono: boolean;
+}): Persona | null {
+  const { nombre, apellido, telefono, sinTelefono } = p;
+  if (nombre === null || apellido === null) return null;
+  return !sinTelefono && telefono === null ? null : { nombre, apellido, telefono };
+}
+
 interface FilaLeida {
   numero: number;
   rut: string | null;
@@ -344,17 +364,8 @@ function leerFila(
     ? null
     : anotar('Fecha de vencimiento', leerVencimiento(celda('Fecha de vencimiento')));
   const aceptaWhatsapp = anotar('Acepta WhatsApp', leerConsentimiento(celda('Acepta WhatsApp')));
-  if (aceptaWhatsapp === true && sinTelefono) {
-    errores.push({
-      columna: 'Acepta WhatsApp',
-      mensaje: 'Para aceptar avisos por WhatsApp, ingresa un celular.',
-    });
-  } else if (aceptaWhatsapp === true && telefono !== null && !esCelular(telefono)) {
-    errores.push({
-      columna: 'Acepta WhatsApp',
-      mensaje: 'Para aceptar avisos por WhatsApp, el teléfono debe ser un celular.',
-    });
-  }
+  const sinCelular = aceptaWhatsapp === true ? problemaDeWhatsapp(sinTelefono, telefono) : null;
+  if (sinCelular !== null) errores.push({ columna: 'Acepta WhatsApp', mensaje: sinCelular });
   const aceptaCorreo = anotar('Acepta correo', leerConsentimiento(celda('Acepta correo')));
   if (aceptaCorreo === true && sinCorreo) {
     errores.push({
@@ -374,10 +385,7 @@ function leerFila(
     aceptaWhatsapp !== null &&
     aceptaCorreo !== null;
 
-  const persona =
-    nombre === null || apellido === null || (!sinTelefono && telefono === null)
-      ? null
-      : { nombre, apellido, telefono };
+  const persona = personaDeFila({ nombre, apellido, telefono, sinTelefono });
 
   return {
     numero,
