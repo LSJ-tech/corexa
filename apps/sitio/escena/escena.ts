@@ -19,6 +19,7 @@ import { crearAmbiente } from './ambiente.ts';
 import { calidad } from './calidad.ts';
 import { crearCubos } from './cubos.ts';
 import { fondoDelPasillo } from './formas.ts';
+import { crearGimnasio } from './gimnasio.ts';
 import { avance, camaraEn, presencia } from './recorrido.ts';
 
 const FONDO = 0x0b1120;
@@ -51,7 +52,8 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   const cubos = crearCubos(nivel);
   const fondo = fondoDelPasillo(nivel.filas);
   const ambiente = crearAmbiente(nivel, cubos.cimas, fondo);
-  escena.add(cubos.grupo, ambiente.grupo);
+  const gimnasio = crearGimnasio(nivel, fondo);
+  escena.add(cubos.grupo, ambiente.grupo, gimnasio.grupo);
 
   const compositor = new EffectComposer(pintor);
   const bloom = new UnrealBloomPass(new Vector2(1, 1), nivel.fuerzaBloom, 0.4, 0.45);
@@ -87,6 +89,7 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
     const entrada = quieto ? 1 : Math.min(1, tiempo / SEGUNDOS_DE_ENTRADA);
     cubos.animar(tiempo, entrada, actual, quieto);
     ambiente.animar(quieto ? 0 : tiempo, actual);
+    gimnasio.animar(quieto ? 0 : tiempo, actual);
 
     // La C gira y brilla; la planilla se queda de frente, para que se lea, y las
     // torres quietas, para que el pasillo no se tuerza.

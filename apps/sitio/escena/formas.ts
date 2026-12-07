@@ -220,3 +220,37 @@ export function torres(
     };
   });
 }
+
+/** Desde el centro de la barra olímpica hasta la punta de cada extremo. */
+export const MEDIO_LARGO_BARRA = 2.475;
+
+export interface Disco {
+  x: number;
+  y: number;
+  z: number;
+  radio: number;
+  /** Radio del anillo que lo rodea. */
+  aro: number;
+  fase: number;
+  velocidad: number;
+}
+
+/** Discos sueltos, alternados a cada lado y repartidos desde el fondo hacia la entrada. */
+export function discos(cantidad: number, fondo: number, azar: () => number): Disco[] {
+  const desde = fondo + 2.5;
+  const tramo = -desde / cantidad;
+  return Array.from({ length: cantidad }, (_, i) => {
+    const radio = 0.35 + azar() * 0.25;
+    const aro = radio + 0.2 + azar() * 0.15;
+    return {
+      // Nunca al centro: por ahí pasa la cámara.
+      x: (i % 2 === 0 ? 1 : -1) * (aro + 0.3 + azar() * 1.2),
+      y: 0.8 + azar() * 2.2,
+      z: desde + (i + azar()) * tramo,
+      radio,
+      aro,
+      fase: azar() * Math.PI * 2,
+      velocidad: 0.3 + azar() * 0.5,
+    };
+  });
+}

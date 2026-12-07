@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { calidad } from '../escena/calidad.ts';
+import { MEDIO_LARGO_BARRA, fondoDelPasillo } from '../escena/formas.ts';
 import { avance, camaraEn, llegada, mezcla, presencia, tramo } from '../escena/recorrido.ts';
 
 const centros = [400, 1400, 2400, 3800];
@@ -82,6 +83,8 @@ void test('el celular dibuja menos y más liviano', () => {
     filas: 4,
     particulas: 60,
     estelas: 30,
+    escalaBarra: 0.6,
+    discos: 3,
   });
   const escritorio = calidad(1280, 1);
   // Un rectángulo exacto: 28 columnas por 27 filas.
@@ -90,6 +93,8 @@ void test('el celular dibuja menos y más liviano', () => {
   assert.equal(escritorio.pixelRatio, 1);
   assert.equal(escritorio.calles.length, 6);
   assert.equal(escritorio.filas, 5);
+  assert.equal(escritorio.escalaBarra, 1);
+  assert.equal(escritorio.discos, 5);
 });
 
 void test('cada sección tiene su figura y entre dos se pasa de una a otra', () => {
@@ -125,4 +130,21 @@ void test('los cubos no cambian todos a la vez, pero todos terminan', () => {
     assert.equal(mezcla(1, desfase), 1);
   }
   assert.ok(mezcla(0.4, 0) > mezcla(0.4, 0.9));
+});
+
+void test('al llegar al fondo la barra entra completa, y en escritorio sin pisar el texto', () => {
+  const apertura = Math.tan((25 * Math.PI) / 180);
+  for (const [ancho, aspecto] of [
+    [390, 0.46],
+    [1280, 1.6],
+  ] as const) {
+    const { escalaBarra, filas } = calidad(ancho, 1);
+    const fondo = fondoDelPasillo(filas);
+    const camara = camaraEn(2.5, aspecto, fondo);
+    const medioAncho = (camara.posicion[2] - fondo) * apertura * aspecto;
+    const media = MEDIO_LARGO_BARRA * escalaBarra;
+    assert.ok(media < medioAncho, `${ancho}: ${media} de ${medioAncho}`);
+    // El panel de texto llega hasta cerca del 44 % del ancho.
+    if (aspecto > 1) assert.ok(0.5 + camara.encuadre - media / (2 * medioAncho) > 0.42);
+  }
 });

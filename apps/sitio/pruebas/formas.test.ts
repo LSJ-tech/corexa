@@ -6,6 +6,7 @@ import {
   TRAZOS,
   aMundo,
   azarConSemilla,
+  discos,
   isotipo,
   fondoDelPasillo,
   planilla,
@@ -148,4 +149,21 @@ void test('el pasillo termina detrás de la última fila', () => {
   const ultima = Math.min(...torres(420, CALLES, 4, azarConSemilla(2)).map((b) => b.z));
   assert.ok(fondoDelPasillo(4) < ultima - 2);
   assert.ok(fondoDelPasillo(5) < fondoDelPasillo(4));
+});
+
+void test('los discos flotan a los lados y a lo largo del pasillo, sin cruzar la cámara', () => {
+  const fondo = fondoDelPasillo(5);
+  const flotan = discos(5, fondo, azarConSemilla(4));
+  assert.equal(flotan.length, 5);
+  flotan.forEach((disco, i) => {
+    assert.equal(Math.sign(disco.x), i % 2 === 0 ? 1 : -1);
+    assert.ok(Math.abs(disco.x) - disco.aro >= 0.3 - 1e-9);
+    assert.ok(disco.aro > disco.radio);
+    // No tan cerca de la entrada: pegado a la cámara tapaba el texto.
+    assert.ok(disco.z > fondo + 2 && disco.z <= 0);
+    const anterior = flotan[i - 1];
+    if (anterior) assert.ok(disco.z > anterior.z);
+  });
+  // El más cercano a la entrada va a la derecha: a la izquierda está el texto.
+  assert.ok((flotan.at(-1)?.x ?? 0) > 0);
 });

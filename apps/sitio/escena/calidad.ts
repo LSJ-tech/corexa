@@ -15,6 +15,9 @@ export interface Calidad {
   /** Avisos que suben desde las torres y estelas de luz del pasillo. */
   particulas: number;
   estelas: number;
+  /** La barra olímpica del fondo, más chica en el celular, y los discos sueltos. */
+  escalaBarra: number;
+  discos: number;
 }
 
 export function calidad(ancho: number, densidad: number): Calidad {
@@ -30,5 +33,7 @@ export function calidad(ancho: number, densidad: number): Calidad {
     filas: celular ? 4 : 5,
     particulas: celular ? 60 : 140,
     estelas: celular ? 30 : 70,
+    escalaBarra: celular ? 0.6 : 1,
+    discos: celular ? 3 : 5,
   };
 }
