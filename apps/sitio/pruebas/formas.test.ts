@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ESCALA, TRAZOS, aMundo, azarConSemilla, isotipo, type Punto } from '../escena/formas.ts';
+import {
+  ESCALA,
+  TRAZOS,
+  aMundo,
+  azarConSemilla,
+  isotipo,
+  planilla,
+  type Punto,
+} from '../escena/formas.ts';
 
 const svg = readFileSync(new URL('../publico/marca/corexa-isotipo.svg', import.meta.url), 'utf8');
 
@@ -65,4 +73,25 @@ void test('cada cubo queda dentro del grosor de su trazo', () => {
 
 void test('con la misma semilla da la misma figura', () => {
   assert.deepEqual(isotipo(50, azarConSemilla(3)), isotipo(50, azarConSemilla(3)));
+});
+
+void test('la planilla es una grilla centrada, con una celda por cubo', () => {
+  const celdas = planilla(420, 14, azarConSemilla(5));
+  assert.equal(celdas.length, 420);
+  const columnas = new Set(celdas.map((c) => c.x.toFixed(3)));
+  const filas = new Set(celdas.map((c) => c.y.toFixed(3)));
+  assert.equal(columnas.size, 14);
+  assert.equal(filas.size, 30);
+  assert.ok(Math.abs(celdas.reduce((suma, c) => suma + c.x, 0)) < 1e-6);
+  assert.ok(Math.abs(celdas.reduce((suma, c) => suma + c.y, 0)) < 1e-6);
+  // Celdas planas que no se montan: más anchas que altas y casi sin fondo.
+  for (const c of celdas) assert.ok(c.ancho > c.alto && c.alto > c.fondo);
+});
+
+void test('la primera fila es el encabezado y una de cada ocho celdas debe', () => {
+  const celdas = planilla(756, 28, azarConSemilla(5));
+  const arriba = Math.max(...celdas.map((c) => c.y));
+  for (const c of celdas) assert.equal(c.tipo === 'encabezado', c.y === arriba);
+  const deudas = celdas.filter((c) => c.tipo === 'deuda').length / celdas.length;
+  assert.ok(deudas > 0.09 && deudas < 0.17, `deudas: ${deudas}`);
 });

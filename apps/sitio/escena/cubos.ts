@@ -1,4 +1,5 @@
-// El isotipo hecho de cubos (un solo InstancedMesh) con sus dos nodos.
+// Los cubos (un solo InstancedMesh) que forman el isotipo o la planilla, y los
+// dos nodos del isotipo.
 
 import {
   BoxGeometry,
@@ -13,24 +14,56 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
-import { TRAZOS, aMundo, azarConSemilla, isotipo, type Cubo } from './formas.ts';
-import { llegada } from './recorrido.ts';
+import { TRAZOS, aMundo, azarConSemilla, isotipo, planilla, type Cubo } from './formas.ts';
+import { llegada, mezcla, presencia, tramo, type Figura } from './recorrido.ts';
 
-export interface Figura {
+export interface Cubos {
   grupo: Group;
-  /** `tiempo` en segundos; `entrada` de 0 (disperso) a 1 (armado). */
-  animar: (tiempo: number, entrada: number, quieto: boolean) => void;
+  /** `tiempo` en segundos; `entrada` de 0 (disperso) a 1; `seccion` de la página. */
+  animar: (tiempo: number, entrada: number, seccion: number, quieto: boolean) => void;
+}
+
+/** Cómo está cada cubo en una figura. */
+interface Pose {
+  posicion: Vector3;
+  escala: Vector3;
+  color: Color;
 }
 
 const VIOLETA = new Color(0x8b5cf6);
 const HONDO = new Color(0x4d3a8f);
 // Sobre 1 para que el resplandor la alcance: es el núcleo luminoso de la figura.
 const LAVANDA_VIVA = new Color(0xc4b5fd).multiplyScalar(1.05);
+const CORAL = new Color(0xff5a3c);
+const CELDA = new Color(0x3d475c);
+const CELDA_CLARA = new Color(0x59657b);
+const ENCABEZADO = new Color(0x9aa3b5);
 
 function colorDe(cubo: Cubo, azar: () => number): Color {
   if (cubo.trazo === 'barraClara') return LAVANDA_VIVA;
   if (cubo.trazo === 'barraVioleta') return VIOLETA;
   return VIOLETA.clone().lerp(HONDO, azar() * 0.8);
+}
+
+function posesDelIsotipo(cantidad: number, azar: () => number): Pose[] {
+  return isotipo(cantidad, azar).map((cubo) => ({
+    posicion: new Vector3(cubo.x, cubo.y, cubo.z),
+    escala: new Vector3().setScalar(cubo.lado),
+    color: colorDe(cubo, azar),
+  }));
+}
+
+function posesDeLaPlanilla(cantidad: number, columnas: number, azar: () => number): Pose[] {
+  return planilla(cantidad, columnas, azar).map((celda) => {
+    let color = CELDA.clone().lerp(CELDA_CLARA, azar());
+    if (celda.tipo === 'deuda') color = CORAL;
+    if (celda.tipo === 'encabezado') color = ENCABEZADO;
+    return {
+      posicion: new Vector3(celda.x, celda.y, celda.z),
+      escala: new Vector3(celda.ancho, celda.alto, celda.fondo),
+      color,
+    };
+  });
 }
 
 /** Cada cubo brilla con su propio color, no con uno común. */
@@ -45,11 +78,29 @@ function material(): MeshLambertMaterial {
   return mate;
 }
 
-export function crearFigura(cantidad: number): Figura {
+/** Un nodo brillante en cada extremo de la C. */
+function crearNodos(): Mesh[] {
+  const c = TRAZOS[0];
+  const extremos = [c?.puntos.at(0), c?.puntos.at(-1)].filter((punto) => punto !== undefined);
+  return extremos.map((punto) => {
+    const nodo = new Mesh(
+      new SphereGeometry(0.3, 24, 24),
+      new MeshBasicMaterial({ color: new Color(1.1, 1, 1.5) }),
+    );
+    const [x, y] = aMundo(punto);
+    nodo.position.set(x, y, 0);
+    return nodo;
+  });
+}
+
+export function crearCubos(cantidad: number, columnas: number): Cubos {
   const azar = azarConSemilla(2026);
-  const cubos = isotipo(cantidad, azar);
-  const desfases = cubos.map(() => azar());
-  const dispersos = cubos.map(() => {
+  const figuras: Record<Figura, Pose[]> = {
+    isotipo: posesDelIsotipo(cantidad, azar),
+    planilla: posesDeLaPlanilla(cantidad, columnas, azar),
+  };
+  const desfases = figuras.isotipo.map(() => azar());
+  const dispersos = figuras.isotipo.map(() => {
     const giro = azar() * Math.PI * 2;
     const inclinacion = Math.acos(2 * azar() - 1);
     const radio = 10 + azar() * 6;
@@ -61,51 +112,46 @@ export function crearFigura(cantidad: number): Figura {
   });
 
   const grupo = new Group();
-  const malla = new InstancedMesh(new BoxGeometry(1, 1, 1), material(), cubos.length);
+  const malla = new InstancedMesh(new BoxGeometry(1, 1, 1), material(), cantidad);
   malla.instanceMatrix.setUsage(DynamicDrawUsage);
   // Los cubos se mueven lejos de donde empiezan: no recortar por la caja inicial.
   malla.frustumCulled = false;
-  cubos.forEach((cubo, i) => {
-    malla.setColorAt(i, colorDe(cubo, azar));
-  });
-  grupo.add(malla);
-
-  // Un nodo brillante en cada extremo de la C.
-  const c = TRAZOS[0];
-  const extremos = [c?.puntos.at(0), c?.puntos.at(-1)].filter((punto) => punto !== undefined);
-  const nodos = extremos.map((punto) => {
-    const nodo = new Mesh(
-      new SphereGeometry(0.3, 24, 24),
-      new MeshBasicMaterial({ color: new Color(1.1, 1, 1.5) }),
-    );
-    const [x, y] = aMundo(punto);
-    nodo.position.set(x, y, 0);
-    grupo.add(nodo);
-    return nodo;
-  });
+  const nodos = crearNodos();
+  grupo.add(malla, ...nodos);
 
   const molde = new Object3D();
-  const destino = new Vector3();
+  const color = new Color();
 
   return {
     grupo,
-    animar(tiempo, entrada, quieto) {
-      cubos.forEach((cubo, i) => {
-        const flota = quieto ? 0 : Math.sin(tiempo * 0.8 + i) * 0.05;
-        destino.set(cubo.x, cubo.y + flota, cubo.z);
-        const hecho = llegada(entrada, desfases[i] ?? 0);
-        molde.position.lerpVectors(dispersos[i] ?? destino, destino, hecho);
-        molde.scale.setScalar(cubo.lado);
+    animar(tiempo, entrada, seccion, quieto) {
+      const { desde, hasta, fraccion } = tramo(seccion);
+      desfases.forEach((desfase, i) => {
+        const a = figuras[desde][i] as Pose;
+        const b = figuras[hasta][i] as Pose;
+        const paso = mezcla(fraccion, desfase);
+        // Cuánto de este cubo sigue en el isotipo: solo ahí flota.
+        const enLaC = (desde === 'isotipo' ? 1 - paso : 0) + (hasta === 'isotipo' ? paso : 0);
+
+        molde.position.lerpVectors(a.posicion, b.posicion, paso);
+        // En el viaje de una figura a otra, cada uno sale un poco del plano.
+        molde.position.z += Math.sin(paso * Math.PI) * (desfase - 0.5) * 2.5;
+        if (!quieto) molde.position.y += Math.sin(tiempo * 0.8 + i) * 0.05 * enLaC;
+        const hecho = llegada(entrada, desfase);
+        if (hecho < 1) molde.position.lerpVectors(dispersos[i] as Vector3, molde.position, hecho);
+
+        molde.scale.lerpVectors(a.escala, b.escala, paso);
         molde.rotation.set((1 - hecho) * (2 + i), (1 - hecho) * (4 + i), 0);
         molde.updateMatrix();
         malla.setMatrixAt(i, molde.matrix);
+        malla.setColorAt(i, color.lerpColors(a.color, b.color, paso));
       });
       malla.instanceMatrix.needsUpdate = true;
+      if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
 
       const latido = quieto ? 1 : 1 + Math.sin(tiempo * 2) * 0.06;
-      for (const nodo of nodos) {
-        nodo.scale.setScalar(Math.max(0.001, llegada(entrada, 1) * latido));
-      }
+      const tamano = llegada(entrada, 1) * latido * presencia(seccion, 'isotipo');
+      for (const nodo of nodos) nodo.scale.setScalar(Math.max(0.001, tamano));
     },
   };
 }

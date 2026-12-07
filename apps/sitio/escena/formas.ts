@@ -134,3 +134,38 @@ export function isotipo(cantidad: number, azar: () => number): Cubo[] {
     });
   });
 }
+
+export interface Celda {
+  tipo: 'encabezado' | 'dato' | 'deuda';
+  x: number;
+  y: number;
+  z: number;
+  ancho: number;
+  alto: number;
+  fondo: number;
+}
+
+const PASO_X = 0.24;
+const PASO_Y = 0.17;
+
+function tipoDeCelda(fila: number, sorteo: number): Celda['tipo'] {
+  if (fila === 0) return 'encabezado';
+  return sorteo < 0.13 ? 'deuda' : 'dato';
+}
+
+/** La planilla de Excel: una celda por cubo, de izquierda a derecha y de arriba abajo. */
+export function planilla(cantidad: number, columnas: number, azar: () => number): Celda[] {
+  const filas = Math.ceil(cantidad / columnas);
+  return Array.from({ length: cantidad }, (_, i) => {
+    const fila = Math.floor(i / columnas);
+    return {
+      tipo: tipoDeCelda(fila, azar()),
+      x: ((i % columnas) - (columnas - 1) / 2) * PASO_X,
+      y: ((filas - 1) / 2 - fila) * PASO_Y,
+      z: (azar() - 0.5) * 0.06,
+      ancho: 0.21,
+      alto: 0.14,
+      fondo: 0.03,
+    };
+  });
+}

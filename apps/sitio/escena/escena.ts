@@ -16,8 +16,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { calidad } from './calidad.ts';
-import { crearFigura } from './cubos.ts';
-import { avance, camaraEn } from './recorrido.ts';
+import { crearCubos } from './cubos.ts';
+import { avance, camaraEn, presencia } from './recorrido.ts';
 
 const FONDO = 0x0b1120;
 const SEGUNDOS_DE_ENTRADA = 2.4;
@@ -39,7 +39,8 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   // Como fondo de la escena y no como color de limpieza, que saldría aclarado
   // al pasar por el resplandor.
   escena.background = new Color(FONDO);
-  escena.fog = new Fog(FONDO, 9, 34);
+  const niebla = new Fog(FONDO, 9, 34);
+  escena.fog = niebla;
   const camara = new PerspectiveCamera(50, 1, 0.1, 100);
 
   const principal = new PointLight(0x8b5cf6, 40, 20);
@@ -47,8 +48,8 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   relleno.position.set(4, 6, 8);
   escena.add(new AmbientLight(0x5a5580, 1.2), principal, relleno);
 
-  const figura = crearFigura(nivel.cubos);
-  escena.add(figura.grupo);
+  const cubos = crearCubos(nivel.cubos, nivel.columnas);
+  escena.add(cubos.grupo);
 
   const compositor = new EffectComposer(pintor);
   const bloom = new UnrealBloomPass(new Vector2(1, 1), nivel.fuerzaBloom, 0.4, 0.45);
@@ -76,13 +77,24 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
     const tiempo = (ahora - inicio) / 1000;
     actual += (objetivo - actual) * (quieto ? 1 : 0.07);
 
-    figura.animar(tiempo, quieto ? 1 : Math.min(1, tiempo / SEGUNDOS_DE_ENTRADA), quieto);
-    figura.grupo.rotation.y = quieto ? 0 : Math.sin(tiempo * 0.3) * 0.22 + punteroX * 0.3;
-    figura.grupo.rotation.x = quieto ? 0 : punteroY * 0.15;
+    const entrada = quieto ? 1 : Math.min(1, tiempo / SEGUNDOS_DE_ENTRADA);
+    cubos.animar(tiempo, entrada, actual, quieto);
+
+    // La C gira y brilla; la planilla se queda de frente, para que se lea.
+    const enLaC = presencia(actual, 'isotipo');
+    principal.intensity = 8 + 32 * enLaC;
+    if (!quieto) {
+      cubos.grupo.rotation.y =
+        (Math.sin(tiempo * 0.3) * 0.22 + punteroX * 0.22) * enLaC + punteroX * 0.08;
+      cubos.grupo.rotation.x = punteroY * (0.1 * enLaC + 0.05);
+    }
 
     const vista = camaraEn(actual, camara.aspect);
     camara.position.set(...vista.posicion);
     camara.lookAt(...vista.mira);
+    // La niebla acompaña a la cámara: en el celular está más lejos.
+    niebla.near = camara.position.z - 2;
+    niebla.far = camara.position.z + 23;
     compositor.render();
     if (!quieto) seguir();
   };

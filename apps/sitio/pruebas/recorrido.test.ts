@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { calidad } from '../escena/calidad.ts';
-import { avance, camaraEn, llegada } from '../escena/recorrido.ts';
+import { avance, camaraEn, llegada, mezcla, presencia, tramo } from '../escena/recorrido.ts';
 
 const centros = [400, 1400, 2400, 3800];
 
@@ -45,12 +45,37 @@ void test('el celular dibuja menos y más liviano', () => {
   assert.deepEqual(calidad(390, 3), {
     celular: true,
     cubos: 420,
+    columnas: 14,
     pixelRatio: 1.5,
     antialias: false,
     escalaBloom: 0.5,
     fuerzaBloom: 0.55,
   });
   const escritorio = calidad(1280, 1);
-  assert.equal(escritorio.cubos, 760);
+  // Un rectángulo exacto: 28 columnas por 27 filas.
+  assert.equal(escritorio.cubos, 756);
+  assert.equal(escritorio.columnas, 28);
   assert.equal(escritorio.pixelRatio, 1);
+});
+
+void test('cada sección tiene su figura y entre dos se pasa de una a otra', () => {
+  assert.deepEqual(tramo(0), { desde: 'isotipo', hasta: 'planilla', fraccion: 0 });
+  assert.deepEqual(tramo(0.25), { desde: 'isotipo', hasta: 'planilla', fraccion: 0.25 });
+  assert.deepEqual(tramo(2.5), { desde: 'planilla', hasta: 'isotipo', fraccion: 0.5 });
+  assert.deepEqual(tramo(3), { desde: 'planilla', hasta: 'isotipo', fraccion: 1 });
+});
+
+void test('la presencia de la C va de 1 a 0 y vuelve al final', () => {
+  assert.deepEqual(
+    [0, 0.5, 1, 2, 2.5, 3].map((s) => presencia(s, 'isotipo')),
+    [1, 0.5, 0, 0, 0.5, 1],
+  );
+});
+
+void test('los cubos no cambian todos a la vez, pero todos terminan', () => {
+  for (const desfase of [0, 0.5, 0.999]) {
+    assert.equal(mezcla(0, desfase), 0);
+    assert.equal(mezcla(1, desfase), 1);
+  }
+  assert.ok(mezcla(0.4, 0) > mezcla(0.4, 0.9));
 });

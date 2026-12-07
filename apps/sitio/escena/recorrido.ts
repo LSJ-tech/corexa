@@ -15,6 +15,32 @@ export function suave(x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+export type Figura = 'isotipo' | 'planilla';
+
+/** La figura de cada sección: portada, "Adiós al Excel", cobros y cierre. */
+const FIGURAS: readonly Figura[] = ['isotipo', 'planilla', 'planilla', 'isotipo'];
+
+/** Entre qué dos figuras se está, y cuánto se ha avanzado de una a otra. */
+export function tramo(seccion: number): { desde: Figura; hasta: Figura; fraccion: number } {
+  const i = limitar(Math.floor(seccion), 0, FIGURAS.length - 2);
+  return {
+    desde: FIGURAS[i] as Figura,
+    hasta: FIGURAS[i + 1] as Figura,
+    fraccion: limitar(seccion - i),
+  };
+}
+
+/** Cuánto hay de una figura en este punto de la página, de 0 a 1. */
+export function presencia(seccion: number, figura: Figura): number {
+  const { desde, hasta, fraccion } = tramo(seccion);
+  return (desde === figura ? 1 - fraccion : 0) + (hasta === figura ? fraccion : 0);
+}
+
+/** Avance de un cubo entre dos figuras: cada uno cambia con su propio desfase. */
+export function mezcla(fraccion: number, desfase: number): number {
+  return suave((fraccion - desfase * 0.35) / 0.65);
+}
+
 /** Cuánto lleva un cubo de su vuelo: cada uno parte un poco después que otros. */
 export function llegada(progreso: number, desfase: number): number {
   return suave(progreso * 1.5 - desfase * 0.5);
