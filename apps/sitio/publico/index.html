@@ -29,12 +29,14 @@
 
     <link
       rel="preload"
-      href="/fuentes/ibm-plex-sans-latin.woff2"
+      href="/fuentes/unbounded-latin.woff2"
       as="font"
       type="font/woff2"
       crossorigin
     />
+    <link rel="preload" href="/fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/estilos.css" />
+    <script type="module" src="/js/demo.js"></script>
   </head>
   <body>
     <a class="saltar" href="#contenido">Ir al contenido</a>
@@ -50,23 +52,143 @@
           />
         </a>
         <nav class="cabecera__menu" aria-label="Principal">
+          <a class="cabecera__seccion" href="#excel">Cómo funciona</a>
+          <a class="cabecera__seccion" href="#cobros">Cobros</a>
+          <a class="cabecera__seccion" href="#todo">Funciones</a>
           <a class="enlace-ingresar" href="https://app.corexa.cl">Ingresar</a>
-          <a
-            class="boton boton--wsp boton--chico"
-            href="https://wa.me/56937742898?text=Hola%2C%20quiero%20conocer%20Corexa%20Gym%20para%20mi%20gimnasio."
-            target="_blank"
-            rel="noopener"
-            >Escríbeme por WhatsApp</a
-          >
+          <a class="boton boton--principal boton--chico" href="#demo">Pedir demo</a>
         </nav>
       </div>
     </header>
 
+    <div class="fondo" aria-hidden="true"></div>
+
     <main id="contenido">
+      <section class="hero" id="inicio" data-escena="0" aria-labelledby="titulo-hero">
+        <div class="contenedor">
+          <p class="hero__antes">Plataforma para gimnasios</p>
+          <h1 id="titulo-hero" class="hero__marca">corex<span>a</span></h1>
+          <p class="hero__bajada">
+            El sistema que ordena tu gimnasio: socios, planes, pagos y recordatorios automáticos en
+            un solo lugar.
+          </p>
+          <p class="hero__desliza">
+            <span class="hero__raton" aria-hidden="true"></span>
+            Desliza para ver cómo funciona
+          </p>
+        </div>
+      </section>
+
+      <section
+        class="capitulo capitulo--derecha"
+        id="excel"
+        data-escena="1"
+        aria-labelledby="titulo-excel"
+      >
+        <div class="contenedor capitulo__fila">
+          <div class="panel">
+            <p class="panel__ruta" aria-hidden="true">corexa.gym / socios</p>
+            <p class="panel__cuenta"><strong>01</strong> / 03</p>
+            <h2 id="titulo-excel">Adiós al Excel</h2>
+            <p>
+              Hoy los socios viven en planillas sueltas: quién pagó, quién debe, cuándo vence cada
+              plan. Cada <span class="deuda">celda roja</span> es un cobro que alguien tiene que
+              acordarse de hacer.
+            </p>
+            <p>Corexa junta todo en una ficha por socio, con su plan, sus pagos y su asistencia.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="capitulo" id="cobros" data-escena="2" aria-labelledby="titulo-cobros">
+        <div class="contenedor capitulo__fila">
+          <div class="panel">
+            <p class="panel__ruta" aria-hidden="true">corexa.gym / cobros</p>
+            <p class="panel__cuenta"><strong>02</strong> / 03</p>
+            <h2 id="titulo-cobros">Cobros sin perseguir a nadie</h2>
+            <p>
+              Corexa envía un correo antes de que venza cada plan y vuelve a recordar si el pago no
+              llega, a los socios que aceptaron recibirlos. Tú solo revisas quién está al día.
+            </p>
+            <figure class="correo">
+              <figcaption>Correo automático (ejemplo)</figcaption>
+              <div class="correo__hoja">
+                <p class="correo__asunto">Tu plan está por vencer</p>
+                <p class="correo__de">Gimnasio Cosmos · enviado por Corexa</p>
+                <p>
+                  Hola Camila, tu plan en Gimnasio Cosmos vence el 11-12-2026. Puedes renovarlo en
+                  recepción. ¡Te esperamos!
+                </p>
+              </div>
+            </figure>
+            <p class="pronto">Próximamente también por WhatsApp</p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="capitulo capitulo--derecha"
+        id="todo"
+        data-escena="3"
+        aria-labelledby="titulo-todo"
+      >
+        <div class="contenedor capitulo__fila">
+          <div class="panel" id="demo">
+            <p class="panel__ruta" aria-hidden="true">corexa.gym / panel</p>
+            <p class="panel__cuenta"><strong>03</strong> / 03</p>
+            <h2 id="titulo-todo">Todo tu gimnasio en un lugar</h2>
+            <ul class="funciones">
+              <li>Socios y planes</li>
+              <li>Pagos y vencimientos</li>
+              <li>Recordatorios por correo</li>
+              <li>Asistencia</li>
+            </ul>
+            <form class="formulario" id="formulario-demo" novalidate>
+              <label for="gimnasio">Nombre de tu gimnasio</label>
+              <input
+                id="gimnasio"
+                name="gimnasio"
+                autocomplete="organization"
+                maxlength="80"
+                aria-describedby="aviso-gimnasio"
+                required
+              />
+              <p class="formulario__aviso" id="aviso-gimnasio" aria-live="polite"></p>
+              <label for="telefono">Tu WhatsApp</label>
+              <input
+                id="telefono"
+                name="telefono"
+                type="tel"
+                autocomplete="tel"
+                maxlength="20"
+                placeholder="+56 9"
+                aria-describedby="aviso-telefono"
+                required
+              />
+              <p class="formulario__aviso" id="aviso-telefono" aria-live="polite"></p>
+              <button class="boton boton--principal" type="submit" disabled>
+                Solicitar una demo
+              </button>
+              <p class="formulario__resultado" role="status" hidden>
+                Te abrimos WhatsApp con el mensaje listo. Si no se abrió,
+                <a href="https://wa.me/56937742898" target="_blank" rel="noopener">ábrelo aquí</a>.
+              </p>
+              <noscript>
+                <p>
+                  <a href="https://wa.me/56937742898" target="_blank" rel="noopener"
+                    >Pide tu demo por WhatsApp</a
+                  >
+                </p>
+              </noscript>
+            </form>
+          </div>
+        </div>
+      </section>
+
       <section class="portada" aria-labelledby="titulo-portada">
         <div class="contenedor portada__rejilla">
           <div class="portada__texto">
-            <h1 id="titulo-portada">Sabe quién te debe sin revisar planillas.</h1>
+            <h2 id="titulo-portada">Sabe quién te debe sin revisar planillas.</h2>
             <p class="portada__bajada">
               Corexa Gym ordena los socios, planes, pagos y vencimientos de tu gimnasio en un solo
               lugar. En español, desde el computador o el celular.
@@ -102,7 +224,7 @@
                 alt="Inicio del panel de Corexa Gym: cuatro tarjetas de colores con los socios por vencer, vencidos y morosos, y debajo la lista de quién debe pagar y cuándo vence."
                 width="1560"
                 height="1122"
-                fetchpriority="high"
+                loading="lazy"
               />
             </picture>
           </div>
@@ -169,7 +291,7 @@
             </ul>
             <p class="honesto">
               El mensaje de WhatsApp solo aparece si el socio dio su consentimiento. Corexa no envía
-              mensajes por su cuenta.
+              WhatsApp por su cuenta.
             </p>
           </div>
           <div class="dos-columnas__imagen">
@@ -310,8 +432,9 @@
             <details>
               <summary>¿Cobra automáticamente a mis socios?</summary>
               <p>
-                No. Corexa te muestra quién debe y deja el mensaje listo. Tú decides cuándo enviarlo
-                y registras el pago cuando el socio paga.
+                No cobra ni mueve dinero. Envía recordatorios por correo a los socios que aceptaron
+                recibirlos; el WhatsApp lo revisas y lo envías tú, y registras el pago cuando el
+                socio paga.
               </p>
             </details>
             <details>
@@ -359,7 +482,7 @@
     <footer class="pie">
       <div class="contenedor">
         <p>
-          Corexa Gym es un producto de DevQuad. ·
+          corexa.cl · Corexa Gym es un producto de DevQuad. ·
           <a href="https://app.corexa.cl">Ingresar al sistema</a>
         </p>
         <p class="pie__privacidad">
