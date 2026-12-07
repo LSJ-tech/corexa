@@ -6,6 +6,8 @@ export default defineConfig(
   configNode({ tsconfigRootDir: import.meta.dirname }),
   {
     files: ['publico/js/**'],
-    languageOptions: { globals: { document: 'readonly', window: 'readonly' } },
+    languageOptions: {
+      globals: { document: 'readonly', window: 'readonly', IntersectionObserver: 'readonly' },
+    },
   },
 );

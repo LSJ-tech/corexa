@@ -148,3 +148,29 @@ void test('al llegar al fondo la barra entra completa, y en escritorio sin pisar
     if (aspecto > 1) assert.ok(0.5 + camara.encuadre - media / (2 * medioAncho) > 0.42);
   }
 });
+
+void test('la cámara sale del pasillo antes de que los cubos viajen a la C', () => {
+  for (const [aspecto, filas] of [
+    [0.46, 4],
+    [1.6, 5],
+  ] as const) {
+    for (let s = 2; s <= 3; s += 0.01) {
+      // Con las torres ya desarmándose, la cámara no puede estar entre ellas.
+      if (presencia(s, 'torres') < 0.97) {
+        const z = camaraEn(s, aspecto, fondoDelPasillo(filas)).posicion[2];
+        assert.ok(z > 3.5, `${aspecto} ${s.toFixed(2)}: z=${z}`);
+      }
+    }
+  }
+});
+
+// En el celular el formulario tapa casi toda la pantalla en la última sección.
+void test('la C ya está armada antes de llegar al formulario', () => {
+  assert.ok(presencia(2.88, 'isotipo') > 0.999);
+});
+
+void test('la cámara ya está en su sitio final cuando la C se arma', () => {
+  for (const aspecto of [0.46, 1.6]) {
+    assert.deepEqual(camaraEn(2.9, aspecto, FONDO), camaraEn(3, aspecto, FONDO));
+  }
+});

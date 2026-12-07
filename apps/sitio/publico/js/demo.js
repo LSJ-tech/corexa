@@ -50,6 +50,17 @@ function conectar(formulario) {
 
   // El botón parte desactivado: sin este script no habría a dónde enviar.
   formulario.querySelector('button').disabled = false;
+  apartarElFlotante(formulario.querySelector('button'));
+}
+
+// En pantallas bajas el WhatsApp flotante quedaba encima del botón de la demo:
+// mientras ese botón se ve, el flotante se guarda.
+function apartarElFlotante(boton) {
+  const flotante = document.querySelector('.wsp-flotante');
+  if (!flotante) return;
+  new IntersectionObserver(([entrada]) => {
+    flotante.classList.toggle('wsp-flotante--oculto', entrada.isIntersecting);
+  }).observe(boton);
 }
 
 if (typeof document !== 'undefined') {

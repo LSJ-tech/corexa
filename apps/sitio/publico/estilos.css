@@ -467,13 +467,19 @@ a {
   padding-top: 45vh;
 }
 
+/* Antes del formulario, una pantalla libre para ver cómo se arma la C. */
+.con-escena #todo .capitulo__fila {
+  padding-top: 90vh;
+}
+
 /* Los paneles quedan fijos solo donde caben enteros en la pantalla. */
 @media (min-width: 960px) and (min-height: 660px) {
   .con-escena .capitulo {
     min-height: 170vh;
   }
 
-  .con-escena .capitulo__fila {
+  .con-escena .capitulo__fila,
+  .con-escena #todo .capitulo__fila {
     padding-top: 0;
   }
 
@@ -979,6 +985,10 @@ a {
 
 .wsp-flotante:focus-visible {
   outline-color: #fff;
+}
+
+.wsp-flotante--oculto {
+  visibility: hidden;
 }
 
 /* ---------- Pantallas grandes ---------- */

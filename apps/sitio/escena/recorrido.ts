@@ -23,12 +23,13 @@ export type Figura = 'isotipo' | 'planilla' | 'torres';
 const FIGURAS: readonly Figura[] = ['isotipo', 'planilla', 'torres', 'isotipo'];
 /**
  * En qué parte de cada tramo ocurre el cambio. Las torres se arman pronto y se
- * desarman tarde, para que la cámara alcance a recorrer el pasillo.
+ * desarman tarde, para que la cámara alcance a recorrer el pasillo y a salir de
+ * él. La C del cierre queda armada antes de que llegue el formulario.
  */
 const VENTANAS: readonly (readonly [number, number])[] = [
   [0, 1],
   [0.1, 0.7],
-  [0.55, 1],
+  [0.62, 0.87],
 ];
 
 /** Entre qué dos figuras se está, y cuánto se ha avanzado de una a otra. */
@@ -92,7 +93,7 @@ const alejar = (aspecto: number) => limitar(0.95 / aspecto, aspecto < 0.75 ? 1.9
 
 /**
  * Los puntos por los que pasa la cámara: portada, planilla, sube sobre las
- * torres, entra al pasillo, llega al fondo y vuelve al isotipo.
+ * torres, entra al pasillo, llega al fondo, retrocede y se queda ante la C.
  */
 function recorrido(aspecto: number, fondo: number): [number, Camara][] {
   const ancha = aspecto > ANCHA;
@@ -100,6 +101,12 @@ function recorrido(aspecto: number, fondo: number): [number, Camara][] {
   const bajada = (lejos - 1) * 0.8;
   // En el pasillo el texto va a la izquierda: la imagen se corre a la derecha.
   const corrida = ancha ? 0.18 : 0;
+  const cierre = frente(aspecto, -1, 4.2, 2.5);
+  // Sale del pasillo por el centro y recién después se acomoda a un lado.
+  const mitad = cierre.posicion[0] / 2;
+  const retirada: Camara = ancha
+    ? { posicion: [mitad, 3.2, 11], mira: [mitad, -0.2, -2], encuadre: 0 }
+    : { posicion: [0, 1, 13], mira: [0, -1.5, 0], encuadre: 0 };
   return [
     // En la portada se corre más: el título es más ancho que los paneles.
     [0, frente(aspecto, 1, 4.7, 2.9)],
@@ -117,7 +124,9 @@ function recorrido(aspecto: number, fondo: number): [number, Camara][] {
       2.5,
       { posicion: [0, 0.9, fondo + (ancha ? 7 : 7.5)], mira: [0, 0.3, fondo], encuadre: corrida },
     ],
-    [3, frente(aspecto, -1, 4.2, 2.5)],
+    [2.75, retirada],
+    [2.9, cierre],
+    [3, cierre],
   ];
 }
 
