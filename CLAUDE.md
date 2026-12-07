@@ -587,7 +587,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
   - Asistente digital para el dueño: primero un resumen del día sin IA; después, preguntas en lenguaje natural con IA. Pedido por el usuario el 2026-11-27. Fuera del MVP (§19).
   - Probar la importación con el Excel real de Cosmos, porque puede chocar con los límites: fila 20.000, columna 100 y 10 MB descomprimidos (valen para todas las hojas y para rangos con formato), y celdas de hasta 1.000 caracteres (solo en las filas que se leen, las de la primera hoja).
   - Trigger en la base que impida revertir una anulación (hoy lo impide solo la API).
-  - Cron Job de recordatorios creado el 2026-12-02 pero sin encender (falta `CORREO_MODO=real` y `RESEND_API_KEY` en el job).
+  - Cron Job de recordatorios (creado el 2026-12-02): el usuario confirmó el 2026-12-07 que ya está listo; no se revisaron los registros de Render.
   - Verificar en Meta el estado de las plantillas antes de enviar y probar la integración real de WhatsApp.
   - Avisos: si WhatsApp responde 429 y el correo falla en forma definitiva, el aviso se pierde; el respaldo no vuelve a revisar la ventana horaria; `pago_recibido` pendiente no vence.
   - Cerrar como fallida una `ejecuciones_job` que quedó `en_curso` porque el proceso murió, y limpiar las ejecuciones antiguas.
