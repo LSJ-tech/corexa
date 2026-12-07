@@ -128,9 +128,10 @@ describe('seed de desarrollo', () => {
       for (const socio of await sociosDe(gimnasio.id)) {
         expect(esRutValido(socio.rut)).toBe(true);
         expect(Number(socio.rut.split('-')[0])).toBeGreaterThanOrEqual(40_000_000);
-        expect(normalizarTelefono(socio.telefono)).toBe(socio.telefono);
+        const telefono = socio.telefono ?? '';
+        expect(normalizarTelefono(telefono)).toBe(telefono);
         if (socio.email !== null) expect(socio.email).toMatch(/^[a-z.0-9]+@example\.com$/);
-        if (socio.aceptaWhatsapp) expect(esCelular(socio.telefono)).toBe(true);
+        if (socio.aceptaWhatsapp) expect(esCelular(telefono)).toBe(true);
       }
     }
   });

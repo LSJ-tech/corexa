@@ -191,14 +191,16 @@ function elegirDestinos(
   canales: Canales,
   yaPasoACorreo: boolean,
 ): Destinatario[] | MotivoOmision {
-  const quiereWhatsapp = socio.aceptaWhatsapp && esCelular(socio.telefono);
+  const { telefono } = socio;
+  const celular = telefono !== null && esCelular(telefono) ? telefono : null;
+  const quiereWhatsapp = socio.aceptaWhatsapp && celular !== null;
   const correo = socio.aceptaCorreo ? socio.email : null;
   const correoPermitido = correo !== null && canales.correoPermitido(correo);
 
   const destinos: Destinatario[] = [];
   // Si ya se pasó a correo, no se repite WhatsApp: pudo haber llegado.
   if (quiereWhatsapp && canales.whatsapp !== null && !yaPasoACorreo) {
-    destinos.push({ canal: 'whatsapp', destino: socio.telefono });
+    destinos.push({ canal: 'whatsapp', destino: celular });
   }
   if (correoPermitido) destinos.push({ canal: 'correo', destino: correo });
 

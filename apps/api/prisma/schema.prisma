@@ -238,8 +238,9 @@ model Socio {
   /// `rut` es provisorio (lo puso la base al importar sin RUT) y no se muestra en ninguna parte.
   rutPendiente          Boolean   @default(false) @map("rut_pendiente")
   nombre                String    @db.VarChar(80)
+  /// Vacío si el socio se importó sin apellido.
   apellido              String    @db.VarChar(80)
-  telefono              String    @db.VarChar(16)
+  telefono              String?   @db.VarChar(16)
   email                 String?   @db.VarChar(254)
   fechaNacimiento       DateTime? @map("fecha_nacimiento") @db.Date
   fechaIngreso          DateTime? @map("fecha_ingreso") @db.Date

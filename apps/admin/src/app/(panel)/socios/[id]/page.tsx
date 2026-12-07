@@ -8,7 +8,7 @@ import {
   etiquetaDeuda,
   formatearPesos,
   formatearRut,
-  formatearTelefono,
+  textoTelefono,
   tienePermiso,
   type FechaISO,
   type Pago,
@@ -94,7 +94,7 @@ function Cabecera({ socio, children }: Readonly<{ socio: SocioDetalle; children:
         </div>
         <p className="cifras mt-1 flex flex-wrap gap-x-4 text-sm text-intenso-suave">
           {socio.rut !== null && <span>RUT {formatearRut(socio.rut)}</span>}
-          <span>{formatearTelefono(socio.telefono)}</span>
+          <span>{textoTelefono(socio.telefono)}</span>
         </p>
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>

@@ -120,7 +120,7 @@ async function revisar(tx: ClienteTx, filas: unknown[][]) {
     sociosExistentes: socios
       .filter((socio) => socio.eliminadoEn === null)
       .map((socio) => ({
-        clave: claveDeSocio(socio.nombre, socio.apellido, socio.telefono),
+        clave: claveDeSocio(socio.nombre, socio.apellido, socio.telefono ?? ''),
         rutPendiente: socio.rutPendiente,
       })),
   });

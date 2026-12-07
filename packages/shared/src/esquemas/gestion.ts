@@ -198,7 +198,12 @@ const camposSocio = {
 
 /** Reglas de consentimiento: aceptar correo exige un correo; WhatsApp exige un celular. */
 function validarConsentimientos(
-  datos: { aceptaCorreo: boolean; email: string | null; aceptaWhatsapp: boolean; telefono: string },
+  datos: {
+    aceptaCorreo: boolean;
+    email: string | null;
+    aceptaWhatsapp: boolean;
+    telefono: string | null;
+  },
   contexto: z.core.$RefinementCtx,
 ): void {
   if (datos.aceptaCorreo && datos.email === null) {
@@ -208,7 +213,7 @@ function validarConsentimientos(
       message: 'Para aceptar avisos por correo, ingresa un correo.',
     });
   }
-  if (datos.aceptaWhatsapp && !esCelular(datos.telefono)) {
+  if (datos.aceptaWhatsapp && (datos.telefono === null || !esCelular(datos.telefono))) {
     contexto.addIssue({
       code: 'custom',
       path: ['aceptaWhatsapp'],
@@ -226,10 +231,17 @@ export const esquemaCrearSocio = z
 
 /**
  * El RUT es opcional solo para poder editar a un socio con RUT pendiente; la API lo exige en los
- * demás y lo rechaza en esos.
+ * demás y lo rechaza en esos. Apellido y teléfono pueden faltar solo en un socio que ya no los
+ * tenía (importado): la API no deja borrar los que existen.
  */
 export const esquemaEditarSocio = z
-  .strictObject({ ...camposSocio, rut: esquemaRut.optional(), activo: z.boolean() })
+  .strictObject({
+    ...camposSocio,
+    rut: esquemaRut.optional(),
+    apellido: z.string().trim().max(80, { error: 'El apellido es demasiado largo.' }),
+    telefono: esquemaTelefono.nullable(),
+    activo: z.boolean(),
+  })
   .superRefine(validarConsentimientos);
 
 /** El RUT de un socio importado sin él. */
@@ -259,7 +271,7 @@ export const esquemaSocioResumen = z.object({
   rutPendiente: z.boolean().default(false),
   nombre: z.string(),
   apellido: z.string(),
-  telefono: z.string(),
+  telefono: z.string().nullable(),
   email: z.string().nullable(),
   activo: z.boolean(),
   plan: z.object({ id: z.string(), nombre: z.string(), precio: z.number() }).nullable(),
@@ -436,7 +448,7 @@ export const esquemaPorCobrar = z.object({
       id: z.string(),
       nombre: z.string(),
       apellido: z.string(),
-      telefono: z.string(),
+      telefono: z.string().nullable(),
       aceptaWhatsapp: z.boolean(),
       plan: z.string(),
       vencimiento: z.string(),
@@ -474,7 +486,7 @@ export const esquemaMoroso = z.object({
   id: z.string(),
   nombre: z.string(),
   apellido: z.string(),
-  telefono: z.string(),
+  telefono: z.string().nullable(),
   email: z.string().nullable(),
   plan: z.object({ id: z.string(), nombre: z.string() }),
   vencimiento: z.string(),

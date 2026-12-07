@@ -145,7 +145,7 @@ interface FilaPorCobrar {
   id: string;
   nombre: string;
   apellido: string;
-  telefono: string;
+  telefono: string | null;
   aceptaWhatsapp: boolean;
   plan: string;
   vencimiento: Date;

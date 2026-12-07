@@ -63,7 +63,7 @@ interface FilaMoroso {
   id: string;
   nombre: string;
   apellido: string;
-  telefono: string;
+  telefono: string | null;
   email: string | null;
   planId: string;
   planNombre: string;

@@ -19,8 +19,8 @@ Son dos entregas, en este orden. La primera destraba a Cosmos.
   "Acepta WhatsApp = sí" y sin teléfono es error.
 - **Apellido** puede ir vacío (decisión del dueño). El **nombre** sigue obligatorio.
 - La vista previa dice cuántos socios quedarán sin plan, sin teléfono y sin apellido antes de confirmar.
-- La plantilla y sus instrucciones se actualizan.
-- Nuevo filtro **"Sin plan"** en Socios, para ir completándolos.
+- El texto de la pantalla de importación se actualiza (la plantilla son solo encabezados y no cambia).
+- Para ir completándolos está el filtro **"Sin plan"** de Socios, que ya existe.
 - **"Nuevo socio" sigue pidiendo RUT, apellido y teléfono.** Al editar un socio al que le falta el
   apellido o el teléfono se puede guardar sin él; uno que ya existe no se puede borrar.
 

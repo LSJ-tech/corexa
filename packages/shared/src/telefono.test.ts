@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { esCelular, formatearTelefono, normalizarTelefono } from './telefono.js';
+import { esCelular, formatearTelefono, normalizarTelefono, textoTelefono } from './telefono.js';
 
 describe('normalizarTelefono', () => {
   it.each([
@@ -46,5 +46,12 @@ describe('formatearTelefono', () => {
     expect(formatearTelefono('+56912345678')).toBe('+56 9 1234 5678');
     expect(formatearTelefono('+56221234567')).toBe('+56 2 2123 4567');
     expect(formatearTelefono('+56322123456')).toBe('+56 32 212 3456');
+  });
+});
+
+describe('textoTelefono', () => {
+  it('dice cuando no hay teléfono', () => {
+    expect(textoTelefono(null)).toBe('Sin teléfono');
+    expect(textoTelefono('+56912345678')).toBe('+56 9 1234 5678');
   });
 });
