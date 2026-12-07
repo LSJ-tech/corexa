@@ -7,7 +7,7 @@ import * as esbuild from 'esbuild';
 const salida = join(import.meta.dirname, 'publico/js/escena');
 const opciones = {
   absWorkingDir: import.meta.dirname,
-  entryPoints: ['escena/inicio.ts'],
+  entryPoints: ['escena/inicio.ts', 'escena/obrero.ts'],
   outdir: salida,
   bundle: true,
   splitting: true,

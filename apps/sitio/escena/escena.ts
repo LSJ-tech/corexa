@@ -16,21 +16,27 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { crearAmbiente } from './ambiente.ts';
-import { calidad } from './calidad.ts';
+import type { Calidad } from './calidad.ts';
 import { crearCubos } from './cubos.ts';
 import { fondoDelPasillo } from './formas.ts';
 import { crearGimnasio } from './gimnasio.ts';
-import { avance, camaraEn, presencia } from './recorrido.ts';
+import type { Motor } from './ordenes.ts';
+import { camaraEn, presencia } from './recorrido.ts';
 
 const FONDO = 0x0b1120;
 const SEGUNDOS_DE_ENTRADA = 2.4;
 
 /**
- * Dibuja la escena en `lienzo`. Con `quieto` (movimiento reducido) no hay
- * animaciones propias: solo se redibuja cuando la persona se desplaza.
+ * Arma la escena sobre `lienzo`, en el hilo que sea. Con `quieto` (movimiento
+ * reducido) no hay animaciones propias: solo se redibuja al desplazarse.
+ * `alDibujar` se llama una vez, con el primer cuadro ya en pantalla.
  */
-export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
-  const nivel = calidad(window.innerWidth, window.devicePixelRatio);
+export function iniciar(
+  lienzo: HTMLCanvasElement | OffscreenCanvas,
+  nivel: Calidad,
+  quieto: boolean,
+  alDibujar: () => void,
+): Motor {
   // Sin suavizado: todo se dibuja en búferes aparte (por el resplandor) y a la
   // pantalla llega la imagen terminada, así que solo gastaría memoria.
   const pintor = new WebGLRenderer({ canvas: lienzo, powerPreference: 'high-performance' });
@@ -61,21 +67,16 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   compositor.addPass(bloom);
   compositor.addPass(new OutputPass());
 
-  const secciones = [...document.querySelectorAll<HTMLElement>('[data-escena]')];
   let objetivo = 0;
   let actual = 0;
   let punteroX = 0;
   let punteroY = 0;
   let inicio = 0;
   let cuadro = 0;
-  let aLaVista = true;
+  let activa = true;
+  let dibujada = false;
   let ancho = 0;
   let alto = 0;
-
-  const medir = () => {
-    const centros = secciones.map((s) => s.offsetTop + s.offsetHeight / 2);
-    objetivo = avance(centros, window.scrollY + window.innerHeight / 2);
-  };
 
   const dibujar = (ahora: number) => {
     cuadro = 0;
@@ -110,62 +111,43 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
     niebla.near = Math.max(1, camara.position.z - 2);
     niebla.far = Math.max(24, camara.position.z + 23);
     compositor.render();
+    if (!dibujada) {
+      dibujada = true;
+      alDibujar();
+    }
     if (!quieto) seguir();
   };
 
   /** Pide un cuadro, solo si la escena se ve. */
   const seguir = () => {
-    if (cuadro === 0 && aLaVista && !document.hidden) cuadro = requestAnimationFrame(dibujar);
+    if (cuadro === 0 && activa) cuadro = requestAnimationFrame(dibujar);
   };
 
-  const ajustar = () => {
-    ancho = lienzo.clientWidth;
-    alto = lienzo.clientHeight;
-    if (ancho === 0 || alto === 0) return;
-    pintor.setSize(ancho, alto, false);
-    compositor.setSize(ancho, alto);
-    bloom.setSize(
-      ancho * nivel.pixelRatio * nivel.escalaBloom,
-      alto * nivel.pixelRatio * nivel.escalaBloom,
-    );
-    camara.aspect = ancho / alto;
-    medir();
-    seguir();
-  };
-
-  window.addEventListener(
-    'scroll',
-    () => {
-      medir();
+  return {
+    ajustar(nuevoAncho, nuevoAlto) {
+      ancho = nuevoAncho;
+      alto = nuevoAlto;
+      if (ancho === 0 || alto === 0) return;
+      pintor.setSize(ancho, alto, false);
+      compositor.setSize(ancho, alto);
+      bloom.setSize(
+        ancho * nivel.pixelRatio * nivel.escalaBloom,
+        alto * nivel.pixelRatio * nivel.escalaBloom,
+      );
+      camara.aspect = ancho / alto;
       seguir();
     },
-    { passive: true },
-  );
-  window.addEventListener(
-    'pointermove',
-    (evento) => {
-      punteroX = evento.clientX / window.innerWidth - 0.5;
-      punteroY = evento.clientY / window.innerHeight - 0.5;
+    avanzar(seccion) {
+      objetivo = seccion;
+      seguir();
     },
-    { passive: true },
-  );
-  document.addEventListener('visibilitychange', seguir);
-
-  // Bajo los capítulos hay secciones opacas: ahí no tiene sentido seguir dibujando.
-  const vistas = new Set<Element>();
-  const mirador = new IntersectionObserver((entradas) => {
-    for (const e of entradas) {
-      if (e.isIntersecting) vistas.add(e.target);
-      else vistas.delete(e.target);
-    }
-    aLaVista = vistas.size > 0;
-    seguir();
-  });
-  for (const seccion of secciones) mirador.observe(seccion);
-
-  new ResizeObserver(ajustar).observe(lienzo);
-  // La altura de la página cambia al abrir una pregunta o cargar una imagen.
-  new ResizeObserver(medir).observe(document.body);
-  ajustar();
-  lienzo.classList.add('visible');
+    apuntar(x, y) {
+      punteroX = x;
+      punteroY = y;
+    },
+    activar(siguiente) {
+      activa = siguiente;
+      seguir();
+    },
+  };
 }
