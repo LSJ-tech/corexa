@@ -142,6 +142,11 @@ function exigirPeriodos(
   throw errorDeValidacion([{ campo: 'periodos', mensaje }]);
 }
 
+/** Con otro plan cambian el precio y cuánto suma el pago: no se cobra con lo que ya no es. */
+function exigirMismoPlan(esperado: string | undefined, actual: string): void {
+  if (esperado !== undefined && esperado !== actual) throw conflicto(MENSAJE_OTRO_PLAN);
+}
+
 export async function registrarPago(
   tx: ClienteTx,
   p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
@@ -168,11 +173,7 @@ export async function registrarPago(
   const enviado = await pagoYaEnviado(tx, p);
   if (enviado !== null) return { pago: enviado, avisoId: null };
 
-  // Con otro plan cambian el precio y cuánto suma el pago.
-  const { planEsperadoId } = p.datos;
-  if (planEsperadoId !== undefined && planEsperadoId !== membresia.planId) {
-    throw conflicto(MENSAJE_OTRO_PLAN);
-  }
+  exigirMismoPlan(p.datos.planEsperadoId, membresia.planId);
 
   const ultimo = await ultimoPagoValido(tx, membresia.id);
   const { fechaPago, monto, medio, referencia, confirmarPagoRepetido, claveEnvio } = p.datos;

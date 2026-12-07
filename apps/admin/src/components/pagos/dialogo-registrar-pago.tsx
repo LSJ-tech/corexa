@@ -212,6 +212,20 @@ function FormularioPago({
       : null;
   const nuevoVencimiento = nuevo === null ? '—' : formatearFecha(nuevo);
 
+  function mostrarRechazo(error_: unknown, edicionEnviada: number) {
+    // No es un resultado incierto: la API avisa que no registró nada.
+    if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.PAGO_REPETIDO) {
+      setAvisoRepetido(edicion.current === edicionEnviada ? error_.message : null);
+      return;
+    }
+    const { campos, general: mensaje } = erroresDeApi(error_);
+    setAvisoRepetido(null);
+    setErrores(campos);
+    setGeneral(resultadoIncierto(error_) ? avisoIncierto(alCancelar !== undefined) : mensaje);
+    // El panel fijo se vuelve a armar con los datos nuevos: el motivo va también en un aviso.
+    if (alCancelar === undefined && esConflicto(error_)) avisar(error_.message);
+  }
+
   async function registrar(confirmarPagoRepetido: boolean) {
     // Sin la duración no se ve el nuevo vencimiento: no se confirma a ciegas.
     if (enCurso.current || plan === undefined) return;
@@ -254,17 +268,7 @@ function FormularioPago({
       alCambiarEnvio(false);
       alRegistrar(respuesta);
     } catch (error_) {
-      // No es un resultado incierto: la API avisa que no registró nada.
-      if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.PAGO_REPETIDO) {
-        setAvisoRepetido(edicion.current === edicionEnviada ? error_.message : null);
-      } else {
-        const { campos, general: mensaje } = erroresDeApi(error_);
-        setAvisoRepetido(null);
-        setErrores(campos);
-        setGeneral(resultadoIncierto(error_) ? avisoIncierto(alCancelar !== undefined) : mensaje);
-        // El panel fijo se vuelve a armar con los datos nuevos: el motivo va también en un aviso.
-        if (alCancelar === undefined && esConflicto(error_)) avisar(error_.message);
-      }
+      mostrarRechazo(error_, edicionEnviada);
       alFallar();
       enCurso.current = false;
       alCambiarEnvio(false);
