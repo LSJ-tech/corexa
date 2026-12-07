@@ -1,5 +1,5 @@
 // Despliegue del sitio estático con la CLI `cf` (ver README, sección "Sitio corexa.cl").
-// Sin dependencias: el sitio es HTML y CSS planos, no hay nada que compilar.
+// Solo archivos estáticos. La escena 3D se compila antes (`pnpm --filter @corexa/sitio publicar`).
 export default {
   worker: {
     name: 'corexa-sitio',
