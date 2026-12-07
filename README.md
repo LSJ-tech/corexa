@@ -423,6 +423,8 @@ guardar se ve cómo quedará. "Con pagos" es tener al menos un pago sin anular.
   precio especial pedida para ese plan queda "Ya no se pudo aplicar".
 - La fecha de inicio no puede quedar después del vencimiento.
 - Los pagos no se tocan. Queda auditado (`membresia.editar`) con el antes y el después.
+- Un cobro que quedó abierto en otra pantalla con el plan anterior no se registra: la API responde 409
+  y el panel muestra los datos nuevos.
 - Un socio importado con plan no tiene pagos en Corexa: se puede corregir aunque venga vencido.
 
 ## Proyección del mes

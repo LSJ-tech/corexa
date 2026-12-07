@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
   dateAFecha,
@@ -346,6 +347,37 @@ describe('cambiar el plan y la fecha de inicio', () => {
     const r = await pagar(e, { vencimientoEsperado: sumarDias(e.vencimiento, 30) });
 
     expect(r.statusCode).toBe(409);
+  });
+
+  it.each([
+    ['y dura distinto', 90],
+    ['aunque dure lo mismo', 30],
+  ])('un cobro preparado con otro plan por días recibe 409 (%s)', async (_caso, duracionDias) => {
+    const e = await escenario();
+    const otro = await migrador.prisma.plan.create({
+      data: { gimnasioId: e.gimnasio.id, nombre: 'Otro por días', precio: 40_000, duracionDias },
+    });
+    const vencimiento = sumarDias(e.inicio, duracionDias);
+    await cambiar(e, { planId: otro.id, vencimientoEsperado: vencimiento });
+
+    const viejo = await pagar(e, { planEsperadoId: e.plan.id });
+
+    expect(viejo.statusCode).toBe(409);
+    expect(viejo.body).toContain('El plan del socio cambió. Revisa los datos antes de cobrar.');
+    await expect(fila(e)).resolves.toMatchObject({ vencimiento: fechaADate(vencimiento) });
+    expect((await pagar(e, { planEsperadoId: otro.id })).statusCode).toBe(201);
+  });
+
+  it('reenviar un pago ya registrado responde igual aunque después cambie el plan', async () => {
+    const e = await escenario();
+    const envio = { planEsperadoId: e.plan.id, claveEnvio: randomUUID() };
+    const pagoId = idDelPago(await pagar(e, envio));
+    await aTrimestral(e, dateAFecha((await fila(e)).vencimiento));
+
+    const reenvio = await pagar(e, envio);
+
+    expect(reenvio.statusCode).toBe(200);
+    expect(idDelPago(reenvio)).toBe(pagoId);
   });
 
   it('la ficha dice si la membresía tiene pagos', async () => {

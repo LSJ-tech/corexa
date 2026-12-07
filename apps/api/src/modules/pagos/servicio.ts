@@ -75,6 +75,8 @@ interface MembresiaBloqueada {
 const MENSAJE_OTRA_FECHA =
   'El nuevo vencimiento no es el que muestra tu pantalla. Recarga la página y revisa antes de cobrar.';
 
+const MENSAJE_OTRO_PLAN = 'El plan del socio cambió. Revisa los datos antes de cobrar.';
+
 export const MENSAJE_CLAVE_USADA =
   'Este envío ya se había usado con otros datos. Revisa el historial de pagos.';
 
@@ -165,6 +167,12 @@ export async function registrarPago(
   // Un reenvío del mismo formulario no registra otro pago ni vuelve a avisar.
   const enviado = await pagoYaEnviado(tx, p);
   if (enviado !== null) return { pago: enviado, avisoId: null };
+
+  // Con otro plan cambian el precio y cuánto suma el pago.
+  const { planEsperadoId } = p.datos;
+  if (planEsperadoId !== undefined && planEsperadoId !== membresia.planId) {
+    throw conflicto(MENSAJE_OTRO_PLAN);
+  }
 
   const ultimo = await ultimoPagoValido(tx, membresia.id);
   const { fechaPago, monto, medio, referencia, confirmarPagoRepetido, claveEnvio } = p.datos;

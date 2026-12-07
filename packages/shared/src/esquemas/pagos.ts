@@ -30,6 +30,8 @@ export const esquemaRegistrarPago = z.strictObject({
   confirmarPagoRepetido: z.boolean().default(false),
   /** Identifica un envío del formulario: reenviarlo no registra otro pago. */
   claveEnvio: z.uuid({ error: 'Identificador inválido.' }).optional(),
+  /** El plan que mostró la pantalla: si el socio ya tiene otro, no se cobra. */
+  planEsperadoId: z.uuid({ error: 'Identificador inválido.' }).optional(),
   /**
    * El nuevo vencimiento que mostró la pantalla. Obligatorio en los planes por meses: una
    * pantalla sin recargar podría haber calculado otra fecha.

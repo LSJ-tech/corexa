@@ -90,4 +90,25 @@ test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page
     await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(alPagar));
     await expect(page.getByRole('button', { name: 'Poner precio especial' })).toBeVisible();
   });
+
+  await test.step('un cobro abierto con el plan anterior no se registra y se explica', async () => {
+    const { cobro } = await abrirCobro(page);
+    await expect(cobro.getByLabel('Monto')).toHaveValue('$40.000');
+
+    const otra = await page.context().newPage();
+    await otra.goto(page.url());
+    await otra.getByRole('button', { name: 'Cambiar plan' }).click();
+    const cambio = otra.getByRole('dialog', { name: 'Cambiar plan' });
+    await cambio.getByLabel('Plan').selectOption({ label: `${primero} · $25.000 · 1 mes` });
+    await cambio.getByRole('button', { name: 'Guardar cambio' }).click();
+    await expect(cambio).toBeHidden();
+    await otra.close();
+
+    await cobro.getByRole('button', { name: 'Confirmar pago' }).click();
+    await expect(
+      page.getByText('El plan del socio cambió. Revisa los datos antes de cobrar.').first(),
+    ).toBeVisible();
+    await expect(dato(page, 'Plan')).toHaveText(primero);
+    await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(alPagar));
+  });
 });

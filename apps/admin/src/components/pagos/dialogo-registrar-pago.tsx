@@ -19,13 +19,13 @@ import {
   sumarDias,
   validarFechaPago,
   type FechaISO,
-  type Plan,
   type SocioDetalle,
   diaDe,
 } from '@corexa/shared';
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { TEXTO_MEDIO } from '@/components/pagos/historial-pagos';
+import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -65,9 +65,13 @@ function etiquetaDeMeses(meses: number, adeudados: number): string {
   return `${meses} ${meses === 1 ? 'mes' : 'meses'}`;
 }
 
-/** En un plan por meses la API solo registra si coincide con la fecha mostrada. */
-function fechaMostrada(plan: Plan, nuevo: FechaISO | null) {
-  return plan.duracionMeses && nuevo !== null ? { vencimientoEsperado: nuevo } : {};
+function esConflicto(error: unknown): error is ErrorApi {
+  return error instanceof ErrorApi && error.codigo === CODIGOS_ERROR.CONFLICTO;
+}
+
+/** La API solo registra si el plan y el nuevo vencimiento son los que se mostraron. */
+function loMostrado(planId: string, nuevo: FechaISO | null) {
+  return { planEsperadoId: planId, ...(nuevo === null ? {} : { vencimientoEsperado: nuevo }) };
 }
 
 /** Ya hay un pago con esa fecha: solo se registra si la persona lo pide expresamente. */
@@ -158,6 +162,7 @@ function FormularioPago({
   alCancelar,
   planesDeLaFicha,
 }: Readonly<PropsFormularioPago>) {
+  const { avisar } = useAvisos();
   const hoy = useHoy();
   // Un moroso paga todos sus meses atrasados a precio normal; los demás, su precio de siempre.
   const { deuda } = membresia;
@@ -220,7 +225,7 @@ function FormularioPago({
       referencia: referencia.trim() === '' ? null : referencia,
       confirmarPagoRepetido,
       claveEnvio: claveEnvio.current,
-      ...fechaMostrada(plan, nuevo),
+      ...loMostrado(plan.id, nuevo),
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -257,6 +262,8 @@ function FormularioPago({
         setAvisoRepetido(null);
         setErrores(campos);
         setGeneral(resultadoIncierto(error_) ? avisoIncierto(alCancelar !== undefined) : mensaje);
+        // El panel fijo se vuelve a armar con los datos nuevos: el motivo va también en un aviso.
+        if (alCancelar === undefined && esConflicto(error_)) avisar(error_.message);
       }
       alFallar();
       enCurso.current = false;
