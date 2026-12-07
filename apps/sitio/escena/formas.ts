@@ -169,3 +169,54 @@ export function planilla(cantidad: number, columnas: number, azar: () => number)
     };
   });
 }
+
+export interface Bloque {
+  x: number;
+  y: number;
+  z: number;
+  ancho: number;
+  alto: number;
+  fondo: number;
+  /** De 0 (en el piso) a 1 (el nivel más alto). */
+  altura: number;
+  /** El de más arriba de su torre. */
+  cima: boolean;
+}
+
+const PISO = -2.3;
+const PRIMERA_FILA = 1;
+const PASO_FILA = 1.7;
+
+/** Dónde termina el pasillo, detrás de la última fila de torres. */
+export const fondoDelPasillo = (filas: number) => -filas * PASO_FILA - 2.2;
+
+/**
+ * Los cubos apilados en torres, con el pasillo al centro: `calles` son las
+ * posiciones a izquierda y derecha, repetidas en cada fila hacia el fondo.
+ */
+export function torres(
+  cantidad: number,
+  calles: readonly number[],
+  filas: number,
+  azar: () => number,
+): Bloque[] {
+  const total = calles.length * filas;
+  // Cada torre tiene su propia altura de bloque: así quedan unas más altas.
+  const pasos = Array.from({ length: total }, () => 0.2 * (0.45 + azar() * 0.6));
+  const niveles = Math.ceil(cantidad / total);
+  return Array.from({ length: cantidad }, (_, i) => {
+    const torre = i % total;
+    const nivel = Math.floor(i / total);
+    const paso = pasos[torre] as number;
+    return {
+      x: calles[torre % calles.length] as number,
+      y: PISO + nivel * paso,
+      z: PRIMERA_FILA - Math.floor(torre / calles.length) * PASO_FILA,
+      ancho: 0.44,
+      alto: paso * 0.92,
+      fondo: 0.44,
+      altura: niveles > 1 ? nivel / (niveles - 1) : 1,
+      cima: i + total >= cantidad,
+    };
+  });
+}

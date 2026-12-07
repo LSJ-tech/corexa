@@ -5,6 +5,8 @@ export type Vector = readonly [number, number, number];
 export interface Camara {
   posicion: Vector;
   mira: Vector;
+  /** Cuánto se corre la imagen hacia la derecha, en fracción del ancho. */
+  encuadre: number;
 }
 
 const limitar = (x: number, minimo = 0, maximo = 1) => Math.min(maximo, Math.max(minimo, x));
@@ -15,18 +17,28 @@ export function suave(x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-export type Figura = 'isotipo' | 'planilla';
+export type Figura = 'isotipo' | 'planilla' | 'torres';
 
 /** La figura de cada sección: portada, "Adiós al Excel", cobros y cierre. */
-const FIGURAS: readonly Figura[] = ['isotipo', 'planilla', 'planilla', 'isotipo'];
+const FIGURAS: readonly Figura[] = ['isotipo', 'planilla', 'torres', 'isotipo'];
+/**
+ * En qué parte de cada tramo ocurre el cambio. Las torres se arman pronto y se
+ * desarman tarde, para que la cámara alcance a recorrer el pasillo.
+ */
+const VENTANAS: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [0.1, 0.7],
+  [0.55, 1],
+];
 
 /** Entre qué dos figuras se está, y cuánto se ha avanzado de una a otra. */
 export function tramo(seccion: number): { desde: Figura; hasta: Figura; fraccion: number } {
   const i = limitar(Math.floor(seccion), 0, FIGURAS.length - 2);
+  const [empieza, termina] = VENTANAS[i] as readonly [number, number];
   return {
     desde: FIGURAS[i] as Figura,
     hasta: FIGURAS[i + 1] as Figura,
-    fraccion: limitar(seccion - i),
+    fraccion: limitar((seccion - i - empieza) / (termina - empieza)),
   };
 }
 
@@ -61,32 +73,71 @@ export function avance(centros: readonly number[], mitad: number): number {
   return centros.length - 1;
 }
 
-/** Lado en que se ve la figura en cada sección: el contrario al texto. */
-const LADOS = [1, -1, 1, -1];
+const ANCHA = 1.15;
 
-function puntoClave(seccion: number, aspecto: number): Camara {
-  if (aspecto > 1.15) {
-    // En la portada se corre más: el título es más ancho que los paneles.
-    const corrido = seccion === 0 ? Math.min(4.7, aspecto * 2.9) : Math.min(4.2, aspecto * 2.5);
-    const x = -corrido * (LADOS[seccion] ?? 1);
-    return { posicion: [x, 0, 11], mira: [x, 0, 0] };
+/** La cámara frente a una figura plana (isotipo o planilla). `lado`: 1 la deja a la derecha. */
+function frente(aspecto: number, lado: number, maximo: number, factor: number): Camara {
+  if (aspecto > ANCHA) {
+    const x = -Math.min(maximo, aspecto * factor) * lado;
+    return { posicion: [x, 0, 11], mira: [x, 0, 0], encuadre: 0 };
   }
-  // Pantalla angosta: más lejos y mirando más abajo, para que la figura quede arriba.
-  // En un teléfono, como mínimo 1,9: en los más bajos la figura pisaba el título.
-  const lejos = limitar(0.95 / aspecto, aspecto < 0.75 ? 1.9 : 1, 2.1);
+  const lejos = alejar(aspecto);
   const y = -(lejos - 1) * 3.6;
-  return { posicion: [0, y, 9.5 * lejos], mira: [0, y, 0] };
+  return { posicion: [0, y, 9.5 * lejos], mira: [0, y, 0], encuadre: 0 };
 }
 
-export function camaraEn(seccion: number, aspecto: number): Camara {
-  const desde = limitar(Math.floor(seccion), 0, LADOS.length - 1);
-  const a = puntoClave(desde, aspecto);
-  const b = puntoClave(Math.min(desde + 1, LADOS.length - 1), aspecto);
-  const t = suave(seccion - desde);
-  const entre = (u: Vector, v: Vector): Vector => [
-    u[0] + (v[0] - u[0]) * t,
-    u[1] + (v[1] - u[1]) * t,
-    u[2] + (v[2] - u[2]) * t,
+// Pantalla angosta: más lejos y mirando más abajo, para que la figura quede arriba.
+// En un teléfono, como mínimo 1,9: en los más bajos la figura pisaba el título.
+const alejar = (aspecto: number) => limitar(0.95 / aspecto, aspecto < 0.75 ? 1.9 : 1, 2.1);
+
+/**
+ * Los puntos por los que pasa la cámara: portada, planilla, sube sobre las
+ * torres, entra al pasillo, llega al fondo y vuelve al isotipo.
+ */
+function recorrido(aspecto: number, fondo: number): [number, Camara][] {
+  const ancha = aspecto > ANCHA;
+  const lejos = ancha ? 1 : alejar(aspecto);
+  const bajada = (lejos - 1) * 0.8;
+  // En el pasillo el texto va a la izquierda: la imagen se corre a la derecha.
+  const corrida = ancha ? 0.18 : 0;
+  return [
+    // En la portada se corre más: el título es más ancho que los paneles.
+    [0, frente(aspecto, 1, 4.7, 2.9)],
+    [1, frente(aspecto, -1, 4.2, 2.5)],
+    [
+      1.5,
+      {
+        posicion: [0, 3.4 - bajada, 7.5 * (1 + (lejos - 1) * 0.5)],
+        mira: [0, -0.4 - bajada, -3],
+        encuadre: corrida / 2,
+      },
+    ],
+    [2, { posicion: [0, 0.5, ancha ? 2.2 : 3.2], mira: [0, 0.4, fondo], encuadre: corrida }],
+    [
+      2.5,
+      { posicion: [0, 0.9, fondo + (ancha ? 7 : 7.5)], mira: [0, 0.3, fondo], encuadre: corrida },
+    ],
+    [3, frente(aspecto, -1, 4.2, 2.5)],
   ];
-  return { posicion: entre(a.posicion, b.posicion), mira: entre(a.mira, b.mira) };
+}
+
+/** `fondo` es donde termina el pasillo (ver `fondoDelPasillo`). */
+export function camaraEn(seccion: number, aspecto: number, fondo: number): Camara {
+  const puntos = recorrido(aspecto, fondo);
+  let i = 0;
+  while (i < puntos.length - 2 && seccion > (puntos[i + 1] as [number, Camara])[0]) i++;
+  const [desde, a] = puntos[i] as [number, Camara];
+  const [hasta, b] = puntos[i + 1] as [number, Camara];
+  const t = suave((seccion - desde) / (hasta - desde));
+  const entre = (u: number, v: number) => u + (v - u) * t;
+  const punto = (u: Vector, v: Vector): Vector => [
+    entre(u[0], v[0]),
+    entre(u[1], v[1]),
+    entre(u[2], v[2]),
+  ];
+  return {
+    posicion: punto(a.posicion, b.posicion),
+    mira: punto(a.mira, b.mira),
+    encuadre: entre(a.encuadre, b.encuadre),
+  };
 }

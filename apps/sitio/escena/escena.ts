@@ -15,8 +15,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { crearAmbiente } from './ambiente.ts';
 import { calidad } from './calidad.ts';
 import { crearCubos } from './cubos.ts';
+import { fondoDelPasillo } from './formas.ts';
 import { avance, camaraEn, presencia } from './recorrido.ts';
 
 const FONDO = 0x0b1120;
@@ -28,11 +30,9 @@ const SEGUNDOS_DE_ENTRADA = 2.4;
  */
 export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   const nivel = calidad(window.innerWidth, window.devicePixelRatio);
-  const pintor = new WebGLRenderer({
-    canvas: lienzo,
-    antialias: nivel.antialias,
-    powerPreference: 'high-performance',
-  });
+  // Sin suavizado: todo se dibuja en búferes aparte (por el resplandor) y a la
+  // pantalla llega la imagen terminada, así que solo gastaría memoria.
+  const pintor = new WebGLRenderer({ canvas: lienzo, powerPreference: 'high-performance' });
   pintor.setPixelRatio(nivel.pixelRatio);
 
   const escena = new Scene();
@@ -48,8 +48,10 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   relleno.position.set(4, 6, 8);
   escena.add(new AmbientLight(0x5a5580, 1.2), principal, relleno);
 
-  const cubos = crearCubos(nivel.cubos, nivel.columnas);
-  escena.add(cubos.grupo);
+  const cubos = crearCubos(nivel);
+  const fondo = fondoDelPasillo(nivel.filas);
+  const ambiente = crearAmbiente(nivel, cubos.cimas, fondo);
+  escena.add(cubos.grupo, ambiente.grupo);
 
   const compositor = new EffectComposer(pintor);
   const bloom = new UnrealBloomPass(new Vector2(1, 1), nivel.fuerzaBloom, 0.4, 0.45);
@@ -65,6 +67,8 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   let inicio = 0;
   let cuadro = 0;
   let aLaVista = true;
+  let ancho = 0;
+  let alto = 0;
 
   const medir = () => {
     const centros = secciones.map((s) => s.offsetTop + s.offsetHeight / 2);
@@ -73,28 +77,35 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
 
   const dibujar = (ahora: number) => {
     cuadro = 0;
+    if (ancho === 0 || alto === 0) return;
     inicio ||= ahora;
     const tiempo = (ahora - inicio) / 1000;
-    actual += (objetivo - actual) * (quieto ? 1 : 0.07);
+    // Sin movimiento se salta de una figura a otra: nada de volar por el pasillo.
+    if (quieto) actual = Math.round(objetivo);
+    else actual += (objetivo - actual) * 0.07;
 
     const entrada = quieto ? 1 : Math.min(1, tiempo / SEGUNDOS_DE_ENTRADA);
     cubos.animar(tiempo, entrada, actual, quieto);
+    ambiente.animar(quieto ? 0 : tiempo, actual);
 
-    // La C gira y brilla; la planilla se queda de frente, para que se lea.
+    // La C gira y brilla; la planilla se queda de frente, para que se lea, y las
+    // torres quietas, para que el pasillo no se tuerza.
     const enLaC = presencia(actual, 'isotipo');
+    const giro = 1 - presencia(actual, 'torres');
     principal.intensity = 8 + 32 * enLaC;
     if (!quieto) {
       cubos.grupo.rotation.y =
-        (Math.sin(tiempo * 0.3) * 0.22 + punteroX * 0.22) * enLaC + punteroX * 0.08;
-      cubos.grupo.rotation.x = punteroY * (0.1 * enLaC + 0.05);
+        (Math.sin(tiempo * 0.3) * 0.22 + punteroX * 0.22) * enLaC + punteroX * 0.08 * giro;
+      cubos.grupo.rotation.x = punteroY * (0.1 * enLaC + 0.05 * giro);
     }
 
-    const vista = camaraEn(actual, camara.aspect);
+    const vista = camaraEn(actual, camara.aspect, fondo);
     camara.position.set(...vista.posicion);
     camara.lookAt(...vista.mira);
+    camara.setViewOffset(ancho, alto, -vista.encuadre * ancho, 0, ancho, alto);
     // La niebla acompaña a la cámara: en el celular está más lejos.
-    niebla.near = camara.position.z - 2;
-    niebla.far = camara.position.z + 23;
+    niebla.near = Math.max(1, camara.position.z - 2);
+    niebla.far = Math.max(24, camara.position.z + 23);
     compositor.render();
     if (!quieto) seguir();
   };
@@ -105,8 +116,8 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
   };
 
   const ajustar = () => {
-    const ancho = lienzo.clientWidth;
-    const alto = lienzo.clientHeight;
+    ancho = lienzo.clientWidth;
+    alto = lienzo.clientHeight;
     if (ancho === 0 || alto === 0) return;
     pintor.setSize(ancho, alto, false);
     compositor.setSize(ancho, alto);
@@ -115,7 +126,6 @@ export function iniciar(lienzo: HTMLCanvasElement, quieto: boolean): void {
       alto * nivel.pixelRatio * nivel.escalaBloom,
     );
     camara.aspect = ancho / alto;
-    camara.updateProjectionMatrix();
     medir();
     seguir();
   };

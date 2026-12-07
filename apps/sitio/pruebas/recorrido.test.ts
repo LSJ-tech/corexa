@@ -4,6 +4,8 @@ import { calidad } from '../escena/calidad.ts';
 import { avance, camaraEn, llegada, mezcla, presencia, tramo } from '../escena/recorrido.ts';
 
 const centros = [400, 1400, 2400, 3800];
+const FONDO = -9;
+const vista = (seccion: number, aspecto: number) => camaraEn(seccion, aspecto, FONDO);
 
 void test('el avance cuenta secciones según la mitad de la pantalla', () => {
   assert.equal(avance(centros, 100), 0);
@@ -16,21 +18,48 @@ void test('el avance cuenta secciones según la mitad de la pantalla', () => {
 
 void test('en pantallas anchas la figura queda al lado contrario del texto', () => {
   // Cámara a la izquierda: la figura se ve a la derecha.
-  const lados = [0, 1, 2, 3].map((s) => Math.sign(camaraEn(s, 1.6).posicion[0]));
-  assert.deepEqual(lados, [-1, 1, -1, 1]);
+  const lados = [0, 1, 3].map((s) => Math.sign(vista(s, 1.6).posicion[0]));
+  assert.deepEqual(lados, [-1, 1, 1]);
+  // En el pasillo la cámara va al centro y lo que se corre es la imagen.
+  assert.equal(vista(2, 1.6).posicion[0], 0);
+  assert.ok(vista(2, 1.6).encuadre > 0.1);
 });
 
 void test('en el celular va centrada, más lejos y hacia arriba', () => {
-  const camara = camaraEn(0, 0.5);
+  const camara = vista(0, 0.5);
   assert.equal(camara.posicion[0], 0);
-  assert.ok(camara.posicion[2] > camaraEn(0, 1.6).posicion[2]);
+  assert.ok(camara.posicion[2] > vista(0, 1.6).posicion[2]);
   assert.ok(camara.mira[1] < 0);
+  assert.equal(vista(2, 0.5).encuadre, 0);
 });
 
 void test('entre dos secciones la cámara está a medio camino', () => {
-  const [a, medio, b] = [0, 0.5, 1].map((s) => camaraEn(s, 1.6).posicion[0]);
+  const [a, medio, b] = [0, 0.5, 1].map((s) => vista(s, 1.6).posicion[0]);
   assert.ok(a !== undefined && medio !== undefined && b !== undefined);
   assert.ok(Math.abs(medio - (a + b) / 2) < 1e-9);
+});
+
+void test('la cámara sube, entra al pasillo y avanza hasta el fondo', () => {
+  for (const aspecto of [0.5, 1.6]) {
+    const [arriba, entrada, dentro] = [1.5, 2, 2.5].map((s) => vista(s, aspecto).posicion);
+    assert.ok(arriba && entrada && dentro);
+    assert.ok(arriba[1] > entrada[1]);
+    assert.ok(entrada[2] > dentro[2]);
+    assert.ok(dentro[2] > FONDO && dentro[2] < 0);
+  }
+});
+
+void test('el recorrido de la cámara no da saltos', () => {
+  for (const aspecto of [0.5, 1.6]) {
+    let antes = vista(0, aspecto);
+    for (let s = 0.01; s <= 3; s += 0.01) {
+      const ahora = vista(s, aspecto);
+      for (const eje of [0, 1, 2] as const) {
+        assert.ok(Math.abs(ahora.posicion[eje] - antes.posicion[eje]) < 0.9, `${aspecto} ${s}`);
+      }
+      antes = ahora;
+    }
+  }
 });
 
 void test('todos los cubos parten dispersos y todos llegan', () => {
@@ -47,28 +76,46 @@ void test('el celular dibuja menos y más liviano', () => {
     cubos: 420,
     columnas: 14,
     pixelRatio: 1.5,
-    antialias: false,
     escalaBloom: 0.5,
     fuerzaBloom: 0.55,
+    calles: [-2.3, -1.25, 1.25, 2.3],
+    filas: 4,
+    particulas: 60,
+    estelas: 30,
   });
   const escritorio = calidad(1280, 1);
   // Un rectángulo exacto: 28 columnas por 27 filas.
   assert.equal(escritorio.cubos, 756);
   assert.equal(escritorio.columnas, 28);
   assert.equal(escritorio.pixelRatio, 1);
+  assert.equal(escritorio.calles.length, 6);
+  assert.equal(escritorio.filas, 5);
 });
 
 void test('cada sección tiene su figura y entre dos se pasa de una a otra', () => {
   assert.deepEqual(tramo(0), { desde: 'isotipo', hasta: 'planilla', fraccion: 0 });
   assert.deepEqual(tramo(0.25), { desde: 'isotipo', hasta: 'planilla', fraccion: 0.25 });
-  assert.deepEqual(tramo(2.5), { desde: 'planilla', hasta: 'isotipo', fraccion: 0.5 });
-  assert.deepEqual(tramo(3), { desde: 'planilla', hasta: 'isotipo', fraccion: 1 });
+  assert.deepEqual(tramo(3), { desde: 'torres', hasta: 'isotipo', fraccion: 1 });
+  const { desde, hasta, fraccion } = tramo(1.4);
+  assert.deepEqual([desde, hasta], ['planilla', 'torres']);
+  assert.ok(Math.abs(fraccion - 0.5) < 1e-9);
+});
+
+// En el celular la pantalla queda libre antes y después del texto de cobros:
+// las torres tienen que estar armadas en esos dos momentos.
+void test('las torres se arman pronto y aguantan hasta que la cámara llega al fondo', () => {
+  assert.ok(presencia(1.1, 'torres') < 1e-9);
+  assert.ok(presencia(1.7, 'torres') > 0.999);
+  assert.equal(presencia(2, 'torres'), 1);
+  assert.ok(presencia(2.5, 'torres') > 0.999);
+  assert.ok(presencia(2.8, 'torres') < 0.7);
+  assert.equal(presencia(3, 'torres'), 0);
 });
 
 void test('la presencia de la C va de 1 a 0 y vuelve al final', () => {
   assert.deepEqual(
-    [0, 0.5, 1, 2, 2.5, 3].map((s) => presencia(s, 'isotipo')),
-    [1, 0.5, 0, 0, 0.5, 1],
+    [0, 0.5, 1, 2, 3].map((s) => presencia(s, 'isotipo')),
+    [1, 0.5, 0, 0, 1],
   );
 });
 

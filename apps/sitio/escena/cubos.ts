@@ -1,5 +1,5 @@
-// Los cubos (un solo InstancedMesh) que forman el isotipo o la planilla, y los
-// dos nodos del isotipo.
+// Los cubos (un solo InstancedMesh) que forman el isotipo, la planilla o las
+// torres, y los dos nodos del isotipo.
 
 import {
   BoxGeometry,
@@ -14,11 +14,23 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
-import { TRAZOS, aMundo, azarConSemilla, isotipo, planilla, type Cubo } from './formas.ts';
+import type { Calidad } from './calidad.ts';
+import {
+  TRAZOS,
+  aMundo,
+  azarConSemilla,
+  isotipo,
+  planilla,
+  torres,
+  type Bloque,
+  type Cubo,
+} from './formas.ts';
 import { llegada, mezcla, presencia, tramo, type Figura } from './recorrido.ts';
 
 export interface Cubos {
   grupo: Group;
+  /** La punta de cada torre: de ahí suben los avisos. */
+  cimas: Vector3[];
   /** `tiempo` en segundos; `entrada` de 0 (disperso) a 1; `seccion` de la página. */
   animar: (tiempo: number, entrada: number, seccion: number, quieto: boolean) => void;
 }
@@ -38,6 +50,7 @@ const CORAL = new Color(0xff5a3c);
 const CELDA = new Color(0x3d475c);
 const CELDA_CLARA = new Color(0x59657b);
 const ENCABEZADO = new Color(0x9aa3b5);
+const BASE_TORRE = new Color(0x241a4d);
 
 function colorDe(cubo: Cubo, azar: () => number): Color {
   if (cubo.trazo === 'barraClara') return LAVANDA_VIVA;
@@ -61,6 +74,19 @@ function posesDeLaPlanilla(cantidad: number, columnas: number, azar: () => numbe
     return {
       posicion: new Vector3(celda.x, celda.y, celda.z),
       escala: new Vector3(celda.ancho, celda.alto, celda.fondo),
+      color,
+    };
+  });
+}
+
+/** Oscuras abajo y encendidas arriba. */
+function posesDeLasTorres(bloques: Bloque[]): Pose[] {
+  return bloques.map((bloque) => {
+    const color = BASE_TORRE.clone().lerp(VIOLETA, bloque.altura ** 2 * 0.8);
+    if (bloque.cima) color.lerp(LAVANDA_VIVA, 0.5);
+    return {
+      posicion: new Vector3(bloque.x, bloque.y, bloque.z),
+      escala: new Vector3(bloque.ancho, bloque.alto, bloque.fondo),
       color,
     };
   });
@@ -93,11 +119,13 @@ function crearNodos(): Mesh[] {
   });
 }
 
-export function crearCubos(cantidad: number, columnas: number): Cubos {
+export function crearCubos({ cubos: cantidad, columnas, calles, filas }: Calidad): Cubos {
   const azar = azarConSemilla(2026);
+  const bloques = torres(cantidad, calles, filas, azar);
   const figuras: Record<Figura, Pose[]> = {
     isotipo: posesDelIsotipo(cantidad, azar),
     planilla: posesDeLaPlanilla(cantidad, columnas, azar),
+    torres: posesDeLasTorres(bloques),
   };
   const desfases = figuras.isotipo.map(() => azar());
   const dispersos = figuras.isotipo.map(() => {
@@ -124,6 +152,9 @@ export function crearCubos(cantidad: number, columnas: number): Cubos {
 
   return {
     grupo,
+    cimas: bloques
+      .filter((bloque) => bloque.cima)
+      .map((bloque) => new Vector3(bloque.x, bloque.y, bloque.z)),
     animar(tiempo, entrada, seccion, quieto) {
       const { desde, hasta, fraccion } = tramo(seccion);
       desfases.forEach((desfase, i) => {

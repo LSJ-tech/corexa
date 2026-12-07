@@ -7,7 +7,10 @@ import {
   aMundo,
   azarConSemilla,
   isotipo,
+  fondoDelPasillo,
   planilla,
+  torres,
+  type Bloque,
   type Punto,
 } from '../escena/formas.ts';
 
@@ -94,4 +97,55 @@ void test('la primera fila es el encabezado y una de cada ocho celdas debe', () 
   for (const c of celdas) assert.equal(c.tipo === 'encabezado', c.y === arriba);
   const deudas = celdas.filter((c) => c.tipo === 'deuda').length / celdas.length;
   assert.ok(deudas > 0.09 && deudas < 0.17, `deudas: ${deudas}`);
+});
+
+const CALLES = [-2.3, -1.25, 1.25, 2.3];
+
+/** Los bloques de cada torre, de abajo hacia arriba. */
+function porTorre(bloques: Bloque[]): Bloque[][] {
+  const grupos = new Map<string, Bloque[]>();
+  for (const bloque of bloques) {
+    const clave = `${bloque.x}/${bloque.z.toFixed(3)}`;
+    grupos.set(clave, [...(grupos.get(clave) ?? []), bloque]);
+  }
+  return [...grupos.values()].map((torre) => torre.sort((a, b) => a.y - b.y));
+}
+
+void test('las torres usan todos los cubos y dejan libre el pasillo', () => {
+  const bloques = torres(420, CALLES, 4, azarConSemilla(9));
+  assert.equal(bloques.length, 420);
+  assert.equal(porTorre(bloques).length, 16);
+  for (const bloque of bloques) {
+    assert.ok(CALLES.includes(bloque.x));
+    assert.ok(Math.abs(bloque.x) - bloque.ancho / 2 > 0.9);
+  }
+});
+
+void test('cada torre se apila desde el mismo piso, sin montarse', () => {
+  const grupos = porTorre(torres(756, [-1.4, 1.4], 5, azarConSemilla(9)));
+  const pisos = new Set(grupos.map((torre) => torre[0]?.y.toFixed(3)));
+  assert.equal(pisos.size, 1);
+  for (const torre of grupos) {
+    for (let i = 1; i < torre.length; i++) {
+      const abajo = torre[i - 1] as Bloque;
+      const arriba = torre[i] as Bloque;
+      assert.ok(arriba.y - abajo.y >= (arriba.alto + abajo.alto) / 2);
+    }
+  }
+});
+
+void test('cada torre tiene una sola cima, la de más arriba', () => {
+  for (const torre of porTorre(torres(420, CALLES, 4, azarConSemilla(2)))) {
+    assert.deepEqual(
+      torre.map((bloque) => bloque.cima),
+      torre.map((_, i) => i === torre.length - 1),
+    );
+    for (const bloque of torre) assert.ok(bloque.altura >= 0 && bloque.altura <= 1);
+  }
+});
+
+void test('el pasillo termina detrás de la última fila', () => {
+  const ultima = Math.min(...torres(420, CALLES, 4, azarConSemilla(2)).map((b) => b.z));
+  assert.ok(fondoDelPasillo(4) < ultima - 2);
+  assert.ok(fondoDelPasillo(5) < fondoDelPasillo(4));
 });
