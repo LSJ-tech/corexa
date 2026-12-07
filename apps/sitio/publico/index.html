@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Corexa Gym · Sistema para gimnasios: socios, pagos y morosos</title>
+    <title>Software para gimnasios en Chile: socios y pagos | Corexa Gym</title>
     <meta
       name="description"
-      content="Sabe quién te debe sin revisar planillas. Corexa Gym ordena los socios, planes, pagos y vencimientos de tu gimnasio, con registro de ingreso por QR. Hecho en Chile."
+      content="Corexa Gym es el sistema de gestión para gimnasios: socios, membresías, pagos, morosos e ingreso con QR. Sabe quién te debe sin revisar planillas."
     />
     <meta name="theme-color" content="#101828" />
     <link rel="canonical" href="https://corexa.cl/" />
@@ -16,15 +16,18 @@
     <meta property="og:locale" content="es_CL" />
     <meta property="og:site_name" content="Corexa Gym" />
     <meta property="og:url" content="https://corexa.cl/" />
-    <meta property="og:title" content="Corexa Gym: sabe quién te debe sin revisar planillas" />
+    <meta property="og:title" content="Corexa Gym: cobra sin pasar vergüenza" />
     <meta
       property="og:description"
-      content="Socios, planes, pagos y vencimientos de tu gimnasio en un solo lugar, en español y desde el celular."
+      content="El software para gimnasios que te muestra quién está al día, quién vence y quién te debe."
     />
-    <meta property="og:image" content="https://corexa.cl/img/compartir.png" />
+    <meta property="og:image" content="https://corexa.cl/img/compartir.png?v=2" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Panel de Corexa Gym con la lista de socios por cobrar" />
+    <meta
+      property="og:image:alt"
+      content="Cobra sin pasar vergüenza, junto al panel de Corexa Gym con los socios por cobrar"
+    />
     <meta name="twitter:card" content="summary_large_image" />
 
     <link
@@ -37,7 +40,89 @@
     <link rel="preload" href="/fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/estilos.css" />
     <script type="module" src="/js/demo.js"></script>
+    <script type="module" src="/js/navegacion.js"></script>
     <script type="module" src="/js/escena/inicio.js"></script>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Corexa Gym",
+            "url": "https://corexa.cl/",
+            "image": "https://corexa.cl/img/compartir.png",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "es-CL",
+            "areaServed": "CL",
+            "description": "Sistema de gestión para gimnasios: socios, membresías, pagos, morosos, ingreso con QR y reportes.",
+            "publisher": { "@type": "Organization", "name": "DevQuad" }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "¿Cuánto cuesta?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Depende del tamaño de tu gimnasio. Lo conversamos en una llamada de 20 minutos y te doy el precio exacto, sin letra chica."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Puedo pasar los socios que tengo en Excel?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Sí. Subes la planilla, revisas la vista previa y confirmas. Solo el nombre es obligatorio: el RUT, el teléfono o el plan que falten los completas después."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Tengo que instalar algo?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Funciona desde el navegador del computador, la tablet o el celular, y en el celular puedes dejarlo como un ícono en la pantalla de inicio. Tus socios tampoco instalan nada."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Cobra automáticamente a mis socios?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No cobra ni mueve dinero. Envía recordatorios por correo a los socios que aceptaron recibirlos; el WhatsApp lo revisas y lo envías tú, y registras el pago cuando el socio paga."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Mi equipo va a ver cuánto ingresa el gimnasio?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Depende del rol que le des. El administrador y el staff ven los ingresos y los reportes; el entrenador registra socios, pagos y asistencia, pero no ve esos totales."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Qué pasa con los datos de mis socios?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Son de tu gimnasio. Tú eres el responsable de esos datos y Corexa los trata por encargo tuyo, como ordena la Ley 21.719. Al entrar lees y aceptas los términos de uso y el acuerdo de tratamiento de datos."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Y si después quiero irme?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Puedes dejar de usarlo cuando quieras. Mientras tengas acceso descargas tus socios y pagos en Excel, y si lo pides por escrito eliminamos los datos de tus socios dentro de 30 días, salvo lo que la ley obligue a conservar."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <a class="saltar" href="#contenido">Ir al contenido</a>
@@ -53,11 +138,24 @@
           />
         </a>
         <nav class="cabecera__menu" aria-label="Principal">
-          <a class="cabecera__seccion" href="#excel">Cómo funciona</a>
+          <a class="cabecera__seccion" href="#sistema">El sistema</a>
           <a class="cabecera__seccion" href="#cobros">Cobros</a>
-          <a class="cabecera__seccion" href="#todo">Funciones</a>
+          <a class="cabecera__seccion" href="#seguridad">Seguridad</a>
+          <a class="cabecera__seccion" href="#preguntas">Preguntas</a>
           <a class="enlace-ingresar" href="https://app.corexa.cl">Ingresar</a>
           <a class="boton boton--principal boton--chico" href="#demo">Pedir demo</a>
+          <details class="menu">
+            <summary aria-label="Menú">
+              <span class="menu__rayas" aria-hidden="true"></span>
+            </summary>
+            <div class="menu__lista">
+              <a href="#sistema">El sistema</a>
+              <a href="#cobros">Cobros</a>
+              <a href="#seguridad">Seguridad</a>
+              <a href="#preguntas">Preguntas</a>
+              <a href="https://app.corexa.cl">Ingresar al sistema</a>
+            </div>
+          </details>
         </nav>
       </div>
     </header>
@@ -67,13 +165,18 @@
     <main id="contenido">
       <section class="hero" id="inicio" data-escena="0" aria-labelledby="titulo-hero">
         <div class="contenedor">
-          <p class="hero__antes">Plataforma para gimnasios</p>
-          <h1 id="titulo-hero" class="hero__marca">corex<span>a</span></h1>
-          <p class="hero__bajada">Sabe quién te debe sin revisar planillas.</p>
-          <p class="hero__desliza">
-            <span class="hero__raton" aria-hidden="true"></span>
-            Desliza para ver cómo funciona
-          </p>
+          <div class="hero__texto">
+            <h1 id="titulo-hero">Cobra sin pasar vergüenza.</h1>
+            <p class="hero__bajada">
+              Corexa Gym es el software para gimnasios que te muestra quién está al día, quién vence
+              y quién te debe, sin revisar planillas.
+            </p>
+            <div class="acciones">
+              <a class="boton boton--principal boton--grande" href="#demo">Pedir una demo</a>
+              <a class="boton boton--borde boton--grande" href="#sistema">Ver el sistema</a>
+            </div>
+            <p class="hero__apoyo">Cargamos tus socios desde tu Excel y capacitamos a tu equipo.</p>
+          </div>
         </div>
       </section>
 
@@ -85,13 +188,16 @@
       >
         <div class="contenedor capitulo__fila">
           <div class="panel">
-            <p class="panel__cuenta"><strong>01</strong> / 03</p>
-            <h2 id="titulo-excel">Adiós al Excel</h2>
+            <h2 id="titulo-excel">El Excel no avisa</h2>
             <p>
               Cada <span class="deuda">celda roja</span> es un cobro que alguien tiene que acordarse
               de hacer.
             </p>
-            <p>Corexa junta a cada socio en una ficha, con su plan, sus pagos y su asistencia.</p>
+            <ul class="dolores">
+              <li>Revisar fila por fila quién venció.</li>
+              <li>Anotar el pago en un cuaderno y pasarlo después.</li>
+              <li>Preguntar en la puerta si ya pagó, delante de todos.</li>
+            </ul>
           </div>
         </div>
       </section>
@@ -99,7 +205,6 @@
       <section class="capitulo" id="cobros" data-escena="2" aria-labelledby="titulo-cobros">
         <div class="contenedor capitulo__fila">
           <div class="panel">
-            <p class="panel__cuenta"><strong>02</strong> / 03</p>
             <h2 id="titulo-cobros">Cobros sin perseguir a nadie</h2>
             <p>
               Corexa avisa por correo antes y después del vencimiento a los socios que aceptaron
@@ -128,15 +233,371 @@
         aria-labelledby="titulo-todo"
       >
         <div class="contenedor capitulo__fila">
-          <div class="panel" id="demo">
-            <p class="panel__cuenta"><strong>03</strong> / 03</p>
+          <div class="panel">
             <h2 id="titulo-todo">Todo tu gimnasio en un lugar</h2>
+            <p>
+              Cada socio tiene una ficha con su plan, sus pagos y su asistencia. Abres el sistema y
+              sabes qué cobrar hoy.
+            </p>
             <ul class="funciones">
               <li>Socios y planes</li>
               <li>Pagos y vencimientos</li>
               <li>Recordatorios por correo</li>
               <li>Asistencia</li>
             </ul>
+            <a class="boton boton--borde" href="#sistema">Ver el sistema por dentro</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="seccion seccion--clara" id="sistema" aria-labelledby="titulo-sistema">
+        <div class="contenedor">
+          <h2 id="titulo-sistema">Socios, membresías y pagos, como los ves tú</h2>
+          <p class="seccion__bajada">
+            Pantallas del sistema funcionando, con un gimnasio y socios de ejemplo.
+          </p>
+
+          <div class="recorrido" data-pestanas>
+            <div class="recorrido__pestanas" aria-label="Partes del sistema" hidden>
+              <button type="button" id="p-socios" aria-controls="v-socios">Socios</button>
+              <button type="button" id="p-pagos" aria-controls="v-pagos">Pagos</button>
+              <button type="button" id="p-morosos" aria-controls="v-morosos">Morosos</button>
+              <button type="button" id="p-ingreso" aria-controls="v-ingreso">Ingreso con QR</button>
+              <button type="button" id="p-reportes" aria-controls="v-reportes">Reportes</button>
+            </div>
+
+            <div class="vista" id="v-socios">
+              <div class="vista__texto">
+                <h3>Sabes en qué está cada socio</h3>
+                <p>
+                  Al día, por vencer, vencido, moroso o congelado, con su plan y su fecha. Buscas
+                  por nombre, RUT o teléfono.
+                </p>
+                <ul class="lista">
+                  <li>Traes tus socios desde Excel.</li>
+                  <li>Planes por días o por mes, y precio especial si lo necesitas.</li>
+                  <li>Congelas una membresía y el vencimiento se corre.</li>
+                </ul>
+              </div>
+              <picture class="vista__imagen">
+                <source
+                  media="(max-width: 639px)"
+                  srcset="/img/movil-socios.webp"
+                  width="780"
+                  height="1120"
+                />
+                <img
+                  src="/img/panel-socios.webp"
+                  alt="Lista de socios con filtros por estado de cobro y el botón Cobrar en cada fila."
+                  width="1600"
+                  height="1040"
+                  loading="lazy"
+                />
+              </picture>
+            </div>
+
+            <div class="vista" id="v-pagos">
+              <div class="vista__texto">
+                <h3>Registras el pago en una sola pantalla</h3>
+                <p>Antes de confirmar ya ves hasta cuándo queda vigente el plan.</p>
+                <ul class="lista">
+                  <li>Efectivo, transferencia, tarjeta o link de pago.</li>
+                  <li>En planes por mes, lo atrasado se cobra en orden.</li>
+                  <li>Un pago mal hecho se anula con motivo; no se borra.</li>
+                </ul>
+              </div>
+              <picture class="vista__imagen">
+                <source
+                  media="(max-width: 639px)"
+                  srcset="/img/movil-ficha.webp"
+                  width="780"
+                  height="1120"
+                />
+                <img
+                  src="/img/panel-ficha.webp"
+                  alt="Ficha de un socio moroso con su membresía y el formulario Registrar pago, que muestra el nuevo vencimiento."
+                  width="1600"
+                  height="1040"
+                  loading="lazy"
+                />
+              </picture>
+            </div>
+
+            <div class="vista" id="v-morosos">
+              <div class="vista__texto">
+                <h3>Los más atrasados, primero</h3>
+                <p>
+                  Corexa ordena a los morosos por días de atraso. El mensaje de WhatsApp queda
+                  escrito: lo revisas y lo envías tú.
+                </p>
+                <ul class="lista">
+                  <li>Registras el pago desde la misma fila.</li>
+                  <li>Ves cuánto suma la deuda y desde cuándo.</li>
+                </ul>
+              </div>
+              <picture class="vista__imagen">
+                <source
+                  media="(max-width: 639px)"
+                  srcset="/img/movil-morosos.webp"
+                  width="780"
+                  height="1120"
+                />
+                <img
+                  src="/img/panel-morosos.webp"
+                  alt="Pantalla de morosos: 4 socios ordenados por días de atraso, con el total de la deuda."
+                  width="1600"
+                  height="1040"
+                  loading="lazy"
+                />
+              </picture>
+            </div>
+
+            <div class="vista" id="v-ingreso">
+              <div class="vista__texto">
+                <h3>Tus socios marcan su ingreso solos</h3>
+                <p>
+                  Pegas un QR en la entrada. El socio lo escanea, escribe su RUT y listo. No instala
+                  nada.
+                </p>
+                <ul class="lista">
+                  <li>Si quieres, quien tiene deuda no queda registrado y pasa por recepción.</li>
+                  <li>También puedes registrar el ingreso desde el mesón.</li>
+                </ul>
+              </div>
+              <div class="vista__imagen celulares">
+                <figure class="celular">
+                  <div class="celular__pantalla">
+                    <img
+                      src="/img/cartel-registrado.webp"
+                      alt="Pantalla del celular: Gimnasio Demo Norte, «Ingreso registrado»."
+                      width="780"
+                      height="439"
+                      loading="lazy"
+                    />
+                  </div>
+                  <figcaption>Socio al día: ingreso registrado.</figcaption>
+                </figure>
+                <figure class="celular">
+                  <div class="celular__pantalla">
+                    <img
+                      src="/img/cartel-no-habilitado.webp"
+                      alt="Pantalla del celular: «Ingreso no habilitado. Debes regularizar tu situación. Acércate a recepción.»"
+                      width="780"
+                      height="831"
+                      loading="lazy"
+                    />
+                  </div>
+                  <figcaption>Socio con deuda: lo mandan a recepción.</figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <div class="vista" id="v-reportes">
+              <div class="vista__texto">
+                <h3>Sabes cuándo viene la gente</h3>
+                <p>
+                  Ingresos por día y por hora, quién dejó de venir y quién pasó las visitas de su
+                  plan.
+                </p>
+                <ul class="lista">
+                  <li>En el inicio ves lo cobrado y lo esperado del mes.</li>
+                  <li>Descargas socios, pagos y asistencia en Excel.</li>
+                </ul>
+              </div>
+              <picture class="vista__imagen">
+                <source
+                  media="(max-width: 639px)"
+                  srcset="/img/movil-reportes.webp"
+                  width="780"
+                  height="1120"
+                />
+                <img
+                  src="/img/panel-reportes.webp"
+                  alt="Reportes de asistencia: ingresos por día y promedio de ingresos por hora."
+                  width="1600"
+                  height="1040"
+                  loading="lazy"
+                />
+              </picture>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="seccion seccion--blanca"
+        id="comparacion"
+        aria-labelledby="titulo-comparacion"
+      >
+        <div class="contenedor">
+          <h2 id="titulo-comparacion">La misma semana, con planilla y con Corexa</h2>
+          <table class="comparacion">
+            <thead>
+              <tr>
+                <th scope="col">Lo que hay que hacer</th>
+                <th scope="col">Con planilla</th>
+                <th scope="col">Con Corexa</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Saber quién debe</th>
+                <td><span>Con planilla: </span>Revisas fila por fila.</td>
+                <td><span>Con Corexa: </span>La lista de por cobrar es lo primero que ves.</td>
+              </tr>
+              <tr>
+                <th scope="row">Avisar un vencimiento</th>
+                <td><span>Con planilla: </span>Te acuerdas tú, socio por socio.</td>
+                <td><span>Con Corexa: </span>Sale un correo a quien aceptó recibirlo.</td>
+              </tr>
+              <tr>
+                <th scope="row">Anotar un pago</th>
+                <td><span>Con planilla: </span>Editas la celda y calculas la fecha.</td>
+                <td>
+                  <span>Con Corexa: </span>Calcula el nuevo vencimiento y guarda quién lo registró.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Controlar la entrada</th>
+                <td><span>Con planilla: </span>De memoria, en la puerta.</td>
+                <td><span>Con Corexa: </span>El socio marca con el QR y queda el registro.</td>
+              </tr>
+              <tr>
+                <th scope="row">Trabajar en equipo</th>
+                <td><span>Con planilla: </span>Quien abre el archivo ve y cambia todo.</td>
+                <td><span>Con Corexa: </span>Cada persona entra con su cuenta y su rol.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="seccion" id="seguridad" aria-labelledby="titulo-seguridad">
+        <div class="contenedor">
+          <h2 id="titulo-seguridad">Los datos de tus socios, cuidados</h2>
+          <p class="seccion__bajada">Esto es lo que el sistema hace hoy, sin letra chica.</p>
+          <dl class="garantias">
+            <div>
+              <dt>Cada gimnasio ve solo lo suyo</dt>
+              <dd>La separación se aplica en el programa y otra vez en la base de datos.</dd>
+            </div>
+            <div>
+              <dt>Cada persona con su cuenta</dt>
+              <dd>
+                Administrador, staff o entrenador. Tras cinco intentos fallidos, la cuenta se
+                bloquea 15 minutos.
+              </dd>
+            </div>
+            <div>
+              <dt>Queda registro de quién hizo qué</dt>
+              <dd>Pagos, anulaciones y cambios importantes quedan anotados con su autor.</dd>
+            </div>
+            <div>
+              <dt>Contraseñas protegidas y conexión cifrada</dt>
+              <dd>
+                Nadie puede leer las contraseñas guardadas y todo viaja por HTTPS. Los servidores
+                están en Estados Unidos.
+              </dd>
+            </div>
+            <div>
+              <dt>Herramientas para la Ley 21.719</dt>
+              <dd>
+                Queda anotado qué socio aceptó avisos y cuándo, y el administrador puede eliminar
+                los datos de un socio que lo pida.
+              </dd>
+            </div>
+            <div>
+              <dt>Te los puedes llevar</dt>
+              <dd>Descargas tus socios y tus pagos en Excel cuando quieras.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="seccion seccion--blanca" id="preguntas" aria-labelledby="titulo-preguntas">
+        <div class="contenedor preguntas__rejilla">
+          <div class="preguntas__intro">
+            <h2 id="titulo-preguntas">Lo que suelen preguntarme</h2>
+            <p>
+              ¿No está tu duda? Escríbeme y te respondo por
+              <a
+                href="https://wa.me/56937742898?text=Hola%2C%20tengo%20una%20pregunta%20sobre%20Corexa%20Gym."
+                target="_blank"
+                rel="noopener"
+                >WhatsApp</a
+              >.
+            </p>
+          </div>
+          <div class="preguntas">
+            <details>
+              <summary>¿Cuánto cuesta?</summary>
+              <p>
+                Depende del tamaño de tu gimnasio. Lo conversamos en una llamada de 20 minutos y te
+                doy el precio exacto, sin letra chica.
+              </p>
+            </details>
+            <details>
+              <summary>¿Puedo pasar los socios que tengo en Excel?</summary>
+              <p>
+                Sí. Subes la planilla, revisas la vista previa y confirmas. Solo el nombre es
+                obligatorio: el RUT, el teléfono o el plan que falten los completas después.
+              </p>
+            </details>
+            <details>
+              <summary>¿Tengo que instalar algo?</summary>
+              <p>
+                No. Funciona desde el navegador del computador, la tablet o el celular, y en el
+                celular puedes dejarlo como un ícono en la pantalla de inicio. Tus socios tampoco
+                instalan nada.
+              </p>
+            </details>
+            <details>
+              <summary>¿Cobra automáticamente a mis socios?</summary>
+              <p>
+                No cobra ni mueve dinero. Envía recordatorios por correo a los socios que aceptaron
+                recibirlos; el WhatsApp lo revisas y lo envías tú, y registras el pago cuando el
+                socio paga.
+              </p>
+            </details>
+            <details>
+              <summary>¿Mi equipo va a ver cuánto ingresa el gimnasio?</summary>
+              <p>
+                Depende del rol que le des. El administrador y el staff ven los ingresos y los
+                reportes; el entrenador registra socios, pagos y asistencia, pero no ve esos
+                totales.
+              </p>
+            </details>
+            <details>
+              <summary>¿Qué pasa con los datos de mis socios?</summary>
+              <p>
+                Son de tu gimnasio. Tú eres el responsable de esos datos y Corexa los trata por
+                encargo tuyo, como ordena la Ley 21.719. Al entrar lees y aceptas los términos de
+                uso y el acuerdo de tratamiento de datos.
+              </p>
+            </details>
+            <details>
+              <summary>¿Y si después quiero irme?</summary>
+              <p>
+                Puedes dejar de usarlo cuando quieras. Mientras tengas acceso descargas tus socios y
+                pagos en Excel, y si lo pides por escrito eliminamos los datos de tus socios dentro
+                de 30 días, salvo lo que la ley obligue a conservar.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="cierre" id="demo" aria-labelledby="titulo-cierre">
+        <div class="contenedor cierre__fila">
+          <div class="cierre__texto">
+            <h2 id="titulo-cierre">Conversemos 20 minutos sobre tu gimnasio</h2>
+            <p>
+              Te muestro el sistema funcionando y vemos si te sirve. Si partimos, cargamos tus
+              socios desde tu Excel y capacitamos a tu equipo.
+            </p>
+            <p>El primer gimnasio en adoptar Corexa es Cosmos.</p>
+          </div>
+          <div class="cierre__formulario">
             <form class="formulario" id="formulario-demo" novalidate>
               <label for="gimnasio">Nombre de tu gimnasio</label>
               <input
@@ -160,11 +621,12 @@
                 required
               />
               <p class="formulario__aviso" id="aviso-telefono" aria-live="polite"></p>
-              <button class="boton boton--principal" type="submit" disabled>
-                Solicitar una demo
+              <button class="boton boton--principal boton--grande" type="submit" disabled>
+                Pedir mi demo
               </button>
               <output class="formulario__resultado" hidden>
-                Te abrimos WhatsApp con el mensaje listo. Si no se abrió,
+                Te abrimos WhatsApp con el mensaje escrito: envíalo para que me llegue. Si no se
+                abrió,
                 <a href="https://wa.me/56937742898" target="_blank" rel="noopener">ábrelo aquí</a>.
               </output>
               <noscript>
@@ -174,152 +636,18 @@
                   >
                 </p>
               </noscript>
+              <p class="formulario__nota">
+                Esta página no guarda tus datos. O
+                <a
+                  href="https://wa.me/56937742898?text=Hola%2C%20quiero%20conocer%20Corexa%20Gym%20para%20mi%20gimnasio."
+                  target="_blank"
+                  rel="noopener"
+                  >escríbeme directo por WhatsApp</a
+                >.
+              </p>
+              <!-- AGENDA: cuando exista el enlace de la agenda, agregar aquí un segundo botón
+                   "Agendar una reunión" con la clase boton--borde. -->
             </form>
-          </div>
-        </div>
-      </section>
-
-      <section class="seccion seccion--gris" aria-labelledby="titulo-cobro">
-        <div class="contenedor dos-columnas">
-          <div class="dos-columnas__texto">
-            <h2 id="titulo-cobro">Cobra sin pasar vergüenza.</h2>
-            <p>
-              Corexa ordena a los morosos por días de atraso. El mensaje de WhatsApp queda escrito:
-              lo revisas y lo envías tú.
-            </p>
-            <ul class="lista">
-              <li>Registras el pago desde la misma fila.</li>
-              <li>Descargas la lista en Excel cuando la necesitas.</li>
-            </ul>
-          </div>
-          <div class="dos-columnas__imagen">
-            <picture>
-              <source
-                media="(max-width: 639px)"
-                srcset="/img/movil-morosos.webp"
-                width="780"
-                height="1380"
-              />
-              <img
-                class="ventana"
-                src="/img/panel-morosos.webp"
-                alt="Pantalla de morosos: 4 socios ordenados por días de atraso, con el botón Registrar pago y el acceso a WhatsApp en cada fila."
-                width="1560"
-                height="1215"
-                loading="lazy"
-              />
-            </picture>
-          </div>
-        </div>
-      </section>
-
-      <section class="seccion seccion--morado" aria-labelledby="titulo-cartel">
-        <div class="contenedor dos-columnas dos-columnas--invertida">
-          <div class="dos-columnas__texto">
-            <h2 id="titulo-cartel">Tus socios marcan su ingreso solos.</h2>
-            <p>
-              Pegas un QR en la entrada. El socio lo escanea, escribe su RUT y listo. No instala
-              nada.
-            </p>
-            <ul class="lista lista--clara">
-              <li>Si quieres, quien tiene deuda no queda registrado y pasa por recepción.</li>
-            </ul>
-          </div>
-          <div class="celulares">
-            <figure class="celular">
-              <div class="celular__pantalla">
-                <img
-                  src="/img/cartel-registrado.webp"
-                  alt="Pantalla del celular: Gimnasio Demo Norte, «Ingreso registrado»."
-                  width="780"
-                  height="439"
-                  loading="lazy"
-                />
-              </div>
-              <figcaption>Socio al día: ingreso registrado.</figcaption>
-            </figure>
-            <figure class="celular">
-              <div class="celular__pantalla">
-                <img
-                  src="/img/cartel-no-habilitado.webp"
-                  alt="Pantalla del celular: «Ingreso no habilitado. Debes regularizar tu situación. Acércate a recepción.»"
-                  width="780"
-                  height="831"
-                  loading="lazy"
-                />
-              </div>
-              <figcaption>Socio con deuda: lo mandan a recepción.</figcaption>
-            </figure>
-          </div>
-        </div>
-      </section>
-
-      <section class="seccion" id="preguntas" aria-labelledby="titulo-preguntas">
-        <div class="contenedor preguntas__rejilla">
-          <div class="preguntas__intro">
-            <h2 id="titulo-preguntas">Lo que suelen preguntarme</h2>
-            <p>
-              ¿No está tu duda? Escríbeme y te respondo por
-              <a
-                href="https://wa.me/56937742898?text=Hola%2C%20tengo%20una%20pregunta%20sobre%20Corexa%20Gym."
-                target="_blank"
-                rel="noopener"
-                >WhatsApp</a
-              >.
-            </p>
-          </div>
-          <div class="preguntas">
-            <details>
-              <summary>¿Cuánto cuesta?</summary>
-              <p>
-                Depende del tamaño de tu gimnasio. Lo conversamos en una llamada de 20 minutos y te
-                doy el precio exacto, sin letra chica.
-              </p>
-            </details>
-            <details>
-              <summary>¿Tengo que instalar algo?</summary>
-              <p>
-                No. Funciona desde el navegador del computador, la tablet o el celular. Tu equipo
-                entra con su correo y su contraseña.
-              </p>
-            </details>
-            <details>
-              <summary>¿Cobra automáticamente a mis socios?</summary>
-              <p>
-                No cobra ni mueve dinero. Envía recordatorios por correo a los socios que aceptaron
-                recibirlos; el WhatsApp lo revisas y lo envías tú, y registras el pago cuando el
-                socio paga.
-              </p>
-            </details>
-            <details>
-              <summary>¿Qué pasa con los datos de mis socios?</summary>
-              <p>
-                Son de tu gimnasio. Tú eres el responsable de esos datos y Corexa los trata por
-                encargo tuyo, como ordena la Ley 21.719. Al entrar lees y aceptas los términos de
-                uso y el acuerdo de tratamiento de datos.
-              </p>
-            </details>
-          </div>
-        </div>
-      </section>
-
-      <section class="cierre" aria-labelledby="titulo-cierre">
-        <div class="contenedor cierre__fila">
-          <h2 id="titulo-cierre">Conversemos 20 minutos sobre tu gimnasio.</h2>
-          <p>
-            Cargamos tus socios desde tu Excel y capacitamos a tu equipo. El primer gimnasio en
-            adoptar Corexa es Cosmos.
-          </p>
-          <div class="acciones acciones--centro">
-            <!-- AGENDA: cuando exista el enlace de la agenda, agregar aquí un segundo botón
-                 "Agendar una reunión" con la clase boton--borde. -->
-            <a
-              class="boton boton--wsp boton--grande"
-              href="https://wa.me/56937742898?text=Hola%2C%20quiero%20conocer%20Corexa%20Gym%20para%20mi%20gimnasio."
-              target="_blank"
-              rel="noopener"
-              >Escríbeme por WhatsApp</a
-            >
           </div>
         </div>
       </section>

@@ -2,13 +2,25 @@
 
 export const WHATSAPP_NUMBER = '56937742898';
 
-const AVISOS = {
+const CAMPOS = ['gimnasio', 'telefono'];
+const SIN_ESCRIBIR = {
   gimnasio: 'Escribe el nombre de tu gimnasio.',
   telefono: 'Escribe tu WhatsApp.',
 };
+// Un celular chileno tiene 9 dígitos; se acepta desde 8 para no rechazar a nadie por poco.
+const DIGITOS_MINIMOS = 8;
+
+/** Qué le falta a un campo, o '' si está bien. */
+export function aviso(campo, valor) {
+  if (valor.trim() === '') return SIN_ESCRIBIR[campo];
+  if (campo === 'telefono' && valor.replaceAll(/\D/g, '').length < DIGITOS_MINIMOS) {
+    return 'Revisa el número: le faltan dígitos.';
+  }
+  return '';
+}
 
 export function faltantes(datos) {
-  return Object.keys(AVISOS).filter((campo) => datos[campo].trim() === '');
+  return CAMPOS.filter((campo) => aviso(campo, datos[campo]) !== '');
 }
 
 export function enlaceDeDemo(datos) {
@@ -32,9 +44,7 @@ function conectar(formulario) {
     for (const campo of [gimnasio, telefono]) {
       const falta = sinCompletar.includes(campo.name);
       campo.setAttribute('aria-invalid', String(falta));
-      formulario.querySelector(`#aviso-${campo.name}`).textContent = falta
-        ? AVISOS[campo.name]
-        : '';
+      formulario.querySelector(`#aviso-${campo.name}`).textContent = aviso(campo.name, campo.value);
     }
 
     resultado.hidden = sinCompletar.length > 0;
@@ -50,20 +60,26 @@ function conectar(formulario) {
 
   // El botón parte desactivado: sin este script no habría a dónde enviar.
   formulario.querySelector('button').disabled = false;
-  apartarElFlotante(formulario.querySelector('button'));
 }
 
-// En pantallas bajas el WhatsApp flotante quedaba encima del botón de la demo:
-// mientras ese botón se ve, el flotante se guarda.
-function apartarElFlotante(boton) {
+// El WhatsApp flotante se guarda mientras haya a la vista otro llamado a la acción
+// (la portada o el formulario): así no los tapa ni compite con ellos.
+function apartarElFlotante(llamados) {
   const flotante = document.querySelector('.wsp-flotante');
   if (!flotante) return;
-  new IntersectionObserver(([entrada]) => {
-    flotante.classList.toggle('wsp-flotante--oculto', entrada.isIntersecting);
-  }).observe(boton);
+  const visibles = new Set();
+  const mirador = new IntersectionObserver((entradas) => {
+    for (const { target, isIntersecting } of entradas) {
+      if (isIntersecting) visibles.add(target);
+      else visibles.delete(target);
+    }
+    flotante.classList.toggle('wsp-flotante--oculto', visibles.size > 0);
+  });
+  for (const llamado of llamados) mirador.observe(llamado);
 }
 
 if (typeof document !== 'undefined') {
   const formulario = document.querySelector('#formulario-demo');
   if (formulario) conectar(formulario);
+  apartarElFlotante(document.querySelectorAll('.hero .acciones, #formulario-demo button'));
 }
