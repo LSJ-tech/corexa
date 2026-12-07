@@ -106,7 +106,7 @@ function enElTrazo(trazo: Trazo, recorrido: number, lateral: number): Punto {
     falta -= largo;
   }
   // Solo por redondeo se llega aquí: el recorrido nunca supera el largo del trazo.
-  return trazo.puntos[trazo.puntos.length - 1] ?? [0, 0];
+  return trazo.puntos.at(-1) ?? [0, 0];
 }
 
 /** Los cubos del isotipo: a cada trazo le toca según su superficie. */

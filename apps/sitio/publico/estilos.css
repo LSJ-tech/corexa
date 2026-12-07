@@ -434,13 +434,9 @@ a {
 }
 
 .panel .panel__cuenta {
+  margin-block: 4px 12px;
   font-family: var(--etiqueta);
   font-size: 0.8125rem;
-  color: var(--apagado);
-}
-
-.panel .panel__cuenta {
-  margin-block: 4px 12px;
   color: var(--lavanda);
 }
 
@@ -593,6 +589,7 @@ a {
 .panel .formulario__resultado {
   margin-top: 12px;
   font-size: 0.9375rem;
+  color: var(--texto-suave);
 }
 
 .ventana {
