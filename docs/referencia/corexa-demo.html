@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COREXA Gym · Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=JetBrains+Mono:wght@500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: energética, técnica, segura — un gimnasio que por fin tiene orden.
+   IDEA: el isotipo C + nodo + núcleo como una máquina de cubos que se rearma con el scroll.
+   PICTURE: escena 3D a pantalla completa: anillo C → planilla Excel → torres de pagos al día → C final.
+   COLOUR+TYPE: azul noche #101828, violeta Corexa #8b5cf6 dominante, lavanda #c4b5fd de apoyo, coral solo para deudas; Unbounded + Inter.
+   LAYOUT: canvas fijo detrás, paneles de vidrio fijos por sección que se alternan izquierda/derecha. */
+:root{color-scheme:dark;--bg:#0b1120;--ink:#f9fafb;--mute:#9aa3b5;--teal:#8b5cf6;--lav:#c4b5fd;--coral:#ff5a3c;--glass:rgba(16,24,40,.66);--line:rgba(139,92,246,.3)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.brand{font-family:Unbounded,Inter,sans-serif}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;background:radial-gradient(ellipse at 50% 40%,#1a1838 0%,#0b1120 65%)}
+main,nav,footer{position:relative;z-index:2}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<style>
+nav{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:24px;padding:14px max(4vw,16px);background:linear-gradient(#0b1120e6,#0b112000)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:.01em;color:var(--ink);text-decoration:none}
+.links{display:flex;gap:22px;margin-left:auto}
+.links a{color:var(--mute);text-decoration:none;font-size:14px}
+.links a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--teal);color:#fff;font-weight:600;font-size:15px;text-decoration:none;border:0;cursor:pointer;font-family:inherit}
+.btn:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:700px){.links{display:none}nav .btn{margin-left:auto;min-height:40px;padding:0 16px;font-size:14px}}
+</style>
+<nav>
+  <a class="brand" href="#inicio" aria-label="Corexa, inicio">
+    <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true"><path d="M33 8H16A10 10 0 0 0 6 18v4a10 10 0 0 0 10 10h17" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-linecap="round"/><rect x="17" y="14" width="5" height="12" rx="2.5" fill="#c4b5fd"/></svg>
+    <span>corex<span style="color:var(--teal)">a</span></span>
+  </a>
+  <div class="links"><a href="#excel">Cómo funciona</a><a href="#cobros">Cobros</a><a href="#todo">Funciones</a></div>
+  <a class="btn" href="#demo">Pedir demo</a>
+</nav>
+
+<main>
+<style>
+.sec{min-height:150vh;padding:0 max(5vw,16px);display:flex;align-items:flex-start}
+.panel{position:sticky;top:22vh;max-width:440px;margin-top:24vh;padding:28px;border-radius:20px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.right{justify-content:flex-end}
+#cobros{min-height:230vh}
+.panel::before,.panel::after{content:"";position:absolute;width:18px;height:18px;border:2px solid var(--lav)}
+.panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0;border-radius:20px 0 0 0}
+.panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0;border-radius:0 0 20px 0}
+.tag{font:500 12px 'JetBrains Mono',monospace;color:var(--mute);margin:0 0 6px}
+.count{font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--teal);margin:0 0 10px}
+.count b{color:var(--ink)}
+h2{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 14px;text-wrap:balance}
+.panel p{margin:0 0 14px;color:#c6d3d6}
+.panel p:last-child{margin-bottom:0}
+@media(max-width:700px){.sec{min-height:170vh}.panel{top:auto;bottom:16px;margin-top:92vh;padding:22px;max-width:none;width:100%}.panel{position:sticky}}
+</style>
+
+<style>
+#inicio{min-height:120vh;align-items:flex-end;padding-bottom:22vh}
+.hero{max-width:900px}
+.kick{color:var(--teal);font-weight:600;margin:0 0 8px}
+h1{font-size:clamp(56px,13vw,168px);line-height:.92;margin:0 0 18px;font-weight:800;letter-spacing:-.01em}
+.lead{font-size:clamp(17px,2vw,21px);max-width:560px;color:#c6d3d6;margin:0 0 22px}
+.hint{color:var(--mute);font-size:14px;display:flex;align-items:center;gap:10px}
+.hint i{width:22px;height:34px;border:2px solid var(--mute);border-radius:12px;position:relative}
+.hint i::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:7px;margin-left:-2px;border-radius:2px;background:var(--teal);animation:dot 1.6s infinite}
+@keyframes dot{0%{transform:translateY(0);opacity:1}80%{transform:translateY(12px);opacity:0}100%{opacity:0}}
+@media(max-width:700px){#inicio{padding-bottom:10vh;min-height:110vh}}
+</style>
+<section class="sec" id="inicio" data-s="0">
+  <div class="hero">
+    <p class="kick">Plataforma para gimnasios</p>
+    <h1>corex<span style="color:var(--teal)">a</span></h1>
+    <p class="lead">El sistema que ordena tu gimnasio: alumnos, planes, pagos y recordatorios automáticos en un solo lugar.</p>
+    <div class="hint"><i></i>Desliza para ver cómo funciona</div>
+  </div>
+</section>
+
+<section class="sec right" id="excel" data-s="1">
+  <div class="panel">
+    <p class="tag">corexa.gym / alumnos</p><p class="count"><b>01</b> / 03</p>
+    <h2>Adiós al Excel</h2>
+    <p>Hoy los alumnos viven en planillas sueltas: quién pagó, quién debe, cuándo vence cada plan. Cada celda roja es un cobro que alguien tiene que acordarse de hacer.</p>
+    <p>Corexa junta todo en una ficha por alumno, con su plan, sus pagos y su asistencia.</p>
+  </div>
+</section>
+
+<style>
+.wa{margin-top:16px;background:#0d1424;border:1px solid #2b3550;border-radius:14px;padding:12px 14px}
+.wa small{display:block;color:var(--mute);font-size:13px;margin-bottom:6px}
+.bub{background:#f9fafb;border-radius:10px;padding:12px 14px;font-size:15px;color:#101828}
+.bub b{display:block;font-size:14px;margin-bottom:2px}
+.bub i{display:block;font-style:normal;font-size:13px;color:#4b5563;margin-bottom:8px}
+.soon{display:inline-block;margin-top:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--lav);font-size:13px}
+</style>
+<section class="sec" id="cobros" data-s="2">
+  <div class="panel">
+    <p class="tag">corexa.gym / cobros</p><p class="count"><b>02</b> / 03</p>
+    <h2>Cobros sin perseguir a nadie</h2>
+    <p>Corexa envía un correo antes de que venza cada plan y vuelve a recordar si el pago no llega. Tú solo revisas quién está al día.</p>
+    <div class="wa">
+      <small>Correo automático (ejemplo)</small>
+      <div class="bub"><b>Tu plan vence este viernes</b><i>Gimnasio Cosmos · enviado por Corexa</i>Hola Camila, tu plan mensual vence este viernes. Puedes pagar en recepción o por transferencia. ¡Nos vemos en el gym!</div>
+    </div>
+    <span class="soon">Próximamente también por WhatsApp</span>
+  </div>
+</section>
+
+<style>
+.feat{list-style:none;padding:0;margin:0 0 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.feat li{padding:10px 12px;border-radius:12px;background:rgba(139,92,246,.1);border:1px solid var(--line);font-size:14px;font-weight:500}
+form{display:grid;gap:10px}
+input{min-height:44px;font:16px Inter,sans-serif;padding:0 14px;border-radius:12px;border:1px solid #2b3550;background:#0d1424;color:var(--ink)}
+.ok{color:var(--teal);font-weight:600;margin:0}
+</style>
+<section class="sec right" id="todo" data-s="3">
+  <div class="panel" id="demo">
+    <p class="tag">corexa.gym / panel</p><p class="count"><b>03</b> / 03</p>
+    <h2>Todo tu gimnasio en un lugar</h2>
+    <ul class="feat">
+      <li>Alumnos y planes</li><li>Pagos y vencimientos</li>
+      <li>Recordatorios por correo</li><li>Asistencia</li>
+    </ul>
+    <form id="f">
+      <input id="gym" name="gym" placeholder="Nombre de tu gimnasio" autocomplete="organization" required>
+      <input id="tel" name="tel" placeholder="WhatsApp (+56 9…)" inputmode="tel" autocomplete="tel" required>
+      <button class="btn" type="submit">Solicitar una demo</button>
+    </form>
+    <p class="ok" id="ok" hidden></p>
+  </div>
+</section>
+</main>
+
+<style>
+footer{padding:40px max(5vw,16px);border-top:1px solid #1c2638;background:#0b1120;color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+</style>
+<footer><span><b style="color:var(--ink)">corex<span style="color:var(--teal)">a</span></b> · corexa.cl</span><span>Demo de concepto: textos y mensaje de ejemplo.</span></footer>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script>
+{
+  const f=document.getElementById('f'),ok=document.getElementById('ok');
+  f.addEventListener('submit',e=>{e.preventDefault();const g=document.getElementById('gym').value.trim();
+    ok.textContent='¡Listo! En la versión real, aquí te contactaríamos para mostrarte Corexa'+(g?' en '+g:'')+'.';
+    ok.hidden=false;f.hidden=true;});
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const canvas=document.getElementById('gl');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile=innerWidth<700;
+const N=mobile?420:760;
+
+const renderer=new THREE.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.5:2));
+renderer.setSize(innerWidth,innerHeight,false);
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0x0b1120,9,30);
+const cam=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,100);
+
+scene.add(new THREE.AmbientLight(0x5a5580,1.2));
+const key=new THREE.PointLight(0x8b5cf6,40,20);scene.add(key);
+const fill=new THREE.DirectionalLight(0xffffff,1.1);fill.position.set(4,6,8);scene.add(fill);
+
+const group=new THREE.Group();scene.add(group);
+const geo=new THREE.BoxGeometry(1,1,1);
+const mat=new THREE.MeshLambertMaterial({emissive:new THREE.Color(.32,.32,.32)});
+mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;','vec3 totalEmissiveRadiance = emissive * vColor;');};
+const mesh=new THREE.InstancedMesh(geo,mat,N);
+mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+group.add(mesh);
+
+const R=Math.random, TAU=Math.PI*2;
+const rnd=new Float32Array(N).map(()=>R());
+const teal=new THREE.Color(0x8b5cf6), deep=new THREE.Color(0x4d3a8f), white=new THREE.Color(0xc4b5fd),
+      coral=new THREE.Color(0xff5a3c), cell=new THREE.Color(0x4a5568), cell2=new THREE.Color(0x6b778c);
+
+// Estado 0/3: anillo C ; estado 1: planilla ; estado 2: torres
+const ring=[],scatter=[],grid=[],tower=[];
+const cR=[],cG=[],cT=[];
+const cols=mobile?14:28, rows=Math.ceil(N/cols);
+const colX=mobile?[-2.3,-1.25,1.25,2.3]:[-3.7,-2.55,-1.4,1.4,2.55,3.7], tRows=mobile?4:5, tc=colX.length, T=tc*tRows;
+const BZ=-tRows*1.7-2.2;
+const th=Array.from({length:T},()=>.45+R()*.6);
+const tops=[];
+for(let i=0;i<N;i++){
+  const a=.27*Math.PI+(i/N)*1.46*Math.PI+(R()-.5)*.05;
+  ring.push({a,r:3+(R()-.5)*.75,z:(R()-.5)*.9,s:.12+R()*.16});
+  const u=R()*TAU,v=Math.acos(2*R()-1),rr=10+R()*6;
+  scatter.push(new THREE.Vector3(rr*Math.sin(v)*Math.cos(u),rr*Math.sin(v)*Math.sin(u),rr*Math.cos(v)-4));
+  const c=i%cols,r=Math.floor(i/cols);
+  grid.push({p:new THREE.Vector3((c-cols/2+.5)*.24,(rows/2-r-.5)*.17,(R()-.5)*.06),s:new THREE.Vector3(.21,.14,.03)});
+  const k=i%T,j=Math.floor(i/T),h=th[k],col=k%tc,row=Math.floor(k/tc);
+  const step=.2*h;
+  tower.push({p:new THREE.Vector3(colX[col],-2.3+j*step,-row*1.7+1),s:new THREE.Vector3(.44,step*.92,.44)});
+  if(j===Math.floor((N-1-k)/T))tops[k]=tower[i].p.clone();
+  cR.push(rnd[i]<.18?white.clone():teal.clone().lerp(deep,R()*.8));
+  cG.push(rnd[i]<.13?coral.clone():cell.clone().lerp(cell2,R()));
+  const levels=Math.ceil(N/T);
+  cT.push(new THREE.Color(0x241a4d).lerp(teal,(j/levels)**2*.8).lerp(white,j>=levels-1?.5:0));
+}
+
+// núcleo + nodos
+const core=new THREE.Mesh(new THREE.SphereGeometry(.6,32,32),new THREE.MeshBasicMaterial({color:new THREE.Color(1.3,.9,2.4)}));
+group.add(core);
+const nodes=[.27,1.73].map(t=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.26,24,24),new THREE.MeshBasicMaterial({color:new THREE.Color(1.9,1.7,2.4)}));
+  m.position.set(Math.cos(t*Math.PI)*3,Math.sin(t*Math.PI)*3,0);group.add(m);return m;});
+
+// avisos enviados (partículas)
+const M=mobile?60:140;
+const mp=new Float32Array(M*3), ms=Array.from({length:M},()=>({k:Math.floor(R()*T),o:R(),dx:(R()-.5)*2,dz:1+R()*3}));
+const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(mp,3));
+const pm=new THREE.PointsMaterial({color:0xe9e3ff,size:.13,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+const pts=new THREE.Points(pg,pm);scene.add(pts);
+
+// ===== Gimnasio: barra olímpica, piso y estelas =====
+const gym=new THREE.Group();gym.position.set(0,.35,BZ);scene.add(gym);
+const steel=new THREE.MeshStandardMaterial({color:0xd8d4ea,metalness:.9,roughness:.25});
+const plateM=new THREE.MeshStandardMaterial({color:0x2a1f5c,metalness:.35,roughness:.45,emissive:0x1a0f45});
+const rimM=new THREE.MeshBasicMaterial({color:new THREE.Color(1.6,1.3,2.6)});
+const cyl=(r,l,m,seg=40)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,l,seg),m);c.rotation.z=Math.PI/2;return c;};
+const barbell=new THREE.Group();gym.add(barbell);if(mobile)barbell.scale.setScalar(.62);
+barbell.add(cyl(.05,4.6,steel));
+[-1,1].forEach(sd=>{
+  const sl=cyl(.1,1.05,steel);sl.position.x=sd*1.95;barbell.add(sl);
+  const cl=cyl(.15,.12,rimM);cl.position.x=sd*1.38;barbell.add(cl);
+  [[1.05,.2,1.55],[.82,.16,1.76],[.6,.12,1.92]].forEach(([r,t,x])=>{
+    const pl=cyl(r,t,plateM,64);pl.position.x=sd*x;barbell.add(pl);
+    const hub=cyl(.18,t+.02,steel);hub.position.x=sd*x;barbell.add(hub);
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(r,.022,8,96),rimM);rim.rotation.y=Math.PI/2;rim.position.x=sd*(x+sd*t/2);barbell.add(rim);
+  });
+});
+// discos flotando como anillos (tipo planeta del video)
+const discs=[];
+for(let q=0;q<(mobile?3:5);q++){const g=new THREE.Group();
+  const d=cyl(.55+R()*.35,.1,plateM,48);d.rotation.set(0,0,0);d.rotation.x=Math.PI/2;g.add(d);
+  const ri=new THREE.Mesh(new THREE.TorusGeometry(.75+R()*.3,.012,6,80),rimM);g.add(ri);
+  g.position.set((q%2?1:-1)*(2.2+R()*1.6),-.6+R()*2.8,1.5-R()*(-BZ-1));g.userData={s:R()*TAU,v:.3+R()*.5};gym.parent.add(g);discs.push(g);}
+const gl1=new THREE.PointLight(0x8b5cf6,30,12);gl1.position.set(0,2,BZ+3);scene.add(gl1);
+const gl2=new THREE.PointLight(0xc4b5fd,18,10);gl2.position.set(0,-1,BZ+2);scene.add(gl2);
+const floor=new THREE.GridHelper(40,80,0x8b5cf6,0x2e2366);floor.position.y=-2.42;floor.material.transparent=true;floor.material.opacity=0;scene.add(floor);
+const SN=mobile?30:70, sp=new Float32Array(SN*6), sd=Array.from({length:SN},()=>({x:(R()<.5?-1:1)*(1.2+R()*3),y:-2+R()*5,o:R(),len:.8+R()*1.6}));
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+const smt=new THREE.LineBasicMaterial({color:0xc4b5fd,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+scene.add(new THREE.LineSegments(sg,smt));
+
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,cam));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),mobile?.8:.7,.5,.32);
+composer.addPass(bloom);composer.addPass(new OutputPass());
+
+// recorrido de cámara: héroe → planilla → entra al pasillo → llega a la barra → vuelve a la C
+let wide=false;
+const keys=()=>{const w=wide?1:0;return[
+ {s:0,p:[-3.4*w,0,9.5],l:[-3.4*w,0,0],far:1},
+ {s:1,p:[2.2*w,-.2,8.4],l:[2.2*w,-.2,0],far:1},
+ {s:1.55,p:[0,3.4,7.5],l:[0,-.4,-3],far:.5},
+ {s:1.95,p:[0,.5,2.2],l:[0,.4,BZ]},
+ {s:2.35,p:[-1*w,.9,BZ+(wide?6.2:7.5)],l:[-2.3*w,.3,BZ]},
+ {s:3,p:[2.8*w,.2,10.5],l:[2.8*w,0,0],far:1}];};
+let K=keys();
+const secs=[...document.querySelectorAll('[data-s]')];
+let sT=0,sC=0,mx=0,my=0;
+function measure(){
+  const mid=scrollY+innerHeight/2, c=secs.map(e=>e.offsetTop+e.offsetHeight/2);
+  if(mid<=c[0]){sT=0;return}
+  for(let k=0;k<c.length-1;k++){if(mid<c[k+1]){sT=k+(mid-c[k])/(c[k+1]-c[k]);return}}
+  sT=c.length-1;
+}
+addEventListener('scroll',measure,{passive:true});
+addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5},{passive:true});
+function resize(){renderer.setSize(innerWidth,innerHeight,false);composer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;wide=cam.aspect>1.15;K=keys();cam.updateProjectionMatrix();measure()}
+const ro=new ResizeObserver(resize);ro.observe(document.body);
+resize();
+
+const d=new THREE.Object3D(), tmp=new THREE.Vector3(), tmpS=new THREE.Vector3(), col=new THREE.Color(), A=new THREE.Vector3(), B=new THREE.Vector3(), SA=new THREE.Vector3(), SB=new THREE.Vector3();
+const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+const t0=performance.now();
+function ringPos(i,t,intro,out,outS){
+  const g=ring[i],bob=reduce?0:Math.sin(t*.8+i)*.06;
+  out.set(Math.cos(g.a)*g.r,Math.sin(g.a)*g.r+bob,g.z);
+  const e=ease(intro*1.5-rnd[i]*.5);out.lerpVectors(scatter[i],out,e);
+  outS.setScalar(g.s);
+}
+function stateOf(k,i,t,intro,P,S,C){
+  if(k===0||k===3){ringPos(i,t,k===0?intro:1,P,S);C.copy(cR[i]);}
+  else if(k===1){P.copy(grid[i].p);S.copy(grid[i].s);C.copy(cG[i]);}
+  else{P.copy(tower[i].p);S.copy(tower[i].s);C.copy(cT[i]);}
+}
+const cA=new THREE.Color(),cB=new THREE.Color();
+function frame(now){
+  const t=(now-t0)/1000, intro=reduce?1:Math.min(1,t/2.4);
+  sC+=(sT-sC)*(reduce?1:.07);
+  const k=Math.min(2,Math.floor(sC)), f=sC-k;
+  for(let i=0;i<N;i++){
+    const lf=ease((f-rnd[i]*.35)/.65);
+    stateOf(k,i,t,intro,A,SA,cA);stateOf(k+1,i,t,intro,B,SB,cB);
+    tmp.lerpVectors(A,B,lf);tmpS.lerpVectors(SA,SB,lf);
+    d.position.copy(tmp);d.scale.copy(tmpS);
+    const spin=(k===0||k===2)&&!reduce?(1-lf)*(k===0?t*.4+i:0):0;
+    d.rotation.set(spin*.5,spin,0);d.updateMatrix();
+    mesh.setMatrixAt(i,d.matrix);col.copy(cA).lerp(cB,lf);mesh.setColorAt(i,col);
+  }
+  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+
+  const w=j=>Math.max(0,1-Math.abs(sC-j));
+  const wr=(w(0)+w(3))*ease(intro*1.3-.2);
+  core.scale.setScalar(Math.max(.001,wr*(1+(reduce?0:Math.sin(t*2)*.06))));
+  nodes.forEach(n=>n.scale.setScalar(Math.max(.001,wr)));
+  key.intensity=10+30*wr;
+  group.rotation.y=reduce?0:(Math.sin(t*.3)*.25)*wr+mx*.3;
+  group.rotation.x=reduce?0:my*.15*wr;
+
+  const w2=w(2);pm.opacity=w2*.95;
+  if(w2>0){for(let q=0;q<M;q++){const m=ms[q],life=(t*.35+m.o)%1,b=tops[m.k]||A.set(0,0,0);
+    mp[q*3]=b.x+m.dx*life;mp[q*3+1]=b.y+.2+life*2.6;mp[q*3+2]=b.z+m.dz*life;}pg.attributes.position.needsUpdate=true;}
+
+  const ar=innerWidth/innerHeight, fz=Math.min(2.1,Math.max(1,.95/ar));
+  let a=0;while(a<K.length-2&&sC>K[a+1].s)a++;
+  const ka=K[a],kb=K[a+1],u=ease(Math.min(1,Math.max(0,(sC-ka.s)/(kb.s-ka.s))));
+  const fx=kk=>1+(fz-1)*(kk.far||0), sy=kk=>(kk.far?(fz-1)*1.6*kk.far:0);
+  const L=(x,y)=>x+(y-x)*u;
+  cam.position.set(L(ka.p[0],kb.p[0]),L(ka.p[1]-sy(ka),kb.p[1]-sy(kb)),L(ka.p[2]*fx(ka),kb.p[2]*fx(kb)));
+  cam.lookAt(L(ka.l[0],kb.l[0]),L(ka.l[1]-sy(ka),kb.l[1]-sy(kb)),L(ka.l[2],kb.l[2]));
+  // gimnasio
+  const wg=Math.max(0,1-Math.abs(sC-2.05)/.95);
+  gym.visible=wg>.01;barbell.rotation.y=(reduce?0:t*.35)+.5;barbell.rotation.z=reduce?0:Math.sin(t*.7)*.06;
+  gym.scale.setScalar(.001+ease(wg*1.4));
+  discs.forEach(g=>{g.visible=wg>.01;g.scale.setScalar(.001+ease(wg*1.3));if(!reduce){g.rotation.x=t*g.userData.v+g.userData.s;g.rotation.y=t*.2;}});
+  gl1.intensity=30*wg;gl2.intensity=18*wg;floor.material.opacity=.45*wg;smt.opacity=.8*wg;
+  if(wg>0){const span=-BZ+8;for(let q=0;q<SN;q++){const s=sd[q],zz=6-((t*(reduce?0:.45)+s.o)%1)*span;
+    sp[q*6]=s.x;sp[q*6+1]=s.y;sp[q*6+2]=zz;sp[q*6+3]=s.x;sp[q*6+4]=s.y;sp[q*6+5]=zz-s.len;}sg.attributes.position.needsUpdate=true;}
+  composer.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
