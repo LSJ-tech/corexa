@@ -28,12 +28,7 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { ErrorLecturaExcel, ErrorLecturaOcupada, leerExcel, plantillaExcel } from './excel.js';
-import {
-  claveDeSocio,
-  MAX_BYTES_IMPORTACION,
-  problemaDeTamano,
-  validarImportacion,
-} from './validar.js';
+import { MAX_BYTES_IMPORTACION, problemaDeTamano, validarImportacion } from './validar.js';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const MENSAJE_ADJUNTA = 'Adjunta un solo archivo Excel (.xlsx).';
@@ -119,9 +114,11 @@ async function revisar(tx: ClienteTx, filas: unknown[][]) {
     // Los eliminados ya no son nadie: su nombre de reemplazo no debe frenar una fila.
     sociosExistentes: socios
       .filter((socio) => socio.eliminadoEn === null)
-      .map((socio) => ({
-        clave: claveDeSocio(socio.nombre, socio.apellido, socio.telefono ?? ''),
-        rutPendiente: socio.rutPendiente,
+      .map(({ nombre, apellido, telefono, rutPendiente }) => ({
+        nombre,
+        apellido,
+        telefono,
+        rutPendiente,
       })),
   });
   const deEstado = (estado: 'valida' | 'error' | 'existente') =>
@@ -205,7 +202,7 @@ async function crearSocios(
   const idPorRut = new Map(creados.map((socio) => [socio.rut, socio.id]));
 
   await tx.membresia.createMany({
-    // Un inactivo sin plan queda solo como socio.
+    // Una fila sin plan queda solo como socio.
     data: filas.flatMap((fila) => {
       const { planId } = fila;
       if (planId === null) return [];

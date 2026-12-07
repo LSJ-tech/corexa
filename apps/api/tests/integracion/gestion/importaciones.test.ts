@@ -646,3 +646,56 @@ describe('importar socios inactivos', () => {
     ]);
   });
 });
+
+describe('importar filas incompletas', () => {
+  const incompleta = (plan: string, nombre: string) =>
+    fila(plan, {
+      RUT: null,
+      Nombre: nombre,
+      Apellido: null,
+      Teléfono: null,
+      Plan: null,
+      'Fecha de vencimiento': null,
+      Correo: null,
+      'Acepta WhatsApp': null,
+      'Acepta correo': null,
+    });
+
+  it('importa filas con solo el nombre y subirlas de nuevo no crea a nadie', async () => {
+    const g = await nuevoGimnasio();
+    const archivo = await excel(
+      incompleta(g.plan.nombre, 'Soledad'),
+      incompleta(g.plan.nombre, 'Violeta'),
+    );
+
+    const respuesta = await importar(g.tokenAdmin, { archivo }, revision(2));
+    expect(respuesta.statusCode).toBe(201);
+
+    const socios = await migrador.prisma.socio.findMany({
+      where: { gimnasioId: g.id },
+      include: { membresias: true },
+      orderBy: { nombre: 'asc' },
+    });
+    expect(socios.map((s) => [s.nombre, s.apellido, s.telefono, s.membresias.length])).toEqual([
+      ['Soledad', '', null, 0],
+      ['Violeta', '', null, 0],
+    ]);
+
+    const otraVez = await importar(g.tokenAdmin, { archivo }, revision(0, 0, 2));
+    expect(otraVez.statusCode).toBe(400);
+    expect(await migrador.prisma.socio.count({ where: { gimnasioId: g.id } })).toBe(2);
+  });
+
+  it('si después se completa el teléfono, el archivo original sigue reconociendo al socio', async () => {
+    const g = await nuevoGimnasio();
+    const archivo = await excel(incompleta(g.plan.nombre, 'Soledad'));
+    await importar(g.tokenAdmin, { archivo }, revision(1));
+    await migrador.prisma.socio.updateMany({
+      where: { gimnasioId: g.id },
+      data: { telefono: '+56912345678' },
+    });
+
+    const vista = await vistaPrevia(g.tokenAdmin, { archivo });
+    expect(vista.json()).toMatchObject({ resumen: { validas: 0, errores: 0, existentes: 1 } });
+  });
+});
