@@ -6,11 +6,12 @@ import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
-import { crearPlan, editarPlan, leerPlan } from './servicio.js';
+import { crearPlan, editarPlan, eliminarPlan, leerPlan } from './servicio.js';
 
 /**
- * Planes del gimnasio. Admin crea, edita, activa y desactiva; staff solo los ve.
- * Un plan nunca se borra: se desactiva (las membresías existentes lo siguen usando).
+ * Planes del gimnasio. Admin y staff crean, editan, activan, desactivan y eliminan; el entrenador
+ * solo los ve (y pide cambios). Un plan que ya tuvo membresías no se borra: se desactiva (las
+ * membresías existentes lo siguen usando). Solo se elimina uno que nunca se usó.
  */
 export function rutasPlanes(prisma: ClienteBD) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -74,6 +75,23 @@ export function rutasPlanes(prisma: ClienteBD) {
           }),
         );
         return { plan };
+      },
+    );
+
+    // Solo un plan sin ninguna membresía (ni terminada): la base lo decide, ver eliminar_plan_sin_membresias().
+    app.delete(
+      '/:id',
+      { preHandler: requierePermiso('planes.gestionar'), schema: { params: esquemaParamId } },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        await enContexto(prisma, contextoDe(identidad), (tx) =>
+          eliminarPlan(tx, {
+            id: request.params.id,
+            gimnasioId: identidad.gimnasioId,
+            usuarioId: identidad.usuarioId,
+          }),
+        );
+        return reply.status(204).send();
       },
     );
 
