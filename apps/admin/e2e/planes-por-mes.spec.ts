@@ -40,6 +40,8 @@ test('un plan por meses vence el mismo día y la vista previa del pago coincide'
   await page.getByLabel('Nombre', { exact: true }).fill('Marta');
   await page.getByLabel('Apellido').fill(`Mensual${sufijo}`);
   await page.getByLabel('Plan').selectOption({ label: `${nombre} · $25.000 · 1 mes` });
+  // Estos flujos parten con el periodo ya pagado y sin pagos registrados.
+  await page.getByLabel('El socio paga ahora').uncheck();
   await page.getByRole('button', { name: 'Registrar socio' }).click();
   await expect(page.getByRole('heading', { name: `Marta Mensual${sufijo}` })).toBeVisible();
   await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(primero));

@@ -6,6 +6,7 @@ import { tituloDePersona, tituloDePlan } from '../nombres.js';
 import { SEXOS } from '../sexo.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
+import { esquemaRegistrarPago } from './pagos.js';
 
 /**
  * Esquemas de gestión del Sprint 1B (gimnasios, usuarios, planes, socios y dashboard).
@@ -223,10 +224,25 @@ function validarConsentimientos(
   }
 }
 
+/**
+ * El primer pago de un socio nuevo, que se registra con la fecha de hoy en el mismo paso del
+ * alta. Sin él, el periodo que parte en `inicio` se da por pagado (un socio que llega con el
+ * mes ya pagado) y no se anota ningún pago.
+ */
+export const esquemaPrimerPago = esquemaRegistrarPago.pick({
+  monto: true,
+  medio: true,
+  referencia: true,
+});
+
 export const esquemaCrearSocio = z
   .strictObject({
     ...camposSocio,
-    membresia: z.strictObject({ planId: id, inicio: esquemaFecha }),
+    membresia: z.strictObject({
+      planId: id,
+      inicio: esquemaFecha,
+      primerPago: esquemaPrimerPago.optional(),
+    }),
   })
   .superRefine(validarConsentimientos);
 

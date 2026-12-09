@@ -1,0 +1,77 @@
+import { diaDe, formatearFecha, hoyEnChile, sumarMesesConDia } from '@corexa/shared';
+import { expect, test, type Page } from '@playwright/test';
+import { entrarComoAdmin, irAlMenu, rutUnico } from './datos';
+
+/** El valor que la ficha muestra bajo una etiqueta. */
+const dato = (page: Page, etiqueta: string) =>
+  page
+    .locator('dt')
+    .filter({ hasText: new RegExp(`^${etiqueta}$`) })
+    .locator('xpath=following-sibling::dd');
+
+async function crearPlanMensual(page: Page, nombre: string) {
+  await irAlMenu(page, 'Planes');
+  await page.getByRole('button', { name: 'Nuevo plan' }).click();
+  const dialogo = page.getByRole('dialog');
+  await dialogo.getByLabel('Nombre').fill(nombre);
+  await dialogo.getByLabel('Precio').fill('25000');
+  await dialogo.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: nombre })).toBeVisible();
+}
+
+async function abrirAlta(page: Page, nombre: string, apellido: string) {
+  await irAlMenu(page, 'Socios');
+  await page.getByRole('link', { name: 'Nuevo socio' }).click();
+  await page.getByRole('textbox', { name: 'RUT' }).fill(rutUnico());
+  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Nombre', { exact: true }).fill(nombre);
+  await page.getByLabel('Apellido').fill(apellido);
+}
+
+test('un socio nuevo que paga ahora queda con un mes y su pago anotado', async ({ page }) => {
+  const sufijo = String(Date.now()).slice(-6);
+  const plan = `Primer Pago E2E ${sufijo}`;
+  const hoy = hoyEnChile();
+  const unMes = formatearFecha(sumarMesesConDia(hoy, 1, diaDe(hoy)));
+
+  await entrarComoAdmin(page);
+  await crearPlanMensual(page, plan);
+  await abrirAlta(page, 'Claudio', `Pagador${sufijo}`);
+  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+
+  // Viene marcado: paga ahora, con el precio del plan y la fecha que quedará.
+  await expect(page.getByLabel('El socio paga ahora')).toBeChecked();
+  await expect(page.getByLabel('Monto')).toHaveValue('$25.000');
+  await expect(page.getByText(`Vence el ${unMes}.`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Registrar socio' }).click();
+  await expect(page.getByRole('heading', { name: `Claudio Pagador${sufijo}` })).toBeVisible();
+
+  // Un solo mes, no dos, y el pago ya está en el historial.
+  await expect(dato(page, 'Vencimiento')).toHaveText(unMes);
+  const historial = page.locator('section').filter({ hasText: 'Historial de pagos' });
+  await expect(historial.getByText('$25.000')).toBeVisible();
+  await expect(historial.getByText('Efectivo')).toBeVisible();
+});
+
+test('un socio que ya venía con el periodo pagado no registra ningún pago', async ({ page }) => {
+  const sufijo = String(Date.now()).slice(-6);
+  const plan = `Ya Pagado E2E ${sufijo}`;
+  const hoy = hoyEnChile();
+  const unMes = formatearFecha(sumarMesesConDia(hoy, 1, diaDe(hoy)));
+
+  await entrarComoAdmin(page);
+  await crearPlanMensual(page, plan);
+  await abrirAlta(page, 'Marta', `Antigua${sufijo}`);
+  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page.getByLabel('El socio paga ahora').uncheck();
+
+  await expect(page.getByLabel('Inicio del periodo pagado')).toBeVisible();
+  await expect(page.getByLabel('Monto')).toHaveCount(0);
+  await expect(page.getByText(`Vence el ${unMes}.`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Registrar socio' }).click();
+  await expect(page.getByRole('heading', { name: `Marta Antigua${sufijo}` })).toBeVisible();
+  await expect(dato(page, 'Vencimiento')).toHaveText(unMes);
+  await expect(page.getByText('Aún no hay pagos registrados')).toBeVisible();
+});

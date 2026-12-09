@@ -9,9 +9,11 @@ import {
   esquemaParamId,
   esquemaResultadoEliminarDatos,
   esquemaSocioDetalle,
+  calcularNuevoVencimiento,
   fechaADate,
   diaDe,
   diaPagoPara,
+  hoyEnChile,
   vencimientoInicial,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
@@ -23,6 +25,8 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
+import { registrarPago } from '../pagos/servicio.js';
+import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
 import { completarRut } from './completar-rut.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
@@ -116,7 +120,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
         const ahora = new Date();
 
         try {
-          const { socio, bienvenida } = await enContexto(
+          const { socio, bienvenida, avisoDePago } = await enContexto(
             prisma,
             contextoDe(identidad),
             async (tx) => {
@@ -137,7 +141,15 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                   aceptaCorreoEn: datos.aceptaCorreo ? ahora : null,
                 },
               });
-              const vencimiento = vencimientoInicial(membresia.inicio, plan);
+              // Con primer pago la membresía parte sin periodo pagado y el pago lo cubre, por la
+              // misma regla de todos los pagos. Sin él, el periodo que parte en `inicio` se da
+              // por pagado (el socio llega con el mes pagado) y no se anota ningún pago.
+              const { primerPago } = membresia;
+              const vencimientoDePartida =
+                primerPago === undefined
+                  ? vencimientoInicial(membresia.inicio, plan)
+                  : membresia.inicio;
+              const diaPago = diaPagoPara(plan, diaDe(membresia.inicio), vencimientoDePartida);
               const nueva = await tx.membresia.create({
                 data: {
                   gimnasioId,
@@ -145,8 +157,8 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                   planId: plan.id,
                   creadoPorId: identidad.usuarioId,
                   inicio: fechaADate(membresia.inicio),
-                  vencimiento: fechaADate(vencimiento),
-                  diaPago: diaPagoPara(plan, diaDe(membresia.inicio), vencimiento),
+                  vencimiento: fechaADate(vencimientoDePartida),
+                  diaPago,
                 },
               });
               await registrarAuditoria(tx, {
@@ -157,6 +169,31 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                 entidadId: creado.id,
                 datos: { rut: creado.rut, nombre: `${creado.nombre} ${creado.apellido}` },
               });
+              let vencimiento = vencimientoDePartida;
+              let avisoId: string | null = null;
+              if (primerPago !== undefined) {
+                const fechaPago = hoyEnChile();
+                vencimiento = calcularNuevoVencimiento({
+                  vencimiento: vencimientoDePartida,
+                  fechaPago,
+                  plan,
+                  diaPago,
+                  periodos: 1,
+                });
+                const registrado = await registrarPago(tx, {
+                  socioId: creado.id,
+                  usuarioId: identidad.usuarioId,
+                  gimnasioId,
+                  datos: {
+                    ...primerPago,
+                    fechaPago,
+                    periodos: 1,
+                    confirmarPagoRepetido: false,
+                    vencimientoEsperado: vencimiento,
+                  },
+                });
+                avisoId = registrado.avisoId;
+              }
               await registrarAuditoria(tx, {
                 gimnasioId,
                 usuarioId: identidad.usuarioId,
@@ -168,6 +205,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                   planId: plan.id,
                   inicio: membresia.inicio,
                   vencimiento,
+                  ...(primerPago === undefined ? {} : { primerPago: true }),
                 },
               });
               const gimnasio = await tx.gimnasio.findUniqueOrThrow({
@@ -175,6 +213,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                 select: { nombre: true },
               });
               return {
+                avisoDePago: avisoId,
                 socio: await detalleExistente(tx, creado.id),
                 bienvenida:
                   creado.aceptaCorreo && creado.email !== null
@@ -192,7 +231,19 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
               };
             },
           );
-          // Ya confirmado: el correo no demora la respuesta ni puede hacerla fallar.
+          // Ya confirmado: el envío no demora la respuesta ni puede hacerla fallar.
+          if (avisoDePago !== null) {
+            segundoPlano.lanzar(
+              () =>
+                enviarRecordatorio(
+                  { prisma, canales, ahora: new Date() },
+                  { gimnasioId, id: avisoDePago },
+                ),
+              (error) => {
+                request.log.error({ error, recordatorioId: avisoDePago }, 'falló el aviso de pago');
+              },
+            );
+          }
           if (bienvenida !== null) {
             const { socioId } = bienvenida;
             const avisar = (error: string) => {
