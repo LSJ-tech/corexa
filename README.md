@@ -689,7 +689,9 @@ Diseño: [docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md](docs/superpower
 - **Correcciones forzadas** (`overrides` en `pnpm-workspace.yaml`): `cross-spawn` y `effect`, que llegan por
   eslint, Expo y Prisma. Se quitan cuando la librería que las trae ya incluya la versión corregida.
 - Los avisos moderados y bajos de `minimatch` (herramientas de desarrollo) se dejan: sus correcciones
-  cambian de versión mayor y podrían romper el lint y Expo.
+  cambian de versión mayor y podrían romper el lint y Expo. `.github/dependabot.yml` ignora `minimatch`
+  para que Dependabot no intente subirla (pnpm no deja fijar esa versión y su trabajo fallaba cada vez);
+  el mismo archivo deja apagadas las actualizaciones de versión (`open-pull-requests-limit: 0`).
 - **CodeQL** (análisis de código de GitHub) está configurado con su ajuste por defecto, y SonarCloud sigue
   en cada pull request. Se complementan.
 
