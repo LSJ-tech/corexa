@@ -6,6 +6,8 @@ import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
 export const MENSAJE_NOMBRE_REPETIDO = 'Ya existe un plan con ese nombre.';
 export const MENSAJE_PLAN_POR_MESES = 'Este plan dura meses. Recarga la página para editarlo.';
 export const MENSAJE_PLAN_CAMBIO = 'El plan cambió desde que se pidió. Pide el cambio de nuevo.';
+export const MENSAJE_PLAN_CON_HISTORIAL =
+  'Este plan ya tuvo socios, así que no se puede eliminar: su historial quedaría sin plan. Puedes desactivarlo.';
 
 /** Un plan con cuántas membresías en curso lo usan. */
 export async function leerPlan(tx: ClienteTx, id: string): Promise<Plan | null> {
@@ -89,6 +91,34 @@ export async function crearPlan(
     },
   });
   return planExistente(tx, creado.id);
+}
+
+/**
+ * Elimina un plan que nunca tuvo membresías. Si alguna lo usó (aunque ya terminara), solo se
+ * puede desactivar: lo decide la base, que es la única con permiso de borrar.
+ */
+export async function eliminarPlan(
+  tx: ClienteTx,
+  p: { id: string; gimnasioId: string | null; usuarioId: string },
+): Promise<void> {
+  // Se lee antes de borrar para dejar nombre y precio en la auditoría.
+  const plan = await tx.plan.findUnique({
+    where: { id: p.id },
+    select: { nombre: true, precio: true },
+  });
+  if (plan === null) throw noEncontrado('No encontramos ese plan.');
+  const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
+    SELECT eliminar_plan_sin_membresias(${p.id}::uuid) AS resultado`;
+  if (fila?.resultado === 'no_existe') throw noEncontrado('No encontramos ese plan.');
+  if (fila?.resultado === 'con_historial') throw conflicto(MENSAJE_PLAN_CON_HISTORIAL);
+  await registrarAuditoria(tx, {
+    gimnasioId: p.gimnasioId,
+    usuarioId: p.usuarioId,
+    accion: ACCIONES_AUDITORIA.PLAN_ELIMINAR,
+    entidad: 'plan',
+    entidadId: p.id,
+    datos: { nombre: plan.nombre, precio: plan.precio },
+  });
 }
 
 /**
