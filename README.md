@@ -678,6 +678,21 @@ Diseño: [docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md](docs/superpower
 - **Contacto:** botón de WhatsApp flotante, formulario de demo, enlace en las preguntas y botón en el cierre, al +56 9 3774 2898 con el mensaje ya escrito. El flotante se esconde mientras se ve el botón "Solicitar una demo", para no taparlo. **Aún no hay agenda:** cuando exista el enlace, agrega el botón donde dice `AGENDA` en `index.html`.
 - **Qué se afirma:** solo lo que el sistema hace hoy. No se promete WhatsApp automático, app para socios ni cobro automático. Gimnasio Cosmos aparece con su permiso y solo con hechos.
 
+## Seguridad de dependencias
+
+- **Dependabot** (alertas y actualizaciones de seguridad) está activo en el repositorio: GitHub avisa y abre
+  un pull request cuando una librería que usamos tiene una falla conocida. No hay actualizaciones de versión
+  automáticas, para no llenar el repositorio de pull requests.
+- **`pnpm audit --audit-level=high`** corre en cada pull request y cada lunes
+  (`.github/workflows/auditoria.yml`). Solo falla con avisos altos o críticos; no corre en los push a
+  `main`, para que un aviso ajeno al cambio no frene un despliegue.
+- **Correcciones forzadas** (`overrides` en `pnpm-workspace.yaml`): `cross-spawn` y `effect`, que llegan por
+  eslint, Expo y Prisma. Se quitan cuando la librería que las trae ya incluya la versión corregida.
+- Los avisos moderados y bajos de `minimatch` (herramientas de desarrollo) se dejan: sus correcciones
+  cambian de versión mayor y podrían romper el lint y Expo.
+- **CodeQL** (análisis de código de GitHub) está configurado con su ajuste por defecto, y SonarCloud sigue
+  en cada pull request. Se complementan.
+
 ## Panel
 
 Next.js (App Router), sin datos en el servidor: el access token vive en memoria del navegador y la sesión se recupera con la cookie al abrir la página. Los design tokens están en [apps/admin/src/app/globals.css](apps/admin/src/app/globals.css) y los componentes base en [apps/admin/src/components/ui](apps/admin/src/components/ui). Los formularios validan con los mismos esquemas de `packages/shared` que la API.
