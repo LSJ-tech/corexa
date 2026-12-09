@@ -109,3 +109,41 @@ describe('eliminarPlan', () => {
     expect(await existe(e.plan.id)).toBe(1);
   });
 });
+
+/**
+ * La función corre como dueño de las tablas (se salta RLS): su propio filtro por gimnasio es la
+ * única barrera entre gimnasios. Estos tests la llaman directo, sin pasar por el servicio.
+ */
+describe('eliminar_plan_sin_membresias (la función)', () => {
+  const llamar = (
+    tx: Parameters<Parameters<typeof enContexto<string | undefined>>[2]>[0],
+    id: string,
+  ) =>
+    tx.$queryRaw<
+      { resultado: string }[]
+    >`SELECT eliminar_plan_sin_membresias(${id}::uuid) AS resultado`.then(
+      (filas) => filas[0]?.resultado,
+    );
+
+  it('no borra el plan de otro gimnasio aunque se la llame con su id', async () => {
+    const e = await escenario();
+    const otro = await crearGimnasioCompleto(migrador.prisma);
+    const planAjeno = await crearPlan(migrador.prisma, otro.gimnasio.id);
+
+    const resultado = await e.comoAdmin((tx) => llamar(tx, planAjeno.id));
+
+    expect(resultado).toBe('no_existe');
+    expect(await existe(planAjeno.id)).toBe(1);
+  });
+
+  it('sin contexto de gimnasio no borra nada', async () => {
+    const e = await escenario();
+
+    const filas = await app.prisma.$queryRaw<
+      { resultado: string }[]
+    >`SELECT eliminar_plan_sin_membresias(${e.plan.id}::uuid) AS resultado`;
+
+    expect(filas[0]?.resultado).toBe('no_existe');
+    expect(await existe(e.plan.id)).toBe(1);
+  });
+});
