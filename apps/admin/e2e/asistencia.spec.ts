@@ -74,7 +74,11 @@ test('activar la tablet, leer el QR de un socio y verlo en el panel', async ({ p
   await captura(page, 'a-tablet');
 
   await entrarComoAdmin(page);
-  await expect(page.getByRole('link', { name: /Asistencias de hoy/ })).toContainText('1');
+  // Al menos una (la de esta tablet): otros tests del día también marcan asistencia y este puede
+  // correr después de ellos, porque Playwright agrupa los tests por las opciones del navegador.
+  await expect(page.getByRole('link', { name: /Asistencias de hoy/ })).toContainText(
+    /Asistencias de hoy:?\s*[1-9]\d*/,
+  );
   await captura(page, 'a-dashboard');
   await irAlMenu(page, 'Asistencia');
   await expect(page.getByRole('link', { name: new RegExp(`${nombre} ${apellido}`) })).toContainText(
