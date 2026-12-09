@@ -24,3 +24,9 @@ catalog:
   vitest: 5.1.2
   write-excel-file: 4.1.1
   zod: 4.6.7
+
+# Correcciones de seguridad de dependencias de terceros (pnpm audit). Solo se sube a la versión
+# parcheada de la misma línea mayor; se quitan cuando la librería que las trae ya las incluya.
+overrides:
+  'cross-spawn@<7.1.1': '>=7.1.1 <8'
+  'effect@<3.22.1': '>=3.22.1 <4'

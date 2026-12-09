@@ -1,0 +1,35 @@
+name: Auditoría de dependencias
+
+# Revisa las dependencias contra la base de avisos de seguridad. Corre en cada pull request y una
+# vez por semana (lunes), porque un aviso nuevo puede aparecer sin que cambie el código. No corre en
+# los push a main a propósito: así un aviso ajeno al cambio no frena un despliegue a producción.
+on:
+  pull_request:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auditoria-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auditoria:
+    name: pnpm audit (alto y crítico)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # Acciones fijadas por SHA de commit (la etiqueta va en el comentario), como en ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      # Solo avisos altos y críticos: los moderados y bajos se ven con `pnpm audit` pero no fallan.
+      - run: pnpm audit --audit-level=high
