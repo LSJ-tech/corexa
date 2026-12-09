@@ -48,6 +48,8 @@ test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page
   await page.getByLabel('Nombre', { exact: true }).fill('Carla');
   await page.getByLabel('Apellido').fill(`Cambio${sufijo}`);
   await page.getByLabel('Plan').selectOption({ label: `${primero} · $25.000 · 1 mes` });
+  // Estos flujos parten con el periodo ya pagado y sin pagos registrados.
+  await page.getByLabel('El socio paga ahora').uncheck();
   await page.getByRole('button', { name: 'Registrar socio' }).click();
   await expect(page.getByRole('heading', { name: `Carla Cambio${sufijo}` })).toBeVisible();
 

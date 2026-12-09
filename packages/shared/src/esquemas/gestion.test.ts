@@ -24,6 +24,42 @@ describe.each([
   );
 });
 
+describe('esquemaCrearSocio: primer pago', () => {
+  const base = {
+    rut: '12345678-5',
+    nombre: 'Claudio',
+    apellido: 'Bahamondes',
+    telefono: '+56911112222',
+    aceptaWhatsapp: false,
+    aceptaCorreo: false,
+  };
+  const membresia = { planId: '019a0000-0000-7000-8000-000000000001', inicio: '2026-12-08' };
+
+  it('es opcional: sin él, el periodo se da por pagado', () => {
+    expect(esquemaCrearSocio.safeParse({ ...base, membresia }).success).toBe(true);
+  });
+
+  it('acepta monto, medio y una referencia en blanco como ninguna', () => {
+    const primerPago = { monto: 25000, medio: 'efectivo', referencia: '  ' };
+    const resultado = esquemaCrearSocio.parse({ ...base, membresia: { ...membresia, primerPago } });
+    expect(resultado.membresia.primerPago).toEqual({
+      monto: 25000,
+      medio: 'efectivo',
+      referencia: null,
+    });
+  });
+
+  it.each([
+    ['monto cero', { monto: 0, medio: 'efectivo' }],
+    ['medio desconocido', { monto: 25000, medio: 'cheque' }],
+    ['campo de más', { monto: 25000, medio: 'efectivo', fechaPago: '2026-12-08' }],
+  ])('rechaza %s', (_caso, primerPago) => {
+    expect(
+      esquemaCrearSocio.safeParse({ ...base, membresia: { ...membresia, primerPago } }).success,
+    ).toBe(false);
+  });
+});
+
 describe('mayúscula inicial al guardar', () => {
   const socio = {
     rut: '12345678-5',
