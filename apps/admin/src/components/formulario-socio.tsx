@@ -1,10 +1,18 @@
 'use client';
 
 import {
+  calcularNuevoVencimiento,
+  diaDe,
+  diaPagoPara,
   esquemaCrearSocio,
   esquemaEditarSocio,
   formatearPesos,
   hoyEnChile,
+  MEDIOS_PAGO,
+  parsearFechaISO,
+  parsearPesos,
+  periodosAdeudados,
+  previsionDeAsignacion,
   type Plan,
   type SocioDetalle,
   SEXOS,
@@ -14,6 +22,8 @@ import {
 import { useState, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada, Selector } from '@/components/ui/campo';
+import { ElegirMedio } from '@/components/pagos/dialogo-registrar-pago';
+import { Prevision } from '@/components/socios/asignar-plan';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 
@@ -31,6 +41,11 @@ interface DatosFormulario {
   activo: boolean;
   planId: string;
   inicio: string;
+  /** Alta: si el socio paga ahora (se registra su primer pago) o ya venía con el periodo pagado. */
+  pagaAhora: boolean;
+  monto: string;
+  medio: string;
+  referencia: string;
 }
 
 interface PropsFormularioSocio {
@@ -39,6 +54,33 @@ interface PropsFormularioSocio {
   planes?: Plan[];
   alGuardar: (datos: unknown) => Promise<void>;
   alCancelar: () => void;
+}
+
+/** Con qué vencimiento quedará el socio nuevo, antes de guardar. */
+function PrevisionDelAlta({
+  plan,
+  inicio,
+  pagaAhora,
+}: Readonly<{ plan: Plan | undefined; inicio: string; pagaAhora: boolean }>) {
+  const desde = parsearFechaISO(inicio);
+  if (plan === undefined || desde === null) return null;
+  const hoy = hoyEnChile();
+  if (!pagaAhora) {
+    return (
+      <Prevision {...previsionDeAsignacion({ inicio: desde, hoy, plan })} precio={plan.precio} />
+    );
+  }
+  // Parte sin periodo pagado y el primer pago lo cubre, como cualquier otro pago.
+  const diaPago = diaPagoPara(plan, diaDe(desde), desde);
+  const vencimiento = calcularNuevoVencimiento({
+    vencimiento: desde,
+    fechaPago: hoy,
+    plan,
+    diaPago,
+    periodos: 1,
+  });
+  const periodos = periodosAdeudados({ vencimiento, hoy, plan, diaPago });
+  return <Prevision vencimiento={vencimiento} periodos={periodos} precio={plan.precio} />;
 }
 
 /** Formulario de alta y edición de socio. Valida con los mismos esquemas que la API. */
@@ -67,13 +109,28 @@ export function FormularioSocio({
     activo: socio?.activo ?? true,
     planId: planesActivos[0]?.id ?? '',
     inicio: hoyEnChile(),
+    pagaAhora: true,
+    monto: formatearPesos(planesActivos[0]?.precio ?? 0),
+    medio: MEDIOS_PAGO[0],
+    referencia: '',
   });
+  // Mientras no toque el monto, sigue el precio del plan elegido.
+  const [montoEditado, setMontoEditado] = useState(false);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   const cambiar = <K extends keyof DatosFormulario>(campo: K, valor: DatosFormulario[K]) => {
     setDatos((actuales) => ({ ...actuales, [campo]: valor }));
+  };
+
+  const elegirPlan = (planId: string) => {
+    const precio = planesActivos.find((p) => p.id === planId)?.precio;
+    setDatos((actuales) => ({
+      ...actuales,
+      planId,
+      ...(montoEditado || precio === undefined ? {} : { monto: formatearPesos(precio) }),
+    }));
   };
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
@@ -95,7 +152,19 @@ export function FormularioSocio({
     const resultado = esAlta
       ? validar(esquemaCrearSocio, {
           ...base,
-          membresia: { planId: datos.planId, inicio: datos.inicio },
+          membresia: {
+            planId: datos.planId,
+            inicio: datos.inicio,
+            ...(datos.pagaAhora
+              ? {
+                  primerPago: {
+                    monto: parsearPesos(datos.monto) ?? Number.NaN,
+                    medio: datos.medio,
+                    referencia: datos.referencia,
+                  },
+                }
+              : {}),
+          },
         })
       : validar(esquemaEditarSocio, { ...base, activo: datos.activo });
     if (!resultado.ok) {
@@ -238,7 +307,7 @@ export function FormularioSocio({
             value={datos.planId}
             error={errores['membresia.planId']}
             onChange={(e) => {
-              cambiar('planId', e.target.value);
+              elegirPlan(e.target.value);
             }}
           >
             {planesActivos.length === 0 && <option value="">No hay planes activos</option>}
@@ -249,7 +318,7 @@ export function FormularioSocio({
             ))}
           </Selector>
           <Entrada
-            etiqueta="Fecha de inicio"
+            etiqueta={datos.pagaAhora ? 'Fecha de inicio' : 'Inicio del periodo pagado'}
             type="date"
             value={datos.inicio}
             error={errores['membresia.inicio']}
@@ -257,6 +326,56 @@ export function FormularioSocio({
               cambiar('inicio', e.target.value);
             }}
           />
+          <div className="sm:col-span-2">
+            <Casilla
+              etiqueta="El socio paga ahora"
+              descripcion="Se registra su primer pago con la fecha de hoy. Desmárcala si ya venía con el periodo pagado: entonces no se anota ningún pago."
+              checked={datos.pagaAhora}
+              onChange={(e) => {
+                cambiar('pagaAhora', e.target.checked);
+              }}
+            />
+          </div>
+          {datos.pagaAhora && (
+            <>
+              <Entrada
+                etiqueta="Monto"
+                inputMode="numeric"
+                autoComplete="off"
+                value={datos.monto}
+                error={errores['membresia.primerPago.monto']}
+                onChange={(e) => {
+                  setMontoEditado(true);
+                  cambiar('monto', e.target.value);
+                }}
+              />
+              <Entrada
+                etiqueta="Referencia (opcional)"
+                autoComplete="off"
+                value={datos.referencia}
+                error={errores['membresia.primerPago.referencia']}
+                onChange={(e) => {
+                  cambiar('referencia', e.target.value);
+                }}
+              />
+              <div className="sm:col-span-2">
+                <ElegirMedio
+                  valor={datos.medio}
+                  error={errores['membresia.primerPago.medio']}
+                  alElegir={(medio) => {
+                    cambiar('medio', medio);
+                  }}
+                />
+              </div>
+            </>
+          )}
+          <div className="sm:col-span-2">
+            <PrevisionDelAlta
+              plan={planesActivos.find((p) => p.id === datos.planId)}
+              inicio={datos.inicio}
+              pagaAhora={datos.pagaAhora}
+            />
+          </div>
         </fieldset>
       ) : (
         <Casilla

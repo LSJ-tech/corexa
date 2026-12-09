@@ -102,7 +102,7 @@ function AvisoPagoRepetido({
 }
 
 /** Los medios de pago como botones: se elige de un toque y queda a la vista. */
-function ElegirMedio({
+export function ElegirMedio({
   valor,
   error,
   alElegir,

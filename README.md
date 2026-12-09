@@ -184,7 +184,7 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 | GET              | `/v1/planes`                       | admin y staff | Lista planes con sus membresías vigentes                                                |
 | POST / PUT       | `/v1/planes`, `/:id`               | admin         | Crea o edita un plan                                                                    |
 | GET              | `/v1/socios`                       | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación                               |
-| GET / POST / PUT | `/v1/socios`, `/:id`               | admin y staff | Ficha, alta con membresía inicial y edición                                             |
+| GET / POST / PUT | `/v1/socios`, `/:id`               | admin y staff | Ficha, alta con membresía inicial (y primer pago) y edición                             |
 | PUT              | `/v1/socios/:id/rut`               | admin y staff | Completa el RUT de un socio que está con RUT pendiente                                  |
 | GET              | `/v1/morosos`                      | admin y staff | Socios morosos, 50 por página, con su último aviso                                      |
 | GET / PATCH      | `/v1/configuracion`                | admin         | Días de aviso y de gracia                                                               |
@@ -457,6 +457,28 @@ guardar se ve cómo quedará. "Con pagos" es tener al menos un pago sin anular.
 En Inicio, quien puede ver reportes ve lo **esperado** del mes: lo cobrado más lo que vence de hoy
 a fin de mes (con precio especial si lo tiene). Es una estimación que supone que renuevan; lo
 vencido y moroso va aparte. No cuenta congelados, inactivos ni planes de menos de 28 días.
+
+## Alta de un socio con su primer pago
+
+Pedido por el dueño de Cosmos (2026-12-09): al inscribir un socio y cobrarle en recepción, el
+vencimiento salía a **dos meses** (el alta daba el primer mes por pagado y el pago de recepción sumaba
+otro) y el ingreso de ese primer mes no quedaba anotado.
+
+"Nuevo socio" trae marcada la casilla **El socio paga ahora**:
+
+- **Con ella (lo normal):** el formulario pide monto (el precio del plan, editable), medio y referencia.
+  La membresía parte **sin periodo pagado** y el primer pago, con la fecha de hoy, lo cubre por la misma
+  regla de todos los pagos. Con inicio hoy y un plan de 1 mes, vence en 1 mes. El pago es un pago como
+  cualquier otro: suma al ingreso del mes del Dashboard, sale en el historial y en el Excel, se puede
+  anular y deja el aviso de pago recibido. Se crean el socio, la membresía y el pago en una sola
+  transacción (si algo falla no queda nada a medias).
+- **Sin ella** ("ya venía con el periodo pagado", por ejemplo un socio que se pasa del cuaderno): el
+  campo se llama "Inicio del periodo pagado", el periodo que parte en esa fecha se da por pagado y **no
+  se anota ningún pago**. Es lo mismo que hace "Asignar plan" desde la ficha.
+
+Ambos casos muestran "Vence el dd-mm-aaaa" antes de guardar. La API acepta `membresia.primerPago`
+(`monto`, `medio`, `referencia`) en `POST /v1/socios`; sin él se mantiene el comportamiento anterior, así
+que los clientes antiguos no cambian. Sin migración.
 
 ## Bienvenida al socio
 

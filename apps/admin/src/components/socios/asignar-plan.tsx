@@ -113,6 +113,7 @@ function Formulario({ socioId, alAsignar, alCerrar }: Readonly<Props & { alCerra
       </Selector>
       <Entrada
         etiqueta="Inicio del periodo pagado"
+        ayuda="Ese periodo ya cuenta como pagado: no registres otro pago para él."
         type="date"
         value={inicio}
         error={errores.inicio}
