@@ -1,0 +1,13 @@
+# Dependabot: solo avisos de seguridad (las actualizaciones de versión están apagadas con
+# open-pull-requests-limit: 0). El único propósito de este archivo es ignorar `minimatch`:
+# sus correcciones cambian de versión mayor (11.x), pnpm no deja fijarla y el trabajo de
+# Dependabot fallaba cada vez. Ver README.md → Seguridad de dependencias.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: minimatch
