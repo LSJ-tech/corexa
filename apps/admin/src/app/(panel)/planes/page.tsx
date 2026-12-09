@@ -13,6 +13,7 @@ import {
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
+import { DialogoEliminarPlan } from '@/components/planes/dialogo-eliminar-plan';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada, Selector } from '@/components/ui/campo';
@@ -89,7 +90,13 @@ function FormularioPlan({
   plan,
   modo,
   alTerminar,
-}: Readonly<{ plan: Plan | null; modo: ModoPlan; alTerminar: (guardado: boolean) => void }>) {
+  alEliminar,
+}: Readonly<{
+  plan: Plan | null;
+  modo: ModoPlan;
+  alTerminar: (guardado: boolean) => void;
+  alEliminar: (plan: Plan) => void;
+}>) {
   const { avisar } = useAvisos();
   const [nombre, setNombre] = useState(plan?.nombre ?? '');
   const [precio, setPrecio] = useState(plan === null ? '' : String(plan.precio));
@@ -225,6 +232,17 @@ function FormularioPlan({
         />
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {modo === 'guardar' && plan !== null && (
+          <Boton
+            variante="secundario"
+            className="sm:mr-auto"
+            onClick={() => {
+              alEliminar(plan);
+            }}
+          >
+            Eliminar plan
+          </Boton>
+        )}
         <Boton
           variante="secundario"
           onClick={() => {
@@ -252,6 +270,53 @@ function tituloDelDialogo(pide: boolean, esNuevo: boolean): string {
   return esNuevo ? 'Nuevo plan' : 'Editar plan';
 }
 
+function ListaDePlanes({
+  planes,
+  puedeCambiar,
+  puedePedir,
+  alEditar,
+}: Readonly<{
+  planes: Plan[];
+  puedeCambiar: boolean;
+  puedePedir: boolean;
+  alEditar: (plan: Plan) => void;
+}>) {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {planes.map((plan) => (
+        <li
+          key={plan.id}
+          className="flex flex-col gap-3 rounded-tarjeta border border-borde bg-white p-4"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-lg font-bold">{plan.nombre}</h2>
+            {!plan.activo && <EtiquetaEstado estado="inactivo" />}
+          </div>
+          <p className="cifras font-display text-2xl font-bold text-text-titulo">
+            {formatearPesos(plan.precio)}
+          </p>
+          <p className="text-sm text-text-muted">
+            {textoDuracion(plan)}
+            {plan.visitasSemana ? `, máximo ${plan.visitasSemana} por semana` : ''} ·{' '}
+            {plan.membresiasVigentes}{' '}
+            {plan.membresiasVigentes === 1 ? 'membresía vigente' : 'membresías vigentes'}
+          </p>
+          {puedeCambiar && (
+            <Boton
+              variante="secundario"
+              onClick={() => {
+                alEditar(plan);
+              }}
+            >
+              {puedePedir ? 'Pedir cambio' : 'Editar'}
+            </Boton>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function PaginaPlanes() {
   const { usuario } = useSesion();
   const puedeGestionar = usuario !== null && tienePermiso(usuario.rol, 'planes.gestionar');
@@ -259,6 +324,7 @@ export default function PaginaPlanes() {
     usuario !== null && !puedeGestionar && tienePermiso(usuario.rol, 'solicitudes.crear');
   const puedeCambiar = puedeGestionar || puedePedir;
   const [editando, setEditando] = useState<Plan | 'nuevo' | null>(null);
+  const [eliminando, setEliminando] = useState<Plan | null>(null);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/planes', { esquema: z.object({ planes: z.array(esquemaPlan) }) }),
     'planes',
@@ -294,38 +360,29 @@ export default function PaginaPlanes() {
         />
       )}
       {datos !== null && !cargando && datos.planes.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {datos.planes.map((plan) => (
-            <li
-              key={plan.id}
-              className="flex flex-col gap-3 rounded-tarjeta border border-borde bg-white p-4"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="text-lg font-bold">{plan.nombre}</h2>
-                {!plan.activo && <EtiquetaEstado estado="inactivo" />}
+        <>
+          <ListaDePlanes
+            planes={datos.planes.filter((plan) => plan.activo)}
+            puedeCambiar={puedeCambiar}
+            puedePedir={puedePedir}
+            alEditar={setEditando}
+          />
+          {datos.planes.some((plan) => !plan.activo) && (
+            <details className="mt-6">
+              <summary className="cursor-pointer text-sm font-semibold text-text-titulo">
+                Desactivados ({datos.planes.filter((plan) => !plan.activo).length})
+              </summary>
+              <div className="mt-3">
+                <ListaDePlanes
+                  planes={datos.planes.filter((plan) => !plan.activo)}
+                  puedeCambiar={puedeCambiar}
+                  puedePedir={puedePedir}
+                  alEditar={setEditando}
+                />
               </div>
-              <p className="cifras font-display text-2xl font-bold text-text-titulo">
-                {formatearPesos(plan.precio)}
-              </p>
-              <p className="text-sm text-text-muted">
-                {textoDuracion(plan)}
-                {plan.visitasSemana ? `, máximo ${plan.visitasSemana} por semana` : ''} ·{' '}
-                {plan.membresiasVigentes}{' '}
-                {plan.membresiasVigentes === 1 ? 'membresía vigente' : 'membresías vigentes'}
-              </p>
-              {puedeCambiar && (
-                <Boton
-                  variante="secundario"
-                  onClick={() => {
-                    setEditando(plan);
-                  }}
-                >
-                  {puedePedir ? 'Pedir cambio' : 'Editar'}
-                </Boton>
-              )}
-            </li>
-          ))}
-        </ul>
+            </details>
+          )}
+        </>
       )}
       <Dialogo
         abierto={editando !== null}
@@ -342,9 +399,23 @@ export default function PaginaPlanes() {
               setEditando(null);
               if (guardado) recargar();
             }}
+            alEliminar={(plan) => {
+              setEditando(null);
+              setEliminando(plan);
+            }}
           />
         )}
       </Dialogo>
+      <DialogoEliminarPlan
+        plan={eliminando}
+        alCerrar={() => {
+          setEliminando(null);
+        }}
+        alEliminar={() => {
+          setEliminando(null);
+          recargar();
+        }}
+      />
     </>
   );
 }

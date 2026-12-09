@@ -413,6 +413,23 @@ siempre en orden (no se perdona ni se salta un mes).
 Un plan puede tener **máximo de visitas por semana** (de lunes a domingo). No bloquea ni avisa:
 Asistencia → Reportes → "Excedieron su plan".
 
+### Eliminar un plan
+
+Pedido del 2026-12-09 (diseño en `docs/superpowers/specs/2026-12-09-eliminar-planes-design.md`):
+administrador y staff pueden **eliminar** un plan desde Planes → Editar → "Eliminar plan" (con
+confirmación, no se puede deshacer). El entrenador no.
+
+- **Solo si el plan nunca tuvo una membresía**, ni siquiera terminada: cada membresía está ligada a
+  los pagos del socio y borrar su plan dejaría el historial roto. Si ya tuvo socios, la API responde
+  409 ("Este plan ya tuvo socios…") y lo que corresponde es **desactivarlo**.
+- Para borrar un plan en uso, primero se pasa a sus socios a otro plan con "Cambiar plan" (la membresía
+  conserva su historial y apunta al plan nuevo); después el plan viejo queda sin membresías.
+- La aplicación sigue sin permiso de DELETE: el único borrado es la función
+  `eliminar_plan_sin_membresias()` (migración `20261217000000`), y la propia llave foránea decide si el
+  plan se usó. Queda en la auditoría como `plan.eliminar` (nombre y precio).
+- Los planes **desactivados** aparecen en una sección plegable "Desactivados" al final de Planes.
+- Una solicitud pendiente del entrenador para editar un plan que se eliminó se cierra como "no aplicable".
+
 ## Cambiar el plan de un socio
 
 En la ficha, **Cambiar plan** (administrador y staff; el entrenador no, porque corregir una membresía
