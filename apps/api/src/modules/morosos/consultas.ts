@@ -78,6 +78,7 @@ interface FilaMoroso {
   avisoTipo: UltimoRecordatorio['tipo'] | null;
   avisoEstado: UltimoRecordatorio['estado'] | null;
   avisoCanal: UltimoRecordatorio['canal'];
+  avisoMotivoOmision: string | null;
   avisoFechaObjetivo: Date | null;
   avisoEnviadoEn: Date | null;
   total: bigint;
@@ -87,7 +88,8 @@ function ultimoRecordatorio(fila: FilaMoroso): UltimoRecordatorio | null {
   const { avisoTipo: tipo, avisoEstado: estado, avisoFechaObjetivo: objetivo } = fila;
   if (tipo === null || estado === null || objetivo === null) return null;
   const fecha = fila.avisoEnviadoEn ? hoyEnChile(fila.avisoEnviadoEn) : dateAFecha(objetivo);
-  return { fecha, canal: fila.avisoCanal, estado, tipo };
+  const motivoOmision = estado === 'omitido' ? fila.avisoMotivoOmision : null;
+  return { fecha, canal: fila.avisoCanal, estado, tipo, motivoOmision };
 }
 
 function aMoroso(fila: FilaMoroso): Moroso {
@@ -124,14 +126,15 @@ export async function listarMorosos(tx: ClienteTx, filtros: FiltrosMorosos): Pro
            v.vencimiento, -v.dias_para_vencer AS "diasAtraso",
            s.acepta_whatsapp AS "aceptaWhatsapp",
            u.tipo::text AS "avisoTipo", u.estado::text AS "avisoEstado",
-           u.canal::text AS "avisoCanal", u.fecha_objetivo AS "avisoFechaObjetivo",
+           u.canal::text AS "avisoCanal", u.motivo_omision AS "avisoMotivoOmision",
+           u.fecha_objetivo AS "avisoFechaObjetivo",
            u.enviado_en AS "avisoEnviadoEn", count(*) OVER () AS "total"
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     JOIN planes p ON p.id = v.plan_id
     JOIN membresias vigente ON vigente.id = v.membresia_id
     LEFT JOIN LATERAL (
-      SELECT r.tipo, r.estado, r.canal, r.fecha_objetivo, r.enviado_en
+      SELECT r.tipo, r.estado, r.canal, r.motivo_omision, r.fecha_objetivo, r.enviado_en
       FROM membresias m
       JOIN recordatorios r ON r.gimnasio_id = m.gimnasio_id AND r.membresia_id = m.id
       WHERE m.socio_id = s.id

@@ -267,7 +267,7 @@ Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la 
 
 ## Morosos y configuración
 
-**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo), **Registrar pago** y el botón de WhatsApp manual.
+**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo; si no salió, el motivo: "sin correo registrado", "no aceptó recibir avisos", etc.), **Registrar pago** y el botón de WhatsApp manual.
 
 **Configuración** (solo admin) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
 
@@ -291,6 +291,9 @@ Un enlace deja de servir si se pide otro, o si cambian la contraseña, el correo
 | `pago_recibido` | Al registrar un pago (no depende de la tarea diaria)         | Uno por pago; si falla, el pago no cambia |
 
 Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, correo si lo autorizó. Sin un canal autorizado y disponible queda `omitido` con el motivo.
+
+- **Un canal que se acepta después.** Un aviso omitido por "sin canal autorizado" cuenta para la espera de 7 días entre avisos de morosidad. Para no hacer esperar una semana por un permiso que se dio hoy, al editar un socio y **aceptar un canal que antes no aceptaba** (WhatsApp o correo), su último aviso omitido por ese motivo, del ciclo vigente, vuelve a quedar `pendiente` y sale en la próxima corrida del cron (en verano corre entre las 09:00 y las 12:00 hora de Chile; lo editado después queda para el día siguiente). Se repone **uno solo** por membresía, para no mandar dos avisos de morosidad el mismo día; no se reponen los avisos de pago recibido ni los omitidos por otro motivo; y antes de enviar se vuelve a revisar que el aviso siga correspondiendo. La auditoría de la edición anota `avisosRepuestos`.
+- **Importar sin consentimiento.** Con la celda "Acepta correo" vacía el socio queda sin autorizar el correo y no recibe avisos por ese canal, aunque tenga correo. Si el gimnasio ya les pidió permiso, la columna se completa con "Sí" al importar o se marca después en la ficha.
 
 - **Resultado incierto** (el proveedor no respondió, error 5xx o envío abandonado): el aviso pudo haber llegado, así que cuenta dentro de los 3 de moroso. Si WhatsApp queda incierto y se envía el respaldo por correo, el socio puede recibirlo dos veces.
 - **Reintentos:** hasta 3 intentos, pero con el cron de 11:00 a 15:00 UTC en la práctica hay uno solo. Por WhatsApp solo se reintenta el límite de envíos (429).
