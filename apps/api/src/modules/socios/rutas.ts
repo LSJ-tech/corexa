@@ -27,6 +27,7 @@ import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
+import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
 import { completarRut } from './completar-rut.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
@@ -305,13 +306,21 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
               }),
             };
             await tx.socio.update({ where: { id }, data: nuevos });
+            // Un canal nuevo permite enviar el aviso que se omitió por no tener ninguno.
+            const canalNuevo =
+              (!actual.aceptaCorreo && datos.aceptaCorreo) ||
+              (!actual.aceptaWhatsapp && datos.aceptaWhatsapp);
+            const repuestos = canalNuevo ? await reponerAvisoOmitido(tx, id, new Date()) : 0;
             await registrarAuditoria(tx, {
               gimnasioId: identidad.gimnasioId,
               usuarioId: identidad.usuarioId,
               accion: ACCIONES_AUDITORIA.SOCIO_EDITAR,
               entidad: 'socio',
               entidadId: id,
-              datos: cambios(actual, nuevos),
+              datos: {
+                ...cambios(actual, nuevos),
+                ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
+              },
             });
             return detalleExistente(tx, id);
           });

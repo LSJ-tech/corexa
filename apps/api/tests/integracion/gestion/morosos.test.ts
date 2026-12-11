@@ -240,6 +240,7 @@ describe('lista de morosos: último recordatorio', () => {
       canal: null,
       estado: 'omitido',
       tipo: 'moroso',
+      motivoOmision: 'sin canal autorizado',
     });
   });
 
@@ -261,6 +262,7 @@ describe('lista de morosos: último recordatorio', () => {
       canal: 'correo',
       estado: 'enviado',
       tipo: 'vencido',
+      motivoOmision: null,
     });
   });
 

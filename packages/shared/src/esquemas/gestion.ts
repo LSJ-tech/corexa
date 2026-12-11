@@ -518,6 +518,8 @@ export const esquemaUltimoRecordatorio = z.object({
   canal: z.enum(CANALES_AVISO).nullable(),
   estado: z.enum(ESTADOS_RECORDATORIO),
   tipo: z.enum(TIPOS_AVISO),
+  /** Por qué no salió, si quedó omitido (por ejemplo, "sin canal autorizado"). */
+  motivoOmision: z.string().nullable(),
 });
 
 export const esquemaMoroso = z.object({

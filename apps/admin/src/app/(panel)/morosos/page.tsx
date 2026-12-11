@@ -41,9 +41,32 @@ const ESTADO_AVISO: Record<UltimoRecordatorio['estado'], string> = {
 
 const CANAL_AVISO = { whatsapp: 'WhatsApp', correo: 'correo' } as const;
 
-function textoAviso({ tipo, estado, canal }: UltimoRecordatorio): string {
+/** Por qué no salió un aviso, en palabras de recepción (el motivo técnico queda en la base). */
+function motivoLegible(motivo: string | null, tieneCorreo: boolean): string | null {
+  switch (motivo) {
+    case 'sin canal autorizado':
+      return tieneCorreo ? 'no aceptó recibir avisos' : 'sin correo registrado';
+    case 'WhatsApp no configurado':
+      return 'WhatsApp aún no está activo';
+    case 'fuera de la lista de prueba':
+      return 'correo en modo de prueba';
+    case 'ya no corresponde':
+      return 'ya no correspondía';
+    case 'pago anulado':
+      return 'el pago fue anulado';
+    default:
+      return null;
+  }
+}
+
+function textoAviso(
+  { tipo, estado, canal, motivoOmision }: UltimoRecordatorio,
+  tieneCorreo: boolean,
+): string {
   const porCanal = canal === null ? '' : ` por ${CANAL_AVISO[canal]}`;
-  return `${TIPO_AVISO[tipo]}: ${ESTADO_AVISO[estado]}${porCanal}`;
+  const motivo = estado === 'omitido' ? motivoLegible(motivoOmision, tieneCorreo) : null;
+  const detalle = motivo === null ? '' : ` (${motivo})`;
+  return `${TIPO_AVISO[tipo]}: ${ESTADO_AVISO[estado]}${porCanal}${detalle}`;
 }
 
 function Dato({
@@ -145,7 +168,9 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
           ) : (
             <>
               <span>{formatearFecha(aviso.fecha as FechaISO)}</span>
-              <span className="font-normal text-text-muted">{textoAviso(aviso)}</span>
+              <span className="font-normal text-text-muted">
+                {textoAviso(aviso, moroso.email !== null)}
+              </span>
             </>
           )}
         </Dato>
