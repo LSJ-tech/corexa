@@ -26,7 +26,7 @@ services:
     runtime: node
     plan: 0.5c-512mb
     region: virginia
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
+    buildCommand: mkdir -p "$HOME/.corepack-bin" && corepack enable --install-directory "$HOME/.corepack-bin" && export PATH="$HOME/.corepack-bin:$PATH" && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
     # Roles, migraciones, superadmin inicial y servidor: ver apps/api/scripts/render/arrancar.sh.
     startCommand: bash apps/api/scripts/render/arrancar.sh
     healthCheckPath: /salud
@@ -88,7 +88,7 @@ services:
     runtime: node
     plan: 0.5c-512mb
     region: virginia
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/admin
+    buildCommand: mkdir -p "$HOME/.corepack-bin" && corepack enable --install-directory "$HOME/.corepack-bin" && export PATH="$HOME/.corepack-bin:$PATH" && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/admin
     startCommand: cd apps/admin && exec node_modules/.bin/next start --port $PORT --hostname 0.0.0.0
     healthCheckPath: /login
     autoDeployTrigger: checksPass
@@ -128,7 +128,7 @@ services:
         - pnpm-workspace.yaml
         - turbo.json
         - .node-version
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
+    buildCommand: mkdir -p "$HOME/.corepack-bin" && corepack enable --install-directory "$HOME/.corepack-bin" && export PATH="$HOME/.corepack-bin:$PATH" && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@corexa/api
     # No corre si el correo no está en modo real: en modo simulado marcaría los avisos como
     # enviados sin enviarlos y gastaría los límites del ciclo.
     startCommand: >-
