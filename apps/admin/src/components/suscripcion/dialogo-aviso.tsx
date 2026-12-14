@@ -19,11 +19,22 @@ import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 const MESES = [1, 2, 3, 6, 12];
 const respuesta = z.object({ aviso: esquemaAvisoDelGimnasio });
 
+interface ProximoPago {
+  monto: number;
+  cubreHasta: string;
+}
+
 function Formulario({
   precioMensual,
+  proximoPago,
   alCerrar,
   alEnviar,
-}: Readonly<{ precioMensual: number; alCerrar: () => void; alEnviar: () => void }>) {
+}: Readonly<{
+  precioMensual: number;
+  proximoPago: ProximoPago | null;
+  alCerrar: () => void;
+  alEnviar: () => void;
+}>) {
   const hoy = hoyEnChile();
   const [meses, setMeses] = useState('1');
   const [monto, setMonto] = useState('');
@@ -33,7 +44,8 @@ function Formulario({
   const [general, setGeneral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const sugerido = Number(meses) * precioMensual;
+  // El primer mes es lo que corresponde pagar hasta el día de cobro; los demás son completos.
+  const sugerido = (proximoPago?.monto ?? precioMensual) + (Number(meses) - 1) * precioMensual;
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -137,18 +149,25 @@ function Formulario({
 export function DialogoAviso({
   abierto,
   precioMensual,
+  proximoPago,
   alCerrar,
   alEnviar,
 }: Readonly<{
   abierto: boolean;
   precioMensual: number;
+  proximoPago: ProximoPago | null;
   alCerrar: () => void;
   alEnviar: () => void;
 }>) {
   return (
     <Dialogo abierto={abierto} titulo="Ya transferí" alCerrar={alCerrar}>
       {abierto && (
-        <Formulario precioMensual={precioMensual} alCerrar={alCerrar} alEnviar={alEnviar} />
+        <Formulario
+          precioMensual={precioMensual}
+          proximoPago={proximoPago}
+          alCerrar={alCerrar}
+          alEnviar={alEnviar}
+        />
       )}
     </Dialogo>
   );

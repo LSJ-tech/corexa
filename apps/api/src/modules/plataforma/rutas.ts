@@ -12,6 +12,7 @@ import {
   esquemaPagoSuscripcion,
   esquemaParamId,
   esquemaPlanComercial,
+  esquemaConfirmarSolicitudPlan,
   esquemaRegistrarPagoSuscripcion,
   esquemaResumenPlataforma,
   esquemaSinCuerpo,
@@ -36,8 +37,11 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { enSerie } from '../../lib/serie.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { aGimnasio, contextoSuperadmin } from '../gimnasios/rutas.js';
+import { aSolicitudPlan } from '../suscripcion/oferta-pro.js';
 import {
   bloquear,
+  CLAVE_DIA_COBRO,
+  diaCobroDeAjuste,
   exigirSuscripcion,
   gimnasioNoEncontrado,
   leerSuscripcion,
@@ -45,6 +49,7 @@ import {
 } from './comun.js';
 import { guardarSuscripcion } from './guardar-suscripcion.js';
 import { registrarPagoSuscripcion } from './pagos.js';
+import { confirmarSolicitudPlan, rechazarSolicitudPlan } from './solicitudes-plan.js';
 import {
   aAvisoPendiente,
   aPagoSuscripcion,
@@ -66,6 +71,7 @@ import {
 
 const paramsPago = z.strictObject({ id: z.uuid(), pagoId: z.uuid() });
 const paramsAviso = z.strictObject({ id: z.uuid(), avisoId: z.uuid() });
+const paramsSolicitudPlan = z.strictObject({ id: z.uuid(), solicitudId: z.uuid() });
 const CLAVE_DATOS_TRANSFERENCIA = 'datos_transferencia';
 const respuestaSuscripcion = z.object({ suscripcion: esquemaSuscripcion });
 const respuestaPago = z.object({
@@ -95,6 +101,16 @@ async function cerrarAcceso(tx: ClienteTx, gimnasioId: string): Promise<void> {
 type FilaAviso = Parameters<typeof aAvisoPendiente>[0];
 const aAvisoPendienteOpcional = (fila: FilaAviso | undefined) =>
   fila === undefined ? null : aAvisoPendiente(fila);
+
+type FilaSolicitudPlan = Parameters<typeof aSolicitudPlan>[0] & {
+  planPedido: Parameters<typeof aSolicitudPlan>[1];
+};
+const aSolicitudPlanOpcional = (fila: FilaSolicitudPlan | null | undefined) =>
+  fila === null || fila === undefined ? null : aSolicitudPlan(fila, fila.planPedido);
+/** Para pedir la solicitud de plan con el nombre y el precio del plan que pidió. */
+const INCLUIR_PLAN_PEDIDO = {
+  planPedido: { select: { nombre: true, precioMensual: true } },
+} as const;
 
 export function rutasPlataforma(prisma: ClienteBD) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -228,8 +244,13 @@ export function rutasPlataforma(prisma: ClienteBD) {
             }),
             uso: await usoDeLosGimnasios(tx),
             avisos: await tx.avisoPagoSuscripcion.findMany({ where: { estado: 'pendiente' } }),
+            solicitudesPlan: await tx.solicitudPlan.findMany({
+              where: { estado: 'pendiente' },
+              include: INCLUIR_PLAN_PEDIDO,
+            }),
           }),
         );
+        const solicitudDe = new Map(datos.solicitudesPlan.map((s) => [s.gimnasioId, s] as const));
         const avisoDe = new Map(datos.avisos.map((a) => [a.gimnasioId, a] as const));
         const porGimnasio = new Map(datos.suscripciones.map((s) => [s.gimnasioId, s] as const));
         const filas = ordenarFilas(
@@ -240,6 +261,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
               datos.uso.get(gimnasio.id) ?? USO_VACIO,
               hoy,
               aAvisoPendienteOpcional(avisoDe.get(gimnasio.id)),
+              aSolicitudPlanOpcional(solicitudDe.get(gimnasio.id)),
             ),
           ),
         );
@@ -281,6 +303,10 @@ export function rutasPlataforma(prisma: ClienteBD) {
                 orderBy: { id: 'asc' },
                 select: { nombre: true, email: true, ultimoLogin: true },
               }),
+              solicitudPlan: await tx.solicitudPlan.findFirst({
+                where: { gimnasioId: id, estado: 'pendiente' },
+                include: INCLUIR_PLAN_PEDIDO,
+              }),
               pagos: await tx.pagoSuscripcion.findMany({
                 where: { gimnasioId: id },
                 orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
@@ -299,6 +325,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
             datos.uso.get(id) ?? USO_VACIO,
             hoy,
             aAvisoPendienteOpcional(datos.aviso ?? undefined),
+            aSolicitudPlanOpcional(datos.solicitudPlan),
           ),
           administrador: {
             nombre: datos.admin?.nombre ?? '',
@@ -409,9 +436,27 @@ export function rutasPlataforma(prisma: ClienteBD) {
                 anuladoEn: new Date(),
               },
             });
+            // El pago que trajo el Pro (el cambio de plan o la mensualidad de una vencida) guardó el
+            // plan y el precio de antes: se devuelven en la misma transacción.
+            const devuelve =
+              pago.planAnteriorId !== null && pago.precioAnterior !== null
+                ? { planId: pago.planAnteriorId, precio: pago.precioAnterior }
+                : null;
             await tx.suscripcion.update({
               where: { gimnasioId: id },
-              data: { vigenteHasta: pago.vencimientoAnterior, diaCobro: pago.diaCobroAnterior },
+              data: {
+                vigenteHasta: pago.vencimientoAnterior,
+                // Un pago no cambia un día de cobro que ya existía: solo lo fija cuando no había
+                // (nulo). Se devuelve únicamente en ese caso, para no deshacer un cambio posterior.
+                ...(pago.diaCobroAnterior === null ? { diaCobro: null } : {}),
+                ...(devuelve === null
+                  ? {}
+                  : {
+                      planId: devuelve.planId,
+                      precioMensual: devuelve.precio,
+                      motivoPrecio: null,
+                    }),
+              },
             });
             await registrarAuditoria(tx, {
               gimnasioId: id,
@@ -426,6 +471,12 @@ export function rutasPlataforma(prisma: ClienteBD) {
                   antes: dateAFecha(pago.vigenteHasta),
                   despues: fechaOpcional(pago.vencimientoAnterior),
                 },
+                ...(devuelve === null
+                  ? {}
+                  : {
+                      plan: { antes: actual.planId, despues: devuelve.planId },
+                      precioMensual: { antes: actual.precioMensual, despues: devuelve.precio },
+                    }),
               },
             });
             return leerSuscripcion(tx, id);
@@ -531,6 +582,52 @@ export function rutasPlataforma(prisma: ClienteBD) {
       },
     );
 
+    // --- Solicitud de plan Pro de un gimnasio ------------------------------------------
+
+    app.post(
+      '/gimnasios/:id/solicitudes-plan/:solicitudId/confirmar',
+      {
+        preHandler: soloSuperadmin,
+        schema: {
+          params: paramsSolicitudPlan,
+          body: esquemaConfirmarSolicitudPlan,
+          response: { 200: respuestaSuscripcion },
+        },
+      },
+      async (request) => {
+        const identidad = identidadDe(request);
+        const { id, solicitudId } = request.params;
+        const resultado = await enContexto(prisma, contextoSuperadmin(identidad, id), (tx) =>
+          confirmarSolicitudPlan(tx, {
+            gimnasioId: id,
+            solicitudId,
+            usuarioId: identidad.usuarioId,
+            datos: request.body,
+          }),
+        );
+        if (resultado.suscripcion === null) throw sinSuscripcion();
+        return { suscripcion: aSuscripcion(resultado.suscripcion, hoyEnChile()) };
+      },
+    );
+
+    app.post(
+      '/gimnasios/:id/solicitudes-plan/:solicitudId/rechazar',
+      { preHandler: soloSuperadmin, schema: { params: paramsSolicitudPlan, body: esquemaMotivo } },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        const { id, solicitudId } = request.params;
+        await enContexto(prisma, contextoSuperadmin(identidad, id), (tx) =>
+          rechazarSolicitudPlan(tx, {
+            gimnasioId: id,
+            solicitudId,
+            usuarioId: identidad.usuarioId,
+            motivo: request.body.motivo,
+          }),
+        );
+        return reply.status(204).send();
+      },
+    );
+
     // --- Datos para transferir --------------------------------------------------------
 
     app.get(
@@ -546,6 +643,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
         return {
           datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
           datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
+          diaCobro: diaCobroDeAjuste(valorDe(CLAVE_DIA_COBRO)),
         };
       },
     );
@@ -561,26 +659,40 @@ export function rutasPlataforma(prisma: ClienteBD) {
         const cambios = [
           { clave: CLAVE_DATOS_TRANSFERENCIA, valor: request.body.datosTransferencia },
           { clave: CLAVE_DATOS_PROVEEDOR, valor: request.body.datosProveedor },
+          { clave: CLAVE_DIA_COBRO, valor: request.body.diaCobro?.toString() },
         ].filter((c): c is { clave: string; valor: string } => c.valor !== undefined);
         const ajustes = await enContexto(
           prisma,
           contextoSuperadmin(identidad, null),
           async (tx) => {
             await enSerie(cambios, async ({ clave, valor }) => {
+              const anterior =
+                clave === CLAVE_DIA_COBRO
+                  ? await tx.ajustePlataforma.findUnique({ where: { clave } })
+                  : null;
               await tx.ajustePlataforma.upsert({
                 where: { clave },
                 create: { clave, valor, actualizadoPorId: identidad.usuarioId },
                 update: { valor, actualizadoEn: new Date(), actualizadoPorId: identidad.usuarioId },
               });
               // Sin el texto: son datos bancarios o personales; la auditoría solo deja
-              // constancia del cambio.
+              // constancia del cambio. El día de cobro no es sensible: se deja el valor.
               await registrarAuditoria(tx, {
                 gimnasioId: null,
                 usuarioId: identidad.usuarioId,
                 accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR,
                 entidad: 'ajuste_plataforma',
                 entidadId: null,
-                datos: { clave, largo: valor.length },
+                datos:
+                  clave === CLAVE_DIA_COBRO
+                    ? {
+                        clave,
+                        diaCobro: {
+                          antes: diaCobroDeAjuste(anterior?.valor),
+                          despues: diaCobroDeAjuste(valor),
+                        },
+                      }
+                    : { clave, largo: valor.length },
               });
               return true;
             });
@@ -591,6 +703,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
         return {
           datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
           datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
+          diaCobro: diaCobroDeAjuste(valorDe(CLAVE_DIA_COBRO)),
         };
       },
     );

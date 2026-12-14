@@ -10,7 +10,10 @@ import {
 import { useEffect, useState } from 'react';
 import { EtiquetaSuscripcion } from '@/components/plataforma/etiqueta-suscripcion';
 import { plural } from '@/components/plataforma/formato';
+import { CompararPlanes } from '@/components/suscripcion/comparar-planes';
+import { DatosTransferencia } from '@/components/suscripcion/datos-transferencia';
 import { DialogoAviso } from '@/components/suscripcion/dialogo-aviso';
+import { DialogoPedirPro } from '@/components/suscripcion/dialogo-pedir-pro';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
@@ -21,6 +24,7 @@ import { useConsulta } from '@/lib/usar-consulta';
 export default function PaginaMiSuscripcion() {
   const { avisar } = useAvisos();
   const [avisando, setAvisando] = useState(false);
+  const [pidiendoPro, setPidiendoPro] = useState(false);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir('/v1/suscripcion', { esquema: esquemaMiSuscripcion }),
     'mi-suscripcion',
@@ -32,6 +36,8 @@ export default function PaginaMiSuscripcion() {
 
   const hoy = datos?.hoy as FechaISO | undefined;
   const suscripcion = datos?.suscripcion ?? null;
+  const ofertaPro = datos?.ofertaPro ?? null;
+  const solicitudPlan = datos?.solicitudPlan ?? null;
   const pendiente = datos?.avisos.find((aviso) => aviso.estado === 'pendiente');
   const rechazado =
     pendiente === undefined && datos?.avisos[0]?.estado === 'rechazado'
@@ -75,6 +81,27 @@ export default function PaginaMiSuscripcion() {
               pagaste, avísanos de nuevo con los datos correctos.
             </p>
           )}
+          {solicitudPlan?.estado === 'pendiente' && (
+            <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
+              Pediste el plan Pro. Estamos confirmando tu pago.
+            </output>
+          )}
+          {solicitudPlan?.estado === 'rechazada' && ofertaPro !== null && (
+            <p
+              role="alert"
+              className="rounded-control bg-estado-vencido-fondo px-3 py-2 text-sm font-medium text-estado-vencido"
+            >
+              No pudimos confirmar tu pedido del plan Pro
+              {solicitudPlan.motivoRechazo === null ? '' : `: ${solicitudPlan.motivoRechazo}`}.
+              Puedes pedirlo de nuevo.
+            </p>
+          )}
+          {solicitudPlan?.estado === 'confirmada' &&
+            solicitudPlan.planNombre === suscripcion.plan.nombre && (
+              <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
+                Ya estás en el plan {solicitudPlan.planNombre}. Confirmamos tu pedido.
+              </output>
+            )}
 
           <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
             <Tarjeta>
@@ -119,19 +146,20 @@ export default function PaginaMiSuscripcion() {
 
             <Tarjeta>
               <TituloPanel titulo="Cómo pagar" />
-              {datos.datosTransferencia === null ? (
-                <p className="mt-3 text-text-strong">
-                  Todavía no hay datos de transferencia cargados. Pídelos a quien te contactó de
-                  COREXA.
-                </p>
-              ) : (
+              <div className="mt-3">
+                <DatosTransferencia datos={datos.datosTransferencia} />
+              </div>
+              {datos.datosTransferencia !== null && (
                 <>
-                  <p className="mt-3 text-sm text-text-muted">Transfiere a esta cuenta:</p>
-                  <pre className="mt-2 whitespace-pre-wrap rounded-control bg-surface p-3 font-sans text-sm text-text-titulo">
-                    {datos.datosTransferencia}
-                  </pre>
-                  <p className="cifras mt-3 text-sm text-text-strong">
-                    Monto por mes: <strong>{formatearPesos(suscripcion.precioMensual)}</strong>
+                  {suscripcion.proximoPago !== null && (
+                    <p className="cifras mt-3 text-sm text-text-strong">
+                      Próximo pago: <strong>{formatearPesos(suscripcion.proximoPago.monto)}</strong>
+                      , cubre hasta el{' '}
+                      {formatearFecha(suscripcion.proximoPago.cubreHasta as FechaISO)}
+                    </p>
+                  )}
+                  <p className="cifras mt-1 text-sm text-text-strong">
+                    Precio mensual: <strong>{formatearPesos(suscripcion.precioMensual)}</strong>
                   </p>
                   <p className="mt-1 text-sm text-text-muted">
                     Después de transferir, usa “Ya transferí” para avisarnos.
@@ -140,6 +168,20 @@ export default function PaginaMiSuscripcion() {
               )}
             </Tarjeta>
           </div>
+
+          {ofertaPro !== null && (
+            <CompararPlanes
+              suscripcion={suscripcion}
+              ofertaPro={ofertaPro}
+              alPedir={
+                solicitudPlan?.estado === 'pendiente'
+                  ? null
+                  : () => {
+                      setPidiendoPro(true);
+                    }
+              }
+            />
+          )}
 
           <Tarjeta>
             <TituloPanel titulo="Tus pagos" />
@@ -150,7 +192,10 @@ export default function PaginaMiSuscripcion() {
                 {datos.pagos.map((pago) => (
                   <li key={pago.id} className="flex flex-col gap-0.5 py-3 text-sm">
                     <span className="cifras font-semibold text-text-titulo">
-                      {formatearPesos(pago.monto)} · {plural(pago.meses, 'mes', 'meses')}
+                      {formatearPesos(pago.monto)} ·{' '}
+                      {pago.tipo === 'cambio_plan'
+                        ? 'Cambio a plan Pro'
+                        : plural(pago.meses, 'mes', 'meses')}
                     </span>
                     <span className="text-text-muted">
                       Transferido el {formatearFecha(pago.fechaPago as FechaISO)} · pagado hasta el{' '}
@@ -167,12 +212,33 @@ export default function PaginaMiSuscripcion() {
         <DialogoAviso
           abierto={avisando}
           precioMensual={suscripcion.precioMensual}
+          proximoPago={suscripcion.proximoPago}
           alCerrar={() => {
             setAvisando(false);
           }}
           alEnviar={() => {
             setAvisando(false);
             avisar('Recibimos tu aviso. Confirmaremos tu pago.');
+            recargar();
+          }}
+        />
+      )}
+      {ofertaPro !== null && (
+        <DialogoPedirPro
+          abierto={pidiendoPro}
+          oferta={ofertaPro}
+          datosTransferencia={datos?.datosTransferencia ?? null}
+          alCerrar={() => {
+            setPidiendoPro(false);
+          }}
+          alEnviar={(monto) => {
+            setPidiendoPro(false);
+            // El monto es el que quedó registrado en el servidor, no el que se veía en pantalla.
+            avisar(
+              monto > 0
+                ? `Recibimos tu solicitud por ${formatearPesos(monto)}. Confirmaremos tu pago.`
+                : 'Recibimos tu solicitud. Confirmaremos tu pago.',
+            );
             recargar();
           }}
         />

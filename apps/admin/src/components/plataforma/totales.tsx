@@ -24,8 +24,11 @@ function Cifra({
 export function TotalesPlataforma({
   totales,
 }: Readonly<{ totales: ResumenPlataforma['totales'] }>) {
+  const conPedidos = totales.solicitudesPlanPorConfirmar > 0;
   return (
-    <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div
+      className={`mb-5 grid grid-cols-2 gap-3 ${conPedidos ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}
+    >
       <Cifra
         destacada
         titulo="Ingreso mensual"
@@ -52,6 +55,14 @@ export function TotalesPlataforma({
         valor={String(totales.requierenAtencion)}
         nota={`de ${plural(totales.gimnasiosActivos, 'gimnasio activo', 'gimnasios activos')}`}
       />
+      {conPedidos && (
+        <Cifra
+          destacada
+          titulo="Pidieron Pro"
+          valor={String(totales.solicitudesPlanPorConfirmar)}
+          nota={`${totales.solicitudesPlanPorConfirmar === 1 ? 'espera' : 'esperan'} tu confirmación`}
+        />
+      )}
     </div>
   );
 }

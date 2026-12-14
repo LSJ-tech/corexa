@@ -145,7 +145,10 @@ export function TarjetaPagos({
                 <span
                   className={`cifras font-semibold ${pago.anulado ? 'text-text-muted line-through' : 'text-text-titulo'}`}
                 >
-                  {formatearPesos(pago.monto)} · {plural(pago.meses, 'mes', 'meses')}
+                  {formatearPesos(pago.monto)} ·{' '}
+                  {pago.tipo === 'cambio_plan'
+                    ? 'Cambio a plan Pro'
+                    : plural(pago.meses, 'mes', 'meses')}
                 </span>
                 <span className="text-text-muted">
                   Transferido el {formatearFecha(pago.fechaPago as FechaISO)} · pagado hasta el{' '}

@@ -42,8 +42,8 @@ test('recuperar la contraseña, ver los morosos y cambiar los días de gracia', 
       (r) => r.url().endsWith('/v1/auth/olvide-password') && r.request().method() === 'POST',
     );
     await page.getByRole('button', { name: 'Enviar enlace' }).click();
-    // La API de los E2E multiplica los límites (3 por hora → 30): un reintento no recibe 429.
-    expect((await pedido).headers()['x-ratelimit-limit']).toBe('30');
+    // La API de los E2E multiplica los límites (3 por hora → 90): un reintento no recibe 429.
+    expect((await pedido).headers()['x-ratelimit-limit']).toBe('90');
     await expect(page.getByText(`${MENSAJE_ENLACE_ENVIADO}.`)).toBeVisible();
   });
 

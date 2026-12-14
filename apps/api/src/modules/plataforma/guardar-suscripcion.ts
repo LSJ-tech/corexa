@@ -2,12 +2,18 @@ import {
   ACCIONES_AUDITORIA,
   fechaADate,
   fechaOpcional,
+  hoyEnChile,
   type DatosSuscripcion,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { bloquear, gimnasioNoEncontrado, leerSuscripcion } from './comun.js';
+import {
+  bloquear,
+  diaCobroDeLaPlataforma,
+  gimnasioNoEncontrado,
+  leerSuscripcion,
+} from './comun.js';
 
 type Actual = Awaited<ReturnType<typeof leerSuscripcion>>;
 
@@ -29,6 +35,12 @@ async function elegirPlanYPrecio(tx: ClienteTx, datos: DatosSuscripcion, actual:
     );
   }
   return { plan, precio, conDescuento };
+}
+
+/** Nulo quita el inicio; sin el campo (`undefined`) no se toca. */
+function fechaDeInicio(inicio: DatosSuscripcion['inicio']): Date | null | undefined {
+  if (inicio === undefined || inicio === null) return inicio;
+  return fechaADate(inicio);
 }
 
 async function validarReferido(tx: ClienteTx, gimnasioId: string, referidoPorId: string | null) {
@@ -68,11 +80,29 @@ export async function guardarSuscripcion(
     referidoPorId: datos.referidoPorId,
     notas: datos.notas,
   };
+  const inicio = fechaDeInicio(datos.inicio);
   if (actual === null) {
-    await tx.suscripcion.create({ data: { gimnasioId, ...campos } });
+    // Sin inicio ni día de cobro: hoy y el día de cobro de la plataforma.
+    await tx.suscripcion.create({
+      data: {
+        gimnasioId,
+        ...campos,
+        inicio: inicio === undefined ? fechaADate(hoyEnChile()) : inicio,
+        diaCobro: datos.diaCobro ?? (await diaCobroDeLaPlataforma(tx)),
+      },
+    });
   } else {
-    await tx.suscripcion.update({ where: { gimnasioId }, data: campos });
+    // Al editar, lo que no viene no cambia.
+    await tx.suscripcion.update({
+      where: { gimnasioId },
+      data: {
+        ...campos,
+        ...(inicio === undefined ? {} : { inicio }),
+        ...(datos.diaCobro === undefined ? {} : { diaCobro: datos.diaCobro }),
+      },
+    });
   }
+  const despues = await leerSuscripcion(tx, gimnasioId);
   await registrarAuditoria(tx, {
     gimnasioId,
     usuarioId,
@@ -87,7 +117,12 @@ export async function guardarSuscripcion(
         despues: datos.pruebaHasta,
       },
       referidoPorId: { antes: actual?.referidoPorId ?? null, despues: datos.referidoPorId },
+      inicio: {
+        antes: fechaOpcional(actual?.inicio ?? null),
+        despues: fechaOpcional(despues?.inicio ?? null),
+      },
+      diaCobro: { antes: actual?.diaCobro ?? null, despues: despues?.diaCobro ?? null },
     },
   });
-  return leerSuscripcion(tx, gimnasioId);
+  return despues;
 }

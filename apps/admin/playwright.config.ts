@@ -36,7 +36,7 @@ export default defineConfig({
       name: 'celular',
       use: { ...devices['Pixel 7'] },
       testMatch:
-        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea)\.spec/,
+        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|pedir-pro)\.spec/,
     },
   ],
   webServer: [
@@ -53,9 +53,10 @@ export default defineConfig({
         DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
         JWT_ACCESS_SECRET: 'secreto-solo-para-los-tests-e2e-de-corexa',
         CORS_ORIGINS: URL_PANEL,
-        // Un reintento del CI no puede quedar sin intentos de login o recuperación. La API
-        // solo acepta esta variable con NODE_ENV=test.
-        FACTOR_LIMITES_AUTH: '10',
+        // Un reintento del CI no puede quedar sin intentos de login o recuperación, y la suite
+        // completa hace muchos inicios de sesión desde una sola IP en 15 minutos (10 × 30 = 300).
+        // La API solo acepta esta variable con NODE_ENV=test.
+        FACTOR_LIMITES_AUTH: '30',
         // Nunca se envía nada real, aunque el .env local diga otra cosa.
         CORREO_MODO: 'fake',
         WHATSAPP_MODO: 'fake',

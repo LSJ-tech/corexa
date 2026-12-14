@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
+  diaDe,
   fechaADate,
   hoyEnChile,
   sumarDias,
@@ -332,7 +333,8 @@ describe('pagos de la suscripción', () => {
   }
 
   it('el primer pago deja el período pagado y el gimnasio "activa"', async () => {
-    const { gimnasio } = await conSuscripcion({}, 30_000);
+    // Cobra el día de hoy: el primer pago es de meses completos, no del tramo hasta el día de cobro.
+    const { gimnasio } = await conSuscripcion({ diaCobro: diaDe(hoy) }, 30_000);
     const { pago, suscripcion } = await pagarBien(gimnasio.id, { meses: 3 });
     expect(pago).toMatchObject({
       monto: 90_000,
