@@ -1,9 +1,11 @@
 'use client';
 
 import {
+  esquemaAjustesPlataforma,
   esquemaDatosSuscripcion,
   esquemaSuscripcion,
   formatearPesos,
+  hoyEnChile,
   type PlanComercial,
   type Suscripcion,
 } from '@corexa/shared';
@@ -15,6 +17,7 @@ import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { useConsulta } from '@/lib/usar-consulta';
 import { leerPesos } from './formato';
 
 interface Props {
@@ -28,6 +31,12 @@ interface Props {
 }
 
 const respuesta = z.object({ suscripcion: esquemaSuscripcion });
+
+/** La fecha de inicio que se envía: vacía no cambia nada, salvo que ya tuviera una y se quite. */
+function datosDeInicio(inicio: string, actual: Suscripcion | null): { inicio?: string | null } {
+  if (inicio !== '') return { inicio };
+  return actual?.inicio === null || actual === null ? {} : { inicio: null };
+}
 
 function Formulario({
   gimnasio,
@@ -46,14 +55,26 @@ function Formulario({
   );
   const [motivo, setMotivo] = useState(actual?.motivoPrecio ?? '');
   const [prueba, setPrueba] = useState(actual?.pruebaHasta ?? '');
+  // Al asignar un plan, la fecha de inicio parte en hoy; al editar, en la que ya tiene.
+  const [inicio, setInicio] = useState(actual === null ? hoyEnChile() : (actual.inicio ?? ''));
+  // Nulo mientras no se toca: entonces vale el de la plataforma (o el que ya tiene el gimnasio).
+  const [diaEscrito, setDiaEscrito] = useState<string | null>(null);
   const [referido, setReferido] = useState(actual?.referidoPor?.id ?? '');
   const [notas, setNotas] = useState(actual?.notas ?? '');
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  const ajustes = useConsulta(
+    () => pedir('/v1/plataforma/ajustes', { esquema: esquemaAjustesPlataforma }),
+    'plataforma-ajustes-suscripcion',
+  );
+  const diaPlataforma = ajustes.datos?.diaCobro;
+
   const plan = disponibles.find((p) => p.id === planId);
   const precioEscrito = precio.trim() !== '';
+  const diaPorDefecto = actual === null ? (diaPlataforma ?? null) : actual.diaCobro;
+  const dia = diaEscrito ?? (diaPorDefecto === null ? '' : String(diaPorDefecto));
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -67,6 +88,10 @@ function Formulario({
       precioMensual: monto,
       motivoPrecio: motivo,
       pruebaHasta: prueba === '' ? null : prueba,
+      // Vacío: al asignar es hoy; al editar no cambia (y se puede quitar si ya tenía una).
+      ...datosDeInicio(inicio, actual),
+      // Vacío: al asignar es el de la plataforma; al editar no cambia.
+      ...(dia.trim() === '' ? {} : { diaCobro: Number(dia) }),
       referidoPorId: referido === '' ? null : referido,
       notas,
     });
@@ -145,6 +170,30 @@ function Formulario({
           setPrueba(e.target.value);
         }}
       />
+      <div className="grid grid-cols-2 gap-3">
+        <Entrada
+          etiqueta="Fecha de inicio"
+          type="date"
+          value={inicio}
+          {...(errores.inicio === undefined ? {} : { error: errores.inicio })}
+          onChange={(e) => {
+            setInicio(e.target.value);
+          }}
+        />
+        <Entrada
+          etiqueta="Día de cobro"
+          inputMode="numeric"
+          value={dia}
+          placeholder={diaPlataforma === undefined ? '' : String(diaPlataforma)}
+          {...(errores.diaCobro === undefined ? {} : { error: errores.diaCobro })}
+          onChange={(e) => {
+            setDiaEscrito(e.target.value);
+          }}
+        />
+        <p className="col-span-2 -mt-1 text-sm text-text-muted">
+          Todos los meses paga este día. El primer pago cubre solo hasta ese día.
+        </p>
+      </div>
       <Selector
         etiqueta="Lo recomendó (opcional)"
         value={referido}

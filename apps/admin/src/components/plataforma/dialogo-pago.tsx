@@ -1,10 +1,11 @@
 'use client';
 
 import {
+  cobroDeSuscripcion,
+  esquemaAjustesPlataforma,
   esquemaPagoSuscripcion,
   esquemaRegistrarPagoSuscripcion,
   esquemaSuscripcion,
-  extenderSuscripcion,
   formatearFecha,
   formatearPesos,
   hoyEnChile,
@@ -21,7 +22,8 @@ import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
-import { leerPesos } from './formato';
+import { useConsulta } from '@/lib/usar-consulta';
+import { leerPesos, plural } from './formato';
 
 interface Props {
   abierto: boolean;
@@ -55,19 +57,28 @@ function Formulario({
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  // El día de cobro del gimnasio; si aún no lo tiene, el que fija la plataforma.
+  const ajustes = useConsulta(
+    () => pedir('/v1/plataforma/ajustes', { esquema: esquemaAjustesPlataforma }),
+    'plataforma-ajustes-pago',
+  );
+  const diaCobro = suscripcion.diaCobro ?? ajustes.datos?.diaCobro ?? null;
+
   const cantidad = Number(meses);
   const fechaPago = parsearFechaISO(fecha);
   const previsto =
-    fechaPago === null
+    fechaPago === null || diaCobro === null
       ? null
-      : extenderSuscripcion({
+      : cobroDeSuscripcion({
           vigenteHasta: parsearFechaISO(suscripcion.vigenteHasta ?? ''),
           pruebaHasta: parsearFechaISO(suscripcion.pruebaHasta ?? ''),
-          diaCobro: suscripcion.diaCobro,
+          inicio: parsearFechaISO(suscripcion.inicio ?? ''),
+          diaCobro,
           fechaPago,
           meses: cantidad,
+          precio: suscripcion.precioMensual,
         });
-  const montoSugerido = cantidad * suscripcion.precioMensual;
+  const montoSugerido = previsto?.monto ?? null;
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -130,8 +141,12 @@ function Formulario({
         etiqueta="Monto transferido (opcional)"
         inputMode="numeric"
         value={monto}
-        placeholder={String(montoSugerido)}
-        ayuda={`Vacío registra ${formatearPesos(montoSugerido)} (${cantidad} × ${formatearPesos(suscripcion.precioMensual)}).`}
+        placeholder={montoSugerido === null ? '' : String(montoSugerido)}
+        ayuda={
+          montoSugerido === null
+            ? 'Vacío registra el monto que corresponde según el día de cobro.'
+            : `Vacío registra ${formatearPesos(montoSugerido)}, el monto que corresponde según el día de cobro.`
+        }
         {...(errores.monto === undefined ? {} : { error: errores.monto })}
         onChange={(e) => {
           setMonto(e.target.value);
@@ -172,7 +187,18 @@ function Formulario({
           className="rounded-control bg-brand-tinte px-3 py-2 text-sm text-text-titulo"
         >
           Con este pago quedará pagado hasta el{' '}
-          <strong>{formatearFecha(previsto.vigenteHasta)}</strong>.
+          <strong>{formatearFecha(previsto.vigenteHasta)}</strong>.{' '}
+          {previsto.dias > 0 ? (
+            <>
+              Incluye {plural(previsto.dias, 'día', 'días')} hasta el día de cobro (el {diaCobro}),
+              cobrados proporcionales. El monto que corresponde es{' '}
+              <strong>{formatearPesos(previsto.monto)}</strong>.
+            </>
+          ) : (
+            <>
+              El monto que corresponde es <strong>{formatearPesos(previsto.monto)}</strong>.
+            </>
+          )}
         </p>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

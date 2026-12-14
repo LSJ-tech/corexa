@@ -130,8 +130,15 @@ export default function PaginaMiSuscripcion() {
                   <pre className="mt-2 whitespace-pre-wrap rounded-control bg-surface p-3 font-sans text-sm text-text-titulo">
                     {datos.datosTransferencia}
                   </pre>
-                  <p className="cifras mt-3 text-sm text-text-strong">
-                    Monto por mes: <strong>{formatearPesos(suscripcion.precioMensual)}</strong>
+                  {suscripcion.proximoPago !== null && (
+                    <p className="cifras mt-3 text-sm text-text-strong">
+                      Próximo pago: <strong>{formatearPesos(suscripcion.proximoPago.monto)}</strong>
+                      , cubre hasta el{' '}
+                      {formatearFecha(suscripcion.proximoPago.cubreHasta as FechaISO)}
+                    </p>
+                  )}
+                  <p className="cifras mt-1 text-sm text-text-strong">
+                    Precio mensual: <strong>{formatearPesos(suscripcion.precioMensual)}</strong>
                   </p>
                   <p className="mt-1 text-sm text-text-muted">
                     Después de transferir, usa “Ya transferí” para avisarnos.
@@ -167,6 +174,7 @@ export default function PaginaMiSuscripcion() {
         <DialogoAviso
           abierto={avisando}
           precioMensual={suscripcion.precioMensual}
+          proximoPago={suscripcion.proximoPago}
           alCerrar={() => {
             setAvisando(false);
           }}

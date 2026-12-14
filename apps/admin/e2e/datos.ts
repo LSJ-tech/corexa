@@ -1,4 +1,4 @@
-import { calcularDigitoVerificador, formatearRut } from '@corexa/shared';
+import { calcularDigitoVerificador, diaDe, formatearRut, hoyEnChile } from '@corexa/shared';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Contraseña del seed en los E2E (base de tests, datos ficticios). */
@@ -11,6 +11,14 @@ export const STAFF_COSMOS = 'staff.cosmos@example.com';
 export function rutUnico(): string {
   const cuerpo = String(45_000_000 + (Date.now() % 4_000_000));
   return formatearRut(`${cuerpo}-${calcularDigitoVerificador(cuerpo)}`);
+}
+
+/**
+ * El día de hoy como día de cobro: con él, el primer pago de un gimnasio que parte hoy son meses
+ * completos y no un tramo proporcional, así que el monto no depende de la fecha en que corre el test.
+ */
+export function diaDeCobroHoy(): string {
+  return String(diaDe(hoyEnChile()));
 }
 
 export async function entrar(

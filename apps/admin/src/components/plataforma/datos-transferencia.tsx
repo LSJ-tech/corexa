@@ -4,7 +4,7 @@ import { esquemaAjustesPlataforma, esquemaEditarAjustes } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
-import { AreaTexto } from '@/components/ui/campo';
+import { AreaTexto, Entrada } from '@/components/ui/campo';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
@@ -109,6 +109,89 @@ function TarjetaAjuste({ descripcion }: Readonly<{ descripcion: DescripcionAjust
   );
 }
 
+function FormularioDiaCobro({
+  inicial,
+  alGuardar,
+}: Readonly<{ inicial: number; alGuardar: () => void }>) {
+  const [dia, setDia] = useState(String(inicial));
+  const [errores, setErrores] = useState<ErroresCampos>({});
+  const [general, setGeneral] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const resultado = validar(esquemaEditarAjustes, { diaCobro: Number(dia) });
+    if (!resultado.ok) {
+      setErrores(resultado.errores);
+      return;
+    }
+    setErrores({});
+    setGeneral(null);
+    setGuardando(true);
+    try {
+      await pedir('/v1/plataforma/ajustes', {
+        metodo: 'PUT',
+        cuerpo: resultado.datos,
+        esquema: esquemaAjustesPlataforma,
+      });
+      alGuardar();
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
+      setErrores(campos);
+      setGeneral(mensaje);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void enviar(e)} className="mt-3 flex flex-col gap-3" noValidate>
+      <AlertaFormulario mensaje={general} />
+      <Entrada
+        etiqueta="Día de cobro de los gimnasios"
+        inputMode="numeric"
+        value={dia}
+        maxLength={2}
+        ayuda="Todos los meses los gimnasios nuevos pagan este día (del 1 al 28). Cada gimnasio puede tener otro en su suscripción."
+        {...(errores.diaCobro === undefined ? {} : { error: errores.diaCobro })}
+        onChange={(e) => {
+          setDia(e.target.value);
+        }}
+      />
+      <div>
+        <Boton type="submit" cargando={guardando} disabled={dia.trim() === String(inicial)}>
+          Guardar día de cobro
+        </Boton>
+      </div>
+    </form>
+  );
+}
+
+function TarjetaDiaCobro() {
+  const { avisar } = useAvisos();
+  const { datos, error, cargando, recargar } = useConsulta(
+    () => pedir('/v1/plataforma/ajustes', { esquema: esquemaAjustesPlataforma }),
+    'plataforma-ajustes-dia',
+  );
+  return (
+    <Tarjeta className="mt-5">
+      <TituloPanel titulo="Día de cobro" />
+      {cargando && <Esqueleto filas={1} />}
+      {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
+      {datos !== null && !cargando && (
+        <FormularioDiaCobro
+          key={datos.diaCobro}
+          inicial={datos.diaCobro}
+          alGuardar={() => {
+            avisar('El día de cobro se guardó.');
+            recargar();
+          }}
+        />
+      )}
+    </Tarjeta>
+  );
+}
+
 const TRANSFERENCIA: DescripcionAjuste = {
   campo: 'datosTransferencia',
   titulo: 'Datos para transferir',
@@ -127,9 +210,14 @@ const PROVEEDOR: DescripcionAjuste = {
   confirmacion: 'Los datos del proveedor se guardaron.',
 };
 
-/** Los datos bancarios que se muestran a los gimnasios para que te transfieran. */
+/** Los datos bancarios para que te transfieran y el día del mes en que se cobra a los gimnasios. */
 export function DatosTransferencia() {
-  return <TarjetaAjuste descripcion={TRANSFERENCIA} />;
+  return (
+    <>
+      <TarjetaAjuste descripcion={TRANSFERENCIA} />
+      <TarjetaDiaCobro />
+    </>
+  );
 }
 
 /** Quién presta el servicio: sale en los términos de uso que acepta cada gimnasio. */

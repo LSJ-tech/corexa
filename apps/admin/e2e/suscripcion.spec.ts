@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_COSMOS, entrar, irAlMenu } from './datos';
+import { ADMIN_COSMOS, diaDeCobroHoy, entrar, irAlMenu } from './datos';
 
 /** Con DIR_CAPTURAS definida, guarda una captura para revisar el diseño. */
 async function capturar(page: Page, nombre: string): Promise<void> {
@@ -37,6 +37,8 @@ test('el administrador avisa que transfirió y el superadmin lo confirma', async
   await asignar
     .getByLabel('Plan', { exact: true })
     .selectOption({ label: `${plan} · $25.000 al mes` });
+  // Parte hoy y cobra el día de hoy: el primer pago son meses completos, no un tramo proporcional.
+  await asignar.getByLabel('Día de cobro').fill(diaDeCobroHoy());
   await asignar.getByRole('button', { name: 'Guardar' }).click();
   await expect(superadmin.getByText('La suscripción se guardó.')).toBeVisible();
 
