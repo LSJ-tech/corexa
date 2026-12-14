@@ -5,4 +5,7 @@ export const CONFIG_MINIMA = {
   CORS_ORIGINS: 'https://panel.example.com',
 } as const;
 
+/** Clave de cifrado de prueba: 32 bytes en base64. No protege nada real. */
+export const CLAVE_CIFRADO_PRUEBA = Buffer.alloc(32, 7).toString('base64');
+
 export const ORIGEN_PANEL = CONFIG_MINIMA.CORS_ORIGINS;
