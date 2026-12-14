@@ -23,7 +23,7 @@ export function FilaGimnasio({
   hoy,
   alEntrar,
 }: Readonly<{ fila: FilaPlataforma; hoy: FechaISO; alEntrar: () => void }>) {
-  const { gimnasio, suscripcion, uso, alertas } = fila;
+  const { gimnasio, suscripcion, uso, alertas, solicitudPlan } = fila;
   return (
     <li className="flex flex-col gap-3 px-4 py-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -36,6 +36,11 @@ export function FilaGimnasio({
               {gimnasio.nombre}
             </Link>
             <EtiquetaSuscripcion estado={suscripcion?.estado ?? null} />
+            {solicitudPlan !== null && (
+              <span className="inline-flex items-center rounded-md bg-brand-tinte px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-text-titulo">
+                Pidió Pro
+              </span>
+            )}
             {!gimnasio.activo && (
               <span className="text-xs font-semibold text-text-muted">Acceso cerrado</span>
             )}

@@ -46,7 +46,8 @@ test('el administrador avisa que transfirió y el superadmin lo confirma', async
   await entrar(admin, ADMIN_COSMOS);
   await irAlMenu(admin, 'Mi suscripción');
   await expect(admin.getByRole('heading', { name: 'Mi suscripción' })).toBeVisible();
-  await expect(admin.getByText(plan)).toBeVisible();
+  // Con un plan Pro activo, "Mi suscripción" compara su plan con el Pro: el nombre sale dos veces.
+  await expect(admin.getByText(plan).first()).toBeVisible();
   await expect(admin.getByText(cuenta)).toBeVisible();
   await expect(admin.getByText('Sin período pagado')).toBeVisible();
   await capturar(admin, 'suscripcion-gimnasio');

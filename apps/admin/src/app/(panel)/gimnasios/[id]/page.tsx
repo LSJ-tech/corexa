@@ -19,6 +19,7 @@ import { EntrarComoSoporte } from '@/components/gimnasios/entrar-soporte';
 import { AVISO_CORREO } from '@/components/gimnasios/formulario-gimnasio';
 import { UsuariosDelGimnasio } from '@/components/gimnasios/usuarios-gimnasio';
 import { PasswordTemporal } from '@/components/password-temporal';
+import { DialogoConfirmarPro } from '@/components/plataforma/dialogo-confirmar-pro';
 import { DialogoMotivo } from '@/components/plataforma/dialogo-motivo';
 import { DialogoPago } from '@/components/plataforma/dialogo-pago';
 import { DialogoSuscripcion } from '@/components/plataforma/dialogo-suscripcion';
@@ -50,8 +51,16 @@ type Abierto =
   | 'anular'
   | 'confirmar-aviso'
   | 'rechazar-aviso'
+  | 'confirmar-pro'
+  | 'rechazar-pro'
   | 'acceso'
   | 'eliminar';
+
+const TIPO_COBRO_PRO = {
+  diferencia: 'Diferencia por lo que le queda pagado',
+  mensualidad: 'Mensualidad del plan Pro',
+  sin_cobro: 'Sin pago',
+} as const;
 
 const COLOR_ALERTA: Record<string, string> = {
   alta: 'bg-estado-moroso-fondo text-estado-moroso',
@@ -102,7 +111,7 @@ export default function PaginaDetalleGimnasio() {
   }
 
   const { administrador, pagos, referidos } = detalle.datos;
-  const { gimnasio, suscripcion, uso, pasos, aviso } = detalle.datos.fila;
+  const { gimnasio, suscripcion, uso, pasos, aviso, solicitudPlan } = detalle.datos.fila;
   // El aviso de transferencia ya tiene su propia tarjeta con los botones: no se repite aquí.
   const alertas = detalle.datos.fila.alertas.filter((alerta) => alerta.clave !== 'aviso_pago');
   const hoy: FechaISO = hoyEnChile();
@@ -222,8 +231,8 @@ export default function PaginaDetalleGimnasio() {
         </ul>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
-        <div className="flex flex-col gap-4 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
           {aviso !== null && (
             <Tarjeta className="border-brand-primary bg-brand-tinte">
               <TituloPanel titulo="Avisó que transfirió" />
@@ -249,6 +258,46 @@ export default function PaginaDetalleGimnasio() {
                   variante="secundario"
                   onClick={() => {
                     setAbierto('rechazar-aviso');
+                  }}
+                >
+                  Rechazar
+                </Boton>
+              </div>
+            </Tarjeta>
+          )}
+          {solicitudPlan !== null && (
+            <Tarjeta className="border-brand-primary bg-brand-tinte">
+              <TituloPanel titulo="Pidió el plan Pro" />
+              <p className="cifras mt-2 text-lg font-bold text-text-titulo">
+                {formatearPesos(solicitudPlan.monto)} · {TIPO_COBRO_PRO[solicitudPlan.tipo]}
+              </p>
+              <p className="text-sm text-text-strong">
+                {solicitudPlan.planNombre} · {formatearPesos(solicitudPlan.precioMensual)} al mes
+              </p>
+              <p className="text-sm text-text-strong">
+                {solicitudPlan.fechaPago === null
+                  ? 'No lleva transferencia'
+                  : `Transferencia del ${formatearFecha(solicitudPlan.fechaPago as FechaISO)}`}
+                {solicitudPlan.referencia === null
+                  ? ''
+                  : ` · operación ${solicitudPlan.referencia}`}
+              </p>
+              <p className="mt-1 text-sm text-text-muted">
+                Pidió el {formatearFecha(hoyEnChile(new Date(solicitudPlan.creadoEn)))}. Revisa tu
+                banco: el cambio de plan se hace cuando lo confirmas.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Boton
+                  onClick={() => {
+                    setAbierto('confirmar-pro');
+                  }}
+                >
+                  Confirmar
+                </Boton>
+                <Boton
+                  variante="secundario"
+                  onClick={() => {
+                    setAbierto('rechazar-pro');
                   }}
                 >
                   Rechazar
@@ -311,7 +360,7 @@ export default function PaginaDetalleGimnasio() {
           </Tarjeta>
         </div>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <Tarjeta>
             <TituloPanel titulo="Puesta en marcha" />
             <div className="mt-3">
@@ -407,6 +456,36 @@ export default function PaginaDetalleGimnasio() {
             cuerpo: { motivo },
           });
           avisar('El aviso quedó rechazado.');
+          cerrar();
+          detalle.recargar();
+        }}
+      />
+      {solicitudPlan !== null && (
+        <DialogoConfirmarPro
+          abierto={abierto === 'confirmar-pro'}
+          gimnasio={gimnasio}
+          solicitud={solicitudPlan}
+          alCerrar={cerrar}
+          alConfirmar={() => {
+            avisar(`${gimnasio.nombre} pasó al plan ${solicitudPlan.planNombre}.`);
+            cerrar();
+            detalle.recargar();
+          }}
+        />
+      )}
+      <DialogoMotivo
+        abierto={abierto === 'rechazar-pro'}
+        titulo="¿Rechazar este pedido?"
+        descripcion="El gimnasio sigue con su plan y no se registra ningún pago. Verá tu motivo y podrá pedir el Pro de nuevo."
+        textoBoton="Rechazar"
+        alCerrar={cerrar}
+        alConfirmar={async (motivo) => {
+          if (solicitudPlan === null) return;
+          await pedir(
+            `/v1/plataforma/gimnasios/${id}/solicitudes-plan/${solicitudPlan.id}/rechazar`,
+            { metodo: 'POST', cuerpo: { motivo } },
+          );
+          avisar('El pedido quedó rechazado.');
           cerrar();
           detalle.recargar();
         }}
