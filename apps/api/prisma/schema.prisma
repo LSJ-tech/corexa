@@ -117,6 +117,7 @@ model Gimnasio {
   referidos            Suscripcion[]          @relation("ReferidoPor")
   pagosSuscripcion     PagoSuscripcion[]
   avisosPago           AvisoPagoSuscripcion[]
+  solicitudesPlan      SolicitudPlan[]
   aceptacionesTerminos AceptacionTerminos[]
 
   cuentaCobro   CuentaCobro?
@@ -163,6 +164,8 @@ model Usuario {
   pagosSuscripcionAnulados    PagoSuscripcion[]       @relation("PagoSuscripcionAnuladoPor")
   avisosPagoReportados        AvisoPagoSuscripcion[]  @relation("AvisoReportadoPor")
   avisosPagoResueltos         AvisoPagoSuscripcion[]  @relation("AvisoResueltoPor")
+  solicitudesPlanPedidas      SolicitudPlan[]         @relation("SolicitudPlanPedidaPor")
+  solicitudesPlanResueltas    SolicitudPlan[]         @relation("SolicitudPlanResueltaPor")
   solicitudesPedidas          SolicitudAprobacion[]   @relation("SolicitudPedidaPor")
   solicitudesResueltas        SolicitudAprobacion[]   @relation("SolicitudResueltaPor")
   suscripcionesPush           SuscripcionPush[]
@@ -620,7 +623,10 @@ model PlanComercial {
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
-  suscripciones Suscripcion[]
+  suscripciones        Suscripcion[]
+  solicitudesPedidas   SolicitudPlan[]   @relation("SolicitudPlanPedido")
+  solicitudesDeAntes   SolicitudPlan[]   @relation("SolicitudPlanAnterior")
+  pagosConPlanAnterior PagoSuscripcion[] @relation("PagoPlanAnterior")
 
   @@map("planes_comerciales")
 }
@@ -638,7 +644,7 @@ model Suscripcion {
   diaCobro          Int?      @map("dia_cobro") @db.SmallInt
   /// Desde cuándo usa COREXA; nulo en los gimnasios que ya existían.
   inicio            DateTime? @db.Date
-  suspendidaEn     DateTime? @map("suspendida_en") @db.Timestamptz(6)
+  suspendidaEn      DateTime? @map("suspendida_en") @db.Timestamptz(6)
   motivoSuspension  String?   @map("motivo_suspension") @db.VarChar(300)
   canceladaEn       DateTime? @map("cancelada_en") @db.Timestamptz(6)
   motivoCancelacion String?   @map("motivo_cancelacion") @db.VarChar(300)
@@ -676,12 +682,20 @@ model PagoSuscripcion {
   anuladoEn           DateTime? @map("anulado_en") @db.Timestamptz(6)
   creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
   claveEnvio          String?   @map("clave_envio") @db.Uuid
+  /// `mensualidad` (extiende la vigencia) o `cambio_plan` (la diferencia al pasar a Pro: 0 meses,
+  /// no mueve la vigencia). La base lo exige junto con los meses (CHECK).
+  tipo                String    @default("mensualidad") @db.VarChar(12)
+  /// Plan y precio de la suscripción antes de este pago, para devolverlos al anularlo.
+  planAnteriorId      String?   @map("plan_anterior_id") @db.Uuid
+  precioAnterior      Int?      @map("precio_anterior")
 
-  gimnasio      Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  registradoPor Usuario  @relation("PagoSuscripcionRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  anuladoPor    Usuario? @relation("PagoSuscripcionAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  gimnasio      Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  planAnterior  PlanComercial? @relation("PagoPlanAnterior", fields: [planAnteriorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  registradoPor Usuario        @relation("PagoSuscripcionRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  anuladoPor    Usuario?       @relation("PagoSuscripcionAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
-  avisos AvisoPagoSuscripcion[]
+  avisos      AvisoPagoSuscripcion[]
+  solicitudes SolicitudPlan[]
 
   @@unique([gimnasioId, claveEnvio])
   @@index([gimnasioId, id])
@@ -724,6 +738,43 @@ model AvisoPagoSuscripcion {
 
   @@index([gimnasioId, id])
   @@map("avisos_pago_suscripcion")
+}
+
+/// La solicitud de un gimnasio para pasar al plan Pro (diseño 2026-12-14). Guarda el cobro fijado
+/// al pedir; queda pendiente hasta que el superadmin la confirma o la rechaza. Con monto 0 no hay
+/// pago (`pagoId` nulo aun confirmada). Un gimnasio tiene a lo más una pendiente (índice único
+/// parcial en la migración).
+model SolicitudPlan {
+  id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId          String    @map("gimnasio_id") @db.Uuid
+  planPedidoId        String    @map("plan_pedido_id") @db.Uuid
+  estado              String    @default("pendiente") @db.VarChar(10)
+  /// `diferencia`, `mensualidad` o `sin_cobro` (ver `TipoCobroPro` en packages/shared).
+  tipo                String    @db.VarChar(12)
+  monto               Int
+  meses               Int       @db.SmallInt
+  dias                Int       @db.SmallInt
+  fechaPago           DateTime? @map("fecha_pago") @db.Date
+  referencia          String?   @db.VarChar(120)
+  planAnteriorId      String    @map("plan_anterior_id") @db.Uuid
+  precioAnterior      Int       @map("precio_anterior")
+  vigenteHastaAlPedir DateTime? @map("vigente_hasta_al_pedir") @db.Date
+  pedidoPorId         String    @map("pedido_por") @db.Uuid
+  creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  resueltoPorId       String?   @map("resuelto_por") @db.Uuid
+  resueltoEn          DateTime? @map("resuelto_en") @db.Timestamptz(6)
+  motivoRechazo       String?   @map("motivo_rechazo") @db.VarChar(300)
+  pagoId              String?   @map("pago_id") @db.Uuid
+
+  gimnasio     Gimnasio         @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  planPedido   PlanComercial    @relation("SolicitudPlanPedido", fields: [planPedidoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  planAnterior PlanComercial    @relation("SolicitudPlanAnterior", fields: [planAnteriorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  pedidoPor    Usuario          @relation("SolicitudPlanPedidaPor", fields: [pedidoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resueltoPor  Usuario?         @relation("SolicitudPlanResueltaPor", fields: [resueltoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  pago         PagoSuscripcion? @relation(fields: [pagoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, id])
+  @@map("solicitudes_plan")
 }
 
 /// Aceptación de los términos de uso y del acuerdo de tratamiento de datos: una por gimnasio y
