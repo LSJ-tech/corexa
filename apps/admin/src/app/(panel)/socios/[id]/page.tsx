@@ -37,6 +37,7 @@ import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
 import { CompletarRut } from '@/components/socios/completar-rut';
 import { Congelamiento } from '@/components/socios/congelamiento';
 import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
+import { EnlaceDePago } from '@/components/socios/enlace-pago';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -454,6 +455,7 @@ function FichaSocio() {
                     />
                   )}
                   <TarjetaDatos socio={socio} />
+                  {puedeRegistrar && <EnlaceDePago socioId={id} />}
                   <CodigoDeAcceso socioId={id} />
                   <EliminarDatosSocio
                     socio={socio}

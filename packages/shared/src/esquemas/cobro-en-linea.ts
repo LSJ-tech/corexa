@@ -26,3 +26,13 @@ export type VueltaConexion = z.infer<typeof esquemaVueltaConexion>;
 
 export const esquemaEncenderCobro = z.strictObject({ encendido: z.boolean() });
 export type EncenderCobro = z.infer<typeof esquemaEncenderCobro>;
+
+/** El enlace de pago de un socio, para que el personal lo copie y se lo mande. */
+export const esquemaEnlacePago = z.object({
+  codigo: z.string().length(22),
+  /** El enlace completo, listo para copiar. */
+  url: z.url(),
+  /** El gimnasio tiene el cobro en línea conectado y encendido (si no, el enlace no cobra). */
+  encendido: z.boolean(),
+});
+export type EnlacePago = z.infer<typeof esquemaEnlacePago>;
