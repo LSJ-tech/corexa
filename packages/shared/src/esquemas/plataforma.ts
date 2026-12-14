@@ -79,6 +79,21 @@ export const esquemaDatosSuscripcion = z.strictObject({
   precioMensual: esquemaPesos.nullable(),
   motivoPrecio: textoOpcional(200, 'El motivo'),
   pruebaHasta: esquemaFecha.nullable(),
+  /**
+   * Desde cuándo usa COREXA. Sin el campo: al asignar el plan es hoy, y al editar no cambia.
+   * Nulo es válido para los gimnasios que ya existían.
+   */
+  inicio: esquemaFecha.nullable().optional(),
+  /**
+   * Día del mes en que vence cada mensualidad (1 a 31: del 29 al 31 se ajusta al fin de mes).
+   * Sin el campo: al asignar el plan es el de la plataforma, y al editar no cambia.
+   */
+  diaCobro: z
+    .number({ error: 'Ingresa el día de cobro.' })
+    .int({ error: 'El día de cobro debe ser un número entero.' })
+    .min(1, { error: 'El día de cobro va del 1 al 31.' })
+    .max(31, { error: 'El día de cobro va del 1 al 31.' })
+    .optional(),
   referidoPorId: id.nullable(),
   notas: textoOpcional(500, 'Las notas'),
 });
@@ -98,6 +113,8 @@ export const esquemaSuscripcion = z.object({
   motivoPrecio: z.string().nullable(),
   pruebaHasta: z.string().nullable(),
   vigenteHasta: z.string().nullable(),
+  /** Desde cuándo usa COREXA (nulo en los gimnasios que ya existían). */
+  inicio: z.string().nullable(),
   diaCobro: z.number().nullable(),
   estado: z.enum(ESTADOS_SUSCRIPCION),
   diasDeAtraso: z.number(),
@@ -248,6 +265,8 @@ export const esquemaAjustesPlataforma = z.object({
   datosTransferencia: z.string().nullable(),
   /** Quién presta el servicio (nombre, RUT, domicilio y correo): sale en los términos de uso. */
   datosProveedor: z.string().nullable(),
+  /** Día del mes en que vence la mensualidad de los gimnasios nuevos. */
+  diaCobro: z.number(),
 });
 
 /** Se edita uno o los dos; lo que no viene no cambia. */
@@ -255,10 +274,20 @@ export const esquemaEditarAjustes = z
   .strictObject({
     datosTransferencia: texto(1, 1000, 'Los datos para transferir').optional(),
     datosProveedor: texto(1, 1000, 'Los datos del proveedor').optional(),
+    diaCobro: z
+      .number({ error: 'Ingresa el día de cobro.' })
+      .int({ error: 'El día de cobro debe ser un número entero.' })
+      .min(1, { error: 'El día de cobro va del 1 al 28.' })
+      .max(28, { error: 'El día de cobro va del 1 al 28.' })
+      .optional(),
   })
-  .refine((v) => v.datosTransferencia !== undefined || v.datosProveedor !== undefined, {
-    error: 'No hay nada que guardar.',
-  });
+  .refine(
+    (v) =>
+      v.datosTransferencia !== undefined ||
+      v.datosProveedor !== undefined ||
+      v.diaCobro !== undefined,
+    { error: 'No hay nada que guardar.' },
+  );
 
 // --- Aviso "ya transferí" (lo envía el administrador del gimnasio) ---
 
@@ -308,6 +337,8 @@ export const esquemaMiSuscripcion = z.object({
       vigenteHasta: z.string().nullable(),
       estado: z.enum(ESTADOS_SUSCRIPCION),
       diasDeAtraso: z.number(),
+      /** Lo que cuesta el próximo pago de 1 mes y hasta cuándo cubre. Nulo si está cancelada o suspendida. */
+      proximoPago: z.object({ monto: z.number(), cubreHasta: z.string() }).nullable(),
     })
     .nullable(),
   pagos: z.array(

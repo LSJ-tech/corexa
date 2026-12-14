@@ -3,12 +3,14 @@ import type { FechaISO } from './fechas.js';
 import {
   alertasDeGimnasio,
   calcularEstadoSuscripcion,
+  cobroDeSuscripcion,
   corresponderiaSuspender,
   describirVigencia,
+  DIA_COBRO_POR_DEFECTO,
+  DIAS_MINIMOS_PRIMER_TRAMO,
   diasDeAtraso,
   diasSinActividad,
   estaPagando,
-  extenderSuscripcion,
   puestaEnMarcha,
   type DatosAlertas,
   type UsoGimnasio,
@@ -85,127 +87,203 @@ describe('atraso y sugerencia de suspender', () => {
   });
 });
 
-describe('extenderSuscripcion', () => {
-  it('el primer pago, sin prueba, cuenta desde la fecha del pago', () => {
-    expect(
-      extenderSuscripcion({
-        vigenteHasta: null,
-        pruebaHasta: null,
-        diaCobro: null,
-        fechaPago: f('2026-12-10'),
-        meses: 1,
-      }),
-    ).toEqual({ vencimientoAnterior: null, vigenteHasta: f('2027-01-10'), diaCobro: 10 });
-  });
+describe('cobroDeSuscripcion', () => {
+  const PRECIO = 39_990;
+  const datos = {
+    vigenteHasta: null,
+    pruebaHasta: null,
+    inicio: null,
+    diaCobro: 25,
+    fechaPago: f('2026-12-15'),
+    meses: 1,
+    precio: PRECIO,
+  };
 
-  it('el primer pago durante la prueba suma desde donde termina la prueba', () => {
-    expect(
-      extenderSuscripcion({
-        vigenteHasta: null,
-        pruebaHasta: f('2026-12-15'),
-        diaCobro: null,
-        fechaPago: f('2026-12-10'),
-        meses: 1,
-      }),
-    ).toEqual({ vencimientoAnterior: null, vigenteHasta: f('2027-01-15'), diaCobro: 15 });
-  });
-
-  it('el primer pago después de terminada la prueba cuenta desde el pago', () => {
-    expect(
-      extenderSuscripcion({
-        vigenteHasta: null,
-        pruebaHasta: f('2026-12-01'),
-        diaCobro: null,
-        fechaPago: f('2026-12-10'),
-        meses: 1,
-      }).vigenteHasta,
-    ).toBe('2027-01-10');
-  });
-
-  it('pagando a tiempo suma al vencimiento y no corre el día', () => {
-    expect(
-      extenderSuscripcion({
-        vigenteHasta: f('2026-12-15'),
-        pruebaHasta: null,
-        diaCobro: 15,
-        fechaPago: f('2026-12-12'),
-        meses: 1,
-      }),
-    ).toEqual({
-      vencimientoAnterior: f('2026-12-15'),
-      vigenteHasta: f('2027-01-15'),
-      diaCobro: 15,
+  it('empieza el 15-12 y paga 1 mes: 10 días hasta el 25-12', () => {
+    expect(cobroDeSuscripcion({ ...datos, inicio: f('2026-12-15') })).toEqual({
+      desde: f('2026-12-15'),
+      vigenteHasta: f('2026-12-25'),
+      monto: 13_330,
+      dias: 10,
+      vencimientoAnterior: null,
     });
   });
 
-  it('pagar el mismo día del vencimiento todavía es a tiempo', () => {
+  it('empieza el 22-12 y paga 1 mes: 3 días más un mes completo', () => {
     expect(
-      extenderSuscripcion({
-        vigenteHasta: f('2026-12-10'),
-        pruebaHasta: null,
-        diaCobro: 10,
-        fechaPago: f('2026-12-10'),
-        meses: 1,
-      }).vigenteHasta,
-    ).toBe('2027-01-10');
+      cobroDeSuscripcion({ ...datos, inicio: f('2026-12-22'), fechaPago: f('2026-12-22') }),
+    ).toEqual({
+      desde: f('2026-12-22'),
+      vigenteHasta: f('2027-01-25'),
+      monto: 43_989,
+      dias: 3,
+      vencimientoAnterior: null,
+    });
   });
 
-  it('pagando atrasado cuenta desde el pago, sin acumular meses, y cambia el día de cobro', () => {
+  it('vigente hasta el 25-12 y paga a tiempo 1 mes: mes completo', () => {
     expect(
-      extenderSuscripcion({
-        vigenteHasta: f('2026-10-15'),
-        pruebaHasta: null,
-        diaCobro: 15,
+      cobroDeSuscripcion({
+        ...datos,
+        vigenteHasta: f('2026-12-25'),
         fechaPago: f('2026-12-20'),
-        meses: 1,
       }),
     ).toEqual({
-      vencimientoAnterior: f('2026-10-15'),
-      vigenteHasta: f('2027-01-20'),
-      diaCobro: 20,
+      desde: f('2026-12-25'),
+      vigenteHasta: f('2027-01-25'),
+      monto: 39_990,
+      dias: 0,
+      vencimientoAnterior: f('2026-12-25'),
     });
   });
 
-  it('un día 31 no se va corriendo al pasar por meses cortos', () => {
-    const febrero = extenderSuscripcion({
-      vigenteHasta: f('2027-01-31'),
-      pruebaHasta: null,
-      diaCobro: 31,
-      fechaPago: f('2027-01-25'),
-      meses: 1,
-    });
-    expect(febrero.vigenteHasta).toBe('2027-02-28');
-    const marzo = extenderSuscripcion({
-      vigenteHasta: febrero.vigenteHasta,
-      pruebaHasta: null,
-      diaCobro: febrero.diaCobro,
-      fechaPago: f('2027-02-27'),
-      meses: 1,
-    });
-    expect(marzo.vigenteHasta).toBe('2027-03-31');
-  });
-
-  it('un pago de varios meses los suma todos', () => {
+  it('vigente hasta el 25-12 y paga el 03-01: tramo de 22 días, sin cobrar lo atrasado', () => {
     expect(
-      extenderSuscripcion({
-        vigenteHasta: f('2026-12-15'),
-        pruebaHasta: null,
-        diaCobro: 15,
+      cobroDeSuscripcion({
+        ...datos,
+        vigenteHasta: f('2026-12-25'),
+        fechaPago: f('2027-01-03'),
+      }),
+    ).toEqual({
+      desde: f('2027-01-03'),
+      vigenteHasta: f('2027-01-25'),
+      monto: 29_326,
+      dias: 22,
+      vencimientoAnterior: f('2026-12-25'),
+    });
+  });
+
+  it('empieza el 25-12 y paga 2 meses: meses completos', () => {
+    expect(
+      cobroDeSuscripcion({
+        ...datos,
+        inicio: f('2026-12-25'),
+        fechaPago: f('2026-12-25'),
+        meses: 2,
+      }),
+    ).toEqual({
+      desde: f('2026-12-25'),
+      vigenteHasta: f('2027-02-25'),
+      monto: 79_980,
+      dias: 0,
+      vencimientoAnterior: null,
+    });
+  });
+
+  it('con prueba hasta el 20-12, paga a tiempo: 5 días más un mes', () => {
+    expect(
+      cobroDeSuscripcion({ ...datos, pruebaHasta: f('2026-12-20'), fechaPago: f('2026-12-15') }),
+    ).toEqual({
+      desde: f('2026-12-20'),
+      vigenteHasta: f('2027-01-25'),
+      monto: 46_655,
+      dias: 5,
+      vencimientoAnterior: null,
+    });
+  });
+
+  it('un pago de 3 meses desde el 15-12: el tramo cuenta como el primer mes', () => {
+    const cobro = cobroDeSuscripcion({ ...datos, inicio: f('2026-12-15'), meses: 3 });
+    expect(cobro.monto).toBe(13_330 + 2 * 39_990);
+    expect(cobro.vigenteHasta).toBe('2027-02-25');
+    expect(cobro.dias).toBe(10);
+  });
+
+  it('un tramo de menos de 7 días suma además los meses completos pedidos', () => {
+    const cobro = cobroDeSuscripcion({
+      ...datos,
+      inicio: f('2026-12-22'),
+      fechaPago: f('2026-12-22'),
+      meses: 2,
+    });
+    expect(cobro.monto).toBe(3_999 + 2 * 39_990);
+    expect(cobro.vigenteHasta).toBe('2027-02-25');
+  });
+
+  it('un tramo de exactamente 7 días no suma el mes extra', () => {
+    const cobro = cobroDeSuscripcion({
+      ...datos,
+      inicio: f('2026-12-18'),
+      fechaPago: f('2026-12-18'),
+    });
+    expect(cobro.dias).toBe(DIAS_MINIMOS_PRIMER_TRAMO);
+    expect(cobro.vigenteHasta).toBe('2026-12-25');
+    expect(cobro.monto).toBe(Math.round((PRECIO * 7) / 30));
+  });
+
+  it('sin inicio, el primer pago cuenta desde la fecha del pago', () => {
+    const cobro = cobroDeSuscripcion({ ...datos, fechaPago: f('2026-12-15') });
+    expect(cobro.desde).toBe('2026-12-15');
+    expect(cobro.vigenteHasta).toBe('2026-12-25');
+  });
+
+  it('el inicio no pesa cuando ya hay vigencia', () => {
+    const cobro = cobroDeSuscripcion({
+      ...datos,
+      vigenteHasta: f('2026-12-25'),
+      inicio: f('2026-06-01'),
+      fechaPago: f('2026-12-20'),
+    });
+    expect(cobro.desde).toBe('2026-12-25');
+  });
+
+  it('un gimnasio existente con día 10 que paga a tiempo sigue pagando meses completos', () => {
+    expect(
+      cobroDeSuscripcion({
+        ...datos,
+        diaCobro: 10,
+        vigenteHasta: f('2026-12-10'),
         fechaPago: f('2026-12-10'),
-        meses: 12,
-      }).vigenteHasta,
-    ).toBe('2027-12-15');
+      }),
+    ).toMatchObject({ monto: 39_990, vigenteHasta: '2027-01-10', dias: 0 });
+  });
+
+  it('el mismo gimnasio pagando atrasado el 14-12 paga el tramo hasta el 10-01 y no mueve su día', () => {
+    expect(
+      cobroDeSuscripcion({
+        ...datos,
+        diaCobro: 10,
+        vigenteHasta: f('2026-12-10'),
+        fechaPago: f('2026-12-14'),
+      }),
+    ).toMatchObject({
+      desde: f('2026-12-14'),
+      vigenteHasta: f('2027-01-10'),
+      monto: 35_991,
+      dias: 27,
+    });
+  });
+
+  it('un día de cobro 31 se ajusta al fin de los meses cortos y vuelve al 31', () => {
+    const febrero = cobroDeSuscripcion({
+      ...datos,
+      diaCobro: 31,
+      vigenteHasta: f('2027-01-31'),
+      fechaPago: f('2027-01-25'),
+    });
+    expect(febrero).toMatchObject({ vigenteHasta: '2027-02-28', monto: 39_990, dias: 0 });
+    const marzo = cobroDeSuscripcion({
+      ...datos,
+      diaCobro: 31,
+      vigenteHasta: febrero.vigenteHasta,
+      fechaPago: f('2027-02-27'),
+    });
+    expect(marzo).toMatchObject({ vigenteHasta: '2027-03-31', monto: 39_990, dias: 0 });
   });
 
   it('rechaza meses que no sean enteros desde 1', () => {
-    const datos = {
-      vigenteHasta: null,
-      pruebaHasta: null,
-      diaCobro: null,
-      fechaPago: f('2026-12-10'),
-    };
-    expect(() => extenderSuscripcion({ ...datos, meses: 0 })).toThrow(RangeError);
-    expect(() => extenderSuscripcion({ ...datos, meses: 1.5 })).toThrow(RangeError);
+    expect(() => cobroDeSuscripcion({ ...datos, meses: 0 })).toThrow(RangeError);
+    expect(() => cobroDeSuscripcion({ ...datos, meses: 1.5 })).toThrow(RangeError);
+  });
+
+  it('rechaza un día de cobro fuera de 1 a 31', () => {
+    expect(() => cobroDeSuscripcion({ ...datos, diaCobro: 0 })).toThrow(RangeError);
+    expect(() => cobroDeSuscripcion({ ...datos, diaCobro: 32 })).toThrow(RangeError);
+  });
+
+  it('expone los valores por defecto', () => {
+    expect(DIA_COBRO_POR_DEFECTO).toBe(25);
+    expect(DIAS_MINIMOS_PRIMER_TRAMO).toBe(7);
   });
 });
 

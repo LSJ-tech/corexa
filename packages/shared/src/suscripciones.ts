@@ -6,7 +6,7 @@ import {
   type FechaISO,
 } from './fechas.js';
 import { formatearPesos } from './moneda.js';
-import { diaDe, sumarMesesConDia } from './periodos.js';
+import { sumarMesesConDia } from './periodos.js';
 
 /**
  * Suscripción de un gimnasio a COREXA (diseño 2026-12-02): la mensualidad que el gimnasio le
@@ -88,47 +88,84 @@ export function estaPagando(estado: EstadoSuscripcion): boolean {
   return estado === 'activa' || estado === 'por_vencer' || estado === 'vencida';
 }
 
-export interface DatosExtension {
+/** Día del mes en que vencen las mensualidades si la plataforma no define otro. */
+export const DIA_COBRO_POR_DEFECTO = 25;
+/** Un primer tramo de menos días que estos suma además un mes completo. */
+export const DIAS_MINIMOS_PRIMER_TRAMO = 7;
+/** Los meses se prorratean sobre un mes comercial de 30 días. */
+const DIAS_DEL_MES_COMERCIAL = 30;
+
+export interface DatosCobroSuscripcion {
+  /** Hasta cuándo estaba pagado (nulo si nunca había pagado). */
   vigenteHasta: FechaISO | null;
   pruebaHasta: FechaISO | null;
-  /** Día del mes en que vence cada período. Nulo antes del primer pago. */
-  diaCobro: number | null;
+  /** Desde cuándo usa COREXA; solo cuenta en el primer pago sin prueba. */
+  inicio: FechaISO | null;
+  /** Día del mes en que vence cada período (1 a 31; del 29 al 31 se ajusta al fin de mes). */
+  diaCobro: number;
   fechaPago: FechaISO;
   meses: number;
+  /** Precio mensual acordado, en pesos. */
+  precio: number;
 }
 
-export interface Extension {
+export interface CobroSuscripcion {
+  /** Desde dónde cuenta este pago. */
+  desde: FechaISO;
+  /** Hasta cuándo queda pagado: siempre un día de cobro. */
+  vigenteHasta: FechaISO;
+  monto: number;
+  /** Días del tramo proporcional del principio (0 si el pago son solo meses completos). */
+  dias: number;
   /** Hasta cuándo estaba pagado antes de este pago (nulo si nunca había pagado). */
   vencimientoAnterior: FechaISO | null;
-  vigenteHasta: FechaISO;
-  diaCobro: number;
+}
+
+/** Desde dónde cuenta un pago: donde terminaba lo pagado, la fecha del pago o el inicio. */
+function desdeDelPago(datos: DatosCobroSuscripcion): FechaISO {
+  const base = datos.vigenteHasta ?? datos.pruebaHasta;
+  if (base === null) return datos.inicio ?? datos.fechaPago;
+  // Al día: sigue donde terminaba. Atrasado: desde el pago, sin cobrar el tiempo sin pagar.
+  return diferenciaEnDias(base, datos.fechaPago) >= 0 ? base : datos.fechaPago;
 }
 
 /**
- * Cuánto se extiende la suscripción con un pago de `meses` meses.
- * - Pagando a tiempo (el período o la prueba siguen vigentes): se suma desde donde terminaba,
- *   en el mismo día del mes.
- * - Pagando atrasado, o sin período previo: se cuenta desde la fecha del pago, sin acumular
- *   los meses que no se pagaron.
+ * Cuánto cubre y cuánto cuesta un pago de `meses` meses (diseño 2026-12-14). La vigencia termina
+ * siempre en el día de cobro, y un pago no lo mueve.
+ * - Si el día de `desde` ya es el día de cobro: `meses` meses completos.
+ * - Si no, el primer mes es el tramo hasta el siguiente día de cobro, a `precio × días / 30`. Si
+ *   el tramo es menor que `DIAS_MINIMOS_PRIMER_TRAMO` días, suma además un mes completo.
  */
-export function extenderSuscripcion(datos: DatosExtension): Extension {
-  if (!Number.isInteger(datos.meses) || datos.meses < 1) {
+export function cobroDeSuscripcion(datos: DatosCobroSuscripcion): CobroSuscripcion {
+  const { diaCobro, meses, precio } = datos;
+  if (!Number.isInteger(meses) || meses < 1) {
     throw new RangeError('Los meses deben ser un número entero desde 1.');
   }
-  const base = datos.vigenteHasta ?? datos.pruebaHasta;
-  if (base !== null && diferenciaEnDias(base, datos.fechaPago) >= 0) {
-    const dia = datos.diaCobro ?? diaDe(base);
+  if (!Number.isInteger(diaCobro) || diaCobro < 1 || diaCobro > 31) {
+    throw new RangeError('El día de cobro debe ser un número entero de 1 a 31.');
+  }
+  const desde = desdeDelPago(datos);
+  const vencimientoAnterior = datos.vigenteHasta;
+  const esteMes = sumarMesesConDia(desde, 0, diaCobro);
+  if (esteMes === desde) {
     return {
-      vencimientoAnterior: datos.vigenteHasta,
-      vigenteHasta: sumarMesesConDia(base, datos.meses, dia),
-      diaCobro: dia,
+      desde,
+      vigenteHasta: sumarMesesConDia(desde, meses, diaCobro),
+      monto: meses * precio,
+      dias: 0,
+      vencimientoAnterior,
     };
   }
-  const dia = diaDe(datos.fechaPago);
+  // El siguiente día de cobro, estrictamente después de `desde`.
+  const siguiente = esteMes > desde ? esteMes : sumarMesesConDia(desde, 1, diaCobro);
+  const dias = diferenciaEnDias(siguiente, desde);
+  const mesesCompletos = dias < DIAS_MINIMOS_PRIMER_TRAMO ? meses : meses - 1;
   return {
-    vencimientoAnterior: datos.vigenteHasta,
-    vigenteHasta: sumarMesesConDia(datos.fechaPago, datos.meses, dia),
-    diaCobro: dia,
+    desde,
+    vigenteHasta: sumarMesesConDia(siguiente, mesesCompletos, diaCobro),
+    monto: Math.round((precio * dias) / DIAS_DEL_MES_COMERCIAL) + mesesCompletos * precio,
+    dias,
+    vencimientoAnterior,
   };
 }
 
