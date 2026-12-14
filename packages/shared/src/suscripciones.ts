@@ -6,7 +6,7 @@ import {
   type FechaISO,
 } from './fechas.js';
 import { formatearPesos } from './moneda.js';
-import { sumarMesesConDia } from './periodos.js';
+import { diaDe, sumarMesesConDia } from './periodos.js';
 
 /**
  * Suscripción de un gimnasio a COREXA (diseño 2026-12-02): la mensualidad que el gimnasio le
@@ -166,6 +166,56 @@ export function cobroDeSuscripcion(datos: DatosCobroSuscripcion): CobroSuscripci
     monto: Math.round((precio * dias) / DIAS_DEL_MES_COMERCIAL) + mesesCompletos * precio,
     dias,
     vencimientoAnterior,
+  };
+}
+
+export type TipoCobroPro = 'diferencia' | 'mensualidad' | 'sin_cobro';
+
+export interface DatosCobroParaPasarAPro {
+  estado: EstadoSuscripcion;
+  precioActual: number;
+  precioPro: number;
+  vigenteHasta: FechaISO | null;
+  hoy: FechaISO;
+  /** Una mensualidad del Pro pagada hoy, calculada con `cobroDeSuscripcion`. */
+  mensualidadPro: number;
+}
+
+export interface CobroParaPasarAPro {
+  tipo: TipoCobroPro;
+  monto: number;
+  /** Meses completos que quedan pagados (solo en la diferencia). */
+  meses: number;
+  /** Días que sobran después de los meses completos, hasta 30. */
+  dias: number;
+}
+
+/**
+ * Cuánto paga un gimnasio para pasar al Pro (diseño 2026-12-14). Con tiempo pagado, solo la
+ * diferencia entre los precios por lo que le queda: los meses completos desde hoy más los días
+ * sobrantes, prorrateados sobre 30. Vencido o sin pagos, una mensualidad del Pro. En prueba, nada.
+ */
+export function cobroParaPasarAPro(datos: DatosCobroParaPasarAPro): CobroParaPasarAPro {
+  const { estado, vigenteHasta, hoy } = datos;
+  if (estado === 'suspendida' || estado === 'cancelada') {
+    throw new RangeError('Una suscripción suspendida o cancelada no puede pasar al Pro.');
+  }
+  if (estado === 'en_prueba') return { tipo: 'sin_cobro', monto: 0, meses: 0, dias: 0 };
+  const conTiempoPagado = estado === 'activa' || estado === 'por_vencer';
+  if (!conTiempoPagado || vigenteHasta === null) {
+    return { tipo: 'mensualidad', monto: datos.mensualidadPro, meses: 1, dias: 0 };
+  }
+  const diaHoy = diaDe(hoy);
+  let meses = 0;
+  while (sumarMesesConDia(hoy, meses + 1, diaHoy) <= vigenteHasta) meses += 1;
+  const sobrante = diferenciaEnDias(vigenteHasta, sumarMesesConDia(hoy, meses, diaHoy));
+  const dias = Math.min(Math.max(sobrante, 0), DIAS_DEL_MES_COMERCIAL);
+  const diferencia = Math.max(0, datos.precioPro - datos.precioActual);
+  return {
+    tipo: 'diferencia',
+    monto: diferencia * meses + Math.round((diferencia * dias) / DIAS_DEL_MES_COMERCIAL),
+    meses,
+    dias,
   };
 }
 

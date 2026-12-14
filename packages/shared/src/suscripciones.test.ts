@@ -4,6 +4,7 @@ import {
   alertasDeGimnasio,
   calcularEstadoSuscripcion,
   cobroDeSuscripcion,
+  cobroParaPasarAPro,
   corresponderiaSuspender,
   describirVigencia,
   DIA_COBRO_POR_DEFECTO,
@@ -13,6 +14,7 @@ import {
   estaPagando,
   puestaEnMarcha,
   type DatosAlertas,
+  type EstadoSuscripcion,
   type UsoGimnasio,
 } from './suscripciones.js';
 
@@ -514,5 +516,118 @@ describe('describirVigencia', () => {
     expect(texto('sin_pago')).toBe('Sin período pagado');
     expect(texto('suspendida', { vigenteHasta: f('2027-01-10') })).toBe('Suspendida');
     expect(texto('cancelada')).toBe('Cancelada');
+  });
+});
+
+describe('cobroParaPasarAPro', () => {
+  const datos = (
+    estado: EstadoSuscripcion,
+    vigenteHasta: string | null,
+    otros: Partial<Parameters<typeof cobroParaPasarAPro>[0]> = {},
+  ): Parameters<typeof cobroParaPasarAPro>[0] => ({
+    estado,
+    precioActual: 39_990,
+    precioPro: 59_990,
+    vigenteHasta: vigenteHasta === null ? null : f(vigenteHasta),
+    hoy: f('2026-12-14'),
+    mensualidadPro: 59_990,
+    ...otros,
+  });
+
+  it('cobra solo la diferencia por los días que quedan pagados', () => {
+    expect(cobroParaPasarAPro(datos('activa', '2026-12-29'))).toEqual({
+      tipo: 'diferencia',
+      monto: 10_000,
+      meses: 0,
+      dias: 15,
+    });
+  });
+
+  it('cobra la diferencia por cada mes completo que queda', () => {
+    expect(cobroParaPasarAPro(datos('activa', '2027-01-14'))).toEqual({
+      tipo: 'diferencia',
+      monto: 20_000,
+      meses: 1,
+      dias: 0,
+    });
+    expect(cobroParaPasarAPro(datos('activa', '2027-06-14'))).toEqual({
+      tipo: 'diferencia',
+      monto: 120_000,
+      meses: 6,
+      dias: 0,
+    });
+  });
+
+  it('suma los meses completos y los días sobrantes, redondeando', () => {
+    // 20_000 × 7 / 30 = 4_666,67 → 4_667
+    expect(cobroParaPasarAPro(datos('activa', '2027-01-21'))).toEqual({
+      tipo: 'diferencia',
+      monto: 24_667,
+      meses: 1,
+      dias: 7,
+    });
+  });
+
+  it('si vence hoy no queda nada pagado y no cobra', () => {
+    expect(cobroParaPasarAPro(datos('por_vencer', '2026-12-14'))).toEqual({
+      tipo: 'diferencia',
+      monto: 0,
+      meses: 0,
+      dias: 0,
+    });
+  });
+
+  it('un tramo de más de 30 días cuenta como máximo 30 (mes de 31 días)', () => {
+    expect(cobroParaPasarAPro(datos('por_vencer', '2026-12-31', { hoy: f('2026-12-01') }))).toEqual(
+      { tipo: 'diferencia', monto: 20_000, meses: 0, dias: 30 },
+    );
+  });
+
+  it('con un precio especial igual o mayor que el Pro, la diferencia es 0', () => {
+    for (const precioActual of [59_990, 65_000]) {
+      expect(cobroParaPasarAPro(datos('activa', '2027-06-14', { precioActual }))).toEqual({
+        tipo: 'diferencia',
+        monto: 0,
+        meses: 6,
+        dias: 0,
+      });
+    }
+  });
+
+  it('en prueba no cobra nada', () => {
+    expect(cobroParaPasarAPro(datos('en_prueba', null))).toEqual({
+      tipo: 'sin_cobro',
+      monto: 0,
+      meses: 0,
+      dias: 0,
+    });
+  });
+
+  it('vencida o sin pago cobra una mensualidad del Pro', () => {
+    for (const estado of ['vencida', 'sin_pago'] as const) {
+      expect(cobroParaPasarAPro(datos(estado, '2026-12-01', { mensualidadPro: 19_997 }))).toEqual({
+        tipo: 'mensualidad',
+        monto: 19_997,
+        meses: 1,
+        dias: 0,
+      });
+    }
+  });
+
+  it('activa o por vencer sin fecha de vigencia se trata como sin pago', () => {
+    for (const estado of ['activa', 'por_vencer'] as const) {
+      expect(cobroParaPasarAPro(datos(estado, null, { mensualidadPro: 19_997 }))).toEqual({
+        tipo: 'mensualidad',
+        monto: 19_997,
+        meses: 1,
+        dias: 0,
+      });
+    }
+  });
+
+  it('una suscripción suspendida o cancelada no puede pasar a Pro', () => {
+    for (const estado of ['suspendida', 'cancelada'] as const) {
+      expect(() => cobroParaPasarAPro(datos(estado, '2027-01-14'))).toThrow(RangeError);
+    }
   });
 });

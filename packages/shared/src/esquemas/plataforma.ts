@@ -147,8 +147,12 @@ export const esquemaRegistrarPagoSuscripcion = z.strictObject({
 });
 export type DatosRegistrarPagoSuscripcion = z.infer<typeof esquemaRegistrarPagoSuscripcion>;
 
+/** Una mensualidad mueve la vigencia; un cambio de plan es solo un ingreso y no la mueve. */
+export const TIPOS_PAGO_SUSCRIPCION = ['mensualidad', 'cambio_plan'] as const;
+
 export const esquemaPagoSuscripcion = z.object({
   id: z.string(),
+  tipo: z.enum(TIPOS_PAGO_SUSCRIPCION),
   monto: z.number(),
   meses: z.number(),
   fechaPago: z.string(),
@@ -162,6 +166,58 @@ export const esquemaPagoSuscripcion = z.object({
   creadoEn: z.string(),
 });
 export type PagoSuscripcion = z.infer<typeof esquemaPagoSuscripcion>;
+
+// --- Pedir el plan Pro --------------------------------------------------------
+
+const esquemaCobroPro = z.object({
+  tipo: z.enum(['diferencia', 'mensualidad', 'sin_cobro']),
+  monto: z.number(),
+  meses: z.number(),
+  dias: z.number(),
+});
+
+/** El Pro que se le ofrece a un gimnasio en Básico y lo que pagaría hoy por pasarse. */
+export const esquemaOfertaPro = z.object({
+  planId: z.string(),
+  nombre: z.string(),
+  precioMensual: z.number(),
+  cobro: esquemaCobroPro,
+});
+export type OfertaPro = z.infer<typeof esquemaOfertaPro>;
+
+export const ESTADOS_SOLICITUD_PLAN = ['pendiente', 'confirmada', 'rechazada'] as const;
+
+/** Una solicitud de cambio de plan: el monto queda fijado al pedir. */
+export const esquemaSolicitudPlan = z.object({
+  id: z.string(),
+  planNombre: z.string(),
+  precioMensual: z.number(),
+  tipo: z.enum(['diferencia', 'mensualidad', 'sin_cobro']),
+  monto: z.number(),
+  meses: z.number(),
+  dias: z.number(),
+  fechaPago: z.string().nullable(),
+  referencia: z.string().nullable(),
+  estado: z.enum(ESTADOS_SOLICITUD_PLAN),
+  motivoRechazo: z.string().nullable(),
+  creadoEn: z.string(),
+});
+export type SolicitudPlan = z.infer<typeof esquemaSolicitudPlan>;
+
+/** La API exige `fechaPago` cuando el monto es mayor que 0 (no se revisa aquí). */
+export const esquemaPedirPro = z.strictObject({
+  fechaPago: esquemaFecha.nullable(),
+  referencia: textoOpcional(120, 'La referencia'),
+});
+export type DatosPedirPro = z.infer<typeof esquemaPedirPro>;
+
+export const esquemaConfirmarSolicitudPlan = z.strictObject({
+  monto: esquemaPesos,
+  precioMensual: esquemaPesos.min(1, { error: 'El precio debe ser mayor que 0.' }),
+  motivoPrecio: textoOpcional(200, 'El motivo'),
+  documento: textoOpcional(60, 'El documento'),
+});
+export type DatosConfirmarSolicitudPlan = z.infer<typeof esquemaConfirmarSolicitudPlan>;
 
 // --- Panel de la plataforma -------------------------------------------------
 
@@ -212,6 +268,8 @@ export const esquemaFilaPlataforma = z.object({
   gimnasio: esquemaGimnasio,
   suscripcion: esquemaSuscripcion.nullable(),
   aviso: esquemaAvisoPagoPendiente.nullable(),
+  /** Solo la solicitud de plan pendiente. */
+  solicitudPlan: esquemaSolicitudPlan.nullable(),
   uso: esquemaUsoGimnasio,
   pasos: z.array(esquemaPasoPuestaEnMarcha),
   diasSinActividad: z.number().nullable(),
@@ -240,6 +298,8 @@ export const esquemaResumenPlataforma = z.object({
     requierenAtencion: z.number(),
     /** Gimnasios que avisaron una transferencia y falta confirmarla. */
     avisosPorConfirmar: z.number(),
+    /** Gimnasios que pidieron pasar al Pro y falta confirmarlo. */
+    solicitudesPlanPorConfirmar: z.number(),
   }),
   planes: z.array(esquemaPlanComercial),
   filas: z.array(esquemaFilaPlataforma),
@@ -346,10 +406,15 @@ export const esquemaMiSuscripcion = z.object({
       id: z.string(),
       monto: z.number(),
       meses: z.number(),
+      tipo: z.enum(TIPOS_PAGO_SUSCRIPCION),
       fechaPago: z.string(),
       vigenteHasta: z.string(),
     }),
   ),
+  /** El Pro que puede pedir. Nulo si no corresponde ofrecerlo (ya está en Pro, sin pagos en línea, etc.). */
+  ofertaPro: esquemaOfertaPro.nullable(),
+  /** La última solicitud de plan que hizo, en cualquier estado. */
+  solicitudPlan: esquemaSolicitudPlan.nullable(),
   /** Los últimos avisos, del más reciente al más antiguo. */
   avisos: z.array(esquemaAvisoDelGimnasio),
   datosTransferencia: z.string().nullable(),
