@@ -167,7 +167,7 @@ async function filasDePagos(tx: ClienteTx): Promise<Valor[][]> {
     p.referencia,
     fecha(p.vencimientoAnterior),
     fecha(p.vencimientoNuevo),
-    p.registradoPor.nombre,
+    p.registradoPor?.nombre ?? 'Pago en línea',
     siNo(p.anulado),
     p.motivoAnulacion,
     diaEnChile(p.anuladoEn),

@@ -100,6 +100,37 @@ describe('exportación de socios y pagos', () => {
     expect(auditoria?.datos).toEqual({ socios: 1, pagos: 1 });
   });
 
+  it('el Excel de pagos dice "Pago en línea" cuando nadie registró el pago', async () => {
+    const e = await escenario();
+    const membresia = await migrador.prisma.membresia.findFirstOrThrow({
+      where: { socioId: e.socio.id },
+    });
+    await migrador.prisma.pago.create({
+      data: {
+        gimnasioId: e.gimnasio.id,
+        membresiaId: membresia.id,
+        monto: 30_000,
+        medio: 'link',
+        fechaPago: fechaADate(hoyEnChile()),
+        registradoPorId: null,
+        vencimientoAnterior: membresia.vencimiento,
+        vencimientoNuevo: fechaADate(sumarDias(dateAFecha(membresia.vencimiento), 30)),
+      },
+    });
+
+    const respuesta = await exportar(e.admin.email);
+
+    expect(respuesta.statusCode).toBe(200);
+    const [, hojaPagos] = await readXlsxFile(respuesta.rawPayload);
+    const columna = hojaPagos?.data[0]?.indexOf('Registrado por') ?? -1;
+    expect(columna).toBeGreaterThan(-1);
+    const fila = hojaPagos?.data.find((f) => f.includes(30_000));
+    expect(fila?.[columna]).toBe('Pago en línea');
+    // El pago anulado del escenario sigue mostrando a quien lo registró.
+    const registrado = hojaPagos?.data.find((f) => f.includes(25_000));
+    expect(registrado?.[columna]).toBe(e.admin.nombre);
+  });
+
   it('el entrenador no puede exportar', async () => {
     const { staff } = await escenario();
     expect((await exportar(staff.email)).statusCode).toBe(403);

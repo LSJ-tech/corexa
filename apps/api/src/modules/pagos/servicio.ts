@@ -147,10 +147,20 @@ function exigirMismoPlan(esperado: string | undefined, actual: string): void {
   if (esperado !== undefined && esperado !== actual) throw conflicto(MENSAJE_OTRO_PLAN);
 }
 
+/**
+ * Registra un pago y extiende la membresía. `usuarioId` es null solo para un pago en línea
+ * (medio `link`) que confirma Mercado Pago, sin persona que lo registre: con cualquier otro
+ * medio es un error de programación, y la base lo rechaza igual.
+ */
 export async function registrarPago(
   tx: ClienteTx,
-  p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
+  p: { socioId: string; usuarioId: string | null; gimnasioId: string; datos: DatosRegistrarPago },
 ): Promise<{ pago: Pago; avisoId: string | null }> {
+  if (p.usuarioId === null && p.datos.medio !== 'link') {
+    throw new TypeError(
+      'Un pago sin usuario que lo registre solo puede ser en línea (medio link).',
+    );
+  }
   // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
   const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
     SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento,

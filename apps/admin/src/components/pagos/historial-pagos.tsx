@@ -57,7 +57,11 @@ function FilaPago({
           Vencimiento: {formatearFecha(pago.vencimientoAnterior as FechaISO)} →{' '}
           {formatearFecha(pago.vencimientoNuevo as FechaISO)}
         </p>
-        <p className="text-sm text-text-muted">Registrado por {pago.registradoPor.nombre}</p>
+        <p className="text-sm text-text-muted">
+          {pago.registradoPor === null
+            ? 'Pago en línea · Mercado Pago'
+            : `Registrado por ${pago.registradoPor.nombre}`}
+        </p>
         {pago.anulado && (
           <p className="text-sm font-medium break-words text-estado-moroso">
             Anulado: {pago.motivoAnulacion}

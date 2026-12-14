@@ -168,6 +168,21 @@ describe('pagos: CHECK', () => {
   });
 });
 
+describe('pagos: quién los registra', () => {
+  it('la base rechaza un pago sin registrado_por con medio efectivo', async () => {
+    await expect(
+      migrador.prisma.pago.create({ data: { ...datosPago(a), registradoPorId: null } }),
+    ).rejects.toThrow(/pagos_registrado_por_check/);
+  });
+
+  it('la base acepta un pago sin registrado_por con medio link', async () => {
+    const pago = await migrador.prisma.pago.create({
+      data: { ...datosPago(a), medio: 'link', registradoPorId: null },
+    });
+    expect(pago.registradoPorId).toBeNull();
+  });
+});
+
 describe('importaciones', () => {
   it('A no ve las importaciones de B', async () => {
     const lista = await comoA((tx) => tx.importacion.findMany());

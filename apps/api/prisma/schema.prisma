@@ -400,7 +400,8 @@ model Auditoria {
 }
 
 /// Un pago renueva la membresía: guarda el vencimiento antes y después. No se borra ni se
-/// edita; solo se anula (con motivo, usuario y fecha, exigidos por un CHECK).
+/// edita; solo se anula (con motivo, usuario y fecha, exigidos por un CHECK). Sin `registradoPor`
+/// solo un pago en línea (medio `link`), confirmado por Mercado Pago y no por una persona.
 model Pago {
   id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   gimnasioId          String    @map("gimnasio_id") @db.Uuid
@@ -409,7 +410,7 @@ model Pago {
   medio               MedioPago
   fechaPago           DateTime  @map("fecha_pago") @db.Date
   referencia          String?   @db.VarChar(120)
-  registradoPorId     String    @map("registrado_por") @db.Uuid
+  registradoPorId     String?   @map("registrado_por") @db.Uuid
   vencimientoAnterior DateTime  @map("vencimiento_anterior") @db.Date
   vencimientoNuevo    DateTime  @map("vencimiento_nuevo") @db.Date
   anulado             Boolean   @default(false)
@@ -421,7 +422,7 @@ model Pago {
 
   gimnasio      Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membresia     Membresia      @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
-  registradoPor Usuario        @relation("PagoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  registradoPor Usuario?       @relation("PagoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   anuladoPor    Usuario?       @relation("PagoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   cobroEnLinea  CobroEnLinea[]
 

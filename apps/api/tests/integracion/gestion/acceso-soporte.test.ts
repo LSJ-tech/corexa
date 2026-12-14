@@ -144,7 +144,7 @@ describe('acceso de soporte', () => {
 
     const historial = await ver(`/v1/socios/${socio.id}/pagos`, g.token);
     expect(historial.statusCode).toBe(200);
-    expect(historial.json<HistorialPagos>().pagos[0]?.registradoPor.nombre).toBe('Soporte COREXA');
+    expect(historial.json<HistorialPagos>().pagos[0]?.registradoPor?.nombre).toBe('Soporte COREXA');
   });
 
   it('no puede iniciar sesión ni recuperar contraseña, y no reemplaza al dueño', async () => {
