@@ -507,7 +507,7 @@ describe('confirmar y aplicar un pago en línea', () => {
     expect(pagos).toHaveLength(1);
     expect(await cobroDe(e)).toMatchObject({
       estado: 'por_revisar',
-      motivo: 'ya cambió el vencimiento',
+      motivo: 'pago repetido',
       pagoId: pagos[0]?.id,
       proveedorPagoId: primero.id,
     });

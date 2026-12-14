@@ -21,8 +21,9 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { funcionesDelGimnasio } from '../plataforma/funciones.js';
+import { contextoDeSistema } from '../recordatorios/generar.js';
 import { confirmarCobro } from './confirmar.js';
-import { leerEstadoDeCuenta, servicioNoDisponible } from './cuenta.js';
+import { servicioNoDisponible, tokenVigente } from './cuenta.js';
 import { turnoDelSocio } from './enlaces.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
 
@@ -194,17 +195,27 @@ export function rutasRevisionCobros(
 
   /** Le pregunta a Mercado Pago por un cobro y lo deja como corresponda. */
   async function consultarAhora(request: FastifyRequest, cobroId: string): Promise<void> {
-    if (proveedor === null || config.MP_CLAVE_CIFRADO === undefined) throw servicioNoDisponible();
-    const gimnasioId = await comoEquipo(request, async (tx, quien) => {
-      const cuenta = await leerEstadoDeCuenta(tx, quien.gimnasioId, true);
-      // Sin cuenta no hay a quién preguntarle: mejor decirlo que responder "sin novedades".
-      if (!cuenta.conectada) {
-        throw conflicto('Conecta la cuenta de Mercado Pago del gimnasio para revisar este cobro.');
-      }
-      return quien.gimnasioId;
-    });
+    const clave = config.MP_CLAVE_CIFRADO;
+    if (proveedor === null || clave === undefined) throw servicioNoDisponible();
+    const { gimnasioId } = identidadDe(request);
+    if (gimnasioId === null) throw prohibido();
     try {
-      // Fuera de toda transacción: consulta al proveedor.
+      // Fuera de toda transacción: renueva el token si hace falta y consulta al proveedor.
+      // Sin token no se le puede preguntar nada (cuenta sin conectar, o Mercado Pago rechazó la
+      // renovación): se dice, en vez de responder como si no hubiera novedades.
+      const credencial = await tokenVigente(
+        prisma,
+        contextoDeSistema(gimnasioId),
+        proveedor,
+        clave,
+        { incluirApagada: true },
+      );
+      if (credencial === null) {
+        throw conflicto(
+          'No se pudo consultar a Mercado Pago. El administrador tiene que volver a conectar ' +
+            'Mercado Pago en Configuración.',
+        );
+      }
       await confirmarCobro(
         { prisma, proveedor, config, ahora: new Date() },
         { gimnasioId, cobroId },

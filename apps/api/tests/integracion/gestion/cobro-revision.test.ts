@@ -374,6 +374,7 @@ async function conectarCuenta(g: Gimnasio) {
       tokenExpiraEn: new Date(Date.now() + 30 * 86_400_000),
     },
   });
+  return cuenta;
 }
 
 /** El socio abre un cobro desde su enlace, como en la página pública. */
@@ -419,7 +420,7 @@ describe('revisar ahora un cobro', () => {
     const sinCuenta = await crearCobro(g, { estado: 'creado' });
     const rechazo = await revisar(g.admin.token, sinCuenta.id);
     expect(rechazo.statusCode).toBe(409);
-    expect(rechazo.body).toContain('Conecta la cuenta de Mercado Pago');
+    expect(rechazo.body).toContain('volver a conectar Mercado Pago en Configuración');
 
     await conectarCuenta(g);
     prueba.pagos.fallarProximo(true);
@@ -431,6 +432,49 @@ describe('revisar ahora un cobro', () => {
     const normal = await revisar(g.admin.token, sinCuenta.id);
     expect(normal.statusCode).toBe(200);
     expect(normal.json<{ cobro: CobroEnLinea }>().cobro).toMatchObject({ estado: 'creado' });
+  });
+
+  it('si Mercado Pago rechaza renovar el permiso, pide volver a conectar en vez de decir que no hay novedades', async () => {
+    const g = await gimnasioDePrueba();
+    const cuenta = await conectarCuenta(g);
+    const cobro = await abrirCobro(g);
+    prueba.pagos.aprobar(cobro.id);
+    // Le queda un día: hay que renovarlo antes de consultar.
+    await migrador.prisma.cuentaCobro.update({
+      where: { id: cuenta.id },
+      data: { tokenExpiraEn: new Date(Date.now() + 86_400_000) },
+    });
+    prueba.pagos.fallarProximo(false);
+
+    const respuesta = await revisar(g.staff.token, cobro.id);
+    expect(respuesta.statusCode).toBe(409);
+    expect(respuesta.body).toContain('volver a conectar Mercado Pago en Configuración');
+    expect(await enBase(cobro.id)).toMatchObject({ estado: 'creado' });
+  });
+
+  it('un segundo pago del mismo cobro queda como pago repetido y el número que se ve es el del primero', async () => {
+    const g = await gimnasioDePrueba();
+    const cuenta = await conectarCuenta(g);
+    const cobro = await abrirCobro(g);
+    const primero = prueba.pagos.aprobar(cobro.id);
+    expect((await revisar(g.admin.token, cobro.id)).statusCode).toBe(200);
+
+    const segundo = prueba.pagos.aprobar(cobro.id);
+    const aviso = await prueba.app.inject({
+      method: 'POST',
+      url: `/v1/cobro-en-linea/avisos/${cuenta.codigoAviso}?data.id=${segundo.id}&type=payment`,
+      remoteAddress: ipNueva(),
+      payload: { type: 'payment', data: { id: segundo.id } },
+    });
+    expect(aviso.statusCode).toBe(200);
+
+    const lista = (await listar(g.staff.token)).json<{ cobros: CobroEnLinea[] }>();
+    expect(lista.cobros).toHaveLength(1);
+    expect(lista.cobros[0]).toMatchObject({
+      estado: 'por_revisar',
+      motivo: 'pago repetido',
+      numeroOperacion: primero.id,
+    });
   });
 });
 

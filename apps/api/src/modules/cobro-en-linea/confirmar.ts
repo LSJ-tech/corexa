@@ -116,7 +116,7 @@ async function revisarAplicado(
   const otroAprobado =
     pago.estado === 'aprobado' && pago.referencia === cobro.id && pago.vendedorId === vendedorId;
   // El primer pago ya movió el vencimiento. El cobro conserva el id de ese pago.
-  return otroAprobado ? porRevisar(tx, cobro.id, MOTIVOS.cambio) : 'sin_cambios';
+  return otroAprobado ? porRevisar(tx, cobro.id, MOTIVOS.repetido) : 'sin_cambios';
 }
 
 function motivoDeDiferencia(cobro: Cobro, pago: PagoProveedor, vendedorId: string): string | null {

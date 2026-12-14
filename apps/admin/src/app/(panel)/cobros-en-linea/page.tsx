@@ -61,6 +61,12 @@ const MOTIVOS: Record<MotivoCobro, { titulo: string; ayuda: string }> = {
     titulo: 'Ya cambió el vencimiento',
     ayuda: `El socio pagó en línea después de que su plan cambió o se pagó en recepción. ${QUE_HACER}`,
   },
+  [MOTIVOS_COBRO.repetido]: {
+    titulo: 'El socio pagó dos veces',
+    ayuda:
+      'El número de operación que se muestra es el del pago que YA quedó registrado: ese no lo ' +
+      'devuelvas. Busca el otro pago en Mercado Pago, devuélvelo y después marca como resuelto.',
+  },
   [MOTIVOS_COBRO.devuelto]: {
     titulo: 'Se devolvió el dinero en Mercado Pago',
     ayuda: ANULAR_A_MANO,

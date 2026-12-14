@@ -123,6 +123,8 @@ export const MOTIVOS_COBRO = {
   moneda: 'moneda distinta',
   cuenta: 'otra cuenta',
   cambio: 'ya cambió el vencimiento',
+  /** Segundo pago aprobado de un cobro ya aplicado: el cobro conserva el número del primero. */
+  repetido: 'pago repetido',
   devuelto: 'devolución en Mercado Pago',
   contracargo: 'contracargo',
 } as const;
