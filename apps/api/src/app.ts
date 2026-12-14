@@ -135,7 +135,11 @@ export async function construirApp({
     prefix: '/v1/gimnasios',
   });
   await app.register(rutasPlataforma(prisma), { prefix: '/v1/plataforma' });
-  await app.register(rutasSuscripcion(prisma), { prefix: '/v1/suscripcion' });
+  // La oferta del plan Pro solo existe si el servidor puede cobrar en línea.
+  const cobroDisponible = proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined;
+  await app.register(rutasSuscripcion(prisma, { cobroDisponible }), {
+    prefix: '/v1/suscripcion',
+  });
   await app.register(rutasTerminos(prisma), { prefix: '/v1/terminos' });
   await app.register(rutasUsuarios(prisma, canales, opciones.config), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
