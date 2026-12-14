@@ -73,7 +73,13 @@ function Contenido({
   }
 
   if (!estado.disponible) {
-    return <p className="text-sm text-text-strong">Disponible en el plan Pro.</p>;
+    return (
+      <p className="text-sm text-text-strong">
+        {estado.incluida
+          ? 'El cobro en línea todavía no está habilitado.'
+          : 'Disponible en el plan Pro.'}
+      </p>
+    );
   }
 
   if (!estado.conectada) {
@@ -130,7 +136,9 @@ function Contenido({
         }}
       >
         <p className="mb-6 text-text-strong">
-          Tus socios dejarán de poder pagar en línea hasta que vuelvas a conectar tu cuenta.
+          Tus socios dejarán de poder pagar en línea hasta que vuelvas a conectar tu cuenta. Si hay
+          pagos en curso no se puede desconectar: apaga el cobro y vuelve a intentarlo en unas
+          horas.
         </p>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Boton

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
   CODIGOS_ERROR,
+  type EstadoCobro,
   type EstadoCobroEnLinea,
   type RespuestaSesion,
 } from '@corexa/shared';
@@ -22,7 +23,15 @@ import {
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
-import { crearCuentaCobro, crearGimnasio, crearUsuario } from '../../apoyo/fabricas.js';
+import {
+  crearCuentaCobro,
+  crearEnlacePago,
+  crearGimnasio,
+  crearMembresia,
+  crearPlan,
+  crearSocio,
+  crearUsuario,
+} from '../../apoyo/fabricas.js';
 
 /**
  * Conectar la cuenta de Mercado Pago del gimnasio (OAuth), encender o apagar el cobro,
@@ -142,6 +151,7 @@ describe('plan y permisos', () => {
     const estado = await pedir('GET', '/estado', g.admin.token);
     expect(estado.statusCode).toBe(200);
     expect(estado.json<EstadoCobroEnLinea>()).toEqual({
+      incluida: false,
       disponible: false,
       conectada: false,
       encendido: false,
@@ -168,7 +178,29 @@ describe('plan y permisos', () => {
   it('con el plan Pro, el estado dice que está disponible', async () => {
     const g = await gimnasioDePrueba(true);
     const estado = await pedir('GET', '/estado', g.admin.token);
-    expect(estado.json<EstadoCobroEnLinea>()).toMatchObject({ disponible: true, conectada: false });
+    expect(estado.json<EstadoCobroEnLinea>()).toMatchObject({
+      incluida: true,
+      disponible: true,
+      conectada: false,
+    });
+  });
+
+  it('con el plan Pro y el servicio apagado, lo incluye pero no está disponible', async () => {
+    const g = await gimnasioDePrueba(true);
+    const apagada = await crearAppDePrueba(undefined, { PAGOS_MODO: 'apagado' });
+    try {
+      const estado = await apagada.app.inject({
+        method: 'GET',
+        url: '/v1/cobro-en-linea/estado',
+        headers: conToken(g.admin.token),
+      });
+      expect(estado.json<EstadoCobroEnLinea>()).toMatchObject({
+        incluida: true,
+        disponible: false,
+      });
+    } finally {
+      await apagada.cerrar();
+    }
   });
 
   it('staff, entrenador y soporte reciben 403', async () => {
@@ -402,6 +434,133 @@ describe('encender, apagar y desconectar', () => {
 
     // Desconectar otra vez no falla ni vuelve a anotar nada.
     expect((await pedir('DELETE', '/conexion', g.admin.token)).statusCode).toBe(204);
+  });
+});
+
+/** Un socio con su enlace: sobre él se anotan cobros directo en la base. */
+async function socioConEnlace(g: Gimnasio) {
+  const plan = await crearPlan(migrador.prisma, g.gimnasio.id);
+  const socio = await crearSocio(migrador.prisma, g.gimnasio.id);
+  const membresia = await crearMembresia(migrador.prisma, {
+    gimnasioId: g.gimnasio.id,
+    socioId: socio.id,
+    planId: plan.id,
+    creadoPorId: g.admin.usuario.id,
+  });
+  const enlace = await crearEnlacePago(migrador.prisma, g.gimnasio.id, socio.id);
+  return { plan, membresia, enlace };
+}
+
+const HORA_MS = 3_600_000;
+
+interface DatosCobro {
+  estado?: EstadoCobro;
+  /** Horas desde que venció (negativo: todavía no vence). */
+  vencioHace?: number;
+  conDireccion?: boolean;
+}
+
+async function crearCobro(g: Gimnasio, datos: DatosCobro = {}) {
+  const s = await socioConEnlace(g);
+  return migrador.prisma.cobroEnLinea.create({
+    data: {
+      gimnasioId: g.gimnasio.id,
+      membresiaId: s.membresia.id,
+      enlaceId: s.enlace.id,
+      planId: s.plan.id,
+      monto: 25_000,
+      periodos: 1,
+      vencimientoBase: s.membresia.vencimiento,
+      estado: datos.estado ?? 'creado',
+      urlPago: datos.conDireccion === false ? null : `https://pago.simulado/${randomUUID()}`,
+      expiraEn: new Date(Date.now() - (datos.vencioHace ?? -1) * HORA_MS),
+    },
+  });
+}
+
+const PAGOS_EN_CURSO = 'Hay pagos en curso. Apaga el cobro y vuelve a intentarlo en unas horas.';
+
+const mensajeDe = (respuesta: Awaited<ReturnType<typeof pedir>>) =>
+  respuesta.json<{ error: { mensaje: string } }>().error.mensaje;
+
+describe('con pagos en curso', () => {
+  it('no se puede desconectar mientras el socio pudo haber pagado, ni apagando el cobro', async () => {
+    for (const datos of [
+      { estado: 'creado' },
+      { estado: 'rechazado' },
+      // Venció hace 1 hora: todavía se espera su aviso.
+      { estado: 'creado', vencioHace: 1 },
+    ] as const) {
+      const g = await gimnasioDePrueba(true);
+      await conectar(g);
+      await crearCobro(g, datos);
+      await pedir('PUT', '/encendido', g.admin.token, { encendido: false });
+
+      const respuesta = await pedir('DELETE', '/conexion', g.admin.token);
+
+      expect(respuesta.statusCode).toBe(409);
+      expect(mensajeDe(respuesta)).toBe(PAGOS_EN_CURSO);
+      expect((await cuentaDe(g.gimnasio.id)).vendedorId).toBe(prueba.pagos.vendedorId);
+    }
+  });
+
+  it('un cobro pasado de plazo, ya resuelto o que no llegó a Mercado Pago no lo impide', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await crearCobro(g, { vencioHace: 2.1 });
+    await crearCobro(g, { estado: 'rechazado', vencioHace: 2.1 });
+    await crearCobro(g, { conDireccion: false });
+    for (const estado of ['aplicado', 'vencido', 'por_revisar', 'resuelto'] as const) {
+      await crearCobro(g, { estado });
+    }
+    // El de otro gimnasio no cuenta.
+    await crearCobro(await gimnasioDePrueba(true));
+
+    expect((await pedir('DELETE', '/conexion', g.admin.token)).statusCode).toBe(204);
+  });
+
+  it('con la cuenta ya conectada no se puede iniciar otra conexión', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await crearCobro(g);
+
+    const respuesta = await pedir('POST', '/conexion', g.admin.token);
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe(PAGOS_EN_CURSO);
+  });
+
+  it('a la vuelta, otra cuenta no reemplaza a la que tiene pagos en curso; la misma sí se renueva', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await pedir('PUT', '/encendido', g.admin.token, { encendido: true });
+    const antes = await cuentaDe(g.gimnasio.id);
+    // El socio empieza a pagar después de que el administrador salió a Mercado Pago.
+    const state = await iniciar(g.admin.token);
+    await crearCobro(g);
+
+    prueba.pagos.vendedorId = '222';
+    let otra;
+    try {
+      otra = await volver(g.admin.token, state);
+    } finally {
+      prueba.pagos.vendedorId = '111';
+    }
+
+    expect(otra.statusCode).toBe(409);
+    expect(mensajeDe(otra)).toBe(PAGOS_EN_CURSO);
+    expect(await cuentaDe(g.gimnasio.id)).toMatchObject({
+      vendedorId: '111',
+      encendido: true,
+      accessTokenCifrado: antes.accessTokenCifrado,
+    });
+
+    // La misma cuenta: el state se toma antes de que aparezca el cobro.
+    await migrador.prisma.cobroEnLinea.deleteMany({ where: { gimnasioId: g.gimnasio.id } });
+    const otroState = await iniciar(g.admin.token);
+    await crearCobro(g);
+    expect((await volver(g.admin.token, otroState)).statusCode).toBe(200);
+    expect((await cuentaDe(g.gimnasio.id)).encendido).toBe(true);
   });
 });
 

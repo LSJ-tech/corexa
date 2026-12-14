@@ -77,7 +77,7 @@ export function rutasCuentaCobro(
         comoAdmin(request, false, async (tx, { gimnasioId }) => {
           const incluida = (await funcionesDelGimnasio(tx)).includes('cobro_en_linea');
           const disponible = incluida && proveedor !== null && clave !== undefined;
-          return leerEstadoDeCuenta(tx, gimnasioId, disponible);
+          return leerEstadoDeCuenta(tx, gimnasioId, { incluida, disponible });
         }),
     );
 
@@ -131,7 +131,7 @@ export function rutasCuentaCobro(
 
         return comoAdmin(request, true, async (tx) => {
           await guardarConexion(tx, quien, tokens, mercadoPago.clave, new Date());
-          return leerEstadoDeCuenta(tx, quien.gimnasioId, true);
+          return leerEstadoDeCuenta(tx, quien.gimnasioId);
         });
       },
     );
@@ -145,7 +145,7 @@ export function rutasCuentaCobro(
       (request) =>
         comoAdmin(request, true, async (tx, quien) => {
           await cambiarEncendido(tx, quien, request.body.encendido);
-          return leerEstadoDeCuenta(tx, quien.gimnasioId, true);
+          return leerEstadoDeCuenta(tx, quien.gimnasioId);
         }),
     );
 

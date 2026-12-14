@@ -4,6 +4,8 @@ import { esquemaFecha } from './campos.js';
 /** Cobro en línea con Mercado Pago: conectar la cuenta del gimnasio y encender el cobro. */
 
 export const esquemaEstadoCobroEnLinea = z.object({
+  /** El plan del gimnasio incluye la función (aunque el servicio no esté habilitado). */
+  incluida: z.boolean(),
   /** El plan del gimnasio incluye la función y el servicio está configurado. */
   disponible: z.boolean(),
   /** Hay una cuenta de Mercado Pago conectada. */

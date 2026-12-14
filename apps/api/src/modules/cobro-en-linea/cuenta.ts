@@ -6,6 +6,7 @@ import { cifrar, descifrar } from '../../lib/cifrado.js';
 import { conflicto, ErrorApp, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { funcionesDelGimnasio } from '../plataforma/funciones.js';
+import { MS_ESPERA_SIN_PAGO } from './cobros.js';
 import { ErrorProveedorPagos, type ProveedorPagos, type TokensCuenta } from './proveedor.js';
 
 /**
@@ -129,6 +130,9 @@ export function errorDeConexion(error: unknown): unknown {
 // Estado, conexión, encendido y desconexión
 // ---------------------------------------------------------------------------
 
+/** El plan trae la función y el servicio está configurado. */
+const DISPONIBLE = { incluida: true, disponible: true } as const;
+
 type Cuenta = NonNullable<Awaited<ReturnType<ClienteTx['cuentaCobro']['findFirst']>>>;
 
 interface CuentaConectada extends Cuenta {
@@ -151,12 +155,12 @@ function estaConectada(cuenta: Cuenta | null): cuenta is CuentaConectada {
 export async function leerEstadoDeCuenta(
   tx: ClienteTx,
   gimnasioId: string,
-  disponible: boolean,
+  servicio: Pick<EstadoCobroEnLinea, 'incluida' | 'disponible'> = DISPONIBLE,
 ): Promise<EstadoCobroEnLinea> {
   const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId } });
   const conectada = estaConectada(cuenta);
   return {
-    disponible,
+    ...servicio,
     conectada,
     encendido: conectada && cuenta.encendido,
     conectadaEn: conectada ? (cuenta.conectadaEn?.toISOString() ?? null) : null,
@@ -170,7 +174,27 @@ export async function leerEstadoDeCuenta(
  */
 export async function gimnasioPuedeCobrar(tx: ClienteTx, gimnasioId: string): Promise<boolean> {
   if (!(await funcionesDelGimnasio(tx)).includes('cobro_en_linea')) return false;
-  return (await leerEstadoDeCuenta(tx, gimnasioId, true)).encendido;
+  return (await leerEstadoDeCuenta(tx, gimnasioId)).encendido;
+}
+
+/**
+ * Mientras un socio pueda haber pagado, la cuenta no se quita ni se cambia: ese pago solo se puede
+ * consultar con ella. Falla con 409 si algún cobro sin confirmar ya salió a Mercado Pago y todavía
+ * está en plazo.
+ */
+async function exigirSinPagosEnCurso(tx: ClienteTx, gimnasioId: string, ahora: Date) {
+  const pendiente = await tx.cobroEnLinea.findFirst({
+    where: {
+      gimnasioId,
+      estado: { in: ['creado', 'rechazado'] },
+      urlPago: { not: null },
+      expiraEn: { gt: new Date(ahora.getTime() - MS_ESPERA_SIN_PAGO) },
+    },
+    select: { id: true },
+  });
+  if (pendiente !== null) {
+    throw conflicto('Hay pagos en curso. Apaga el cobro y vuelve a intentarlo en unas horas.');
+  }
 }
 
 /** Deja anotado el `state` de una conexión en curso (reemplaza al anterior). */
@@ -182,6 +206,8 @@ export async function iniciarConexion(
   urlRetorno: string,
   ahora: Date,
 ): Promise<string> {
+  const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId: datos.gimnasioId } });
+  if (estaConectada(cuenta)) await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
   const { state, hash, expira } = crearState(datos, secreto, ahora);
   await tx.cuentaCobro.upsert({
     where: { gimnasioId: datos.gimnasioId },
@@ -208,7 +234,10 @@ export async function consumirState(
   return count === 1;
 }
 
-/** Guarda los tokens cifrados. Si cambió la cuenta de Mercado Pago, el cobro queda apagado. */
+/**
+ * Guarda los tokens cifrados. Si cambió la cuenta de Mercado Pago, el cobro queda apagado; con
+ * pagos en curso no se cambia (se revisa de nuevo aquí: pudo aparecer uno desde que se inició).
+ */
 export async function guardarConexion(
   tx: ClienteTx,
   datos: { gimnasioId: string; usuarioId: string },
@@ -221,6 +250,9 @@ export async function guardarConexion(
     where: { gimnasioId: datos.gimnasioId },
   });
   const mismaCuenta = estaConectada(anterior) && anterior.vendedorId === tokens.vendedorId;
+  if (estaConectada(anterior) && !mismaCuenta) {
+    await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
+  }
   await tx.cuentaCobro.update({
     where: { id: anterior.id },
     data: {
@@ -268,7 +300,7 @@ export async function cambiarEncendido(
   });
 }
 
-/** Borra los tokens y apaga el cobro. */
+/** Borra los tokens y apaga el cobro. Con pagos en curso, no. */
 export async function desconectarCuenta(
   tx: ClienteTx,
   datos: { gimnasioId: string; usuarioId: string },
@@ -276,6 +308,7 @@ export async function desconectarCuenta(
 ): Promise<void> {
   const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId: datos.gimnasioId } });
   if (!estaConectada(cuenta)) return;
+  await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
   await tx.cuentaCobro.update({
     where: { id: cuenta.id },
     data: {

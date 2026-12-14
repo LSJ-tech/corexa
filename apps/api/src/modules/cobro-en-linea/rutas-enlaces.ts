@@ -39,7 +39,7 @@ export function rutasEnlacesPago(
     return enContexto(prisma, contextoDe(identidad), async (tx) => {
       await exigirFuncion(tx, 'cobro_en_linea');
       const { codigo } = await obtener(tx, { gimnasioId, socioId: request.params.id, usuarioId });
-      const cuenta = await leerEstadoDeCuenta(tx, gimnasioId, true);
+      const cuenta = await leerEstadoDeCuenta(tx, gimnasioId);
       const disponible = proveedor !== null && config.MP_CLAVE_CIFRADO !== undefined;
       return {
         codigo,
