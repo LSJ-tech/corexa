@@ -119,6 +119,10 @@ model Gimnasio {
   avisosPago           AvisoPagoSuscripcion[]
   aceptacionesTerminos AceptacionTerminos[]
 
+  cuentaCobro   CuentaCobro?
+  enlacesPago   EnlacePago[]
+  cobrosEnLinea CobroEnLinea[]
+
   @@map("gimnasios")
 }
 
@@ -164,6 +168,9 @@ model Usuario {
   suscripcionesPush           SuscripcionPush[]
   aceptacionesTerminos        AceptacionTerminos[]
   ajustesEditados             AjustePlataforma[]
+  cuentasCobroConectadas      CuentaCobro[]           @relation("CuentaConectadaPor")
+  enlacesPagoCreados          EnlacePago[]            @relation("EnlaceCreadoPor")
+  cobrosResueltos             CobroEnLinea[]          @relation("CobroResueltoPor")
 
   @@unique([gimnasioId, soporteDeId])
   @@index([gimnasioId])
@@ -222,8 +229,9 @@ model Plan {
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
-  gimnasio   Gimnasio    @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  gimnasio   Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membresias Membresia[]
+  cobros     CobroEnLinea[]
 
   @@unique([gimnasioId, id])
   @@unique([gimnasioId, nombre])
@@ -262,6 +270,7 @@ model Socio {
   gimnasio    Gimnasio     @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membresias  Membresia[]
   asistencias Asistencia[]
+  enlacesPago EnlacePago[]
 
   @@unique([gimnasioId, rut])
   @@unique([gimnasioId, id])
@@ -313,6 +322,7 @@ model Membresia {
   pagos         Pago[]
   recordatorios Recordatorio[]
   asistencias   Asistencia[]
+  cobros        CobroEnLinea[]
 
   @@unique([gimnasioId, id])
   @@index([gimnasioId, vencimiento])
@@ -409,11 +419,13 @@ model Pago {
   creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
   claveEnvio          String?   @map("clave_envio") @db.Uuid
 
-  gimnasio      Gimnasio  @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  membresia     Membresia @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
-  registradoPor Usuario   @relation("PagoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  anuladoPor    Usuario?  @relation("PagoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  gimnasio      Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresia     Membresia      @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  registradoPor Usuario        @relation("PagoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  anuladoPor    Usuario?       @relation("PagoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cobroEnLinea  CobroEnLinea[]
 
+  @@unique([gimnasioId, id])
   @@unique([gimnasioId, claveEnvio])
   @@index([gimnasioId, membresiaId, id])
   @@map("pagos")
@@ -501,6 +513,94 @@ model CartelAsistencia {
 
   @@unique([gimnasioId, id])
   @@map("carteles_asistencia")
+}
+
+/// La cuenta de Mercado Pago de un gimnasio (una por gimnasio). La fila se crea al pedir la
+/// conexión, sin tokens; al desconectar los tokens vuelven a quedar nulos. Los tokens se
+/// guardan cifrados (`cifrar()`) y no salen nunca en respuestas, logs ni auditoría.
+model CuentaCobro {
+  id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId          String    @unique @map("gimnasio_id") @db.Uuid
+  /// Va en la URL de los avisos de Mercado Pago: identifica al gimnasio sin sesión.
+  codigoAviso         String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_aviso") @db.Char(22)
+  /// Identificador del vendedor en Mercado Pago (`user_id`).
+  vendedorId          String?   @map("vendedor_id") @db.VarChar(30)
+  accessTokenCifrado  String?   @map("access_token_cifrado")
+  refreshTokenCifrado String?   @map("refresh_token_cifrado")
+  tokenExpiraEn       DateTime? @map("token_expira_en") @db.Timestamptz(6)
+  /// Solo se enciende con la cuenta conectada (lo exige un CHECK).
+  encendido           Boolean   @default(false)
+  conectadaPorId      String?   @map("conectada_por") @db.Uuid
+  conectadaEn         DateTime? @map("conectada_en") @db.Timestamptz(6)
+  desconectadaEn      DateTime? @map("desconectada_en") @db.Timestamptz(6)
+  /// La conexión en curso: hash del nonce del `state` de OAuth y hasta cuándo sirve.
+  stateHash           String?   @map("state_hash") @db.Char(64)
+  stateExpiraEn       DateTime? @map("state_expira_en") @db.Timestamptz(6)
+  creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn       DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio     Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  conectadaPor Usuario? @relation("CuentaConectadaPor", fields: [conectadaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("cuentas_cobro")
+}
+
+/// El enlace de pago de un socio (`/pagar/<código>`). No se borra: se revoca. A lo sumo uno
+/// activo por socio (índice único parcial en la migración).
+model EnlacePago {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId  String    @map("gimnasio_id") @db.Uuid
+  socioId     String    @map("socio_id") @db.Uuid
+  codigo      String    @unique @default(dbgenerated("generar_codigo_acceso()")) @db.Char(22)
+  creadoPorId String?   @map("creado_por") @db.Uuid
+  creadoEn    DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  revocadoEn  DateTime? @map("revocado_en") @db.Timestamptz(6)
+
+  gimnasio  Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  socio     Socio          @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor Usuario?       @relation("EnlaceCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cobros    CobroEnLinea[]
+
+  @@unique([gimnasioId, id])
+  @@map("enlaces_pago")
+}
+
+/// Un intento de pago en línea. Guarda lo que se calculó al abrir el cobro (monto, períodos,
+/// vencimiento y plan base) para comprobar después que nada cambió. `estado` es un texto con
+/// CHECK (`creado`, `aplicado`, `rechazado`, `vencido`, `por_revisar`, `resuelto`).
+model CobroEnLinea {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId      String    @map("gimnasio_id") @db.Uuid
+  membresiaId     String    @map("membresia_id") @db.Uuid
+  enlaceId        String    @map("enlace_id") @db.Uuid
+  /// Pesos chilenos, mayor que cero.
+  monto           Int
+  periodos        Int       @db.SmallInt
+  vencimientoBase DateTime  @map("vencimiento_base") @db.Date
+  planId          String    @map("plan_id") @db.Uuid
+  estado          String    @default("creado") @db.VarChar(12)
+  motivo          String?   @db.VarChar(200)
+  preferenciaId   String?   @map("preferencia_id") @db.VarChar(80)
+  proveedorPagoId String?   @map("proveedor_pago_id") @db.VarChar(40)
+  pagoId          String?   @map("pago_id") @db.Uuid
+  expiraEn        DateTime  @map("expira_en") @db.Timestamptz(6)
+  resueltoPorId   String?   @map("resuelto_por") @db.Uuid
+  resueltoEn      DateTime? @map("resuelto_en") @db.Timestamptz(6)
+  nota            String?   @db.VarChar(300)
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn   DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio    Gimnasio   @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresia   Membresia  @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  enlace      EnlacePago @relation(fields: [gimnasioId, enlaceId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan        Plan       @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  pago        Pago?      @relation(fields: [gimnasioId, pagoId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  resueltoPor Usuario?   @relation("CobroResueltoPor", fields: [resueltoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([gimnasioId, proveedorPagoId])
+  @@index([gimnasioId, membresiaId])
+  @@index([gimnasioId, estado])
+  @@map("cobros_en_linea")
 }
 
 /// Los planes que vende COREXA. Lista global: no pertenece a un gimnasio (excepción de CLAUDE.md §6.1).

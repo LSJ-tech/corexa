@@ -4,8 +4,9 @@ import type { ClienteTx } from './transaccion.js';
 /**
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
- * tarea de recordatorios, la tablet de entrada y el cartel de ingreso, que no tienen usuario. Usan funciones SECURITY DEFINER que devuelven solo lo
- * necesario. Cualquier otra consulta va por `enContexto`.
+ * tarea de recordatorios, la tablet de entrada, el cartel de ingreso, el enlace de pago y los
+ * avisos de Mercado Pago, que no tienen usuario. Usan funciones SECURITY DEFINER que devuelven
+ * solo lo necesario. Cualquier otra consulta va por `enContexto`.
  */
 
 export interface Credenciales {
@@ -82,6 +83,34 @@ export async function buscarCartelPorCodigo(
     SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId",
            gimnasio AS "gimnasio"
     FROM cartel_por_codigo(${codigo})`;
+  return filas[0] ?? null;
+}
+
+/** El enlace de pago vigente de un código (no revocado y de un gimnasio activo), o null. */
+export async function buscarEnlacePorCodigo(
+  prisma: PrismaClient,
+  codigo: string,
+): Promise<{ enlaceId: string; gimnasioId: string; socioId: string; gimnasio: string } | null> {
+  const filas = await prisma.$queryRaw<
+    { enlaceId: string; gimnasioId: string; socioId: string; gimnasio: string }[]
+  >`
+    SELECT id::text AS "enlaceId", gimnasio_id::text AS "gimnasioId", socio_id::text AS "socioId",
+           gimnasio AS "gimnasio"
+    FROM enlace_pago_por_codigo(${codigo})`;
+  return filas[0] ?? null;
+}
+
+/**
+ * El gimnasio de un código de avisos de Mercado Pago, o null. Sirve con la cuenta apagada
+ * (pueden llegar avisos de pagos ya hechos), pero no sin cuenta conectada ni con el gimnasio
+ * inactivo.
+ */
+export async function buscarCuentaPorCodigoAviso(
+  prisma: PrismaClient,
+  codigo: string,
+): Promise<{ gimnasioId: string } | null> {
+  const filas = await prisma.$queryRaw<{ gimnasioId: string }[]>`
+    SELECT gimnasio_id::text AS "gimnasioId" FROM cuenta_cobro_por_codigo_aviso(${codigo})`;
   return filas[0] ?? null;
 }
 
