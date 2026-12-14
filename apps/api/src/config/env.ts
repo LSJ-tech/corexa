@@ -60,6 +60,7 @@ const VARIABLES_OPCIONALES = [
   ...Object.values(VARIABLES_REALES).flat(),
   'CORREO_SOLO_A',
   'APP_URL',
+  'API_URL',
   'MP_WEBHOOK_SECRET',
 ];
 
@@ -126,6 +127,12 @@ const esquemaEnv = z
 
     /** Si falta, es el primer origen de CORS_ORIGINS (el panel). */
     APP_URL: esquemaUrlPanel.optional(),
+    /**
+     * Dirección pública de esta API, sin "/" final: con ella se arma la URL a la que Mercado Pago
+     * avisa los pagos. Si falta, es la local (`http://localhost:<PORT>`); con PAGOS_MODO=real en
+     * producción es obligatoria.
+     */
+    API_URL: esquemaUrlPanel.optional(),
 
     /** `fake` (por defecto) no envía nada; `real` solo si se pide. */
     CORREO_MODO: z.enum(['fake', 'real']).optional(),
@@ -179,6 +186,12 @@ const esquemaEnv = z
     }
 
     if (env.NODE_ENV !== 'production') return;
+    if (env.PAGOS_MODO === 'real' && env.API_URL === undefined) {
+      problema('API_URL', 'es obligatoria con PAGOS_MODO=real: Mercado Pago avisa los pagos ahí');
+    }
+    if (env.API_URL !== undefined && !env.API_URL.startsWith('https://')) {
+      problema('API_URL', 'en producción debe usar https://');
+    }
     if (env.APP_URL !== undefined && !env.APP_URL.startsWith('https://')) {
       problema('APP_URL', 'en producción debe usar https://');
     }
@@ -197,6 +210,7 @@ const esquemaEnv = z
     PAGOS_MODO: env.PAGOS_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
     // CORS_ORIGINS tiene al menos un origen, y en producción todos son https.
     APP_URL: env.APP_URL ?? env.CORS_ORIGINS[0] ?? 'http://localhost:3000',
+    API_URL: env.API_URL ?? `http://localhost:${String(env.PORT)}`,
   }));
 
 export type Config = z.infer<typeof esquemaEnv>;

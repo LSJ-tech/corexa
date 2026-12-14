@@ -373,6 +373,7 @@ describe('cobro en línea (PAGOS_MODO)', () => {
     MP_CLIENT_ID: 'id-de-prueba',
     MP_CLIENT_SECRET: 'secreto-de-prueba',
     MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
+    API_URL: 'https://api.example.com',
   };
 
   it('PAGOS_MODO es fake por defecto y apagado en producción', () => {
@@ -436,5 +437,36 @@ describe('cobro en línea (PAGOS_MODO)', () => {
       cargarConfig({ ...CONFIG_MINIMA, MP_CLAVE_CIFRADO: 'clave-inventada-invalida' });
     expect(intentar).toThrow(/MP_CLAVE_CIFRADO/);
     expect(intentar).not.toThrow(/clave-inventada-invalida/);
+  });
+
+  it('API_URL vale la dirección local de la API si no se define', () => {
+    expect(cargarConfig(CONFIG_MINIMA).API_URL).toBe('http://localhost:4000');
+    expect(cargarConfig({ ...CONFIG_MINIMA, PORT: '4100' }).API_URL).toBe('http://localhost:4100');
+    expect(cargarConfig({ ...CONFIG_MINIMA, API_URL: '' }).API_URL).toBe('http://localhost:4000');
+    expect(cargarConfig({ ...CONFIG_MINIMA, API_URL: 'https://api.example.com/' }).API_URL).toBe(
+      'https://api.example.com',
+    );
+  });
+
+  it('PAGOS_MODO=real en producción exige API_URL, y con https', () => {
+    const sinApiUrl = { ...MERCADO_PAGO, API_URL: '' };
+    const produccion = { ...CONFIG_MINIMA, NODE_ENV: 'production' };
+    expect(() => cargarConfig({ ...produccion, ...sinApiUrl })).toThrow(/API_URL/);
+    expect(() =>
+      cargarConfig({ ...produccion, ...sinApiUrl, API_URL: 'http://api.example.com' }),
+    ).toThrow(/API_URL/);
+    expect(cargarConfig({ ...produccion, ...MERCADO_PAGO }).API_URL).toBe(
+      'https://api.example.com',
+    );
+  });
+
+  it('en producción una API_URL sin https se rechaza aunque el cobro no sea real', () => {
+    expect(() =>
+      cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', API_URL: 'http://api.example.com' }),
+    ).toThrow(/API_URL/);
+  });
+
+  it('rechaza una API_URL que no es una dirección', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, API_URL: 'no-es-url' })).toThrow(/API_URL/);
   });
 });

@@ -582,6 +582,8 @@ model CobroEnLinea {
   estado          String    @default("creado") @db.VarChar(12)
   motivo          String?   @db.VarChar(200)
   preferenciaId   String?   @map("preferencia_id") @db.VarChar(80)
+  /// A dónde se manda al socio a pagar (la preferencia creada en Mercado Pago).
+  urlPago         String?   @map("url_pago") @db.VarChar(500)
   proveedorPagoId String?   @map("proveedor_pago_id") @db.VarChar(40)
   pagoId          String?   @map("pago_id") @db.Uuid
   expiraEn        DateTime  @map("expira_en") @db.Timestamptz(6)

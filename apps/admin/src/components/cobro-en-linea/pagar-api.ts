@@ -1,0 +1,60 @@
+import { esquemaEstadoPagina, esquemaUrlPago, type EstadoPagina } from '@corexa/shared';
+import { URL_API } from '@/lib/api';
+
+/** La página de pago del socio no tiene sesión: solo el código de su enlace. */
+export class PagoRechazado extends Error {
+  override name = 'PagoRechazado';
+
+  constructor(
+    readonly estado: number,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+export const TEXTO_SIN_CONEXION = 'Sin conexión, intenta en un momento.';
+const TEXTO_DEMASIADOS = 'Demasiados intentos. Espera un momento y vuelve a intentarlo.';
+const TEXTO_NO_PUDO = 'No pudimos preparar tu pago. Intenta de nuevo en unos minutos.';
+
+async function textoDelError(respuesta: Response): Promise<string> {
+  if (respuesta.status === 429) return TEXTO_DEMASIADOS;
+  try {
+    const cuerpo = (await respuesta.json()) as { error?: { mensaje?: unknown } };
+    const mensaje = cuerpo.error?.mensaje;
+    if (typeof mensaje === 'string' && mensaje !== '') return mensaje;
+  } catch {
+    // Sin cuerpo legible: se usa el texto general.
+  }
+  return TEXTO_NO_PUDO;
+}
+
+async function llamar(ruta: string, cuerpo?: unknown): Promise<unknown> {
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(
+      `${URL_API}/v1/pagar/${ruta}`,
+      cuerpo === undefined
+        ? {}
+        : {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(cuerpo),
+          },
+    );
+  } catch {
+    throw new PagoRechazado(0, TEXTO_SIN_CONEXION);
+  }
+  if (!respuesta.ok) throw new PagoRechazado(respuesta.status, await textoDelError(respuesta));
+  return respuesta.json();
+}
+
+export async function leerEstadoPagina(codigo: string): Promise<EstadoPagina> {
+  return esquemaEstadoPagina.parse(await llamar(encodeURIComponent(codigo)));
+}
+
+/** Crea el cobro y devuelve a dónde mandar al socio a pagar. */
+export async function crearCobroDePago(codigo: string, periodos: number): Promise<string> {
+  const respuesta = await llamar(`${encodeURIComponent(codigo)}/cobros`, { periodos });
+  return esquemaUrlPago.parse(respuesta).urlPago;
+}

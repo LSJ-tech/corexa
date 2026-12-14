@@ -24,6 +24,7 @@ import { rutasTerminos } from './modules/terminos/rutas.js';
 import { rutasImportaciones } from './modules/importaciones/rutas.js';
 import { rutasCuentaCobro } from './modules/cobro-en-linea/rutas-cuenta.js';
 import { rutasEnlacesPago } from './modules/cobro-en-linea/rutas-enlaces.js';
+import { rutasPagarPublicas } from './modules/cobro-en-linea/rutas-publicas.js';
 import { crearProveedorPagos } from './modules/cobro-en-linea/fabrica.js';
 import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
@@ -147,6 +148,9 @@ export async function construirApp({
     prefix: '/v1/cobro-en-linea',
   });
   await app.register(rutasEnlacesPago(prisma, opciones.config), { prefix: '/v1/socios' });
+  await app.register(rutasPagarPublicas(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/pagar',
+  });
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });
