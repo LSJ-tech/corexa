@@ -27,19 +27,22 @@ const PLANTILLAS: Partial<Record<NonNullable<SocioDetalle['estadoCobranza']>, Ti
 /**
  * WhatsApp manual (CLAUDE.md §13): abre el mensaje listo y la persona decide si lo envía.
  * Solo para socios activos, vencidos o morosos, con celular y consentimiento registrado
- * (Ley 21.719). Si no corresponde, no muestra nada.
+ * (Ley 21.719). Si no corresponde, no muestra nada. Con `urlPago`, el mensaje incluye el
+ * enlace de pago del socio.
  */
 export function BotonWhatsapp({
   socio,
   gimnasio,
   enLista = false,
   compacto = false,
+  urlPago,
 }: Readonly<{
   socio: SocioWhatsapp;
   gimnasio: string;
   enLista?: boolean;
   /** Solo el ícono, para filas angostas. El nombre queda para lectores de pantalla. */
   compacto?: boolean;
+  urlPago?: string;
 }>) {
   // En una lista la explicación va una sola vez arriba; en cada fila queda para lectores
   // de pantalla y el botón es secundario.
@@ -60,6 +63,7 @@ export function BotonWhatsapp({
     nombre: socio.nombre,
     gimnasio,
     vencimiento: membresia.vencimiento as FechaISO,
+    urlPago,
   });
 
   if (compacto) {

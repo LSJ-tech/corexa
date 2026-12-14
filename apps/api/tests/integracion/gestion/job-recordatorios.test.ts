@@ -1,16 +1,27 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { fechaADate, parsearFechaISO, sumarDias, type FechaISO } from '@corexa/shared';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import type { CanalMensajeria, ResultadoEnvio } from '../../../src/modules/mensajeria/canal.js';
 import type { Canales } from '../../../src/modules/mensajeria/fabrica.js';
-import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
+import {
+  ejecutarRecordatorios,
+  type OpcionesJob,
+} from '../../../src/modules/recordatorios/ejecutar.js';
 import { enviarRecordatorio } from '../../../src/modules/recordatorios/enviar.js';
 import { clavePagoRecibido, generarAvisos } from '../../../src/modules/recordatorios/generar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
-import { crearGimnasioCompleto, crearSocio, type GimnasioCompleto } from '../../apoyo/fabricas.js';
+import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
+import {
+  crearCuentaCobro,
+  crearGimnasioCompleto,
+  crearSocio,
+  type GimnasioCompleto,
+} from '../../apoyo/fabricas.js';
+import { PagosFake } from '../../apoyo/pagos-fake.js';
 
 /**
  * Job de recordatorios contra PostgreSQL real y canales simulados. El job recorre todos
@@ -909,5 +920,191 @@ describe('pago_recibido', () => {
     await ejecutar();
     expect(enviados()).toBe(0);
     expect(await unicaFila()).toMatchObject({ estado: 'omitido', motivoOmision: 'pago anulado' });
+  });
+});
+
+describe('enlace de pago en los avisos', () => {
+  const APP_URL = 'https://panel.example.com';
+  const proveedor = new PagosFake();
+  type Pagos = NonNullable<OpcionesJob['pagos']>;
+  const pagos: Pagos = {
+    proveedor,
+    config: { APP_URL, MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA },
+  };
+
+  async function conFuncion(funciones: string[] = ['cobro_en_linea']) {
+    const plan = await migrador.prisma.planComercial.create({
+      data: { nombre: `Plan ${randomUUID().slice(0, 8)}`, precioMensual: 30_000, funciones },
+    });
+    await migrador.prisma.suscripcion.upsert({
+      where: { gimnasioId: g.gimnasio.id },
+      create: { gimnasioId: g.gimnasio.id, planId: plan.id, precioMensual: 30_000 },
+      update: { planId: plan.id },
+    });
+  }
+
+  /** Un gimnasio que sí puede cobrar: plan Pro y cuenta conectada y encendida. */
+  async function conCobroEncendido() {
+    await conFuncion();
+    return crearCuentaCobro(migrador.prisma, g.gimnasio.id, { encendido: true });
+  }
+
+  function ejecutarConPagos(
+    opciones: { pagos?: Pagos | null; registrar?: (linea: string) => void } = {},
+    ahora: Date = instante(),
+  ) {
+    return ejecutarRecordatorios({
+      prisma: app.prisma,
+      canales,
+      ahora,
+      reloj: () => ahora,
+      bloquear: () => app.intentarBloqueo('prueba:job'),
+      pagos: opciones.pagos === undefined ? pagos : opciones.pagos,
+      registrar: (evento) => opciones.registrar?.(JSON.stringify(evento)),
+    });
+  }
+
+  const porCorreo = () => crearCaso({ dias: -1, whatsapp: false, correo: true });
+
+  const enlacesDe = (socioId: string) =>
+    migrador.prisma.enlacePago.findMany({ where: { socioId } });
+
+  async function urlDe(socioId: string): Promise<string> {
+    const [enlace] = await enlacesDe(socioId);
+    return `${APP_URL}/pagar/${enlace?.codigo ?? 'sin-enlace'}`;
+  }
+
+  it('el job agrega urlPago solo si el gimnasio tiene la función, el cobro encendido y la cuenta conectada', async () => {
+    async function avisoSinEnlace(usar: Pagos | null = pagos) {
+      const { socio, email } = await porCorreo();
+      const antes = canales.correo.enviados.length;
+      await ejecutarConPagos({ pagos: usar });
+      expect(canales.correo.enviados).toHaveLength(antes + 1);
+      const mensaje = canales.correo.enviados.at(-1);
+      expect(mensaje?.destino).toBe(email);
+      expect(mensaje).not.toHaveProperty('urlPago');
+      expect(await enlacesDe(socio.id)).toEqual([]);
+    }
+
+    // Plan Básico, aunque tenga la cuenta encendida.
+    await conFuncion([]);
+    const cuenta = await crearCuentaCobro(migrador.prisma, g.gimnasio.id, { encendido: true });
+    await avisoSinEnlace();
+
+    // Plan Pro sin cuenta conectada, y con la cuenta conectada pero apagada.
+    await conFuncion();
+    await migrador.prisma.cuentaCobro.delete({ where: { id: cuenta.id } });
+    await avisoSinEnlace();
+    const apagada = await crearCuentaCobro(migrador.prisma, g.gimnasio.id, {
+      conectada: true,
+      encendido: false,
+    });
+    await avisoSinEnlace();
+
+    // Todo en orden, pero la instalación no puede cobrar (PAGOS_MODO=apagado o sin clave).
+    await migrador.prisma.cuentaCobro.update({
+      where: { id: apagada.id },
+      data: { encendido: true },
+    });
+    await avisoSinEnlace(null);
+    await avisoSinEnlace({ proveedor, config: { APP_URL, MP_CLAVE_CIFRADO: undefined } });
+
+    // Con todo: el correo lleva el enlace del socio, creado por el sistema.
+    const { socio, email } = await porCorreo();
+    await ejecutarConPagos();
+    const mensaje = canales.correo.enviados.at(-1);
+    expect(mensaje?.destino).toBe(email);
+    expect(mensaje?.urlPago).toBe(await urlDe(socio.id));
+    expect(await enlacesDe(socio.id)).toEqual([expect.objectContaining({ creadoPorId: null })]);
+  });
+
+  it('WhatsApp no recibe el enlace; el correo de respaldo sí', async () => {
+    await conCobroEncendido();
+    const { socio } = await crearCaso({ dias: -1, correo: true });
+    canales.whatsapp.programarFallo({ error: 'rechazado', reintentable: false });
+    const porWhatsapp = vi.spyOn(canales.whatsapp, 'enviar');
+
+    await ejecutarConPagos();
+
+    expect(porWhatsapp).toHaveBeenCalledTimes(1);
+    expect(porWhatsapp.mock.calls[0]?.[0]).not.toHaveProperty('urlPago');
+    expect(canales.correo.enviados.map((m) => m.urlPago)).toEqual([await urlDe(socio.id)]);
+
+    // Sin correo entre sus canales no se crea un enlace que nadie va a ver.
+    const soloWhatsapp = await crearCaso({ dias: 3, correo: false });
+    await ejecutarConPagos();
+    expect(porWhatsapp).toHaveBeenCalledTimes(2);
+    expect(porWhatsapp.mock.calls[1]?.[0]).not.toHaveProperty('urlPago');
+    expect(await enlacesDe(soloWhatsapp.socio.id)).toEqual([]);
+  });
+
+  it('si crear el enlace falla, el aviso sale igual, sin botón', async () => {
+    await conCobroEncendido();
+    const { socio } = await porCorreo();
+    const lineas: string[] = [];
+    await migrador.prisma.$executeRawUnsafe(`
+      CREATE FUNCTION falla_de_prueba() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'falla de prueba'; END $$`);
+    try {
+      await migrador.prisma.$executeRawUnsafe(`
+        CREATE TRIGGER falla_de_prueba BEFORE INSERT ON enlaces_pago
+        FOR EACH ROW EXECUTE FUNCTION falla_de_prueba()`);
+      const resultado = await ejecutarConPagos({ registrar: (linea) => lineas.push(linea) });
+
+      expect(resultado).toMatchObject({
+        estado: 'completada',
+        resumen: { enviados: 1, fallidos: 0, errores: 0 },
+      });
+    } finally {
+      await migrador.prisma.$executeRawUnsafe('DROP FUNCTION falla_de_prueba() CASCADE');
+    }
+    expect(canales.correo.enviados).toHaveLength(1);
+    expect(canales.correo.enviados[0]).not.toHaveProperty('urlPago');
+    expect(await unicaFila()).toMatchObject({ estado: 'enviado', intentos: 1, error: null });
+    expect(await enlacesDe(socio.id)).toEqual([]);
+    expect(lineas.join('\n')).toContain('error_enlace_pago');
+  });
+
+  it('con el turno del socio tomado no espera: el aviso sale sin botón', async () => {
+    await conCobroEncendido();
+    const { socio } = await porCorreo();
+
+    await migrador.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${socio.id}, 0))`;
+        await ejecutarConPagos();
+      },
+      { timeout: 15_000 },
+    );
+
+    expect(canales.correo.enviados).toHaveLength(1);
+    expect(canales.correo.enviados[0]).not.toHaveProperty('urlPago');
+    expect(await unicaFila()).toMatchObject({ estado: 'enviado', intentos: 1 });
+  });
+
+  it('el reintento lleva el mismo enlace, y el enlace no queda en registros, errores ni auditoría', async () => {
+    await conCobroEncendido();
+    const { socio } = await porCorreo();
+    const lineas: string[] = [];
+    const registrar = (linea: string) => lineas.push(linea);
+    canales.correo.programarFallo({ error: 'Resend respondió 500', reintentable: true });
+    const enviar = vi.spyOn(canales.correo, 'enviar');
+
+    await ejecutarConPagos({ registrar });
+    await ejecutarConPagos({ registrar }, instante(0, HORA));
+
+    const url = await urlDe(socio.id);
+    expect(enviar.mock.calls.map(([mensaje]) => mensaje.urlPago)).toEqual([url, url]);
+    expect(await enlacesDe(socio.id)).toHaveLength(1);
+    const codigo = url.slice(url.lastIndexOf('/') + 1);
+    const guardado = [
+      lineas.join('\n'),
+      JSON.stringify(await filas()),
+      JSON.stringify(
+        await migrador.prisma.auditoria.findMany({ where: { gimnasioId: g.gimnasio.id } }),
+      ),
+      JSON.stringify(await migrador.prisma.ejecucionJob.findMany()),
+    ].join('\n');
+    expect(guardado).not.toContain(codigo);
   });
 });

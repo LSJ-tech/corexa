@@ -13,7 +13,7 @@ if (existsSync(archivoEnv)) process.loadEnvFile(archivoEnv);
 const PUERTO_API = 4100;
 const PUERTO_PANEL = 3100;
 export const URL_PANEL = `http://localhost:${String(PUERTO_PANEL)}`;
-const URL_API = `http://localhost:${String(PUERTO_API)}`;
+export const URL_API = `http://localhost:${String(PUERTO_API)}`;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -36,7 +36,7 @@ export default defineConfig({
       name: 'celular',
       use: { ...devices['Pixel 7'] },
       testMatch:
-        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan)\.spec/,
+        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea)\.spec/,
     },
   ],
   webServer: [
@@ -59,6 +59,12 @@ export default defineConfig({
         // Nunca se envía nada real, aunque el .env local diga otra cosa.
         CORREO_MODO: 'fake',
         WHATSAPP_MODO: 'fake',
+        // Cobro en línea simulado: no se llama a Mercado Pago. La clave es de prueba y no
+        // protege nada real. Las direcciones se fijan para no heredar las del .env local.
+        PAGOS_MODO: 'fake',
+        MP_CLAVE_CIFRADO: Buffer.from('clave-de-prueba-e2e-no-es-real!!').toString('base64'),
+        APP_URL: URL_PANEL,
+        API_URL: URL_API,
       },
     },
     {

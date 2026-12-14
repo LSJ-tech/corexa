@@ -51,14 +51,17 @@ const VARIABLES_REALES = {
   CORREO_MODO: ['RESEND_API_KEY', 'CORREO_REMITENTE'],
   WHATSAPP_MODO: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_API_VERSION'],
   PUSH_MODO: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_CONTACTO'],
+  PAGOS_MODO: ['MP_CLIENT_ID', 'MP_CLIENT_SECRET', 'MP_CLAVE_CIFRADO'],
 } as const;
 
-/** Variables de mensajería: un valor vacío equivale a no definirlas. */
+/** Variables de mensajería y de cobro en línea: un valor vacío equivale a no definirlas. */
 const VARIABLES_OPCIONALES = [
   ...Object.keys(VARIABLES_REALES),
   ...Object.values(VARIABLES_REALES).flat(),
   'CORREO_SOLO_A',
   'APP_URL',
+  'API_URL',
+  'MP_WEBHOOK_SECRET',
 ];
 
 /** Un canal en modo `real` exige todas sus variables, y en tests nunca se permite. */
@@ -66,14 +69,23 @@ function validarModosReales(
   env: Record<string, unknown>,
   problema: (variable: string, mensaje: string) => void,
 ): void {
-  for (const modo of ['CORREO_MODO', 'WHATSAPP_MODO', 'PUSH_MODO'] as const) {
+  for (const modo of ['CORREO_MODO', 'WHATSAPP_MODO', 'PUSH_MODO', 'PAGOS_MODO'] as const) {
     if (env[modo] !== 'real') continue;
-    if (env.NODE_ENV === 'test') problema(modo, 'en tests nunca se envían mensajes reales');
+    if (env.NODE_ENV === 'test') problema(modo, 'en tests nunca se usan servicios reales');
     for (const variable of VARIABLES_REALES[modo]) {
       if (env[variable] === undefined) problema(variable, `es obligatoria con ${modo}=real`);
     }
   }
 }
+
+/** Clave de 32 bytes en base64 (AES-256). El mensaje nunca repite el valor. */
+const esquemaClaveCifrado = z.string().refine(
+  (valor) => {
+    const bytes = Buffer.from(valor, 'base64');
+    return bytes.length === 32 && bytes.toString('base64') === valor;
+  },
+  { error: 'debe ser una clave de 32 bytes en base64' },
+);
 
 /**
  * Variables de entorno de la API. Si falta una obligatoria o tiene un valor inválido,
@@ -115,6 +127,12 @@ const esquemaEnv = z
 
     /** Si falta, es el primer origen de CORS_ORIGINS (el panel). */
     APP_URL: esquemaUrlPanel.optional(),
+    /**
+     * Dirección pública de esta API, sin "/" final: con ella se arma la URL a la que Mercado Pago
+     * avisa los pagos. Si falta, es la local (`http://localhost:<PORT>`); con PAGOS_MODO=real en
+     * producción es obligatoria.
+     */
+    API_URL: esquemaUrlPanel.optional(),
 
     /** `fake` (por defecto) no envía nada; `real` solo si se pide. */
     CORREO_MODO: z.enum(['fake', 'real']).optional(),
@@ -145,6 +163,16 @@ const esquemaEnv = z
       .string()
       .regex(/^(mailto:|https:\/\/)\S+$/, { error: 'debe empezar con "mailto:" o "https://"' })
       .optional(),
+
+    /** Cobro en línea con Mercado Pago. Por defecto `fake`, y `apagado` en producción. */
+    PAGOS_MODO: z.enum(['fake', 'real', 'apagado']).optional(),
+    /** Datos de la aplicación de Mercado Pago de Corexa (OAuth). El secreto vive solo en la API. */
+    MP_CLIENT_ID: z.string().optional(),
+    MP_CLIENT_SECRET: z.string().optional(),
+    /** Cifra los tokens de cada gimnasio en la base. Genérala con 32 bytes aleatorios en base64. */
+    MP_CLAVE_CIFRADO: esquemaClaveCifrado.optional(),
+    /** Firma de los avisos de Mercado Pago. Opcional: sin ella igual se consulta cada pago. */
+    MP_WEBHOOK_SECRET: z.string().optional(),
   })
   .superRefine((env, contexto) => {
     const problema = (variable: string, message: string) => {
@@ -158,6 +186,16 @@ const esquemaEnv = z
     }
 
     if (env.NODE_ENV !== 'production') return;
+    // Un cobro simulado daría por pagadas mensualidades que nadie pagó.
+    if (env.PAGOS_MODO === 'fake') {
+      problema('PAGOS_MODO', 'en producción no se simulan cobros: usa "apagado" o "real"');
+    }
+    if (env.PAGOS_MODO === 'real' && env.API_URL === undefined) {
+      problema('API_URL', 'es obligatoria con PAGOS_MODO=real: Mercado Pago avisa los pagos ahí');
+    }
+    if (env.API_URL !== undefined && !env.API_URL.startsWith('https://')) {
+      problema('API_URL', 'en producción debe usar https://');
+    }
     if (env.APP_URL !== undefined && !env.APP_URL.startsWith('https://')) {
       problema('APP_URL', 'en producción debe usar https://');
     }
@@ -172,8 +210,11 @@ const esquemaEnv = z
     WHATSAPP_MODO: env.WHATSAPP_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
     // Un push simulado en producción no llegaría a nadie: se apaga hasta que se configure.
     PUSH_MODO: env.PUSH_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
+    // Un cobro simulado en producción no movería plata de verdad: se apaga hasta que se configure.
+    PAGOS_MODO: env.PAGOS_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
     // CORS_ORIGINS tiene al menos un origen, y en producción todos son https.
     APP_URL: env.APP_URL ?? env.CORS_ORIGINS[0] ?? 'http://localhost:3000',
+    API_URL: env.API_URL ?? `http://localhost:${String(env.PORT)}`,
   }));
 
 export type Config = z.infer<typeof esquemaEnv>;

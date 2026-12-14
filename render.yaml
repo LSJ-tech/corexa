@@ -82,6 +82,20 @@ services:
         sync: false
       - key: WHATSAPP_MODO
         value: apagado
+      # Cobro en línea (README → Cobro en línea). "apagado" hasta hacer la prueba real; para
+      # encenderlo se cambia aquí, en la API y en la tarea de recordatorios a la vez.
+      - key: PAGOS_MODO
+        value: apagado
+      # Ahí avisa Mercado Pago cada pago.
+      - key: API_URL
+        value: https://api.corexa.cl
+      # Aplicación de Mercado Pago de Corexa y clave que cifra los tokens de cada gimnasio.
+      - key: MP_CLIENT_ID
+        sync: false
+      - key: MP_CLIENT_SECRET
+        sync: false
+      - key: MP_CLAVE_CIFRADO
+        sync: false
 
   - type: web
     name: corexa-admin
@@ -157,10 +171,22 @@ services:
         value: 'Corexa Gym <avisos@corexa.cl>'
       - key: WHATSAPP_MODO
         value: apagado
+      # Cobro en línea: la tarea revisa los pagos pendientes y pone el botón "Pagar" en los avisos.
+      # PAGOS_MODO y API_URL deben ser iguales a los de la API.
+      - key: PAGOS_MODO
+        value: apagado
+      - key: API_URL
+        value: https://api.corexa.cl
       # Se copian a mano del panel de la API, con los mismos valores (Render no los comparte).
       # CORREO_SOLO_A no va: con ella, los avisos de los demás socios quedan omitidos y no se
       # vuelven a crear en ese ciclo (README → Encender los avisos en Render).
       - key: CORREO_MODO
         sync: false
       - key: RESEND_API_KEY
+        sync: false
+      - key: MP_CLIENT_ID
+        sync: false
+      - key: MP_CLIENT_SECRET
+        sync: false
+      - key: MP_CLAVE_CIFRADO
         sync: false

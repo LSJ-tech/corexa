@@ -22,6 +22,15 @@ import { rutasPlataforma } from './modules/plataforma/rutas.js';
 import { rutasSuscripcion } from './modules/suscripcion/rutas.js';
 import { rutasTerminos } from './modules/terminos/rutas.js';
 import { rutasImportaciones } from './modules/importaciones/rutas.js';
+import { rutasAvisosCobro } from './modules/cobro-en-linea/rutas-avisos.js';
+import { rutasCuentaCobro } from './modules/cobro-en-linea/rutas-cuenta.js';
+import { rutasEnlacesPago } from './modules/cobro-en-linea/rutas-enlaces.js';
+import { rutasRevisionCobros } from './modules/cobro-en-linea/rutas-revision.js';
+import { rutasSimulacionPagos } from './modules/cobro-en-linea/rutas-simulacion.js';
+import { rutasPagarPublicas } from './modules/cobro-en-linea/rutas-publicas.js';
+import { crearProveedorPagos } from './modules/cobro-en-linea/fabrica.js';
+import { ProveedorPagosFake } from './modules/cobro-en-linea/fake.js';
+import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasMorosos } from './modules/morosos/rutas.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
@@ -50,6 +59,8 @@ export interface OpcionesApp extends OpcionesAppBase {
   prisma: ClienteBD;
   /** Por defecto, los que indica la configuración. Los tests pasan canales simulados. */
   canales?: Canales;
+  /** Por defecto, el que indica `PAGOS_MODO`. `null`: sin cobro en línea. Los tests pasan el simulado. */
+  proveedorPagos?: ProveedorPagos | null;
   segundoPlano?: SegundoPlano;
 }
 
@@ -86,10 +97,13 @@ export async function construirAppBase({
 export async function construirApp({
   prisma,
   canales: canalesDados,
+  proveedorPagos: proveedorPagosDado,
   segundoPlano = crearSegundoPlano(),
   ...opciones
 }: OpcionesApp): Promise<FastifyInstance> {
   const canales = canalesDados ?? crearCanales(opciones.config);
+  const proveedorPagos =
+    proveedorPagosDado === undefined ? crearProveedorPagos(opciones.config) : proveedorPagosDado;
   const app = await construirAppBase(opciones);
   // Al cerrar, se termina lo que quedó enviándose antes de soltar la base.
   app.addHook('onClose', () => segundoPlano.esperar());
@@ -134,6 +148,29 @@ export async function construirApp({
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
   await app.register(rutasPagos(prisma, canales, segundoPlano), { prefix: '/v1' });
+  await app.register(rutasCuentaCobro(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/cobro-en-linea',
+  });
+  await app.register(rutasAvisosCobro(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/cobro-en-linea',
+  });
+  await app.register(rutasRevisionCobros(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/cobro-en-linea',
+  });
+  await app.register(rutasEnlacesPago(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/socios',
+  });
+  await app.register(rutasPagarPublicas(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/pagar',
+  });
+  // Solo para los E2E: fuera de NODE_ENV=test con el cobro simulado, la ruta no existe.
+  if (
+    opciones.config.NODE_ENV === 'test' &&
+    opciones.config.PAGOS_MODO === 'fake' &&
+    proveedorPagos instanceof ProveedorPagosFake
+  ) {
+    await app.register(rutasSimulacionPagos(proveedorPagos), { prefix: '/v1/pruebas' });
+  }
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });

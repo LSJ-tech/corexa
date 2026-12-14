@@ -9,6 +9,7 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { ErrorApp, noEncontrado } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { revocarEnlaces } from '../cobro-en-linea/enlaces.js';
 
 const MENSAJE_RUT = 'El RUT no coincide con el del socio.';
 const MENSAJE_NOMBRE = 'El nombre no coincide con el del socio.';
@@ -55,6 +56,9 @@ export async function eliminarDatosDeSocio(
     // Otro administrador lo eliminó entre la lectura y la función.
     throw noEncontrado('No encontramos ese socio.');
   }
+
+  // Su enlace de pago deja de servir en la misma transacción.
+  await revocarEnlaces(tx, p.socioId);
 
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,

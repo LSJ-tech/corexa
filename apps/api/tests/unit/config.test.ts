@@ -4,7 +4,7 @@ import {
   ErrorConfiguracion,
   limpiarSecretosDeArranque,
 } from '../../src/config/env.js';
-import { CONFIG_MINIMA } from '../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, CONFIG_MINIMA } from '../apoyo/config.js';
 
 describe('cargarConfig', () => {
   it('exige la base de datos y el secreto del JWT, y nombra lo que falta', () => {
@@ -364,5 +364,118 @@ describe('avisos al celular (PUSH_MODO)', () => {
     expect(() =>
       cargarConfig({ ...CONFIG_MINIMA, ...VAPID, NODE_ENV: 'production', [variable]: valor }),
     ).toThrow(new RegExp(variable));
+  });
+});
+
+describe('cobro en línea (PAGOS_MODO)', () => {
+  const MERCADO_PAGO = {
+    PAGOS_MODO: 'real',
+    MP_CLIENT_ID: 'id-de-prueba',
+    MP_CLIENT_SECRET: 'secreto-de-prueba',
+    MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
+    API_URL: 'https://api.example.com',
+  };
+
+  it('PAGOS_MODO es fake por defecto y apagado en producción', () => {
+    expect(cargarConfig(CONFIG_MINIMA).PAGOS_MODO).toBe('fake');
+    expect(cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production' }).PAGOS_MODO).toBe('apagado');
+    expect(cargarConfig({ ...CONFIG_MINIMA, PAGOS_MODO: '' }).PAGOS_MODO).toBe('fake');
+  });
+
+  it.each([['MP_CLIENT_ID'], ['MP_CLIENT_SECRET'], ['MP_CLAVE_CIFRADO']])(
+    'PAGOS_MODO=real sin %s no arranca y nombra lo que falta',
+    (variable) => {
+      expect(() =>
+        cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', ...MERCADO_PAGO, [variable]: '' }),
+      ).toThrow(new RegExp(variable));
+    },
+  );
+
+  it('con todo configurado acepta el modo real, y MP_WEBHOOK_SECRET es opcional', () => {
+    const config = cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', ...MERCADO_PAGO });
+    expect(config).toMatchObject({ PAGOS_MODO: 'real', MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA });
+    expect(config.MP_WEBHOOK_SECRET).toBeUndefined();
+    expect(
+      cargarConfig({
+        ...CONFIG_MINIMA,
+        NODE_ENV: 'production',
+        ...MERCADO_PAGO,
+        MP_WEBHOOK_SECRET: 'firma-de-prueba',
+      }).MP_WEBHOOK_SECRET,
+    ).toBe('firma-de-prueba');
+  });
+
+  it('PAGOS_MODO=real se rechaza con NODE_ENV=test', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'test', ...MERCADO_PAGO })).toThrow(
+      /PAGOS_MODO/,
+    );
+  });
+
+  it('PAGOS_MODO=fake se rechaza en producción: nunca se simula un cobro', () => {
+    expect(() =>
+      cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', PAGOS_MODO: 'fake' }),
+    ).toThrow(/PAGOS_MODO/);
+    expect(
+      cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', PAGOS_MODO: 'apagado' }).PAGOS_MODO,
+    ).toBe('apagado');
+  });
+
+  it('rechaza un PAGOS_MODO desconocido', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, PAGOS_MODO: 'consola' })).toThrow(/PAGOS_MODO/);
+  });
+
+  it.each([
+    ['no es base64', '***no-es-base64***'],
+    ['mide 16 bytes', Buffer.alloc(16, 1).toString('base64')],
+    ['mide 33 bytes', Buffer.alloc(33, 1).toString('base64')],
+    ['es texto corto', 'corta'],
+  ])('MP_CLAVE_CIFRADO debe decodificar a 32 bytes (%s)', (_caso, valor) => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, MP_CLAVE_CIFRADO: valor })).toThrow(
+      /MP_CLAVE_CIFRADO/,
+    );
+  });
+
+  it('acepta una MP_CLAVE_CIFRADO de 32 bytes aunque el modo no sea real', () => {
+    expect(
+      cargarConfig({ ...CONFIG_MINIMA, MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA }).MP_CLAVE_CIFRADO,
+    ).toBe(CLAVE_CIFRADO_PRUEBA);
+  });
+
+  it('el error de configuración no repite la clave de cifrado', () => {
+    const intentar = () =>
+      cargarConfig({ ...CONFIG_MINIMA, MP_CLAVE_CIFRADO: 'clave-inventada-invalida' });
+    expect(intentar).toThrow(/MP_CLAVE_CIFRADO/);
+    expect(intentar).not.toThrow(/clave-inventada-invalida/);
+  });
+
+  it('API_URL vale la dirección local de la API si no se define', () => {
+    expect(cargarConfig(CONFIG_MINIMA).API_URL).toBe('http://localhost:4000');
+    expect(cargarConfig({ ...CONFIG_MINIMA, PORT: '4100' }).API_URL).toBe('http://localhost:4100');
+    expect(cargarConfig({ ...CONFIG_MINIMA, API_URL: '' }).API_URL).toBe('http://localhost:4000');
+    expect(cargarConfig({ ...CONFIG_MINIMA, API_URL: 'https://api.example.com/' }).API_URL).toBe(
+      'https://api.example.com',
+    );
+  });
+
+  it('PAGOS_MODO=real en producción exige API_URL, y con https', () => {
+    const sinApiUrl = { ...MERCADO_PAGO, API_URL: '' };
+    const produccion = { ...CONFIG_MINIMA, NODE_ENV: 'production' };
+    expect(() => cargarConfig({ ...produccion, ...sinApiUrl })).toThrow(/API_URL/);
+    expect(() =>
+      cargarConfig({ ...produccion, ...sinApiUrl, API_URL: 'http://api.example.com' }),
+    ).toThrow(/API_URL/);
+    expect(cargarConfig({ ...produccion, ...MERCADO_PAGO }).API_URL).toBe(
+      'https://api.example.com',
+    );
+  });
+
+  it('en producción una API_URL sin https se rechaza aunque el cobro no sea real', () => {
+    expect(() =>
+      cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', API_URL: 'http://api.example.com' }),
+    ).toThrow(/API_URL/);
+  });
+
+  it('rechaza una API_URL que no es una dirección', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, API_URL: 'no-es-url' })).toThrow(/API_URL/);
   });
 });

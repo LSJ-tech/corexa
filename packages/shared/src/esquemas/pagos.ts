@@ -58,7 +58,8 @@ export const esquemaPago = z.object({
   anulado: z.boolean(),
   motivoAnulacion: z.string().nullable(),
   anuladoEn: z.string().nullable(),
-  registradoPor: z.object({ id: z.string(), nombre: z.string() }),
+  /** Nulo en un pago en línea: lo confirmó Mercado Pago, no una persona. */
+  registradoPor: z.object({ id: z.string(), nombre: z.string() }).nullable(),
   creadoEn: z.string(),
 });
 

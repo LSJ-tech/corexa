@@ -10,6 +10,7 @@ import {
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
+import { TarjetaCobroEnLinea } from '@/components/cobro-en-linea/tarjeta-configuracion';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada } from '@/components/ui/campo';
@@ -164,6 +165,7 @@ export default function PaginaConfiguracion() {
           <Formulario inicial={datos.configuracion} />
         </Tarjeta>
       )}
+      <TarjetaCobroEnLinea />
     </>
   );
 }

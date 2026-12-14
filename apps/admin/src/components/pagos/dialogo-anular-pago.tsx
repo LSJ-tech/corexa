@@ -104,6 +104,11 @@ function FormularioAnulacion({
           : 'El vencimiento volverá al '}
         {formatearFecha(pago.vencimientoAnterior as FechaISO)}
       </p>
+      {pago.medio === 'link' && pago.registradoPor === null && (
+        <p className="rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-semibold text-estado-por-vencer">
+          Anular este pago no devuelve la plata al socio. La devolución se hace en Mercado Pago.
+        </p>
+      )}
       <Entrada
         etiqueta="Motivo de la anulación"
         autoComplete="off"

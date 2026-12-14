@@ -9,6 +9,7 @@ import {
   type TipoAviso,
 } from '@corexa/shared';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
+import { urlPagoParaAviso, type CobroEnAvisos } from '../cobro-en-linea/enlace-de-aviso.js';
 import type {
   CanalMensajeria,
   MensajeSaliente,
@@ -77,6 +78,11 @@ export interface DependenciasEnvio {
   ahora: Date;
   /** Hora real durante el envío; por defecto, `ahora` más lo que vaya pasando. */
   reloj?: Reloj;
+  /**
+   * Para poner el botón de pago en los avisos de cobranza; sin esto (cobro apagado) salen sin él.
+   * El aviso de pago recibido nunca lo lleva, así que quien solo envía ese no lo necesita.
+   */
+  cobro?: CobroEnAvisos | null;
 }
 
 /** Las dependencias con el reloj ya resuelto. */
@@ -94,6 +100,8 @@ interface Tomada {
   plantilla: NombrePlantilla;
   variables: string[];
   gimnasio: string;
+  /** Solo para el correo. No se guarda ni se anota: quien lo tenga puede abrir el cobro. */
+  urlPago: string | undefined;
   intentos: number;
   /** En orden de preferencia: el segundo es el respaldo si el primero falla. */
   destinos: [Destinatario, ...Destinatario[]];
@@ -234,6 +242,19 @@ async function descartar(
   return conservarFallo ? 'sin_cambios' : 'omitido';
 }
 
+/** El enlace de pago, solo para un aviso de cobranza que pueda salir por correo. */
+async function urlPagoDelAviso(
+  tx: ClienteTx,
+  cobro: CobroEnAvisos | null | undefined,
+  fila: Fila,
+  destinos: readonly Destinatario[],
+): Promise<string | undefined> {
+  if (!cobro || fila.tipo === 'pago_recibido') return undefined;
+  if (!destinos.some((destino) => destino.canal === 'correo')) return undefined;
+  const { gimnasioId, membresia } = fila;
+  return urlPagoParaAviso(tx, cobro, { gimnasioId, socioId: membresia.socio.id });
+}
+
 /** En una sola transacción: toma la fila, revalida, elige canal y lo deja anotado. */
 async function preparar(
   envio: Envio,
@@ -252,6 +273,7 @@ async function preparar(
     if (typeof destinos === 'string') return descartar(tx, fila, destinos, ahora);
     const [principal, ...respaldos] = destinos;
     if (principal === undefined) return descartar(tx, fila, 'sin canal autorizado', ahora);
+    const urlPago = await urlPagoDelAviso(tx, envio.cobro, fila, destinos);
 
     await tx.recordatorio.update({
       where: { id },
@@ -264,6 +286,7 @@ async function preparar(
       plantilla: PLANTILLA_DE[fila.tipo],
       variables: datos.variables,
       gimnasio: fila.gimnasio.nombre,
+      urlPago,
       intentos: fila.intentos,
       destinos: [principal, ...respaldos],
     };
@@ -333,6 +356,8 @@ async function despachar(
       plantilla: tomada.plantilla,
       variables: tomada.variables,
       gimnasio: tomada.gimnasio,
+      // WhatsApp usa su plantilla aprobada: no lleva el enlace.
+      ...(canal === 'correo' && tomada.urlPago !== undefined ? { urlPago: tomada.urlPago } : {}),
       claveIdempotencia: tomada.clave,
     });
 
@@ -388,8 +413,8 @@ export async function enviarRecordatorio(
   deps: DependenciasEnvio,
   fila: { gimnasioId: string; id: string },
 ): Promise<ResultadoRecordatorio> {
-  const { prisma, canales, ahora, reloj = relojDesde(ahora) } = deps;
-  const envio = { prisma, canales, reloj };
+  const { prisma, canales, ahora, reloj = relojDesde(ahora), cobro } = deps;
+  const envio = { prisma, canales, reloj, cobro };
   const preparado = await preparar(envio, fila.gimnasioId, fila.id);
   return typeof preparado === 'string' ? preparado : despachar(envio, preparado);
 }

@@ -29,6 +29,10 @@ export const PERMISOS = {
   /** Ver su propia suscripción a COREXA y avisar que transfirió. */
   'suscripcion.ver': ['admin'],
   'usuarios.gestionar': ['admin'],
+  /** Conectar la cuenta de Mercado Pago del gimnasio y encender o apagar el cobro en línea. */
+  'cobro_en_linea.configurar': ['admin'],
+  /** Ver los cobros en línea, revisarlos y marcar como resueltos los que no se aplicaron. */
+  'cobro_en_linea.revisar': ['admin', 'staff'],
   'socios.gestionar': ['admin', 'staff', 'entrenador'],
   /** Eliminar los datos personales de un socio (Ley 21.719). Va a una papelera de 7 días. */
   'socios.eliminar_datos': ['admin', 'staff'],

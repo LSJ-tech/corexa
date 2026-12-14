@@ -83,7 +83,10 @@ describe('estructura de seguridad', () => {
         'auditoria',
         'avisos_pago_suscripcion',
         'carteles_asistencia',
+        'cobros_en_linea',
+        'cuentas_cobro',
         'dispositivos_asistencia',
+        'enlaces_pago',
         'importaciones',
         'membresias',
         'pagos',
@@ -123,7 +126,7 @@ describe('estructura de seguridad', () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND a.attname = 'gimnasio_id' AND NOT a.attisdropped`;
-    expect(columnas).toHaveLength(18);
+    expect(columnas).toHaveLength(21);
     expect(columnas.filter((c) => c.puede).map((c) => c.tabla)).toEqual([]);
   });
 

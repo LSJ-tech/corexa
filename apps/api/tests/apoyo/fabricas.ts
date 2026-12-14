@@ -83,6 +83,45 @@ export function crearMembresia(
   });
 }
 
+/**
+ * La cuenta de cobro de un gimnasio. Sin opciones queda recién pedida, sin tokens. Con
+ * `conectada` o `encendido` trae vendedor y textos que hacen de tokens ya cifrados (no son
+ * tokens reales: esta capa nunca cifra); queda encendida salvo que se pida lo contrario.
+ */
+export function crearCuentaCobro(
+  prisma: ClientePrisma,
+  gimnasioId: string,
+  opciones: {
+    conectada?: boolean;
+    encendido?: boolean;
+    vendedorId?: string;
+    conectadaPorId?: string;
+  } = {},
+) {
+  const conectada = opciones.conectada === true || opciones.encendido === true;
+  return prisma.cuentaCobro.create({
+    data: {
+      gimnasioId,
+      encendido: opciones.encendido ?? conectada,
+      conectadaPorId: opciones.conectadaPorId ?? null,
+      ...(conectada
+        ? {
+            vendedorId: opciones.vendedorId ?? String(1_000_000 + siguiente()),
+            accessTokenCifrado: `cifrado-de-prueba-${randomUUID()}`,
+            refreshTokenCifrado: `cifrado-de-prueba-${randomUUID()}`,
+            tokenExpiraEn: new Date(Date.now() + 6 * 3_600_000),
+            conectadaEn: new Date(),
+          }
+        : {}),
+    },
+  });
+}
+
+/** El enlace de pago activo de un socio. */
+export function crearEnlacePago(prisma: ClientePrisma, gimnasioId: string, socioId: string) {
+  return prisma.enlacePago.create({ data: { gimnasioId, socioId } });
+}
+
 /** Un gimnasio con su admin, un plan, un socio y una membresía activa. */
 export async function crearGimnasioCompleto(prisma: ClientePrisma) {
   const gimnasio = await crearGimnasio(prisma);

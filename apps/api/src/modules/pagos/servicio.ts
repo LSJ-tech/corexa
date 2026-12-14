@@ -147,27 +147,45 @@ function exigirMismoPlan(esperado: string | undefined, actual: string): void {
   if (esperado !== undefined && esperado !== actual) throw conflicto(MENSAJE_OTRO_PLAN);
 }
 
-export async function registrarPago(
+/** La membresía vigente del socio, bloqueada hasta el final de la transacción. */
+async function bloquearMembresiaParaPagar(
   tx: ClienteTx,
-  p: { socioId: string; usuarioId: string; gimnasioId: string; datos: DatosRegistrarPago },
-): Promise<{ pago: Pago; avisoId: string | null }> {
-  // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
+  socioId: string,
+): Promise<MembresiaBloqueada> {
   const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
     SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento,
            dia_pago AS "diaPago", estado::text AS "estado"
     FROM membresias
-    WHERE socio_id = ${p.socioId}::uuid AND estado <> 'terminada'
+    WHERE socio_id = ${socioId}::uuid AND estado <> 'terminada'
     FOR UPDATE`;
   if (membresia === undefined) {
     const socio = await tx.socio.findUnique({
-      where: { id: p.socioId, eliminadoEn: null },
+      where: { id: socioId, eliminadoEn: null },
       select: { id: true },
     });
     if (socio === null) throw noEncontrado('No encontramos ese socio.');
     throw conflicto('Este socio no tiene un plan vigente al que sumar el pago');
   }
-
   if (membresia.estado === 'congelada') throw conflicto(MENSAJE_CONGELADA);
+  return membresia;
+}
+
+/**
+ * Registra un pago y extiende la membresía. `usuarioId` es null solo para un pago en línea
+ * (medio `link`) que confirma Mercado Pago, sin persona que lo registre: con cualquier otro
+ * medio es un error de programación, y la base lo rechaza igual.
+ */
+export async function registrarPago(
+  tx: ClienteTx,
+  p: { socioId: string; usuarioId: string | null; gimnasioId: string; datos: DatosRegistrarPago },
+): Promise<{ pago: Pago; avisoId: string | null }> {
+  if (p.usuarioId === null && p.datos.medio !== 'link') {
+    throw new TypeError(
+      'Un pago sin usuario que lo registre solo puede ser en línea (medio link).',
+    );
+  }
+  // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
+  const membresia = await bloquearMembresiaParaPagar(tx, p.socioId);
 
   // Un reenvío del mismo formulario no registra otro pago ni vuelve a avisar.
   const enviado = await pagoYaEnviado(tx, p);

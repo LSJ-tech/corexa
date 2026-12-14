@@ -37,6 +37,7 @@ import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
 import { CompletarRut } from '@/components/socios/completar-rut';
 import { Congelamiento } from '@/components/socios/congelamiento';
 import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
+import { EnlaceDePago, useEnlaceDePago } from '@/components/socios/enlace-pago';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
@@ -175,11 +176,13 @@ function TarjetaMembresia({
   socio,
   plan,
   gimnasio,
+  urlPago,
   alCambiar,
 }: Readonly<{
   socio: SocioDetalle;
   plan: Plan | undefined;
   gimnasio: string | undefined;
+  urlPago: string | undefined;
   alCambiar: (alDia: SocioDetalle) => void;
 }>) {
   const renovacion = renovacionDe(socio);
@@ -211,7 +214,9 @@ function TarjetaMembresia({
           <Congelamiento socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
         </>
       )}
-      {gimnasio !== undefined && <BotonWhatsapp socio={socio} gimnasio={gimnasio} />}
+      {gimnasio !== undefined && (
+        <BotonWhatsapp socio={socio} gimnasio={gimnasio} urlPago={urlPago} />
+      )}
     </Tarjeta>
   );
 }
@@ -281,6 +286,7 @@ function FichaSocio() {
   const versionFicha = useRef(0);
   const tituloHistorial = useRef<HTMLHeadingElement>(null);
   const puedeRegistrar = usuario !== null && tienePermiso(usuario.rol, 'pagos.registrar');
+  const enlacePago = useEnlaceDePago(id, puedeRegistrar);
   const puedeAnular = usuario !== null && tienePermiso(usuario.rol, 'pagos.anular');
   // El entrenador no anula: pide la anulación y la aprueba el administrador.
   const puedePedirAnulacion = usuario !== null && tienePermiso(usuario.rol, 'solicitudes.crear');
@@ -414,6 +420,7 @@ function FichaSocio() {
                     socio={socio}
                     plan={plan}
                     gimnasio={usuario?.gimnasio?.nombre}
+                    urlPago={enlacePago.urlPago}
                     alCambiar={(alDia) => {
                       versionFicha.current += 1;
                       setActualizado(alDia);
@@ -454,6 +461,7 @@ function FichaSocio() {
                     />
                   )}
                   <TarjetaDatos socio={socio} />
+                  {puedeRegistrar && <EnlaceDePago socioId={id} estado={enlacePago} />}
                   <CodigoDeAcceso socioId={id} />
                   <EliminarDatosSocio
                     socio={socio}

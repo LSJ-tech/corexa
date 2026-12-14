@@ -16,6 +16,7 @@ import {
   esquemaResumenPlataforma,
   esquemaSinCuerpo,
   esquemaSuscripcion,
+  esFuncionPlan,
   fechaOpcional,
   hoyEnChile,
   type PlanComercial,
@@ -78,10 +79,11 @@ function aPlan(fila: {
   precioMensual: number;
   topeSocios: number | null;
   activo: boolean;
+  funciones: string[];
   _count: { suscripciones: number };
 }): PlanComercial {
-  const { _count, ...resto } = fila;
-  return { ...resto, gimnasios: _count.suscripciones };
+  const { _count, funciones, ...resto } = fila;
+  return { ...resto, funciones: funciones.filter(esFuncionPlan), gimnasios: _count.suscripciones };
 }
 
 /** Cierra el acceso del gimnasio y sus sesiones: es lo que hace efectiva una suspensión. */
@@ -148,6 +150,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
                 nombre: creado.nombre,
                 precioMensual: creado.precioMensual,
                 topeSocios: creado.topeSocios,
+                funciones: creado.funciones,
               },
             });
             return creado;
@@ -193,6 +196,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
                 precioMensual: { antes: antes.precioMensual, despues: editado.precioMensual },
                 topeSocios: { antes: antes.topeSocios, despues: editado.topeSocios },
                 activo: { antes: antes.activo, despues: editado.activo },
+                funciones: { antes: antes.funciones, despues: editado.funciones },
               },
             });
             return editado;

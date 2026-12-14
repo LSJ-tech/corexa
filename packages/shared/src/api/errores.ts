@@ -16,6 +16,8 @@ export const CODIGOS_ERROR = {
   SOCIO_INACTIVO: 'SOCIO_INACTIVO',
   /** El socio no está habilitado a ingresar (deuda, sin plan o inactivo): lo autoriza un administrador. */
   INGRESO_NO_HABILITADO: 'INGRESO_NO_HABILITADO',
+  /** El plan comercial del gimnasio no incluye la función pedida (es parte del plan Pro). */
+  FUNCION_NO_INCLUIDA: 'FUNCION_NO_INCLUIDA',
   DEMASIADAS_SOLICITUDES: 'DEMASIADAS_SOLICITUDES',
   ERROR_INTERNO: 'ERROR_INTERNO',
 } as const;

@@ -23,10 +23,17 @@ import {
   PASSWORD_DE_PRUEBA,
   type AppDePrueba,
 } from '../../apoyo/app.js';
-import { conectarComoMigrador } from '../../apoyo/bd.js';
+import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { crearMembresia, crearPlan, crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
+import { enContexto } from '../../../src/lib/db/index.js';
 import { hashearPassword } from '../../../src/lib/password.js';
+import {
+  clavePagoRecibido,
+  contextoDeSistema,
+} from '../../../src/modules/recordatorios/generar.js';
+import { registrarPago } from '../../../src/modules/pagos/servicio.js';
 
+const app = conectarComoApp();
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
 let g: Gimnasio;
@@ -40,6 +47,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prueba.cerrar();
+  await app.cerrar();
   await migrador.cerrar();
 });
 
@@ -559,5 +567,80 @@ describe('aislamiento entre gimnasios', () => {
       { id: pago.id, anulado: false },
     ]);
     expect(await vencimientoDe(membresiaId)).toBe(dia(40));
+  });
+});
+
+describe('pago en línea: sin usuario que lo registre', () => {
+  const datosEnLinea = (medio: 'link' | 'efectivo') => ({
+    monto: 25_000,
+    medio,
+    fechaPago: hoy,
+    referencia: null,
+    periodos: 1,
+    confirmarPagoRepetido: false,
+  });
+
+  const registrarSinUsuario = (socioId: string, medio: 'link' | 'efectivo' = 'link') =>
+    enContexto(app.prisma, contextoDeSistema(g.gimnasio.id), (tx) =>
+      registrarPago(tx, {
+        socioId,
+        usuarioId: null,
+        gimnasioId: g.gimnasio.id,
+        datos: datosEnLinea(medio),
+      }),
+    );
+
+  it('registrarPago con usuarioId null y medio link mueve el vencimiento, deja el aviso pago_recibido y audita con usuarioId null', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    const { pago, avisoId } = await registrarSinUsuario(socioId);
+
+    expect(pago).toMatchObject({ medio: 'link', registradoPor: null, vencimientoNuevo: dia(40) });
+    expect(await vencimientoDe(membresiaId)).toBe(dia(40));
+    const guardado = await migrador.prisma.pago.findUniqueOrThrow({ where: { id: pago.id } });
+    expect(guardado.registradoPorId).toBeNull();
+    const aviso = await migrador.prisma.recordatorio.findUniqueOrThrow({
+      where: { id: avisoId ?? '' },
+    });
+    expect(aviso).toMatchObject({
+      tipo: 'pago_recibido',
+      estado: 'pendiente',
+      claveIdempotencia: clavePagoRecibido(pago.id),
+    });
+    const auditoria = await migrador.prisma.auditoria.findFirst({
+      where: { accion: ACCIONES_AUDITORIA.PAGO_REGISTRAR, entidadId: pago.id },
+    });
+    expect(auditoria).toMatchObject({
+      gimnasioId: g.gimnasio.id,
+      usuarioId: null,
+      entidad: 'pago',
+      datos: { socioId, membresiaId, monto: 25_000, medio: 'link' },
+    });
+  });
+
+  it('sin usuario solo se registra un pago con medio link: con otro es un error de programación', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    await expect(registrarSinUsuario(socioId, 'efectivo')).rejects.toBeInstanceOf(TypeError);
+    expect(await migrador.prisma.pago.count({ where: { membresiaId } })).toBe(0);
+    expect(await vencimientoDe(membresiaId)).toBe(dia(10));
+  });
+
+  it('el historial muestra registradoPor null', async () => {
+    const { socioId } = await socioQueVenceEn(10);
+    const { pago } = await registrarSinUsuario(socioId);
+    const { pagos } = await historial(socioId);
+    expect(pagos).toHaveLength(1);
+    expect(pagos[0]).toMatchObject({ id: pago.id, medio: 'link', registradoPor: null });
+  });
+
+  it('un pago en línea sin usuario se puede anular', async () => {
+    const { socioId, membresiaId } = await socioQueVenceEn(10);
+    const { pago } = await registrarSinUsuario(socioId);
+    const respuesta = await anular(pago.id);
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json<{ pago: Pago }>().pago).toMatchObject({
+      anulado: true,
+      registradoPor: null,
+    });
+    expect(await vencimientoDe(membresiaId)).toBe(dia(10));
   });
 });
