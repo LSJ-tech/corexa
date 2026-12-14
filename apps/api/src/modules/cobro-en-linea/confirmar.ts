@@ -13,6 +13,7 @@ import { ErrorApp } from '../../lib/errores.js';
 import { enSerie } from '../../lib/serie.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
+import { MS_ESPERA_SIN_PAGO } from './cobros.js';
 import { tokenVigente } from './cuenta.js';
 import { ErrorProveedorPagos, type PagoProveedor, type ProveedorPagos } from './proveedor.js';
 
@@ -42,8 +43,6 @@ export interface DependenciasConfirmacion {
 // Los motivos (`MOTIVOS_COBRO`) son textos fijos: esa columna no se redacta al eliminar los
 // datos de un socio, así que nunca lleva nada del proveedor ni datos personales.
 
-/** Cuánto se espera, después de que vence el cobro, antes de darlo por no pagado. */
-const MS_ESPERA_SIN_PAGO = 2 * 60 * 60_000;
 /** La tarea programada revisa los cobros creados hasta hace este tiempo. */
 const MS_REVISION_PENDIENTES = 48 * 60 * 60_000;
 
@@ -54,6 +53,8 @@ const MS_REVISION_PENDIENTES = 48 * 60 * 60_000;
  */
 const CONSULTABLES = new Set<string>(ESTADOS_COBRO_CONSULTABLES);
 
+/** La forma de un número de pago del proveedor, venga de un aviso o de la vuelta del socio. */
+export const ID_DE_PAGO = /^[A-Za-z0-9_-]{1,40}$/;
 const CODIGO_DE_AVISO = /^[A-Za-z0-9_-]{22}$/;
 const ID_DE_COBRO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -77,6 +78,32 @@ function elegirPago(pagos: PagoProveedor[], referencia: string): PagoProveedor |
   const propios = pagos.filter((pago) => pago.referencia === referencia);
   const de = (estado: PagoProveedor['estado']) => propios.find((pago) => pago.estado === estado);
   return de('aprobado') ?? de('pendiente') ?? de('otro') ?? propios[0] ?? null;
+}
+
+/**
+ * El pago de un cobro cuando la vuelta del socio trae un número de pago (la búsqueda puede
+ * atrasarse). El número sale de una dirección que cualquiera puede escribir: solo cuenta si ese
+ * pago es de este cobro y de esta cuenta; si no, es como si no viniera. Uno aprobado basta; con
+ * cualquier otro se buscan además los del cobro, y manda el aprobado.
+ */
+async function pagoConPista(
+  proveedor: ProveedorPagos,
+  credencial: Credencial,
+  cobroId: string,
+  pistaId: string,
+): Promise<PagoProveedor | null> {
+  let pista: PagoProveedor | null = null;
+  try {
+    pista = await proveedor.consultarPago(credencial.token, pistaId);
+  } catch (error) {
+    // Un rechazo definitivo es un número que no sirve. Si no respondió, se intenta después.
+    if (!(error instanceof ErrorProveedorPagos) || error.transitorio) throw error;
+  }
+  const propia =
+    pista?.referencia === cobroId && pista.vendedorId === credencial.vendedorId ? pista : null;
+  if (propia?.estado === 'aprobado') return propia;
+  const encontrados = await proveedor.buscarPorReferencia(credencial.token, cobroId);
+  return elegirPago(propia === null ? encontrados : [...encontrados, propia], cobroId);
 }
 
 type Cobro = NonNullable<Awaited<ReturnType<ClienteTx['cobroEnLinea']['findUnique']>>>;
@@ -255,18 +282,21 @@ async function resolver(
 }
 
 /**
- * Consulta el pago de un cobro y deja el cobro como corresponda. Con `pagoProveedorId` se
- * consulta ese pago; si no, se buscan los del cobro. Sin cuenta conectada no cambia nada. Si el
- * proveedor falla, lanza `ErrorProveedorPagos` y el cobro queda como estaba.
+ * Consulta el pago de un cobro y deja el cobro como corresponda: busca los pagos del cobro, o
+ * revisa el ya aplicado. `pagoProveedorId` es el número que trae la vuelta del socio (ver
+ * `pagoConPista`). Sin cuenta conectada no cambia nada. Si el proveedor falla, lanza
+ * `ErrorProveedorPagos` y el cobro queda como estaba.
  */
 export async function confirmarCobro(
   deps: DependenciasConfirmacion,
   p: { gimnasioId: string; cobroId: string; pagoProveedorId?: string },
 ): Promise<ResultadoConfirmacion> {
+  // Un id en mayúsculas encuentra la misma fila, pero no la referencia de sus pagos.
+  const cobroId = p.cobroId.toLowerCase();
   const contexto = contextoDeSistema(p.gimnasioId);
   const antes = await enContexto(deps.prisma, contexto, (tx) =>
     tx.cobroEnLinea.findUnique({
-      where: { id: p.cobroId },
+      where: { id: cobroId },
       select: { estado: true, proveedorPagoId: true },
     }),
   );
@@ -274,23 +304,20 @@ export async function confirmarCobro(
   const credencial = await credencialDe(deps, contexto);
   if (credencial === null) return 'sin_cambios';
 
-  const pagoId =
-    p.pagoProveedorId ?? (antes.estado === 'aplicado' ? antes.proveedorPagoId : null) ?? null;
   let pago: PagoProveedor | null;
-  if (pagoId === null) {
-    pago = elegirPago(
-      await deps.proveedor.buscarPorReferencia(credencial.token, p.cobroId),
-      p.cobroId,
-    );
-  } else {
-    pago = await deps.proveedor.consultarPago(credencial.token, pagoId);
-    // Un id que el proveedor no conoce no prueba que el cobro esté sin pagar.
+  if (antes.estado === 'aplicado' && antes.proveedorPagoId !== null) {
+    pago = await deps.proveedor.consultarPago(credencial.token, antes.proveedorPagoId);
+    // Un id que el proveedor no conoce no prueba nada.
     if (pago === null) return 'sin_cambios';
+  } else if (p.pagoProveedorId !== undefined) {
+    pago = await pagoConPista(deps.proveedor, credencial, cobroId, p.pagoProveedorId);
+  } else {
+    pago = elegirPago(await deps.proveedor.buscarPorReferencia(credencial.token, cobroId), cobroId);
   }
 
   return enContexto(deps.prisma, contexto, (tx) =>
     resolver(tx, {
-      cobroId: p.cobroId,
+      cobroId,
       pago,
       vendedorId: credencial.vendedorId,
       ahora: deps.ahora,

@@ -8,6 +8,7 @@ import {
 } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashearPassword } from '../../../src/lib/password.js';
+import { turnoDelSocio } from '../../../src/modules/cobro-en-linea/enlaces.js';
 import {
   accessTokenDe,
   conToken,
@@ -353,5 +354,19 @@ describe('eliminar los datos de un socio', () => {
     expect((await pedir('GET', g.socio.id, g.admin.token)).statusCode).toBe(404);
     expect((await pedir('POST', g.socio.id, g.admin.token, true)).statusCode).toBe(404);
     expect(await activosDe(g.socio.id)).toHaveLength(0);
+  });
+});
+
+describe('turno por socio', () => {
+  it('es el mismo con el id del socio en mayúsculas', async () => {
+    const socioId = randomUUID();
+    const libre = await migrador.prisma.$transaction(async (tx) => {
+      await turnoDelSocio(tx, socioId.toUpperCase());
+      // Otra conexión, mientras la primera tiene el turno.
+      const [fila] = await migrador.prisma.$queryRaw<{ libre: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtextextended(${socioId}, 0)) AS "libre"`;
+      return fila?.libre;
+    });
+    expect(libre).toBe(false);
   });
 });

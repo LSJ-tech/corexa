@@ -11,6 +11,12 @@ import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 /** Cuánto dura un cobro (y su preferencia en Mercado Pago). */
 const MS_VIGENCIA_COBRO = 60 * 60_000;
 
+/**
+ * Cuánto se espera, después de que vence un cobro, antes de darlo por no pagado. Mientras tanto
+ * el pago puede estar en camino.
+ */
+export const MS_ESPERA_SIN_PAGO = 2 * 60 * 60_000;
+
 /** Una sola respuesta para todo lo que no se puede mostrar: el código no revela por qué. */
 export function pagoNoDisponible(): ErrorApp {
   return noEncontrado('El pago en línea no está disponible.');

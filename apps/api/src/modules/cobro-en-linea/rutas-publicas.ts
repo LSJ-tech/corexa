@@ -3,6 +3,7 @@ import {
   esquemaCrearCobro,
   esquemaEstadoPagina,
   esquemaEstadoRevision,
+  esquemaRevisarPago,
   esquemaUrlPago,
   type EstadoPagina,
   type EstadoRevision,
@@ -17,7 +18,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { verificarOrigen } from '../auth/sesion-http.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { crearCobro, pagoNoDisponible, situacionDelSocio } from './cobros.js';
-import { confirmarCobro } from './confirmar.js';
+import { confirmarCobro, ID_DE_PAGO } from './confirmar.js';
 import { gimnasioPuedeCobrar, tokenVigente } from './cuenta.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
 
@@ -218,11 +219,23 @@ export function rutasPagarPublicas(
       '/:codigo/cobros/:cobroId/revisar',
       {
         config: { publica: true, rateLimit: limite },
-        schema: { params: parametrosDeCobro, response: { 200: esquemaEstadoRevision } },
+        schema: {
+          params: parametrosDeCobro,
+          body: esquemaRevisarPago,
+          response: { 200: esquemaEstadoRevision },
+        },
       },
       async (request, respuesta) => {
         sinGuardar(respuesta);
-        const { codigo, cobroId } = request.params;
+        const { codigo } = request.params;
+        // En minúsculas, como se guarda y como lo lleva la referencia de sus pagos.
+        const cobroId = request.params.cobroId.toLowerCase();
+        // El número del pago es solo una pista, y si viene mal escrito se ignora.
+        const { pagoProveedorId } = request.body;
+        const pista =
+          pagoProveedorId !== undefined && ID_DE_PAGO.test(pagoProveedorId)
+            ? { pagoProveedorId }
+            : {};
         const enlace = await enlaceDe(request, codigo);
         if (
           enlace === null ||
@@ -247,7 +260,7 @@ export function rutasPagarPublicas(
         try {
           await confirmarCobro(
             { prisma, proveedor, config, ahora: new Date() },
-            { gimnasioId: enlace.gimnasioId, cobroId },
+            { gimnasioId: enlace.gimnasioId, cobroId, ...pista },
           );
         } catch (error) {
           // Si Mercado Pago no responde, se sigue confirmando: el aviso o la tarea lo harán.

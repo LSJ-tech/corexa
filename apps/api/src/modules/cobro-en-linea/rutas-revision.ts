@@ -266,7 +266,7 @@ export function rutasRevisionCobros(
         schema: { params: esquemaParamId, response: { 200: esquemaRespuestaCobro } },
       },
       async (request) => {
-        const { id } = request.params;
+        const id = request.params.id.toLowerCase();
         const leer = () => comoEquipo(request, (tx) => buscarCobro(tx, id));
         const antes = await leer();
         // Uno por revisar o ya resuelto lo decide una persona: se responde como está.

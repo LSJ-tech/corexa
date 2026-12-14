@@ -284,3 +284,44 @@ test('si pagó en recepción entre medio, el cobro en línea queda por revisar',
   await expect(page.getByText('Pagado y registrado')).toBeVisible();
   await capturar(page, 'cobros-en-linea');
 });
+
+test('a quien Mercado Pago le dijo que se aprobó no se le invita a pagar de nuevo', async ({
+  page,
+}) => {
+  // La API responde "rechazado", como cuando todavía solo ve la primera tarjeta.
+  const enviados: unknown[] = [];
+  await page.route(`${URL_API}/v1/pagar/*/cobros/*/revisar`, (ruta) => {
+    enviados.push(ruta.request().postDataJSON());
+    return ruta.fulfill({
+      headers: { 'access-control-allow-origin': URL_PANEL },
+      json: { estado: 'rechazado' },
+    });
+  });
+  await page.clock.install();
+  const vuelta = `/pagar/${'A'.repeat(22)}/resultado`;
+  const cobro = 'external_reference=00000000-0000-4000-8000-000000000000';
+  const titulo = (name: string) => page.getByRole('heading', { name });
+  const reintentar = page.getByRole('link', { name: 'Volver a intentar' });
+
+  await page.goto(`${vuelta}?${cobro}&status=rejected&payment_id=111`);
+  await expect(titulo('No se pudo cobrar')).toBeVisible();
+  await expect(reintentar).toBeVisible();
+
+  await page.goto(`${vuelta}?${cobro}&collection_status=approved&payment_id=222`);
+  await expect(titulo('Estamos confirmando tu pago')).toBeVisible();
+  // Pasado el minuto de consultas.
+  await expect(async () => {
+    await page.clock.runFor(5_000);
+    await expect(page.getByText(/^Si ya pagaste, no pagues de nuevo/)).toBeVisible({
+      timeout: 200,
+    });
+  }).toPass({ timeout: 45_000 });
+  await expect(titulo('No se pudo cobrar')).toHaveCount(0);
+  await expect(reintentar).toHaveCount(0);
+  expect(enviados).toContainEqual({ pagoProveedorId: '222' });
+
+  // Sin el cobro en la dirección tampoco.
+  await page.goto(`${vuelta}?status=approved`);
+  await expect(page.getByText(/^Si ya pagaste, no pagues de nuevo/)).toBeVisible();
+  await expect(reintentar).toHaveCount(0);
+});

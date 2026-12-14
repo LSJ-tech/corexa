@@ -82,6 +82,15 @@ export const esquemaUrlPago = z.object({ urlPago: z.url() });
 export type UrlPago = z.infer<typeof esquemaUrlPago>;
 
 /**
+ * Lo que manda la página de vuelta: el número de pago que trae su dirección, si trae uno. No se
+ * le cree: la API lo consulta y lo ignora si no es de ese cobro.
+ */
+export const esquemaRevisarPago = z.strictObject({
+  pagoProveedorId: z.string().max(64).optional(),
+});
+export type RevisarPago = z.infer<typeof esquemaRevisarPago>;
+
+/**
  * Cómo va el pago de un socio que vuelve de Mercado Pago. `confirmando` incluye los cobros que
  * el gimnasio tiene que revisar.
  */

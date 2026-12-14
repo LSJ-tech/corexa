@@ -415,6 +415,21 @@ describe('revisar ahora un cobro', () => {
     });
   });
 
+  it('con el id del cobro en mayúsculas también encuentra y aplica el pago', async () => {
+    const g = await gimnasioDePrueba();
+    await conectarCuenta(g);
+    const cobro = await abrirCobro(g);
+    prueba.pagos.aprobar(cobro.id);
+    await migrador.prisma.cobroEnLinea.update({
+      where: { id: cobro.id },
+      data: { expiraEn: new Date(Date.now() - 3 * 3_600_000) },
+    });
+
+    const respuesta = await revisar(g.staff.token, cobro.id.toUpperCase());
+
+    expect(respuesta.json<{ cobro: CobroEnLinea }>().cobro.estado).toBe('aplicado');
+  });
+
   it('si Mercado Pago no responde o no hay cuenta conectada, lo dice y no cambia nada', async () => {
     const g = await gimnasioDePrueba();
     const sinCuenta = await crearCobro(g, { estado: 'creado' });

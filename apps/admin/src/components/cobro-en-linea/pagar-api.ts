@@ -65,11 +65,13 @@ export async function crearCobroDePago(codigo: string, periodos: number): Promis
   return esquemaUrlPago.parse(respuesta).urlPago;
 }
 
-/** A la vuelta de Mercado Pago: cómo va el pago de ese cobro. */
+/** A la vuelta de Mercado Pago: cómo va el pago de ese cobro (`pagoId`: el de la dirección). */
 export async function revisarPago(
   codigo: string,
   cobroId: string,
+  pagoId: string | null,
 ): Promise<EstadoRevision['estado']> {
   const ruta = `${encodeURIComponent(codigo)}/cobros/${encodeURIComponent(cobroId)}/revisar`;
-  return esquemaEstadoRevision.parse(await llamar(ruta, {})).estado;
+  const cuerpo = pagoId === null ? {} : { pagoProveedorId: pagoId };
+  return esquemaEstadoRevision.parse(await llamar(ruta, cuerpo)).estado;
 }

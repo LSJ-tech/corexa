@@ -54,7 +54,8 @@ export async function crearAppDePrueba(
     config,
     prisma: bd.prisma,
     canales,
-    proveedorPagos: pagos,
+    // Como la fábrica real: apagado, no hay proveedor.
+    proveedorPagos: config.PAGOS_MODO === 'apagado' ? null : pagos,
     segundoPlano,
     destinoLogs: { write: (linea) => lineasLog.push(linea) },
   });

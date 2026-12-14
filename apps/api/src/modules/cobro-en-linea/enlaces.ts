@@ -20,10 +20,11 @@ interface Quien {
 /**
  * Turno por socio: el mismo candado que toman registrar un ingreso y eliminar sus datos. Con él,
  * dos peticiones a la vez no chocan con el índice único (una espera a la otra y ve su resultado),
- * y nadie crea un enlace para un socio que se está eliminando.
+ * y nadie crea un enlace para un socio que se está eliminando. El candado sale del texto del id:
+ * va en minúsculas para que sea el mismo como sea que lo hayan escrito.
  */
 export async function turnoDelSocio(tx: ClienteTx, socioId: string): Promise<void> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${socioId}, 0))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${socioId.toLowerCase()}, 0))`;
 }
 
 /** Falla con 404 si el socio no existe, está eliminado o es de otro gimnasio (lo filtra RLS). */
@@ -70,7 +71,7 @@ export async function enlaceDeSocioSinEsperar(
   const activo = await activoDe(tx, p.socioId);
   if (activo !== null) return activo;
   const [turno] = await tx.$queryRaw<{ libre: boolean }[]>`
-    SELECT pg_try_advisory_xact_lock(hashtextextended(${p.socioId}, 0)) AS "libre"`;
+    SELECT pg_try_advisory_xact_lock(hashtextextended(${p.socioId.toLowerCase()}, 0)) AS "libre"`;
   return turno?.libre === true ? enlaceDeSocio(tx, p) : null;
 }
 

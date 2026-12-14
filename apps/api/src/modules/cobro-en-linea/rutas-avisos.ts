@@ -7,14 +7,12 @@ import { ErrorApp, noAutenticado } from '../../lib/errores.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { propiedad } from '../mensajeria/canal.js';
-import { confirmarPorAviso } from './confirmar.js';
+import { confirmarPorAviso, ID_DE_PAGO } from './confirmar.js';
 import { verificarFirma } from './firma.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
 
 /** Holgado: Mercado Pago avisa desde pocas IP y reintenta, y no hay que frenarlo. */
 const LIMITE_AVISOS = { max: 600, timeWindow: '1 minute' } as const;
-
-const ID_DE_PAGO = /^[A-Za-z0-9_-]{1,40}$/;
 
 function texto(valor: unknown): string | undefined {
   if (typeof valor === 'string' && valor !== '') return valor;
@@ -47,13 +45,17 @@ function leerAviso(request: FastifyRequest): { tema: string | undefined; id: str
  * le cree a su contenido: solo da un id de pago que se consulta al proveedor. Por eso un aviso
  * sin firma se procesa igual, y con un código desconocido responde lo mismo sin hacer nada.
  * Responde 200 cuando no hay nada que hacer o el proveedor rechaza la consulta; si algo falló y
- * repetir puede servir, 5xx. No se registra el cuerpo del aviso.
+ * repetir puede servir, 5xx. Con el cobro apagado en la instalación responde 503 a todo aviso de
+ * un pago, para que Mercado Pago lo repita. No se registra el cuerpo del aviso.
  */
 export function rutasAvisosCobro(
   prisma: ClienteBD,
   proveedor: ProveedorPagos | null,
   config: Config,
 ) {
+  const masTarde = () =>
+    new ErrorApp(503, CODIGOS_ERROR.ERROR_INTERNO, 'Intenta de nuevo más tarde.');
+
   function exigirFirma(request: FastifyRequest, id: string | undefined): void {
     const secreto = config.MP_WEBHOOK_SECRET;
     const cabecera = request.headers['x-signature'];
@@ -94,9 +96,9 @@ export function rutasAvisosCobro(
         const recibido = { recibido: true } as const;
         const { tema, id } = leerAviso(request);
         exigirFirma(request, id);
-        if (proveedor === null || tema !== 'payment' || id === undefined || !ID_DE_PAGO.test(id)) {
-          return recibido;
-        }
+        if (tema !== 'payment' || id === undefined || !ID_DE_PAGO.test(id)) return recibido;
+        // Apagado no se puede consultar el pago: con un 200 el aviso se perdería.
+        if (proveedor === null) throw masTarde();
         try {
           await confirmarPorAviso(
             { prisma, proveedor, config, ahora: new Date() },
@@ -106,9 +108,7 @@ export function rutasAvisosCobro(
           // Un error inesperado (base caída, falla al aplicar) sigue al manejador central, que
           // responde 500 sin detalles: Mercado Pago vuelve a avisar y aplicar dos veces no se puede.
           if (!(error instanceof ErrorProveedorPagos)) throw error;
-          if (error.transitorio) {
-            throw new ErrorApp(503, CODIGOS_ERROR.ERROR_INTERNO, 'Intenta de nuevo más tarde.');
-          }
+          if (error.transitorio) throw masTarde();
           // Un rechazo definitivo del proveedor no mejora al repetir.
           request.log.error(
             { tipo: tipoDeError(error) },

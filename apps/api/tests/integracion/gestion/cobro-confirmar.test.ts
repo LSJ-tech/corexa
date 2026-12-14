@@ -10,10 +10,11 @@ import {
   type EstadoRevision,
   type FechaISO,
 } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cifrar } from '../../../src/lib/cifrado.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { confirmarCobro } from '../../../src/modules/cobro-en-linea/confirmar.js';
+import { ErrorProveedorPagos } from '../../../src/modules/cobro-en-linea/proveedor.js';
 import { registrarPago } from '../../../src/modules/pagos/servicio.js';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
 import { contextoDeSistema } from '../../../src/modules/recordatorios/generar.js';
@@ -43,6 +44,10 @@ let origen: string;
 beforeAll(async () => {
   prueba = await crearAppDePrueba();
   [origen = ''] = prueba.config.CORS_ORIGINS;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -170,13 +175,18 @@ const avisar = (codigoAviso: string, pagoId: string, opciones: OpcionesAviso = {
   });
 };
 
-const revisar = (codigo: string, cobroId: string, origin: string | null = origen) =>
+const revisar = (
+  codigo: string,
+  cobroId: string,
+  origin: string | null = origen,
+  cuerpo: object = {},
+) =>
   prueba.app.inject({
     method: 'POST',
     url: `/v1/pagar/${codigo}/cobros/${cobroId}/revisar`,
     headers: origin === null ? {} : { origin },
     remoteAddress: otraIp(),
-    payload: {},
+    payload: cuerpo,
   });
 
 const confirmar = (e: Escenario, ahora = new Date(), pagoProveedorId?: string) =>
@@ -824,5 +834,154 @@ describe('confirmar y aplicar un pago en línea', () => {
     await expect(
       enContexto(app.prisma, contextoDeSistema(e.gimnasio.id), (tx) => tx.pago.count()),
     ).resolves.toBe(0);
+  });
+});
+
+/** El cobro venció hace 3 horas: sin un pago a la vista, pasaría a `vencido`. */
+const vencerHaceHoras = (e: Escenario) =>
+  migrador.prisma.cobroEnLinea.update({
+    where: { id: e.cobro.id },
+    data: { expiraEn: new Date(Date.now() - 3 * HORA_MS) },
+  });
+
+/** El socio vuelve de Mercado Pago con el número de su pago en la dirección. */
+const volverCon = (e: Escenario, pagoProveedorId: string) =>
+  revisar(e.enlace.codigo, e.cobro.id, origen, { pagoProveedorId });
+
+describe('el id del cobro en mayúsculas', () => {
+  it('es el mismo cobro: el pago aprobado de un cobro vencido hace horas se aplica', async () => {
+    const directo = await escenario();
+    prueba.pagos.aprobar(directo.cobro.id);
+    await vencerHaceHoras(directo);
+
+    const resultado = await confirmarCobro(
+      { prisma: app.prisma, proveedor: prueba.pagos, config: prueba.config, ahora: new Date() },
+      { gimnasioId: directo.gimnasio.id, cobroId: directo.cobro.id.toUpperCase() },
+    );
+
+    expect(resultado).toBe('aplicado');
+    expect((await cobroDe(directo)).estado).toBe('aplicado');
+
+    const vuelta = await escenario();
+    prueba.pagos.aprobar(vuelta.cobro.id);
+    await vencerHaceHoras(vuelta);
+    const respuesta = await revisar(vuelta.enlace.codigo, vuelta.cobro.id.toUpperCase());
+    expect(respuesta.json<EstadoRevision>()).toEqual({ estado: 'aplicado' });
+    expect((await cobroDe(vuelta)).estado).toBe('aplicado');
+  });
+});
+
+describe('la vuelta con el número del pago', () => {
+  it('rechazada una tarjeta y aprobada otra, se aplica aunque la búsqueda todavía no la muestre', async () => {
+    const e = await escenario();
+    const rechazado = prueba.pagos.aprobar(e.cobro.id, { estado: 'rechazado' });
+    await avisar(e.cuenta.codigoAviso, rechazado.id);
+    expect((await cobroDe(e)).estado).toBe('rechazado');
+    const aprobado = prueba.pagos.aprobar(e.cobro.id);
+    vi.spyOn(prueba.pagos, 'buscarPorReferencia').mockResolvedValue([rechazado]);
+
+    const respuesta = await volverCon(e, aprobado.id);
+
+    expect(respuesta.json<EstadoRevision>()).toEqual({ estado: 'aplicado' });
+    expect(await cobroDe(e)).toMatchObject({ estado: 'aplicado', proveedorPagoId: aprobado.id });
+    expect(await pagosDe(e)).toHaveLength(1);
+  });
+
+  it('con el número del intento rechazado, el aprobado que muestra la búsqueda se aplica', async () => {
+    const e = await escenario();
+    const rechazado = prueba.pagos.aprobar(e.cobro.id, { estado: 'rechazado' });
+    const aprobado = prueba.pagos.aprobar(e.cobro.id);
+
+    await volverCon(e, rechazado.id);
+
+    expect(await cobroDe(e)).toMatchObject({ estado: 'aplicado', proveedorPagoId: aprobado.id });
+  });
+
+  it('un número ajeno, desconocido o mal escrito no cambia nada', async () => {
+    const e = await escenario();
+    const otro = await escenario();
+    const ajenos = [
+      prueba.pagos.aprobar(otro.cobro.id).id,
+      prueba.pagos.aprobar(otro.cobro.id, { monto: 1 }).id,
+      prueba.pagos.aprobar(otro.cobro.id, { estado: 'rechazado' }).id,
+      prueba.pagos.aprobar(otro.cobro.id, { estado: 'devuelto' }).id,
+      '123456',
+      '../../oauth',
+      'x'.repeat(41),
+    ];
+
+    for (const pagoId of ajenos) {
+      const respuesta = await volverCon(e, pagoId);
+      expect(respuesta.statusCode).toBe(200);
+      expect(respuesta.json<EstadoRevision>()).toEqual({ estado: 'confirmando' });
+    }
+
+    await esperarSinPago(e, 'creado');
+    await esperarSinPago(otro, 'creado');
+  });
+
+  it('un pago de otra cuenta que solo llega por la dirección no deja el cobro por revisar', async () => {
+    const e = await escenario();
+    const deOtraCuenta = prueba.pagos.aprobar(e.cobro.id, { vendedorId: '999' });
+    vi.spyOn(prueba.pagos, 'buscarPorReferencia').mockResolvedValue([]);
+
+    await volverCon(e, deOtraCuenta.id);
+
+    await esperarSinPago(e, 'creado');
+  });
+
+  it('un número que el proveedor rechaza consultar no impide buscar el pago del cobro', async () => {
+    const e = await escenario();
+    prueba.pagos.aprobar(e.cobro.id);
+    vi.spyOn(prueba.pagos, 'consultarPago').mockRejectedValue(new ErrorProveedorPagos(false));
+
+    const respuesta = await volverCon(e, '123456');
+
+    expect(respuesta.json<EstadoRevision>()).toEqual({ estado: 'aplicado' });
+  });
+
+  it('si el proveedor no responde al consultar ese número, el cobro no se da por vencido', async () => {
+    const e = await escenario();
+    const aprobado = prueba.pagos.aprobar(e.cobro.id);
+    await vencerHaceHoras(e);
+    vi.spyOn(prueba.pagos, 'consultarPago').mockRejectedValue(new ErrorProveedorPagos(true));
+    vi.spyOn(prueba.pagos, 'buscarPorReferencia').mockResolvedValue([]);
+
+    const respuesta = await volverCon(e, aprobado.id);
+
+    expect(respuesta.json<EstadoRevision>()).toEqual({ estado: 'confirmando' });
+    await esperarSinPago(e, 'creado');
+  });
+});
+
+describe('avisos con el cobro en línea apagado en toda la instalación', () => {
+  it('responde 503 para que Mercado Pago vuelva a avisar; lo que no es un pago sigue en 200', async () => {
+    const e = await escenario();
+    const pago = prueba.pagos.aprobar(e.cobro.id);
+    const apagada = await crearAppDePrueba(undefined, { PAGOS_MODO: 'apagado' });
+    try {
+      const aviso = await avisar(e.cuenta.codigoAviso, pago.id, { en: apagada });
+      expect(aviso.statusCode).toBe(503);
+      expect(aviso.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+        'Intenta de nuevo más tarde.',
+      );
+      // Un código que no existe recibe lo mismo: no se revela cuáles existen.
+      expect((await avisar('A'.repeat(22), pago.id, { en: apagada })).statusCode).toBe(503);
+
+      const otroTema = await avisar(e.cuenta.codigoAviso, pago.id, {
+        en: apagada,
+        tipo: 'merchant_order',
+      });
+      expect(otroTema.statusCode).toBe(200);
+      const malId = await avisar(e.cuenta.codigoAviso, '..%2Foauth', { en: apagada });
+      expect(malId.statusCode).toBe(200);
+      await esperarSinPago(e, 'creado');
+    } finally {
+      await apagada.cerrar();
+    }
+    // Encendido de nuevo, el reintento se aplica; un código desconocido sigue en 200.
+    expect((await avisar('A'.repeat(22), pago.id)).statusCode).toBe(200);
+    expect((await avisar(e.cuenta.codigoAviso, pago.id)).statusCode).toBe(200);
+    expect((await cobroDe(e)).estado).toBe('aplicado');
   });
 });
