@@ -186,6 +186,10 @@ const esquemaEnv = z
     }
 
     if (env.NODE_ENV !== 'production') return;
+    // Un cobro simulado daría por pagadas mensualidades que nadie pagó.
+    if (env.PAGOS_MODO === 'fake') {
+      problema('PAGOS_MODO', 'en producción no se simulan cobros: usa "apagado" o "real"');
+    }
     if (env.PAGOS_MODO === 'real' && env.API_URL === undefined) {
       problema('API_URL', 'es obligatoria con PAGOS_MODO=real: Mercado Pago avisa los pagos ahí');
     }

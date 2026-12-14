@@ -177,7 +177,7 @@ describe('GET y POST /v1/pagar/:codigo', () => {
       gimnasio: e.gimnasio.nombre,
       periodosMaximo: 3,
       precioPorPeriodo: PRECIO,
-      etiqueta: 'Debe 3 meses',
+      etiqueta: 'Debes 3 meses',
     });
 
     for (const periodos of [1, 2, 3]) {

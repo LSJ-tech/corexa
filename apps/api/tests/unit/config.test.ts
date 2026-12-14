@@ -411,6 +411,15 @@ describe('cobro en línea (PAGOS_MODO)', () => {
     );
   });
 
+  it('PAGOS_MODO=fake se rechaza en producción: nunca se simula un cobro', () => {
+    expect(() =>
+      cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', PAGOS_MODO: 'fake' }),
+    ).toThrow(/PAGOS_MODO/);
+    expect(
+      cargarConfig({ ...CONFIG_MINIMA, NODE_ENV: 'production', PAGOS_MODO: 'apagado' }).PAGOS_MODO,
+    ).toBe('apagado');
+  });
+
   it('rechaza un PAGOS_MODO desconocido', () => {
     expect(() => cargarConfig({ ...CONFIG_MINIMA, PAGOS_MODO: 'consola' })).toThrow(/PAGOS_MODO/);
   });

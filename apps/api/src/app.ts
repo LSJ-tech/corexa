@@ -26,8 +26,10 @@ import { rutasAvisosCobro } from './modules/cobro-en-linea/rutas-avisos.js';
 import { rutasCuentaCobro } from './modules/cobro-en-linea/rutas-cuenta.js';
 import { rutasEnlacesPago } from './modules/cobro-en-linea/rutas-enlaces.js';
 import { rutasRevisionCobros } from './modules/cobro-en-linea/rutas-revision.js';
+import { rutasSimulacionPagos } from './modules/cobro-en-linea/rutas-simulacion.js';
 import { rutasPagarPublicas } from './modules/cobro-en-linea/rutas-publicas.js';
 import { crearProveedorPagos } from './modules/cobro-en-linea/fabrica.js';
+import { ProveedorPagosFake } from './modules/cobro-en-linea/fake.js';
 import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasMorosos } from './modules/morosos/rutas.js';
@@ -161,6 +163,14 @@ export async function construirApp({
   await app.register(rutasPagarPublicas(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/pagar',
   });
+  // Solo para los E2E: fuera de NODE_ENV=test con el cobro simulado, la ruta no existe.
+  if (
+    opciones.config.NODE_ENV === 'test' &&
+    opciones.config.PAGOS_MODO === 'fake' &&
+    proveedorPagos instanceof ProveedorPagosFake
+  ) {
+    await app.register(rutasSimulacionPagos(proveedorPagos), { prefix: '/v1/pruebas' });
+  }
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });

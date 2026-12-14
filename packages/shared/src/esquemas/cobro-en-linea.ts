@@ -56,7 +56,7 @@ export const esquemaEstadoPagina = z.discriminatedUnion('tipo', [
     /** Cuántos periodos puede pagar de una vez: de 1 hasta esto. */
     periodosMaximo: z.number().int().min(1),
     precioPorPeriodo: z.number().int().min(1),
-    /** "Renovación pendiente" o "Debe 3 meses". */
+    /** "Renovación pendiente" o "Debes 3 meses". */
     etiqueta: z.string(),
   }),
   z.object({

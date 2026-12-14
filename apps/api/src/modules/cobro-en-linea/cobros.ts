@@ -1,4 +1,4 @@
-import { dateAFecha, etiquetaDeuda, type EstadoCobranza, type FechaISO } from '@corexa/shared';
+import { dateAFecha, type EstadoCobranza, type FechaISO } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado, type ErrorApp } from '../../lib/errores.js';
 import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
@@ -91,7 +91,9 @@ export async function situacionDelSocio(
       // Igual que `registrarPago`: se pagan los periodos atrasados, y al menos uno.
       periodosMaximo: Math.max(1, deuda.periodos),
       precioPorPeriodo: deuda.precioPorPeriodo,
-      etiqueta: etiquetaDeuda(deuda.periodos),
+      // Se lo dice al socio, de tú; `etiquetaDeuda` es la del panel y habla de él.
+      etiqueta:
+        deuda.periodos > 1 ? `Debes ${String(deuda.periodos)} meses` : 'Renovación pendiente',
       membresiaId: fila.membresiaId,
       planId: fila.planId,
       vencimiento: fila.vencimiento,

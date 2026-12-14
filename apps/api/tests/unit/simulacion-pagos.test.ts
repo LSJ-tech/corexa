@@ -1,0 +1,86 @@
+import type { FastifyInstance } from 'fastify';
+import { afterEach, describe, expect, it } from 'vitest';
+import { construirApp } from '../../src/app.js';
+import { cargarConfig } from '../../src/config/env.js';
+import type { ClienteBD } from '../../src/lib/db/index.js';
+import { ProveedorPagosFake } from '../../src/modules/cobro-en-linea/fake.js';
+import { CLAVE_CIFRADO_PRUEBA, CONFIG_MINIMA } from '../apoyo/config.js';
+
+/** La ruta de los E2E para que el socio "pague" en el proveedor simulado. */
+const RUTA = '/v1/pruebas/pagos/aprobar';
+
+let app: FastifyInstance | undefined;
+
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+});
+
+/** La app completa con un proveedor simulado. La base no se toca: la ruta no la usa. */
+async function crearApp(env: Record<string, string>) {
+  const proveedor = new ProveedorPagosFake();
+  await proveedor.crearPreferencia('token-de-prueba', {
+    referencia: 'cobro-de-prueba',
+    titulo: 'Mensualidad',
+    monto: 25_000,
+    expiraEn: new Date(Date.now() + 60_000),
+    urlAviso: 'http://localhost:4000/aviso',
+    urlVuelta: 'http://localhost:3000/pagar/codigo/resultado',
+  });
+  app = await construirApp({
+    config: cargarConfig({ ...CONFIG_MINIMA, LOG_LEVEL: 'silent', ...env }),
+    prisma: {} as ClienteBD,
+    proveedorPagos: proveedor,
+  });
+  return { app, proveedor };
+}
+
+const aprobar = (servidor: FastifyInstance, preferenciaId: string) =>
+  servidor.inject({ method: 'POST', url: RUTA, payload: { preferenciaId } });
+
+describe('ruta de simulación de pagos (solo E2E)', () => {
+  it('con NODE_ENV=test y PAGOS_MODO=fake aprueba el pago de la preferencia', async () => {
+    const { app: servidor, proveedor } = await crearApp({ NODE_ENV: 'test' });
+
+    const respuesta = await aprobar(servidor, 'pref-1');
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json()).toEqual({
+      referencia: 'cobro-de-prueba',
+      urlVuelta: 'http://localhost:3000/pagar/codigo/resultado',
+    });
+    await expect(proveedor.buscarPorReferencia('token', 'cobro-de-prueba')).resolves.toMatchObject([
+      { estado: 'aprobado', monto: 25_000 },
+    ]);
+  });
+
+  it('una preferencia desconocida responde 404 y no aprueba nada', async () => {
+    const { app: servidor, proveedor } = await crearApp({ NODE_ENV: 'test' });
+
+    expect((await aprobar(servidor, 'pref-999')).statusCode).toBe(404);
+    await expect(proveedor.buscarPorReferencia('token', 'cobro-de-prueba')).resolves.toEqual([]);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['development', { NODE_ENV: 'development' }],
+    ['development con PAGOS_MODO=fake', { NODE_ENV: 'development', PAGOS_MODO: 'fake' }],
+    ['test con PAGOS_MODO=apagado', { NODE_ENV: 'test', PAGOS_MODO: 'apagado' }],
+    ['production apagado', { NODE_ENV: 'production' }],
+    [
+      'production real',
+      {
+        NODE_ENV: 'production',
+        PAGOS_MODO: 'real',
+        MP_CLIENT_ID: 'id-de-prueba',
+        MP_CLIENT_SECRET: 'secreto-de-prueba',
+        MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
+        API_URL: 'https://api.example.com',
+      },
+    ],
+  ])('en %s no existe (404)', async (_caso, env) => {
+    const { app: servidor, proveedor } = await crearApp(env);
+
+    expect((await aprobar(servidor, 'pref-1')).statusCode).toBe(404);
+    await expect(proveedor.buscarPorReferencia('token', 'cobro-de-prueba')).resolves.toEqual([]);
+  });
+});
