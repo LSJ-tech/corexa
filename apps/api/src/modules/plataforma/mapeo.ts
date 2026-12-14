@@ -16,6 +16,7 @@ import {
   type FilaPlataforma,
   type Gimnasio,
   type PagoSuscripcion,
+  type SolicitudPlan,
   type Suscripcion,
   type UsoGimnasio,
 } from '@corexa/shared';
@@ -76,6 +77,7 @@ export function aSuscripcion(fila: FilaSuscripcion, hoy: FechaISO): Suscripcion 
 
 export function aPagoSuscripcion(fila: {
   id: string;
+  tipo: string;
   monto: number;
   meses: number;
   fechaPago: Date;
@@ -90,6 +92,7 @@ export function aPagoSuscripcion(fila: {
 }): PagoSuscripcion {
   return {
     id: fila.id,
+    tipo: fila.tipo === 'cambio_plan' ? 'cambio_plan' : 'mensualidad',
     monto: fila.monto,
     meses: fila.meses,
     fechaPago: dateAFecha(fila.fechaPago),
@@ -203,12 +206,14 @@ export function construirFila(
   uso: UsoGimnasio,
   hoy: FechaISO,
   aviso: AvisoPagoPendiente | null = null,
+  solicitudPlan: SolicitudPlan | null = null,
 ): FilaPlataforma {
   const dto = suscripcion === null ? null : aSuscripcion(suscripcion, hoy);
   return {
     gimnasio,
     suscripcion: dto,
     aviso,
+    solicitudPlan,
     uso,
     pasos: puestaEnMarcha(uso),
     diasSinActividad: diasSinActividad(uso, hoy),
@@ -275,5 +280,6 @@ export function calcularTotales(
     suspendidos: cuenta('suspendida'),
     requierenAtencion: activos.filter((fila) => peorGravedad(fila) <= 1).length,
     avisosPorConfirmar: filas.filter((fila) => fila.aviso !== null).length,
+    solicitudesPlanPorConfirmar: filas.filter((fila) => fila.solicitudPlan !== null).length,
   };
 }

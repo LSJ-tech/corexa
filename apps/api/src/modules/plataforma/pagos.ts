@@ -27,6 +27,8 @@ export async function registrarPagoSuscripcion(
     datos: DatosRegistrarPagoSuscripcion;
     /** Información extra para la auditoría (por ejemplo, de qué aviso viene). */
     origen?: string;
+    /** El plan y el precio de antes, si este pago los cambia (el paso a Pro de una suscripción vencida). */
+    planAnterior?: { planId: string; precio: number };
   },
 ) {
   const { gimnasioId, usuarioId, datos } = opciones;
@@ -73,6 +75,8 @@ export async function registrarPagoSuscripcion(
       vigenteHasta: fechaADate(cobro.vigenteHasta),
       registradoPorId: usuarioId,
       claveEnvio: datos.claveEnvio ?? null,
+      planAnteriorId: opciones.planAnterior?.planId ?? null,
+      precioAnterior: opciones.planAnterior?.precio ?? null,
     },
   });
   await tx.suscripcion.update({
