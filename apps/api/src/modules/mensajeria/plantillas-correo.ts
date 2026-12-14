@@ -21,6 +21,7 @@ const AVISOS = {
   recordatorio_moroso: {
     titular: 'Tu renovación está pendiente',
     bajada: 'Pasa por recepción para ponerte al día.',
+    bajadaConEnlace: 'Puedes ponerte al día en línea o en recepción.',
     rotulo: 'Tu plan venció este día',
     tono: 'naranjo',
   },
@@ -58,7 +59,9 @@ export function htmlDePlantilla(
     urlPago === undefined
       ? []
       : [`<div style="margin:0 0 20px">${boton('Pagar en línea', urlPago)}</div>`];
-  return paginaCorreo({ gimnasio: segunda, titular: aviso.titular, bajada: aviso.bajada }, [
+  const bajada =
+    urlPago !== undefined && 'bajadaConEnlace' in aviso ? aviso.bajadaConEnlace : aviso.bajada;
+  return paginaCorreo({ gimnasio: segunda, titular: aviso.titular, bajada }, [
     fechaGrande({ fecha: tercera, rotulo: aviso.rotulo, tono: aviso.tono }),
     ...pagar,
     texto,

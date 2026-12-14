@@ -131,6 +131,19 @@ describe('botón de pago en los avisos', () => {
     expect(con?.text).toBe(sin?.text);
   });
 
+  it('al moroso con botón se le dice que puede pagar en línea; sin botón, que pase por recepción', () => {
+    const enRecepcion = 'Pasa por recepción para ponerte al día.';
+    const enLinea = 'Puedes ponerte al día en línea o en recepción.';
+
+    const sinBoton = htmlDePlantilla('recordatorio_moroso', VARIABLES, 'Gimnasio Cosmos');
+    expect(sinBoton).toContain(enRecepcion);
+    expect(sinBoton).not.toContain(enLinea);
+
+    const conBoton = htmlDePlantilla('recordatorio_moroso', VARIABLES, 'Gimnasio Cosmos', URL_PAGO);
+    expect(conBoton).toContain(enLinea);
+    expect(conBoton).not.toContain(enRecepcion);
+  });
+
   it('pago_recibido nunca lleva botón', () => {
     const variables = ['Camila', '$25.000', '29-12-2026'];
     const html = htmlDePlantilla('pago_recibido', variables, 'Gimnasio Cosmos', URL_PAGO);
