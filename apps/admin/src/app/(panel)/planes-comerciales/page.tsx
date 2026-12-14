@@ -4,6 +4,7 @@ import {
   esquemaCrearPlanComercial,
   esquemaEditarPlanComercial,
   esquemaPlanComercial,
+  ETIQUETA_FUNCION,
   formatearPesos,
   type PlanComercial,
 } from '@corexa/shared';
@@ -40,6 +41,9 @@ function FormularioPlan({
     plan?.topeSocios === null || plan === null ? '' : String(plan.topeSocios),
   );
   const [activo, setActivo] = useState(plan?.activo ?? true);
+  const [cobroEnLinea, setCobroEnLinea] = useState(
+    plan?.funciones.includes('cobro_en_linea') ?? false,
+  );
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -56,7 +60,12 @@ function FormularioPlan({
       setErrores({ topeSocios: 'Ingresa un número entero de socios, o déjalo vacío.' });
       return;
     }
-    const entrada = { nombre, precioMensual: monto, topeSocios };
+    const entrada = {
+      nombre,
+      precioMensual: monto,
+      topeSocios,
+      funciones: cobroEnLinea ? ['cobro_en_linea'] : [],
+    };
     const resultado =
       plan === null
         ? validar(esquemaCrearPlanComercial, entrada)
@@ -114,6 +123,14 @@ function FormularioPlan({
         {...(errores.topeSocios === undefined ? {} : { error: errores.topeSocios })}
         onChange={(e) => {
           setTope(e.target.value);
+        }}
+      />
+      <Casilla
+        etiqueta={`${ETIQUETA_FUNCION.cobro_en_linea} (plan Pro)`}
+        descripcion="Los gimnasios con este plan podrán cobrar las mensualidades de sus socios con Mercado Pago. Sin esta casilla, el plan es Básico."
+        checked={cobroEnLinea}
+        onChange={(e) => {
+          setCobroEnLinea(e.target.checked);
         }}
       />
       {plan !== null && (
@@ -183,6 +200,11 @@ export default function PaginaPlanesComerciales() {
               <div className="flex flex-col">
                 <span className="font-semibold text-text-titulo">
                   {plan.nombre}
+                  {plan.funciones.length > 0 && (
+                    <span className="ml-2 rounded-full bg-estado-neutro-fondo px-2.5 py-0.5 text-xs font-semibold text-estado-neutro">
+                      Pro
+                    </span>
+                  )}
                   {!plan.activo && (
                     <span className="ml-2 text-sm font-medium text-text-muted">(desactivado)</span>
                   )}

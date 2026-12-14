@@ -511,6 +511,9 @@ model PlanComercial {
   /// Solo informa: no bloquea a un gimnasio que lo pase.
   topeSocios    Int?     @map("tope_socios")
   activo        Boolean  @default(true)
+  /// Funciones extra del plan (hoy solo `cobro_en_linea`, el plan Pro). La base solo acepta
+  /// las listadas en `FUNCIONES_PLAN` (CHECK).
+  funciones     String[] @default([])
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 

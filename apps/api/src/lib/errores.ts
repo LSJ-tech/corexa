@@ -43,6 +43,15 @@ export function pagoRepetido(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.PAGO_REPETIDO, mensaje);
 }
 
+/** La función es parte de un plan comercial que el gimnasio no tiene (hoy, el plan Pro). */
+export function funcionNoIncluida(): ErrorApp {
+  return new ErrorApp(
+    403,
+    CODIGOS_ERROR.FUNCION_NO_INCLUIDA,
+    'Esta función es parte del plan Pro.',
+  );
+}
+
 export function demasiadasSolicitudes(): ErrorApp {
   return new ErrorApp(
     429,

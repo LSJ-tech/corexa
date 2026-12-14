@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FUNCIONES_PLAN } from '../funciones.js';
 import { ESTADOS_SUSCRIPCION } from '../suscripciones.js';
 import { esquemaFecha, esquemaPesos } from './campos.js';
 import { esquemaGimnasio } from './gestion.js';
@@ -38,10 +39,16 @@ export const esquemaPlanComercial = z.object({
   /** Máximo de socios activos del plan. Hoy solo informa; no bloquea. */
   topeSocios: z.number().nullable(),
   activo: z.boolean(),
+  /** Funciones extra que incluye (plan Pro). Vacío en el plan Básico. */
+  funciones: z.array(z.enum(FUNCIONES_PLAN)),
   /** Gimnasios que lo tienen contratado. */
   gimnasios: z.number(),
 });
 export type PlanComercial = z.infer<typeof esquemaPlanComercial>;
+
+const esquemaFunciones = z
+  .array(z.enum(FUNCIONES_PLAN, { error: 'Función desconocida.' }))
+  .transform((funciones) => [...new Set(funciones)]);
 
 export const esquemaCrearPlanComercial = z.strictObject({
   nombre: texto(2, 60, 'El nombre'),
@@ -52,11 +59,15 @@ export const esquemaCrearPlanComercial = z.strictObject({
     .min(1, { error: 'El tope debe ser mayor que 0.' })
     .max(TOPE_SOCIOS_MAXIMO, { error: 'El tope es demasiado grande.' })
     .nullable(),
+  /** Sin la lista, el plan no incluye funciones extra (Básico). */
+  funciones: esquemaFunciones.default([]),
 });
 export type DatosCrearPlanComercial = z.infer<typeof esquemaCrearPlanComercial>;
 
 export const esquemaEditarPlanComercial = esquemaCrearPlanComercial.extend({
   activo: z.boolean(),
+  /** Sin la lista, las funciones del plan no cambian. */
+  funciones: esquemaFunciones.optional(),
 });
 export type DatosEditarPlanComercial = z.infer<typeof esquemaEditarPlanComercial>;
 

@@ -13,6 +13,7 @@ export * from './esquemas/pagos.js';
 export * from './esquemas/plataforma.js';
 export * from './esquemas/solicitudes.js';
 export * from './fechas.js';
+export * from './funciones.js';
 export * from './legal.js';
 export * from './moneda.js';
 export * from './nombres.js';
