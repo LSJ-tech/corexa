@@ -12,7 +12,7 @@ import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 
-const respuesta = z.object({ solicitud: z.object({ id: z.string() }) });
+const respuesta = z.object({ solicitud: z.object({ id: z.string(), monto: z.number() }) });
 
 /** "1 mes y 15 días", "3 meses" o "8 días". */
 function describirTiempo(meses: number, dias: number): string {
@@ -50,7 +50,7 @@ function Formulario({
   oferta: OfertaPro;
   datosTransferencia: string | null;
   alCerrar: () => void;
-  alEnviar: () => void;
+  alEnviar: (monto: number) => void;
 }>) {
   const hoy = hoyEnChile();
   const conPago = oferta.cobro.monto > 0;
@@ -74,12 +74,12 @@ function Formulario({
     setGeneral(null);
     setEnviando(true);
     try {
-      await pedir('/v1/suscripcion/solicitudes-plan', {
+      const { solicitud } = await pedir('/v1/suscripcion/solicitudes-plan', {
         metodo: 'POST',
         cuerpo: resultado.datos,
         esquema: respuesta,
       });
-      alEnviar();
+      alEnviar(solicitud.monto);
     } catch (error_) {
       const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
@@ -149,7 +149,8 @@ export function DialogoPedirPro({
   oferta: OfertaPro;
   datosTransferencia: string | null;
   alCerrar: () => void;
-  alEnviar: () => void;
+  /** Recibe el monto que el servidor dejó registrado en la solicitud. */
+  alEnviar: (monto: number) => void;
 }>) {
   return (
     <Dialogo abierto={abierto} titulo="Pedir el plan Pro" alCerrar={alCerrar}>

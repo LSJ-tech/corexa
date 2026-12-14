@@ -151,6 +151,8 @@ test('el primer pago de un gimnasio que empieza a mitad de mes es proporcional h
   // Antes de guardar, el pago muestra el monto y hasta cuándo cubre.
   await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
   const pago = page.getByRole('dialog');
+  // Paga el mismo día que empieza: con un inicio ya pasado, el pago contaría desde hoy.
+  await pago.getByLabel('Fecha de la transferencia').fill('2026-01-15');
   await expect(pago.getByText('Con este pago quedará pagado hasta el')).toContainText('25-01-2026');
   await expect(pago.getByText('Con este pago quedará pagado hasta el')).toContainText('$10.000');
   await expect(pago.getByText(/Vacío registra \$10\.000/)).toBeVisible();

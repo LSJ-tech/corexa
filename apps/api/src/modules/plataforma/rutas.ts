@@ -446,7 +446,9 @@ export function rutasPlataforma(prisma: ClienteBD) {
               where: { gimnasioId: id },
               data: {
                 vigenteHasta: pago.vencimientoAnterior,
-                diaCobro: pago.diaCobroAnterior,
+                // Un pago no cambia un día de cobro que ya existía: solo lo fija cuando no había
+                // (nulo). Se devuelve únicamente en ese caso, para no deshacer un cambio posterior.
+                ...(pago.diaCobroAnterior === null ? { diaCobro: null } : {}),
                 ...(devuelve === null
                   ? {}
                   : {
@@ -664,20 +666,33 @@ export function rutasPlataforma(prisma: ClienteBD) {
           contextoSuperadmin(identidad, null),
           async (tx) => {
             await enSerie(cambios, async ({ clave, valor }) => {
+              const anterior =
+                clave === CLAVE_DIA_COBRO
+                  ? await tx.ajustePlataforma.findUnique({ where: { clave } })
+                  : null;
               await tx.ajustePlataforma.upsert({
                 where: { clave },
                 create: { clave, valor, actualizadoPorId: identidad.usuarioId },
                 update: { valor, actualizadoEn: new Date(), actualizadoPorId: identidad.usuarioId },
               });
               // Sin el texto: son datos bancarios o personales; la auditoría solo deja
-              // constancia del cambio.
+              // constancia del cambio. El día de cobro no es sensible: se deja el valor.
               await registrarAuditoria(tx, {
                 gimnasioId: null,
                 usuarioId: identidad.usuarioId,
                 accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR,
                 entidad: 'ajuste_plataforma',
                 entidadId: null,
-                datos: { clave, largo: valor.length },
+                datos:
+                  clave === CLAVE_DIA_COBRO
+                    ? {
+                        clave,
+                        diaCobro: {
+                          antes: diaCobroDeAjuste(anterior?.valor),
+                          despues: diaCobroDeAjuste(valor),
+                        },
+                      }
+                    : { clave, largo: valor.length },
               });
               return true;
             });

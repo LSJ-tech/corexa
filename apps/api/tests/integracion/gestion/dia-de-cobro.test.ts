@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ACCIONES_AUDITORIA,
   cobroDeSuscripcion,
   diaDe,
   hoyEnChile,
@@ -282,6 +283,22 @@ describe('el cobro de un pago', () => {
     expect(restaurada.vigenteHasta?.toISOString().slice(0, 10)).toBe('2026-01-10');
     expect(restaurada.diaCobro).toBe(10);
   });
+
+  it('anular un pago no deshace un cambio posterior del día de cobro', async () => {
+    const { plan, gimnasio } = await conSuscripcion({ diaCobro: 10 });
+    await forzar(gimnasio.id, { inicio: null, vigenteHasta: '2026-01-10' });
+    const { pago } = await pagarBien(gimnasio.id, { fechaPago: '2026-01-08' });
+    await suscribir(gimnasio.id, plan.id, { diaCobro: 25 });
+    const anulado = await pedir(
+      'POST',
+      `/v1/plataforma/gimnasios/${gimnasio.id}/suscripcion/pagos/${pago.id}/anular`,
+      { motivo: 'Se registró por error' },
+    );
+    expect(anulado.statusCode, anulado.body).toBe(200);
+    const restaurada = await fila(gimnasio.id);
+    expect(restaurada.vigenteHasta?.toISOString().slice(0, 10)).toBe('2026-01-10');
+    expect(restaurada.diaCobro).toBe(25);
+  });
 });
 
 describe('el ajuste del día de cobro', () => {
@@ -311,6 +328,20 @@ describe('el ajuste del día de cobro', () => {
       (await pedir('PUT', '/v1/plataforma/ajustes', { diaCobro: 10 }, tokenAdmin)).statusCode,
     ).toBe(403);
     expect((await ajustes()).diaCobro).toBe(25);
+  });
+
+  it('la auditoría deja el día de cobro antes y después (y no solo el largo)', async () => {
+    expect((await fijarDiaPlataforma(20)).statusCode).toBe(200);
+    try {
+      const filas = await migrador.prisma.auditoria.findMany({
+        where: { accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR },
+        orderBy: { id: 'desc' },
+        take: 1,
+      });
+      expect(filas[0]?.datos).toEqual({ clave: 'dia_cobro', diaCobro: { antes: 25, despues: 20 } });
+    } finally {
+      await fijarDiaPlataforma(25);
+    }
   });
 
   it('guardarlo conserva los otros ajustes', async () => {
@@ -376,6 +407,26 @@ describe('Mi suscripción', () => {
       precio: PRECIO,
     });
     expect(proximo).toEqual({ monto: esperado.monto, cubreHasta: esperado.vigenteHasta });
+  });
+
+  it('un gimnasio sin pagos con un inicio viejo ve un próximo pago que cubre una fecha futura', async () => {
+    const { gimnasio, tokenAdmin } = await conAdmin({ inicio: '2026-01-15', diaCobro: 25 });
+    await forzar(gimnasio.id, { vigenteHasta: null });
+    const miSuscripcion = (await mia(tokenAdmin)).suscripcion;
+    expect(miSuscripcion?.estado).toBe('sin_pago');
+    const proximo = miSuscripcion?.proximoPago;
+    // Cuenta desde hoy, no desde un inicio de meses atrás: lo contrario lo dejaría vencido.
+    const esperado = cobroDeSuscripcion({
+      vigenteHasta: null,
+      pruebaHasta: null,
+      inicio: null,
+      diaCobro: 25,
+      fechaPago: hoy,
+      meses: 1,
+      precio: PRECIO,
+    });
+    expect(proximo).toEqual({ monto: esperado.monto, cubreHasta: esperado.vigenteHasta });
+    expect((proximo?.cubreHasta ?? '') >= hoy).toBe(true);
   });
 
   it('suspendida o cancelada no tiene próximo pago', async () => {

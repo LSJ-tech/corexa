@@ -331,9 +331,9 @@ Ya [encendido](#encenderlo) y con **solo un gimnasio de prueba** con el plan Pro
 ### Antes de abrirlo a socios
 
 1. Crear la aplicación de Mercado Pago a nombre de la SpA.
-2. [Encenderlo](#encenderlo): variables en Render y `PAGOS_MODO=real`.
-3. Probar con cuentas de prueba.
-4. Hacer **un pago real pequeño** desde la cuenta de un gimnasio de prueba y **devolverlo** en Mercado Pago.
+2. [Encenderlo](#encenderlo): variables en Render y `PAGOS_MODO=real`. **Hecho** el 2026-12-14 (PR #40).
+3. Probar con cuentas de prueba. **Hecho** el 2026-12-14, con un gimnasio de prueba.
+4. Hacer **un pago real pequeño** desde la cuenta de un gimnasio de prueba y **devolverlo** en Mercado Pago. **Hecho** el 2026-12-14.
 5. Recién ahí, dar el plan Pro al gimnasio real, para que conecte su cuenta y encienda el cobro.
 
 Los pasos 3 y 4 se hacen con `PAGOS_MODO=real`: hasta el paso 5 solo el gimnasio de prueba debe tener el plan con cobro en línea. Además, antes de empezar: confirmar lo pendiente de la §8 del diseño y que la revisión legal apruebe el texto de términos propuesto (§13).
@@ -742,7 +742,7 @@ Diseño: [2026-12-14-dia-de-cobro-design.md](docs/superpowers/specs/2026-12-14-d
 - **En cada gimnasio:** al asignar un plan o en **Editar suscripción** se fijan la **Fecha de inicio** (desde cuándo usa COREXA; por defecto hoy) y el **Día de cobro** de ese gimnasio (por defecto el de la plataforma).
 - **Un pago ya no cambia el día de cobro.** Antes, un pago atrasado lo movía al día del pago; ahora se mantiene. La vigencia siempre termina en un día de cobro.
 - **Cuánto cubre y cuánto cuesta un pago:**
-  - Desde donde termina lo pagado, si paga a tiempo; desde la fecha del pago, si pagó atrasado (no se cobra el tiempo sin pagar); desde la fecha de inicio, si es el primer pago.
+  - Desde donde termina lo pagado, si paga a tiempo; desde la fecha del pago, si pagó atrasado (no se cobra el tiempo sin pagar); desde la fecha de inicio, si es el primer pago. Si ese inicio es tan viejo que su primer día de cobro ya pasó, también cuenta desde la fecha del pago: así el gimnasio no queda vencido justo después de pagar.
   - Si esa fecha cae en el día de cobro: N meses completos, N × precio.
   - Si no, el primer tramo llega hasta el siguiente día de cobro y cuesta `precio × días / 30`, redondeado al peso. Si ese tramo es de menos de 7 días, se suma además un mes completo. El resto de los meses son completos.
 - **Dónde se ve el monto:** el gimnasio lo ve en **Mi suscripción** ("Próximo pago: $X, cubre hasta dd-mm-aaaa"); al registrar un pago, el superadmin ve el monto que corresponde (si deja el campo vacío se registra ese) y puede escribir otro.
@@ -759,6 +759,8 @@ Ejemplos con un plan de $39.990 y día de cobro 25:
 | Prueba hasta el 20-12, paga a tiempo        | $46.655 (5 días + 1 mes) | 25-01       |
 
 **Mover un gimnasio que ya existía al 25.** Su día de cobro es el de su primer pago y no cambia solo. Para moverlo: página del gimnasio → **Editar suscripción** → **Día de cobro** = 25. El siguiente pago trae el tramo proporcional hasta el 25 (al registrarlo se ve el monto que corresponde). Un gimnasio que no se toca sigue pagando como hasta ahora.
+
+**Gimnasios existentes sin día de cobro** (`dia_cobro` vacío: en prueba o que nunca han pagado). En su próximo pago se les cobra con el día de la plataforma (25) y un primer pago proporcional. Para que uno conserve su día de antes, el superadmin lo fija en **Editar suscripción** → **Día de cobro**.
 
 ### Pasar a Pro
 

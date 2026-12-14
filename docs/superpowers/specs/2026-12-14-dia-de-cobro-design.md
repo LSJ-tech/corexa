@@ -10,7 +10,7 @@ Diseño del 2026-12-14, aprobado por el usuario: los gimnasios pagan su mensuali
 4. **Desde dónde cuenta un pago (S):**
    - Al día (la vigencia o la prueba siguen vigentes en la fecha del pago): desde donde terminaba.
    - Atrasado: desde la fecha del pago. No se cobra el tiempo sin pagar (regla vigente).
-   - Primer pago, sin prueba: desde `inicio` si existe; si no, desde la fecha del pago.
+   - Primer pago, sin prueba: desde `inicio` si existe y su primer tramo (hasta el siguiente día de cobro) aún no terminó antes de la fecha del pago; si no, desde la fecha del pago (no se cobra un período que ya pasó sin pagarse, ni se deja al gimnasio vencido tras pagar).
 5. **Cuánto cubre y cuánto cuesta un pago de N meses:**
    - Si el día de S es el día de cobro: N meses completos, N × precio.
    - Si no: el primer "mes" es el tramo de S hasta el siguiente día de cobro (d días), que cuesta `precio × d / 30` redondeado al peso. Si d es menor que 7, ese tramo suma además un mes completo. Los otros N − 1 meses son completos.

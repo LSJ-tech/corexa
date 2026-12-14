@@ -231,9 +231,14 @@ export default function PaginaMiSuscripcion() {
           alCerrar={() => {
             setPidiendoPro(false);
           }}
-          alEnviar={() => {
+          alEnviar={(monto) => {
             setPidiendoPro(false);
-            avisar('Recibimos tu solicitud. Confirmaremos tu pago.');
+            // El monto es el que quedó registrado en el servidor, no el que se veía en pantalla.
+            avisar(
+              monto > 0
+                ? `Recibimos tu solicitud por ${formatearPesos(monto)}. Confirmaremos tu pago.`
+                : 'Recibimos tu solicitud. Confirmaremos tu pago.',
+            );
             recargar();
           }}
         />

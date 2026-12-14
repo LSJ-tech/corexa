@@ -219,6 +219,56 @@ describe('cobroDeSuscripcion', () => {
     expect(cobro.vigenteHasta).toBe('2026-12-25');
   });
 
+  it('un inicio viejo, con su primer día de cobro ya pasado, cuenta desde la fecha del pago', () => {
+    const cobro = cobroDeSuscripcion({
+      ...datos,
+      inicio: f('2026-10-01'),
+      fechaPago: f('2026-12-14'),
+    });
+    expect(cobro).toEqual({
+      desde: f('2026-12-14'),
+      vigenteHasta: f('2026-12-25'),
+      monto: Math.round((PRECIO * 11) / 30),
+      dias: 11,
+      vencimientoAnterior: null,
+    });
+  });
+
+  it('un inicio que cae justo en un día de cobro ya pasado también cuenta desde el pago', () => {
+    const cobro = cobroDeSuscripcion({
+      ...datos,
+      inicio: f('2026-10-25'),
+      fechaPago: f('2026-12-14'),
+    });
+    expect(cobro.desde).toBe('2026-12-14');
+    expect(cobro.vigenteHasta).toBe('2026-12-25');
+  });
+
+  it('un inicio futuro o de hoy no cambia: cuenta desde el inicio', () => {
+    const futuro = cobroDeSuscripcion({
+      ...datos,
+      inicio: f('2026-12-20'),
+      fechaPago: f('2026-12-15'),
+    });
+    expect(futuro).toMatchObject({ desde: '2026-12-20', vigenteHasta: '2027-01-25', dias: 5 });
+    const hoy = cobroDeSuscripcion({
+      ...datos,
+      inicio: f('2026-12-15'),
+      fechaPago: f('2026-12-15'),
+    });
+    expect(hoy).toMatchObject({ desde: '2026-12-15', vigenteHasta: '2026-12-25', dias: 10 });
+  });
+
+  it('un inicio pasado cuyo primer día de cobro aún no llega cuenta desde el inicio', () => {
+    const cobro = cobroDeSuscripcion({
+      ...datos,
+      inicio: f('2026-11-30'),
+      fechaPago: f('2026-12-14'),
+    });
+    expect(cobro).toMatchObject({ desde: '2026-11-30', vigenteHasta: '2026-12-25', dias: 25 });
+    expect(cobro.monto).toBe(Math.round((PRECIO * 25) / 30));
+  });
+
   it('el inicio no pesa cuando ya hay vigencia', () => {
     const cobro = cobroDeSuscripcion({
       ...datos,

@@ -122,7 +122,9 @@ async function pedirElPro(admin: Page, escenario: Escenario, operacion: string):
   await expect(pedido.getByLabel('Fecha de la transferencia')).toHaveValue(hoyEnChile());
   await pedido.getByLabel('Número de operación (opcional)').fill(operacion);
   await pedido.getByRole('button', { name: 'Enviar solicitud' }).click();
-  await expect(admin.getByText('Recibimos tu solicitud. Confirmaremos tu pago.')).toBeVisible();
+  await expect(
+    admin.getByText(`Recibimos tu solicitud por ${DIFERENCIA}. Confirmaremos tu pago.`),
+  ).toBeVisible();
   await expect(admin.getByText('Pediste el plan Pro. Estamos confirmando tu pago.')).toBeVisible();
   await expect(admin.getByRole('button', { name: 'Pedir Pro' })).toHaveCount(0);
 }

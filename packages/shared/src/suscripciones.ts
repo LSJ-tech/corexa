@@ -121,10 +121,24 @@ export interface CobroSuscripcion {
   vencimientoAnterior: FechaISO | null;
 }
 
-/** Desde dónde cuenta un pago: donde terminaba lo pagado, la fecha del pago o el inicio. */
+/** El siguiente día de cobro, estrictamente después de `desde`. */
+function siguienteDiaDeCobro(desde: FechaISO, diaCobro: number): FechaISO {
+  const esteMes = sumarMesesConDia(desde, 0, diaCobro);
+  return esteMes > desde ? esteMes : sumarMesesConDia(desde, 1, diaCobro);
+}
+
+/**
+ * Desde dónde cuenta un pago: donde terminaba lo pagado, la fecha del pago o el inicio. Sin nada
+ * pagado, cuenta desde el inicio, salvo que su primer tramo ya haya pasado entero: pagar un
+ * período que terminó antes de pagarlo dejaría al gimnasio vencido, así que cuenta desde el pago.
+ */
 function desdeDelPago(datos: DatosCobroSuscripcion): FechaISO {
   const base = datos.vigenteHasta ?? datos.pruebaHasta;
-  if (base === null) return datos.inicio ?? datos.fechaPago;
+  if (base === null) {
+    const { inicio, fechaPago, diaCobro } = datos;
+    if (inicio === null) return fechaPago;
+    return siguienteDiaDeCobro(inicio, diaCobro) < fechaPago ? fechaPago : inicio;
+  }
   // Al día: sigue donde terminaba. Atrasado: desde el pago, sin cobrar el tiempo sin pagar.
   return diferenciaEnDias(base, datos.fechaPago) >= 0 ? base : datos.fechaPago;
 }
@@ -156,8 +170,7 @@ export function cobroDeSuscripcion(datos: DatosCobroSuscripcion): CobroSuscripci
       vencimientoAnterior,
     };
   }
-  // El siguiente día de cobro, estrictamente después de `desde`.
-  const siguiente = esteMes > desde ? esteMes : sumarMesesConDia(desde, 1, diaCobro);
+  const siguiente = siguienteDiaDeCobro(desde, diaCobro);
   const dias = diferenciaEnDias(siguiente, desde);
   const mesesCompletos = dias < DIAS_MINIMOS_PRIMER_TRAMO ? meses : meses - 1;
   return {
