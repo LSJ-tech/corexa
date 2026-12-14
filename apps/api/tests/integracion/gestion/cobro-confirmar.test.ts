@@ -601,6 +601,39 @@ describe('confirmar y aplicar un pago en línea', () => {
     expect((await cobroDe(e)).estado).toBe('aplicado');
   });
 
+  it('un error interno al aplicar responde 5xx y el reintento aplica una sola vez', async () => {
+    const e = await escenario();
+    const pago = prueba.pagos.aprobar(e.cobro.id);
+    // Una falla de la base justo al registrar el pago de este gimnasio.
+    await migrador.prisma.$executeRawUnsafe(`
+      CREATE FUNCTION prueba_falla_al_pagar() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'falla interna de prueba'; END $$`);
+    try {
+      await migrador.prisma.$executeRawUnsafe(`
+        CREATE TRIGGER prueba_falla_al_pagar BEFORE INSERT ON pagos FOR EACH ROW
+        WHEN (NEW.gimnasio_id = '${e.gimnasio.id}') EXECUTE FUNCTION prueba_falla_al_pagar()`);
+      const desde = prueba.lineasLog.length;
+
+      const fallida = await avisar(e.cuenta.codigoAviso, pago.id);
+
+      expect(fallida.statusCode).toBe(500);
+      expect(fallida.body).not.toMatch(/falla interna|pagos|prisma/i);
+      expect(prueba.lineasLog.slice(desde).join('')).not.toMatch(
+        /token-de-prueba|refresco-de-prueba|payment\.created/,
+      );
+      await esperarSinPago(e, 'creado');
+    } finally {
+      await migrador.prisma.$executeRawUnsafe('DROP FUNCTION prueba_falla_al_pagar() CASCADE');
+    }
+
+    // Mercado Pago vuelve a avisar, y otra vez más: se aplica una sola vez.
+    expect((await avisar(e.cuenta.codigoAviso, pago.id)).statusCode).toBe(200);
+    expect((await avisar(e.cuenta.codigoAviso, pago.id)).statusCode).toBe(200);
+    expect(await pagosDe(e)).toHaveLength(1);
+    expect((await cobroDe(e)).estado).toBe('aplicado');
+    expect(await vencimientoDe(e)).toBe(unMesDespues(e.vencimiento));
+  });
+
   it('un aviso de otro tema, sin datos o con otro formato responde 200 y no hace nada', async () => {
     const e = await escenario();
     const pago = prueba.pagos.aprobar(e.cobro.id);
@@ -709,6 +742,37 @@ describe('confirmar y aplicar un pago en línea', () => {
     expect(conFalla.resumen).toMatchObject({ cobrosRevisados: 1, errores: 0 });
     const estados = [(await cobroDe(primero)).estado, (await cobroDe(segundo)).estado];
     expect(estados.sort()).toEqual(['aplicado', 'creado']);
+  });
+
+  it('la tarea aplica una sola vez un cobro rechazado cuyo pago aprobado no avisó', async () => {
+    await migrador.prisma.gimnasio.updateMany({ data: { activo: false } });
+    const e = await escenario();
+    const rechazado = prueba.pagos.aprobar(e.cobro.id, { estado: 'rechazado' });
+    await avisar(e.cuenta.codigoAviso, rechazado.id);
+    expect((await cobroDe(e)).estado).toBe('rechazado');
+    const ahora = new Date(`${hoyEnChile()}T06:00:00Z`);
+    const ejecutar = () =>
+      ejecutarRecordatorios({
+        prisma: app.prisma,
+        canales: canalesFake(),
+        ahora,
+        reloj: () => ahora,
+        bloquear: () => app.intentarBloqueo('prueba:cobros'),
+        pagos: { proveedor: prueba.pagos, config: prueba.config },
+      });
+
+    // Mientras solo esté el intento rechazado, nada cambia.
+    expect((await ejecutar()).resumen).toMatchObject({ cobrosRevisados: 1, errores: 0 });
+    await esperarSinPago(e, 'rechazado');
+
+    // Pagó con otra tarjeta, el aviso se perdió y el socio no volvió a la página.
+    const aprobado = prueba.pagos.aprobar(e.cobro.id);
+    await ejecutar();
+    await ejecutar();
+
+    expect(await cobroDe(e)).toMatchObject({ estado: 'aplicado', proveedorPagoId: aprobado.id });
+    expect(await pagosDe(e)).toHaveLength(1);
+    expect(await vencimientoDe(e)).toBe(unMesDespues(e.vencimiento));
   });
 
   it('sin cobro en línea (PAGOS_MODO apagado) la tarea no revisa cobros', async () => {

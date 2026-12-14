@@ -46,7 +46,8 @@ function leerAviso(request: FastifyRequest): { tema: string | undefined; id: str
  * El aviso de Mercado Pago de que un pago cambió. Es público y no trae Origin ni sesión. No se
  * le cree a su contenido: solo da un id de pago que se consulta al proveedor. Por eso un aviso
  * sin firma se procesa igual, y con un código desconocido responde lo mismo sin hacer nada.
- * No se registra el cuerpo del aviso.
+ * Responde 200 cuando no hay nada que hacer o el proveedor rechaza la consulta; si algo falló y
+ * repetir puede servir, 5xx. No se registra el cuerpo del aviso.
  */
 export function rutasAvisosCobro(
   prisma: ClienteBD,
@@ -102,10 +103,13 @@ export function rutasAvisosCobro(
             { codigoAviso: request.params.codigoAviso, pagoProveedorId: id },
           );
         } catch (error) {
-          // Con un error pasajero, Mercado Pago vuelve a avisar.
-          if (error instanceof ErrorProveedorPagos && error.transitorio) {
+          // Un error inesperado (base caída, falla al aplicar) sigue al manejador central, que
+          // responde 500 sin detalles: Mercado Pago vuelve a avisar y aplicar dos veces no se puede.
+          if (!(error instanceof ErrorProveedorPagos)) throw error;
+          if (error.transitorio) {
             throw new ErrorApp(503, CODIGOS_ERROR.ERROR_INTERNO, 'Intenta de nuevo más tarde.');
           }
+          // Un rechazo definitivo del proveedor no mejora al repetir.
           request.log.error(
             { tipo: tipoDeError(error) },
             'no se pudo procesar el aviso de pago en línea',

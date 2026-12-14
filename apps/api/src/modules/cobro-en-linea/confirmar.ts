@@ -324,8 +324,8 @@ export async function confirmarPorAviso(
 }
 
 /**
- * Revisa los cobros `creado` de las últimas 48 horas de un gimnasio, por si su aviso no llegó.
- * Devuelve cuántos revisó. Lo que falle se informa en `alFallar`; si el proveedor no responde,
+ * Revisa los cobros `creado` y `rechazado` de las últimas 48 horas de un gimnasio, por si un aviso
+ * no llegó: después de una tarjeta rechazada el socio puede pagar con otra. Devuelve cuántos revisó. Lo que falle se informa en `alFallar`; si el proveedor no responde,
  * el resto queda para la próxima vez.
  */
 export async function revisarCobrosPendientes(
@@ -336,7 +336,7 @@ export async function revisarCobrosPendientes(
   const desde = new Date(deps.ahora.getTime() - MS_REVISION_PENDIENTES);
   const cobros = await enContexto(deps.prisma, contextoDeSistema(gimnasioId), (tx) =>
     tx.cobroEnLinea.findMany({
-      where: { estado: 'creado', creadoEn: { gte: desde } },
+      where: { estado: { in: ['creado', 'rechazado'] }, creadoEn: { gte: desde } },
       select: { id: true },
       orderBy: { id: 'asc' },
     }),
