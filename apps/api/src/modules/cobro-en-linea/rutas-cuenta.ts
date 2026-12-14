@@ -1,0 +1,159 @@
+import {
+  esquemaEncenderCobro,
+  esquemaEstadoCobroEnLinea,
+  esquemaUrlConexion,
+  esquemaVueltaConexion,
+} from '@corexa/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Config } from '../../config/env.js';
+import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
+import { prohibido } from '../../lib/errores.js';
+import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
+import { requierePermiso } from '../../plugins/permisos.js';
+import type { ProveedorZod } from '../../plugins/zod.js';
+import { exigirFuncion, funcionesDelGimnasio } from '../plataforma/funciones.js';
+import {
+  cambiarEncendido,
+  consumirState,
+  desconectarCuenta,
+  errorDeConexion,
+  guardarConexion,
+  iniciarConexion,
+  leerEstadoDeCuenta,
+  leerState,
+  rechazarSoporte,
+  servicioNoDisponible,
+  stateNoValido,
+} from './cuenta.js';
+import type { ProveedorPagos } from './proveedor.js';
+
+/**
+ * Conectar la cuenta de Mercado Pago del gimnasio, encender o apagar el cobro en línea y
+ * desconectarla. Solo el administrador (no el soporte de COREXA), y salvo el estado, solo con la
+ * función `cobro_en_linea` en el plan. Ninguna respuesta lleva tokens.
+ */
+export function rutasCuentaCobro(
+  prisma: ClienteBD,
+  proveedor: ProveedorPagos | null,
+  config: Config,
+) {
+  const configurar = requierePermiso('cobro_en_linea.configurar');
+  const urlRetorno = `${config.APP_URL}/configuracion/cobro-en-linea/conectado`;
+  const clave = config.MP_CLAVE_CIFRADO;
+
+  /** Lo que hace falta para hablar con Mercado Pago: el proveedor y la clave de cifrado. */
+  function servicio(): { proveedor: ProveedorPagos; clave: string } {
+    if (proveedor === null || clave === undefined) throw servicioNoDisponible();
+    return { proveedor, clave };
+  }
+
+  /** Quién pide, con el soporte rechazado y, si se pide, el plan con la función. */
+  async function revisar(tx: ClienteTx, request: FastifyRequest, exigirPlan: boolean) {
+    const identidad = identidadDe(request);
+    const gimnasioId = identidad.gimnasioId;
+    if (gimnasioId === null) throw prohibido();
+    await rechazarSoporte(tx, identidad.usuarioId);
+    if (exigirPlan) await exigirFuncion(tx, 'cobro_en_linea');
+    return { gimnasioId, usuarioId: identidad.usuarioId };
+  }
+
+  async function comoAdmin<T>(
+    request: FastifyRequest,
+    exigirPlan: boolean,
+    operacion: (tx: ClienteTx, quien: { gimnasioId: string; usuarioId: string }) => Promise<T>,
+  ): Promise<T> {
+    return enContexto(prisma, contextoDe(identidadDe(request)), async (tx) =>
+      operacion(tx, await revisar(tx, request, exigirPlan)),
+    );
+  }
+
+  return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
+    const app = instancia.withTypeProvider<ProveedorZod>();
+
+    app.get(
+      '/estado',
+      { preHandler: configurar, schema: { response: { 200: esquemaEstadoCobroEnLinea } } },
+      (request) =>
+        comoAdmin(request, false, async (tx, { gimnasioId }) => {
+          const incluida = (await funcionesDelGimnasio(tx)).includes('cobro_en_linea');
+          const disponible = incluida && proveedor !== null && clave !== undefined;
+          return leerEstadoDeCuenta(tx, gimnasioId, disponible);
+        }),
+    );
+
+    app.post(
+      '/conexion',
+      { preHandler: configurar, schema: { response: { 200: esquemaUrlConexion } } },
+      async (request) => {
+        const url = await comoAdmin(request, true, (tx, quien) =>
+          iniciarConexion(
+            tx,
+            quien,
+            servicio().proveedor,
+            config.JWT_ACCESS_SECRET,
+            urlRetorno,
+            new Date(),
+          ),
+        );
+        return { url };
+      },
+    );
+
+    app.post(
+      '/conexion/vuelta',
+      {
+        preHandler: configurar,
+        schema: { body: esquemaVueltaConexion, response: { 200: esquemaEstadoCobroEnLinea } },
+      },
+      async (request) => {
+        const { code, state } = request.body;
+
+        // Primero se gasta el state (un solo uso, y solo de quien lo pidió); recién después se
+        // le pregunta a Mercado Pago, fuera de la transacción.
+        const { quien, mercadoPago } = await comoAdmin(request, true, async (tx, quien) => {
+          const mercadoPago = servicio();
+          const datos = leerState(state, config.JWT_ACCESS_SECRET, new Date());
+          if (
+            datos?.gimnasioId !== quien.gimnasioId ||
+            datos.usuarioId !== quien.usuarioId ||
+            !(await consumirState(tx, datos, new Date()))
+          ) {
+            throw stateNoValido();
+          }
+          return { quien, mercadoPago };
+        });
+
+        const tokens = await mercadoPago.proveedor
+          .canjearCodigo(code, urlRetorno)
+          .catch((error: unknown) => {
+            throw errorDeConexion(error);
+          });
+
+        return comoAdmin(request, true, async (tx) => {
+          await guardarConexion(tx, quien, tokens, mercadoPago.clave, new Date());
+          return leerEstadoDeCuenta(tx, quien.gimnasioId, true);
+        });
+      },
+    );
+
+    app.put(
+      '/encendido',
+      {
+        preHandler: configurar,
+        schema: { body: esquemaEncenderCobro, response: { 200: esquemaEstadoCobroEnLinea } },
+      },
+      (request) =>
+        comoAdmin(request, true, async (tx, quien) => {
+          await cambiarEncendido(tx, quien, request.body.encendido);
+          return leerEstadoDeCuenta(tx, quien.gimnasioId, true);
+        }),
+    );
+
+    app.delete('/conexion', { preHandler: configurar }, async (request, reply) => {
+      await comoAdmin(request, true, (tx, quien) => desconectarCuenta(tx, quien, new Date()));
+      return reply.status(204).send();
+    });
+
+    listo();
+  };
+}

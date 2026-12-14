@@ -64,6 +64,11 @@ export const ACCIONES_AUDITORIA = {
   SOLICITUD_APROBAR: 'solicitud.aprobar',
   SOLICITUD_RECHAZAR: 'solicitud.rechazar',
   SOLICITUD_NO_APLICABLE: 'solicitud.no_aplicable',
+  COBRO_EN_LINEA_CONECTAR: 'cobro_en_linea.conectar',
+  COBRO_EN_LINEA_DESCONECTAR: 'cobro_en_linea.desconectar',
+  COBRO_EN_LINEA_ENCENDER: 'cobro_en_linea.encender',
+  COBRO_EN_LINEA_APAGAR: 'cobro_en_linea.apagar',
+  COBRO_EN_LINEA_RENOVACION_FALLIDA: 'cobro_en_linea.renovacion_fallida',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

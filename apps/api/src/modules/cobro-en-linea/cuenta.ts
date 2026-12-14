@@ -1,0 +1,357 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { ACCIONES_AUDITORIA, CODIGOS_ERROR, type EstadoCobroEnLinea } from '@corexa/shared';
+import { z } from 'zod';
+import type { ClienteTx } from '../../lib/db/index.js';
+import { cifrar, descifrar } from '../../lib/cifrado.js';
+import { conflicto, ErrorApp, prohibido } from '../../lib/errores.js';
+import { registrarAuditoria } from '../auditoria/registrar.js';
+import { ErrorProveedorPagos, type ProveedorPagos, type TokensCuenta } from './proveedor.js';
+
+/**
+ * La cuenta de Mercado Pago de cada gimnasio: conectarla por OAuth, encender o apagar el cobro,
+ * desconectarla y entregar un token vigente a quien tenga que hablar con Mercado Pago. Los tokens
+ * se guardan cifrados y no salen nunca de aquí: ni en respuestas, ni en registros, ni en auditoría.
+ */
+
+/** Cuánto sirve el `state` de una conexión en curso. */
+export const MINUTOS_VIGENCIA_STATE = 10;
+/** Se renueva el token cuando le quedan menos días que estos. */
+const DIAS_ANTES_DE_RENOVAR = 7;
+const MS_POR_MINUTO = 60_000;
+const MS_POR_DIA = 24 * 60 * MS_POR_MINUTO;
+
+// ---------------------------------------------------------------------------
+// El state de OAuth
+// ---------------------------------------------------------------------------
+
+const esquemaCargaState = z.object({
+  g: z.uuid(),
+  u: z.uuid(),
+  /** Hasta cuándo sirve, en milisegundos desde 1970. */
+  e: z.number().int(),
+  /** Número al azar de un solo uso: su hash queda en `cuentas_cobro.state_hash`. */
+  n: z.string().min(16).max(64),
+});
+
+export interface DatosState {
+  gimnasioId: string;
+  usuarioId: string;
+  nonce: string;
+}
+
+export const hashDeNonce = (nonce: string): string =>
+  createHash('sha256').update(nonce).digest('hex');
+
+/** La firma lleva un prefijo propio: la misma clave firma también los tokens de sesión. */
+function firmar(carga: string, secreto: string): Buffer {
+  return createHmac('sha256', secreto).update(`mp-state.v1.${carga}`).digest();
+}
+
+/** `state` firmado, atado al gimnasio y al usuario que inicia la conexión. */
+export function crearState(
+  datos: { gimnasioId: string; usuarioId: string },
+  secreto: string,
+  ahora: Date,
+): { state: string; hash: string; expira: Date } {
+  const nonce = randomBytes(24).toString('base64url');
+  const expira = new Date(ahora.getTime() + MINUTOS_VIGENCIA_STATE * MS_POR_MINUTO);
+  const carga = Buffer.from(
+    JSON.stringify({ g: datos.gimnasioId, u: datos.usuarioId, e: expira.getTime(), n: nonce }),
+  ).toString('base64url');
+  const firma = firmar(carga, secreto).toString('base64url');
+  return { state: `${carga}.${firma}`, hash: hashDeNonce(nonce), expira };
+}
+
+/** Los datos del `state` si la firma es válida y no venció; `null` en cualquier otro caso. */
+export function leerState(state: string, secreto: string, ahora: Date): DatosState | null {
+  const partes = state.split('.');
+  if (partes.length !== 2) return null;
+  const [carga = '', firma = ''] = partes;
+  const esperada = firmar(carga, secreto);
+  const recibida = Buffer.from(firma, 'base64url');
+  if (recibida.length !== esperada.length || !timingSafeEqual(recibida, esperada)) return null;
+  let contenido: unknown;
+  try {
+    contenido = JSON.parse(Buffer.from(carga, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  const datos = esquemaCargaState.safeParse(contenido);
+  if (!datos.success || datos.data.e <= ahora.getTime()) return null;
+  return { gimnasioId: datos.data.g, usuarioId: datos.data.u, nonce: datos.data.n };
+}
+
+export function stateNoValido(): ErrorApp {
+  return new ErrorApp(
+    400,
+    CODIGOS_ERROR.SOLICITUD_INVALIDA,
+    'La conexión con Mercado Pago no es válida o ya venció. Vuelve a intentarlo.',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Reglas de acceso
+// ---------------------------------------------------------------------------
+
+/** El soporte de COREXA entra como administrador, pero no toca el dinero del gimnasio. */
+export async function rechazarSoporte(tx: ClienteTx, usuarioId: string): Promise<void> {
+  const usuario = await tx.usuario.findUnique({
+    where: { id: usuarioId },
+    select: { soporteDeId: true },
+  });
+  if (usuario === null || usuario.soporteDeId !== null) {
+    throw prohibido('El soporte no puede cambiar el cobro en línea del gimnasio.');
+  }
+}
+
+export function servicioNoDisponible(): ErrorApp {
+  return conflicto('El cobro en línea no está disponible por ahora. Intenta más tarde.');
+}
+
+/** Falla del proveedor al conectar: el administrador solo necesita saber si reintentar sirve. */
+export function errorDeConexion(error: unknown): unknown {
+  if (!(error instanceof ErrorProveedorPagos)) return error;
+  return error.transitorio
+    ? new ErrorApp(
+        502,
+        CODIGOS_ERROR.ERROR_INTERNO,
+        'Mercado Pago no respondió. Intenta de nuevo en unos minutos.',
+      )
+    : new ErrorApp(
+        400,
+        CODIGOS_ERROR.SOLICITUD_INVALIDA,
+        'Mercado Pago no aceptó la conexión. Vuelve a intentarlo.',
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Estado, conexión, encendido y desconexión
+// ---------------------------------------------------------------------------
+
+type Cuenta = NonNullable<Awaited<ReturnType<ClienteTx['cuentaCobro']['findFirst']>>>;
+
+interface CuentaConectada extends Cuenta {
+  vendedorId: string;
+  accessTokenCifrado: string;
+  refreshTokenCifrado: string;
+  tokenExpiraEn: Date;
+}
+
+function estaConectada(cuenta: Cuenta | null): cuenta is CuentaConectada {
+  return (
+    cuenta !== null &&
+    cuenta.vendedorId !== null &&
+    cuenta.accessTokenCifrado !== null &&
+    cuenta.refreshTokenCifrado !== null &&
+    cuenta.tokenExpiraEn !== null
+  );
+}
+
+export async function leerEstadoDeCuenta(
+  tx: ClienteTx,
+  gimnasioId: string,
+  disponible: boolean,
+): Promise<EstadoCobroEnLinea> {
+  const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId } });
+  const conectada = estaConectada(cuenta);
+  return {
+    disponible,
+    conectada,
+    encendido: conectada && cuenta.encendido,
+    conectadaEn: conectada ? (cuenta.conectadaEn?.toISOString() ?? null) : null,
+  };
+}
+
+/** Deja anotado el `state` de una conexión en curso (reemplaza al anterior). */
+export async function iniciarConexion(
+  tx: ClienteTx,
+  datos: { gimnasioId: string; usuarioId: string },
+  proveedor: ProveedorPagos,
+  secreto: string,
+  urlRetorno: string,
+  ahora: Date,
+): Promise<string> {
+  const { state, hash, expira } = crearState(datos, secreto, ahora);
+  await tx.cuentaCobro.upsert({
+    where: { gimnasioId: datos.gimnasioId },
+    create: { gimnasioId: datos.gimnasioId, stateHash: hash, stateExpiraEn: expira },
+    update: { stateHash: hash, stateExpiraEn: expira },
+  });
+  return proveedor.urlAutorizacion(state, urlRetorno);
+}
+
+/** Usa el `state`: sirve una sola vez, y solo hasta que vence. */
+export async function consumirState(
+  tx: ClienteTx,
+  datos: DatosState,
+  ahora: Date,
+): Promise<boolean> {
+  const { count } = await tx.cuentaCobro.updateMany({
+    where: {
+      gimnasioId: datos.gimnasioId,
+      stateHash: hashDeNonce(datos.nonce),
+      stateExpiraEn: { gt: ahora },
+    },
+    data: { stateHash: null, stateExpiraEn: null },
+  });
+  return count === 1;
+}
+
+/** Guarda los tokens cifrados. Si cambió la cuenta de Mercado Pago, el cobro queda apagado. */
+export async function guardarConexion(
+  tx: ClienteTx,
+  datos: { gimnasioId: string; usuarioId: string },
+  tokens: TokensCuenta,
+  clave: string,
+  ahora: Date,
+): Promise<void> {
+  // La fila existe: la creó `iniciarConexion` y `consumirState` la encontró.
+  const anterior = await tx.cuentaCobro.findUniqueOrThrow({
+    where: { gimnasioId: datos.gimnasioId },
+  });
+  const mismaCuenta = estaConectada(anterior) && anterior.vendedorId === tokens.vendedorId;
+  await tx.cuentaCobro.update({
+    where: { id: anterior.id },
+    data: {
+      vendedorId: tokens.vendedorId,
+      accessTokenCifrado: cifrar(tokens.accessToken, clave),
+      refreshTokenCifrado: cifrar(tokens.refreshToken, clave),
+      tokenExpiraEn: tokens.expiraEn,
+      encendido: mismaCuenta && anterior.encendido,
+      conectadaPorId: datos.usuarioId,
+      conectadaEn: ahora,
+      desconectadaEn: null,
+    },
+  });
+  await registrarAuditoria(tx, {
+    gimnasioId: datos.gimnasioId,
+    usuarioId: datos.usuarioId,
+    accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_CONECTAR,
+    entidad: 'cuenta_cobro',
+    entidadId: anterior.id,
+    datos: { vendedorId: tokens.vendedorId },
+  });
+}
+
+/** Enciende o apaga el cobro. Solo se enciende con la cuenta conectada. */
+export async function cambiarEncendido(
+  tx: ClienteTx,
+  datos: { gimnasioId: string; usuarioId: string },
+  encendido: boolean,
+): Promise<void> {
+  const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId: datos.gimnasioId } });
+  if (encendido && !estaConectada(cuenta)) {
+    throw conflicto('Primero conecta tu cuenta de Mercado Pago.');
+  }
+  // Sin cambios no hay nada que anotar.
+  if (cuenta === null || cuenta.encendido === encendido) return;
+  await tx.cuentaCobro.update({ where: { id: cuenta.id }, data: { encendido } });
+  await registrarAuditoria(tx, {
+    gimnasioId: datos.gimnasioId,
+    usuarioId: datos.usuarioId,
+    accion: encendido
+      ? ACCIONES_AUDITORIA.COBRO_EN_LINEA_ENCENDER
+      : ACCIONES_AUDITORIA.COBRO_EN_LINEA_APAGAR,
+    entidad: 'cuenta_cobro',
+    entidadId: cuenta.id,
+  });
+}
+
+/** Borra los tokens y apaga el cobro. */
+export async function desconectarCuenta(
+  tx: ClienteTx,
+  datos: { gimnasioId: string; usuarioId: string },
+  ahora: Date,
+): Promise<void> {
+  const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId: datos.gimnasioId } });
+  if (!estaConectada(cuenta)) return;
+  await tx.cuentaCobro.update({
+    where: { id: cuenta.id },
+    data: {
+      encendido: false,
+      vendedorId: null,
+      accessTokenCifrado: null,
+      refreshTokenCifrado: null,
+      tokenExpiraEn: null,
+      conectadaPorId: null,
+      conectadaEn: null,
+      desconectadaEn: ahora,
+      stateHash: null,
+      stateExpiraEn: null,
+    },
+  });
+  await registrarAuditoria(tx, {
+    gimnasioId: datos.gimnasioId,
+    usuarioId: datos.usuarioId,
+    accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_DESCONECTAR,
+    entidad: 'cuenta_cobro',
+    entidadId: cuenta.id,
+    datos: { vendedorId: cuenta.vendedorId },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Token vigente
+// ---------------------------------------------------------------------------
+
+/**
+ * El token de la cuenta de Mercado Pago del gimnasio del contexto, listo para usar. Lo renueva si
+ * le quedan menos de 7 días. `null` si no hay cuenta conectada o el cobro está apagado
+ * (`incluirApagada` lo entrega igual, para confirmar pagos que ya estaban en camino).
+ *
+ * Si Mercado Pago rechaza la renovación, apaga el cobro, lo audita y devuelve `null`. Si falla
+ * por algo pasajero (límite de uso, caída), el error sigue de largo y el cobro no se toca: la
+ * transacción de quien llama decide qué hacer.
+ */
+export async function tokenVigente(
+  tx: ClienteTx,
+  proveedor: ProveedorPagos,
+  clave: string,
+  opciones: { incluirApagada?: boolean } = {},
+): Promise<{ token: string; vendedorId: string } | null> {
+  const utilizable = (cuenta: Cuenta | null): cuenta is CuentaConectada =>
+    estaConectada(cuenta) && (cuenta.encendido || opciones.incluirApagada === true);
+
+  // La seguridad por filas deja ver solo la cuenta del gimnasio del contexto.
+  let cuenta = await tx.cuentaCobro.findFirst();
+  if (!utilizable(cuenta)) return null;
+  const limite = Date.now() + DIAS_ANTES_DE_RENOVAR * MS_POR_DIA;
+  if (cuenta.tokenExpiraEn.getTime() >= limite) {
+    return { token: descifrar(cuenta.accessTokenCifrado, clave), vendedorId: cuenta.vendedorId };
+  }
+
+  // Un solo renovador a la vez: Mercado Pago puede invalidar el refresh token tras usarlo.
+  await tx.$queryRaw`SELECT 1 FROM cuentas_cobro WHERE id = ${cuenta.id}::uuid FOR UPDATE`;
+  cuenta = await tx.cuentaCobro.findUnique({ where: { id: cuenta.id } });
+  if (!utilizable(cuenta)) return null;
+  if (cuenta.tokenExpiraEn.getTime() >= limite) {
+    return { token: descifrar(cuenta.accessTokenCifrado, clave), vendedorId: cuenta.vendedorId };
+  }
+
+  let nuevos: TokensCuenta;
+  try {
+    nuevos = await proveedor.renovar(descifrar(cuenta.refreshTokenCifrado, clave));
+  } catch (error) {
+    if (!(error instanceof ErrorProveedorPagos) || error.transitorio) throw error;
+    await tx.cuentaCobro.update({ where: { id: cuenta.id }, data: { encendido: false } });
+    await registrarAuditoria(tx, {
+      gimnasioId: cuenta.gimnasioId,
+      usuarioId: null,
+      accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
+      entidad: 'cuenta_cobro',
+      entidadId: cuenta.id,
+      datos: { vendedorId: cuenta.vendedorId },
+    });
+    return null;
+  }
+
+  await tx.cuentaCobro.update({
+    where: { id: cuenta.id },
+    data: {
+      accessTokenCifrado: cifrar(nuevos.accessToken, clave),
+      refreshTokenCifrado: cifrar(nuevos.refreshToken, clave),
+      tokenExpiraEn: nuevos.expiraEn,
+    },
+  });
+  return { token: nuevos.accessToken, vendedorId: cuenta.vendedorId };
+}

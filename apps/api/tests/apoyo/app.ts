@@ -7,8 +7,9 @@ import { hashearPassword } from '../../src/lib/password.js';
 import { AUDIENCIA_TOKEN, EMISOR_TOKEN } from '../../src/plugins/autenticacion.js';
 import { conectarComoApp } from './bd.js';
 import { canalesFake, type CanalesFake } from './canales.js';
-import { CONFIG_MINIMA, ORIGEN_PANEL } from './config.js';
+import { CLAVE_CIFRADO_PRUEBA, CONFIG_MINIMA, ORIGEN_PANEL } from './config.js';
 import { crearGimnasio, crearUsuario } from './fabricas.js';
+import { PagosFake } from './pagos-fake.js';
 
 export const PASSWORD_DE_PRUEBA = 'clave-de-prueba-larga';
 export const COOKIE = 'corexa_rt';
@@ -20,6 +21,8 @@ export interface AppDePrueba {
   lineasLog: string[];
   /** Canales simulados que usa la aplicación: aquí queda lo "enviado". */
   canales: CanalesFake;
+  /** Proveedor de pagos simulado que usa la aplicación: nunca sale a internet. */
+  pagos: PagosFake;
   /** Espera lo que la aplicación dejó haciendo después de responder. */
   esperarSegundoPlano(): Promise<void>;
   cerrar(): Promise<void>;
@@ -37,15 +40,18 @@ export async function crearAppDePrueba(
     ...CONFIG_MINIMA,
     NODE_ENV: 'test',
     LOG_LEVEL: 'info',
+    MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
     DATABASE_URL: process.env.TEST_DATABASE_URL,
   });
   const lineasLog: string[] = [];
   const canales = canalesFake();
+  const pagos = new PagosFake();
   const segundoPlano = crearSegundoPlano();
   const app = await construirApp({
     config,
     prisma: bd.prisma,
     canales,
+    proveedorPagos: pagos,
     segundoPlano,
     destinoLogs: { write: (linea) => lineasLog.push(linea) },
   });
@@ -56,6 +62,7 @@ export async function crearAppDePrueba(
     config,
     lineasLog,
     canales,
+    pagos,
     esperarSegundoPlano: () => segundoPlano.esperar(),
     async cerrar() {
       await app.close();
