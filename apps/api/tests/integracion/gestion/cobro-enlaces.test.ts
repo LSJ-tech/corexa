@@ -150,6 +150,23 @@ describe('GET /v1/socios/:id/enlace-pago', () => {
     expect(await leer()).toBe(false);
   });
 
+  it('sin la configuración para cobrar, se entrega como apagado aunque la cuenta esté encendida', async () => {
+    const g = await gimnasioDePrueba(true);
+    await crearCuentaCobro(migrador.prisma, g.gimnasio.id, { encendido: true });
+    // La misma condición que usa la página de pago: sin clave de cifrado no se puede cobrar.
+    const sinClave = await crearAppDePrueba(undefined, { MP_CLAVE_CIFRADO: '' });
+    try {
+      const respuesta = await sinClave.app.inject({
+        method: 'GET',
+        url: `/v1/socios/${g.socio.id}/enlace-pago`,
+        headers: conToken(g.admin.token),
+      });
+      expect(respuesta.json<EnlacePago>().encendido).toBe(false);
+    } finally {
+      await sinClave.cerrar();
+    }
+  });
+
   it('sin la función del plan responde 403', async () => {
     const g = await gimnasioDePrueba(false);
 

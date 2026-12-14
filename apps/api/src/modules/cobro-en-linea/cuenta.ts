@@ -5,6 +5,7 @@ import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../
 import { cifrar, descifrar } from '../../lib/cifrado.js';
 import { conflicto, ErrorApp, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { funcionesDelGimnasio } from '../plataforma/funciones.js';
 import { ErrorProveedorPagos, type ProveedorPagos, type TokensCuenta } from './proveedor.js';
 
 /**
@@ -160,6 +161,16 @@ export async function leerEstadoDeCuenta(
     encendido: conectada && cuenta.encendido,
     conectadaEn: conectada ? (cuenta.conectadaEn?.toISOString() ?? null) : null,
   };
+}
+
+/**
+ * El gimnasio del contexto puede cobrar ahora: su plan trae la función y su cuenta está
+ * conectada y encendida. Además la instalación necesita proveedor y clave de cifrado; eso lo
+ * revisa quien llama.
+ */
+export async function gimnasioPuedeCobrar(tx: ClienteTx, gimnasioId: string): Promise<boolean> {
+  if (!(await funcionesDelGimnasio(tx)).includes('cobro_en_linea')) return false;
+  return (await leerEstadoDeCuenta(tx, gimnasioId, true)).encendido;
 }
 
 /** Deja anotado el `state` de una conexión en curso (reemplaza al anterior). */

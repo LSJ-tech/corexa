@@ -55,8 +55,14 @@ export interface OpcionesJob {
   registrar?: Registrar;
   /** Espera entre un envío y el siguiente, para respetar el límite del proveedor. */
   pausar?: () => Promise<void>;
-  /** Con qué revisar los cobros en línea pendientes; sin esto (cobro apagado) se omite. */
-  pagos?: { proveedor: ProveedorPagos; config: Pick<Config, 'MP_CLAVE_CIFRADO'> } | null;
+  /**
+   * Con qué revisar los cobros en línea pendientes y poner el botón de pago en los avisos; sin
+   * esto (cobro apagado) se omiten las dos cosas.
+   */
+  pagos?: {
+    proveedor: ProveedorPagos;
+    config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
+  } | null;
 }
 
 type Contexto = OpcionesJob & { reloj: Reloj; cupo: { agotado: boolean } };
@@ -66,7 +72,7 @@ async function procesarGimnasio(
   gimnasioId: string,
   resumen: ResumenJob,
 ): Promise<void> {
-  const { prisma, canales, reloj, registrar } = contexto;
+  const { prisma, canales, reloj, registrar, pagos } = contexto;
   const ahora = reloj();
   resumen.inciertos += await marcarInciertos(prisma, gimnasioId, ahora);
   await vencerReintentos(prisma, gimnasioId, ahora);
@@ -77,7 +83,22 @@ async function procesarGimnasio(
     const momento = reloj();
     if (!enVentanaDeEnvio(momento)) return false;
     try {
-      const resultado = await enviarRecordatorio({ prisma, canales, ahora: momento, reloj }, fila);
+      const cobro = pagos && {
+        config: pagos.config,
+        alFallar: (error: unknown) => {
+          // Solo el tipo: el aviso sale igual, sin botón.
+          registrar?.({
+            evento: 'error_enlace_pago',
+            gimnasioId,
+            recordatorioId: fila.id,
+            error: tipoDeError(error),
+          });
+        },
+      };
+      const resultado = await enviarRecordatorio(
+        { prisma, canales, ahora: momento, reloj, cobro },
+        fila,
+      );
       if (resultado === 'sin_cambios') return true;
       if (resultado === 'sin_cupo') {
         contexto.cupo.agotado = true;

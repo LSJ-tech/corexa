@@ -6,8 +6,9 @@
  *   (`0 11-15 * * *`). Solo envía entre las 09:00 y las 20:59 de Chile. Con ese horario, en
  *   la práctica un envío fallido tiene un solo reintento (se acepta).
  *
- * Antes de enviar, y a cualquier hora, confirma los cobros en línea pendientes (se omite con
- * `PAGOS_MODO=apagado`).
+ * Antes de enviar, y a cualquier hora, confirma los cobros en línea pendientes. Los avisos por
+ * correo llevan el botón de pago si el gimnasio puede cobrar. Las dos cosas se omiten con
+ * `PAGOS_MODO=apagado`.
  *
  * Usa las mismas variables que la API. Con `CORREO_MODO` y `WHATSAPP_MODO` en `fake` (el
  * valor por defecto fuera de producción) no sale ningún mensaje real. Termina con código 1

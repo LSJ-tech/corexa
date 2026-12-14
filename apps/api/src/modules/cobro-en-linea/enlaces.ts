@@ -56,6 +56,24 @@ export async function enlaceDeSocio(tx: ClienteTx, p: Quien): Promise<{ codigo: 
   return (await activoDe(tx, p.socioId)) ?? (await crear(tx, p));
 }
 
+/**
+ * Como `enlaceDeSocio`, pero sin esperar nunca el turno del socio: si hay que crear el enlace y
+ * el turno está tomado, devuelve `null`. Es para quien ya tiene filas bloqueadas (el envío de un
+ * aviso): esperar ahí podría trabarse con la eliminación de datos, que toma el turno y después
+ * modifica los avisos del socio. Un enlace que ya existe se entrega sin pedir turno, así los
+ * reintentos de un aviso llevan el mismo.
+ */
+export async function enlaceDeSocioSinEsperar(
+  tx: ClienteTx,
+  p: Quien,
+): Promise<{ codigo: string } | null> {
+  const activo = await activoDe(tx, p.socioId);
+  if (activo !== null) return activo;
+  const [turno] = await tx.$queryRaw<{ libre: boolean }[]>`
+    SELECT pg_try_advisory_xact_lock(hashtextextended(${p.socioId}, 0)) AS "libre"`;
+  return turno?.libre === true ? enlaceDeSocio(tx, p) : null;
+}
+
 /** Revoca el enlace activo del socio (si lo hay) y crea otro. Queda en la auditoría. */
 export async function regenerarEnlace(tx: ClienteTx, p: Quien): Promise<{ codigo: string }> {
   await turnoDelSocio(tx, p.socioId);
@@ -84,6 +102,6 @@ export async function revocarEnlaces(tx: ClienteTx, socioId: string): Promise<nu
 }
 
 /** La dirección que se copia y se manda al socio. */
-export function urlDePago(config: Config, codigo: string): string {
+export function urlDePago(config: Pick<Config, 'APP_URL'>, codigo: string): string {
   return `${config.APP_URL}/pagar/${codigo}`;
 }

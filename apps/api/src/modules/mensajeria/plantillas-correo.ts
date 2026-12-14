@@ -1,5 +1,5 @@
 import { textoPlantilla, type NombrePlantilla } from '@corexa/shared';
-import { comprobante, fechaGrande, paginaCorreo, parrafo } from './diseno.js';
+import { boton, comprobante, fechaGrande, paginaCorreo, parrafo } from './diseno.js';
 
 /**
  * Cómo se ven por correo las plantillas de cobranza. El párrafo es el texto de la plantilla,
@@ -28,12 +28,14 @@ const AVISOS = {
 
 /**
  * HTML de una plantilla. Las variables llegan como para el texto (CLAUDE.md §13): en los
- * avisos, nombre, gimnasio y fecha; en el pago recibido, nombre, monto y vencimiento.
+ * avisos, nombre, gimnasio y fecha; en el pago recibido, nombre, monto y vencimiento. Con
+ * `urlPago` los avisos llevan el botón para pagar en línea; el pago recibido, nunca.
  */
 export function htmlDePlantilla(
   nombre: NombrePlantilla,
   variables: readonly string[],
   gimnasio?: string,
+  urlPago?: string,
 ): string {
   const texto = parrafo(textoPlantilla(nombre, variables));
   const [persona = '', segunda = '', tercera = ''] = variables;
@@ -52,8 +54,13 @@ export function htmlDePlantilla(
   }
 
   const aviso = AVISOS[nombre];
+  const pagar =
+    urlPago === undefined
+      ? []
+      : [`<div style="margin:0 0 20px">${boton('Pagar en línea', urlPago)}</div>`];
   return paginaCorreo({ gimnasio: segunda, titular: aviso.titular, bajada: aviso.bajada }, [
     fechaGrande({ fecha: tercera, rotulo: aviso.rotulo, tono: aviso.tono }),
+    ...pagar,
     texto,
   ]);
 }

@@ -45,7 +45,12 @@ export class ResendCorreo implements CanalCorreo {
       destino: mensaje.destino,
       asunto: asuntoPlantilla(mensaje.plantilla),
       texto,
-      html: htmlDePlantilla(mensaje.plantilla, mensaje.variables, mensaje.gimnasio),
+      html: htmlDePlantilla(
+        mensaje.plantilla,
+        mensaje.variables,
+        mensaje.gimnasio,
+        mensaje.urlPago,
+      ),
       claveIdempotencia: mensaje.claveIdempotencia,
     });
   }

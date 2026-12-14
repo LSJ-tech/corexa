@@ -155,7 +155,9 @@ export async function construirApp({
   await app.register(rutasRevisionCobros(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });
-  await app.register(rutasEnlacesPago(prisma, opciones.config), { prefix: '/v1/socios' });
+  await app.register(rutasEnlacesPago(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/socios',
+  });
   await app.register(rutasPagarPublicas(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/pagar',
   });

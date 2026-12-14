@@ -9,14 +9,20 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { exigirFuncion } from '../plataforma/funciones.js';
 import { leerEstadoDeCuenta } from './cuenta.js';
 import { enlaceDeSocio, regenerarEnlace, urlDePago } from './enlaces.js';
+import type { ProveedorPagos } from './proveedor.js';
 
 /**
  * El enlace de pago de un socio, para que el personal lo copie y se lo mande. Lo ven y lo
  * regeneran quienes pueden registrar pagos, y solo con la función `cobro_en_linea` en el plan.
  * La respuesta dice si el cobro está encendido: el personal que no es administrador no puede leer
- * el estado de la cuenta, y la ficha solo muestra los botones con el cobro encendido.
+ * el estado de la cuenta, y la ficha solo muestra los botones con el cobro encendido. Sin
+ * proveedor o sin clave de cifrado se informa apagado: la página de pago tampoco cobraría.
  */
-export function rutasEnlacesPago(prisma: ClienteBD, config: Config) {
+export function rutasEnlacesPago(
+  prisma: ClienteBD,
+  proveedor: ProveedorPagos | null,
+  config: Config,
+) {
   const permiso = requierePermiso('pagos.registrar');
   const parametros = { params: esquemaParamId, response: { 200: esquemaEnlacePago } };
 
@@ -34,7 +40,12 @@ export function rutasEnlacesPago(prisma: ClienteBD, config: Config) {
       await exigirFuncion(tx, 'cobro_en_linea');
       const { codigo } = await obtener(tx, { gimnasioId, socioId: request.params.id, usuarioId });
       const cuenta = await leerEstadoDeCuenta(tx, gimnasioId, true);
-      return { codigo, url: urlDePago(config, codigo), encendido: cuenta.encendido };
+      const disponible = proveedor !== null && config.MP_CLAVE_CIFRADO !== undefined;
+      return {
+        codigo,
+        url: urlDePago(config, codigo),
+        encendido: disponible && cuenta.encendido,
+      };
     });
   }
 

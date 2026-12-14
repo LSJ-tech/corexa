@@ -13,6 +13,11 @@ export interface MensajeSaliente {
   variables: string[];
   /** Para el encabezado del correo; WhatsApp usa solo las variables. */
   gimnasio?: string;
+  /**
+   * Enlace de pago del socio, para el botón del correo de cobranza. WhatsApp lo ignora: sus
+   * plantillas aprobadas no cambian. No se anota en registros ni en la base.
+   */
+  urlPago?: string;
   claveIdempotencia: string;
 }
 

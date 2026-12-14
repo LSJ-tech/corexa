@@ -15,11 +15,10 @@ import { buscarEnlacePorCodigo } from '../../lib/db/sin-contexto.js';
 import { ErrorApp } from '../../lib/errores.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { verificarOrigen } from '../auth/sesion-http.js';
-import { funcionesDelGimnasio } from '../plataforma/funciones.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { crearCobro, pagoNoDisponible, situacionDelSocio } from './cobros.js';
 import { confirmarCobro } from './confirmar.js';
-import { leerEstadoDeCuenta, tokenVigente } from './cuenta.js';
+import { gimnasioPuedeCobrar, tokenVigente } from './cuenta.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
 
 /**
@@ -90,8 +89,7 @@ export function rutasPagarPublicas(
    */
   async function cuentaParaCobrar(tx: ClienteTx, gimnasioId: string) {
     if (proveedor === null || clave === undefined) return null;
-    if (!(await funcionesDelGimnasio(tx)).includes('cobro_en_linea')) return null;
-    if (!(await leerEstadoDeCuenta(tx, gimnasioId, true)).encendido) return null;
+    if (!(await gimnasioPuedeCobrar(tx, gimnasioId))) return null;
     return tx.cuentaCobro.findFirst({ select: { codigoAviso: true } });
   }
 

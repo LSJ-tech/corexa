@@ -17,6 +17,18 @@ describe('textoWhatsappManual', () => {
       'Hola Camila, en Gimnasio Cosmos tenemos pendiente la renovación de tu plan, vencido el 05-12-2026. Si ya pagaste, ignora este mensaje.',
     );
   });
+
+  it('el texto manual de WhatsApp incluye el enlace cuando se entrega', () => {
+    const urlPago = 'https://app.example.com/pagar/abc';
+
+    for (const tipo of ['plan_vencido', 'recordatorio_moroso'] as const) {
+      const sinEnlace = textoWhatsappManual(tipo, datos);
+      expect(textoWhatsappManual(tipo, { ...datos, urlPago })).toBe(
+        `${sinEnlace}\nPuedes pagar aquí: ${urlPago}`,
+      );
+      expect(textoWhatsappManual(tipo, { ...datos, urlPago: undefined })).toBe(sinEnlace);
+    }
+  });
 });
 
 describe('enlaceWhatsapp', () => {

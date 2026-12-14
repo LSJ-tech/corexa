@@ -12,20 +12,43 @@ import { erroresDeApi } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
 /**
+ * El enlace de pago del socio. La ficha lo pide una sola vez y lo usan la tarjeta y el botón de
+ * WhatsApp. `activo` es falso para quien no registra pagos: no se pide nada.
+ */
+export function useEnlaceDePago(socioId: string, activo: boolean) {
+  const [nuevo, setNuevo] = useState<{ de: string; enlace: EnlacePago } | null>(null);
+  const consulta = useConsulta(
+    () =>
+      activo
+        ? pedir(`/v1/socios/${socioId}/enlace-pago`, { esquema: esquemaEnlacePago })
+        : Promise.resolve(null),
+    `enlace-pago-${socioId}-${String(activo)}`,
+  );
+  const enlace = nuevo?.de === socioId ? nuevo.enlace : consulta.datos;
+  return {
+    consulta,
+    enlace,
+    /** La dirección que se puede mandar ahora: solo con el cobro encendido. */
+    urlPago: enlace?.encendido === true ? enlace.url : undefined,
+    reemplazar: (otro: EnlacePago) => {
+      setNuevo({ de: socioId, enlace: otro });
+    },
+  };
+}
+
+/**
  * El enlace de pago del socio, para copiarlo y mandarlo por WhatsApp o correo. Solo aparece si el
  * plan del gimnasio incluye el cobro en línea y el cobro está encendido: sin la función del plan
  * la API responde 403 y la tarjeta no se muestra ni avisa nada.
  */
-export function EnlaceDePago({ socioId }: Readonly<{ socioId: string }>) {
+export function EnlaceDePago({
+  socioId,
+  estado,
+}: Readonly<{ socioId: string; estado: ReturnType<typeof useEnlaceDePago> }>) {
   const { avisar } = useAvisos();
   const [cambiando, setCambiando] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
-  const [nuevo, setNuevo] = useState<{ de: string; enlace: EnlacePago } | null>(null);
-  const consulta = useConsulta(
-    () => pedir(`/v1/socios/${socioId}/enlace-pago`, { esquema: esquemaEnlacePago }),
-    `enlace-pago-${socioId}`,
-  );
-  const enlace = nuevo?.de === socioId ? nuevo.enlace : consulta.datos;
+  const { consulta, enlace, reemplazar } = estado;
 
   const sinFuncion =
     consulta.error instanceof ErrorApi &&
@@ -48,7 +71,7 @@ export function EnlaceDePago({ socioId }: Readonly<{ socioId: string }>) {
         metodo: 'POST',
         esquema: esquemaEnlacePago,
       });
-      setNuevo({ de: socioId, enlace: respuesta });
+      reemplazar(respuesta);
       avisar('Enlace nuevo listo. El anterior ya no funciona.');
     } catch (error_) {
       avisar(erroresDeApi(error_).general ?? 'No se pudo generar el enlace nuevo.', 'error');
