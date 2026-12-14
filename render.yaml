@@ -82,10 +82,10 @@ services:
         sync: false
       - key: WHATSAPP_MODO
         value: apagado
-      # Cobro en línea (README → Cobro en línea). "apagado" hasta hacer la prueba real; para
-      # encenderlo se cambia aquí, en la API y en la tarea de recordatorios a la vez.
+      # Cobro en línea (README → Cobro en línea). encendido el 2026-12-14 para la prueba real; para
+      # apagarlo se cambia aquí, en la API y en la tarea de recordatorios a la vez.
       - key: PAGOS_MODO
-        value: apagado
+        value: real
       # Ahí avisa Mercado Pago cada pago.
       - key: API_URL
         value: https://api.corexa.cl
@@ -174,7 +174,7 @@ services:
       # Cobro en línea: la tarea revisa los pagos pendientes y pone el botón "Pagar" en los avisos.
       # PAGOS_MODO y API_URL deben ser iguales a los de la API.
       - key: PAGOS_MODO
-        value: apagado
+        value: real
       - key: API_URL
         value: https://api.corexa.cl
       # Se copian a mano del panel de la API, con los mismos valores (Render no los comparte).
