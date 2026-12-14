@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { ACCIONES_AUDITORIA, CODIGOS_ERROR, type EstadoCobroEnLinea } from '@corexa/shared';
 import { z } from 'zod';
-import type { ClienteTx } from '../../lib/db/index.js';
+import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../../lib/db/index.js';
 import { cifrar, descifrar } from '../../lib/cifrado.js';
 import { conflicto, ErrorApp, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
@@ -299,15 +299,29 @@ export async function desconectarCuenta(
  * le quedan menos de 7 días. `null` si no hay cuenta conectada o el cobro está apagado
  * (`incluirApagada` lo entrega igual, para confirmar pagos que ya estaban en camino).
  *
+ * Abre y confirma su propia transacción antes de devolver, y por eso no se llama dentro de otra:
+ * el token nuevo (Mercado Pago puede invalidar el anterior al usarlo), o el apagado y su
+ * auditoría, quedan guardados aunque quien llama falle después. Desde una tarea sin usuario se
+ * pasa `contextoDeSistema(gimnasioId)`.
+ *
  * Si Mercado Pago rechaza la renovación, apaga el cobro, lo audita y devuelve `null`. Si falla
- * por algo pasajero (límite de uso, caída), el error sigue de largo y el cobro no se toca: la
- * transacción de quien llama decide qué hacer.
+ * por algo pasajero (límite de uso, caída), el error sigue de largo y el cobro no se toca.
  */
 export async function tokenVigente(
-  tx: ClienteTx,
+  prisma: ClienteBD,
+  contexto: ContextoBD,
   proveedor: ProveedorPagos,
   clave: string,
   opciones: { incluirApagada?: boolean } = {},
+): Promise<{ token: string; vendedorId: string } | null> {
+  return enContexto(prisma, contexto, (tx) => tokenVigenteEnTx(tx, proveedor, clave, opciones));
+}
+
+async function tokenVigenteEnTx(
+  tx: ClienteTx,
+  proveedor: ProveedorPagos,
+  clave: string,
+  opciones: { incluirApagada?: boolean },
 ): Promise<{ token: string; vendedorId: string } | null> {
   const utilizable = (cuenta: Cuenta | null): cuenta is CuentaConectada =>
     estaConectada(cuenta) && (cuenta.encendido || opciones.incluirApagada === true);

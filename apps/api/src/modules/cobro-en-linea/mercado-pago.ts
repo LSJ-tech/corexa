@@ -1,5 +1,4 @@
 import {
-  ESPERA_MAXIMA_MS,
   esEstadoTransitorio,
   esExito,
   propiedad,
@@ -31,6 +30,13 @@ const ESTADOS: Record<string, EstadoPagoProveedor> = {
   refunded: 'devuelto',
   charged_back: 'contracargo',
 };
+
+/**
+ * Cuánto se espera a Mercado Pago en cada llamada. Es menor que el plazo de una transacción
+ * (`TIMEOUT_TRANSACCION_MS`): renovar un token ocurre con la fila de la cuenta bloqueada, y una
+ * respuesta lenta no debe agotar la transacción antes de que la llamada termine.
+ */
+export const ESPERA_MERCADO_PAGO_MS = 8_000;
 
 export interface OpcionesMercadoPago {
   clientId: string;
@@ -89,7 +95,7 @@ export class MercadoPago implements ProveedorPagos {
     this.clientSecret = opciones.clientSecret;
     this.peticion = opciones.fetch ?? fetch;
     this.ahora = opciones.ahora ?? (() => new Date());
-    this.esperaMs = opciones.esperaMs ?? ESPERA_MAXIMA_MS;
+    this.esperaMs = opciones.esperaMs ?? ESPERA_MERCADO_PAGO_MS;
   }
 
   urlAutorizacion(state: string, urlRetorno: string): string {

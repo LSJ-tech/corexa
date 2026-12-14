@@ -10,6 +10,7 @@ import { cifrar, descifrar } from '../../../src/lib/cifrado.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 import { tokenVigente } from '../../../src/modules/cobro-en-linea/cuenta.js';
+import { contextoDeSistema } from '../../../src/modules/recordatorios/generar.js';
 import {
   accessTokenDe,
   conToken,
@@ -124,8 +125,15 @@ async function conectar(g: Gimnasio) {
 const cuentaDe = (gimnasioId: string) =>
   migrador.prisma.cuentaCobro.findUniqueOrThrow({ where: { gimnasioId } });
 
-const conTokenVigente = <T>(g: Gimnasio, operacion: Parameters<typeof enContexto<T>>[2]) =>
-  enContexto(app.prisma, contextoDe(g.admin.usuario.id, g.gimnasio.id), operacion);
+/** `tokenVigente` abre su propia transacción: aquí se llama como lo haría un usuario del gimnasio. */
+const conTokenVigente = (g: Gimnasio, opciones?: { incluirApagada?: boolean }) =>
+  tokenVigente(
+    app.prisma,
+    contextoDe(g.admin.usuario.id, g.gimnasio.id),
+    prueba.pagos,
+    CLAVE_CIFRADO_PRUEBA,
+    opciones,
+  );
 
 describe('plan y permisos', () => {
   it('sin cobro_en_linea en el plan, todas las rutas salvo GET /estado responden 403 FUNCION_NO_INCLUIDA', async () => {
@@ -403,18 +411,17 @@ describe('tokenVigente', () => {
   it('entrega el token sin renovar mientras falta tiempo, y null sin cuenta o con el cobro apagado', async () => {
     const g = await gimnasioDePrueba(true);
     const renovar = vi.spyOn(prueba.pagos, 'renovar');
-    expect(await conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave))).toBeNull();
+    expect(await conTokenVigente(g)).toBeNull();
 
     await conectar(g);
-    expect(await conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave))).toBeNull();
-    expect(
-      await conTokenVigente(g, (tx) =>
-        tokenVigente(tx, prueba.pagos, clave, { incluirApagada: true }),
-      ),
-    ).toEqual({ token: 'token-simulado', vendedorId: prueba.pagos.vendedorId });
+    expect(await conTokenVigente(g)).toBeNull();
+    expect(await conTokenVigente(g, { incluirApagada: true })).toEqual({
+      token: 'token-simulado',
+      vendedorId: prueba.pagos.vendedorId,
+    });
 
     await pedir('PUT', '/encendido', g.admin.token, { encendido: true });
-    expect(await conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave))).toEqual({
+    expect(await conTokenVigente(g)).toEqual({
       token: 'token-simulado',
       vendedorId: prueba.pagos.vendedorId,
     });
@@ -436,7 +443,7 @@ describe('tokenVigente', () => {
     });
     const renovar = vi.spyOn(prueba.pagos, 'renovar');
 
-    const token = await conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave));
+    const token = await conTokenVigente(g);
     expect(token).toEqual({ token: 'token-simulado', vendedorId: prueba.pagos.vendedorId });
     expect(renovar).toHaveBeenCalledExactlyOnceWith('refresh-viejo');
 
@@ -447,7 +454,7 @@ describe('tokenVigente', () => {
     expect(cuenta.encendido).toBe(true);
 
     // Ya renovado, la siguiente llamada no vuelve a pedirlo.
-    await conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave));
+    await conTokenVigente(g);
     expect(renovar).toHaveBeenCalledTimes(1);
   });
 
@@ -461,10 +468,7 @@ describe('tokenVigente', () => {
     });
     const renovar = vi.spyOn(prueba.pagos, 'renovar');
 
-    const resultados = await Promise.all([
-      conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave)),
-      conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave)),
-    ]);
+    const resultados = await Promise.all([conTokenVigente(g), conTokenVigente(g)]);
     expect(resultados.every((r) => r?.token === 'token-simulado')).toBe(true);
     expect(renovar).toHaveBeenCalledTimes(1);
   });
@@ -479,7 +483,7 @@ describe('tokenVigente', () => {
     });
 
     prueba.pagos.fallarProximo(false);
-    expect(await conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave))).toBeNull();
+    expect(await conTokenVigente(g)).toBeNull();
 
     expect((await cuentaDe(g.gimnasio.id)).encendido).toBe(false);
     const auditoria = await migrador.prisma.auditoria.findMany({
@@ -492,6 +496,69 @@ describe('tokenVigente', () => {
     expect(JSON.stringify(auditoria)).not.toContain('refresh');
   });
 
+  it('si quien llama falla después de recibir el token, el refresh nuevo igual queda guardado', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await pedir('PUT', '/encendido', g.admin.token, { encendido: true });
+    await migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: {
+        refreshTokenCifrado: cifrar('refresh-viejo', clave),
+        tokenExpiraEn: new Date(Date.now() + 24 * 3_600_000),
+      },
+    });
+
+    // Quien llama (crear una preferencia, aplicar un pago) revienta con el token en la mano.
+    await expect(
+      enContexto(app.prisma, contextoDe(g.admin.usuario.id, g.gimnasio.id), async () => {
+        const token = await conTokenVigente(g);
+        expect(token).not.toBeNull();
+        throw new Error('falla del llamador');
+      }),
+    ).rejects.toThrow('falla del llamador');
+
+    const cuenta = await cuentaDe(g.gimnasio.id);
+    expect(descifrar(cuenta.refreshTokenCifrado ?? '', clave)).toBe('refresh-simulado');
+    expect(cuenta.tokenExpiraEn?.getTime()).toBeGreaterThan(Date.now() + 24 * 3_600_000 * 7);
+  });
+
+  it('una renovación rechazada deja el cobro apagado y auditado aunque quien llama falle después', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await pedir('PUT', '/encendido', g.admin.token, { encendido: true });
+    await migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: { tokenExpiraEn: new Date(Date.now() + 24 * 3_600_000) },
+    });
+
+    prueba.pagos.fallarProximo(false);
+    await expect(
+      enContexto(app.prisma, contextoDe(g.admin.usuario.id, g.gimnasio.id), async () => {
+        await conTokenVigente(g);
+        throw new Error('falla del llamador');
+      }),
+    ).rejects.toThrow('falla del llamador');
+
+    expect((await cuentaDe(g.gimnasio.id)).encendido).toBe(false);
+    expect(
+      await migrador.prisma.auditoria.count({
+        where: {
+          gimnasioId: g.gimnasio.id,
+          accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it('una tarea sin usuario lo pide con el contexto de sistema', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await pedir('PUT', '/encendido', g.admin.token, { encendido: true });
+    expect(
+      await tokenVigente(app.prisma, contextoDeSistema(g.gimnasio.id), prueba.pagos, clave),
+    ).toEqual({ token: 'token-simulado', vendedorId: prueba.pagos.vendedorId });
+  });
+
   it('una falla pasajera no apaga el cobro: el error sigue de largo', async () => {
     const g = await gimnasioDePrueba(true);
     await conectar(g);
@@ -502,9 +569,10 @@ describe('tokenVigente', () => {
     });
 
     prueba.pagos.fallarProximo(true);
-    await expect(
-      conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave)),
-    ).rejects.toMatchObject({ name: 'ErrorProveedorPagos', transitorio: true });
+    await expect(conTokenVigente(g)).rejects.toMatchObject({
+      name: 'ErrorProveedorPagos',
+      transitorio: true,
+    });
 
     expect((await cuentaDe(g.gimnasio.id)).encendido).toBe(true);
     expect(
@@ -520,6 +588,6 @@ describe('tokenVigente', () => {
   it('el token de una cuenta creada a mano (sin conectar) no se entrega', async () => {
     const g = await gimnasioDePrueba(true);
     await crearCuentaCobro(migrador.prisma, g.gimnasio.id);
-    expect(await conTokenVigente(g, (tx) => tokenVigente(tx, prueba.pagos, clave))).toBeNull();
+    expect(await conTokenVigente(g)).toBeNull();
   });
 });

@@ -3,7 +3,11 @@ import { cargarConfig } from '../../src/config/env.js';
 import { opcionesLogger } from '../../src/lib/logger.js';
 import { crearProveedorPagos } from '../../src/modules/cobro-en-linea/fabrica.js';
 import { ProveedorPagosFake } from '../../src/modules/cobro-en-linea/fake.js';
-import { MercadoPago } from '../../src/modules/cobro-en-linea/mercado-pago.js';
+import { TIMEOUT_TRANSACCION_MS } from '../../src/lib/db/transaccion.js';
+import {
+  ESPERA_MERCADO_PAGO_MS,
+  MercadoPago,
+} from '../../src/modules/cobro-en-linea/mercado-pago.js';
 import {
   ErrorProveedorPagos,
   type DatosPreferencia,
@@ -509,5 +513,23 @@ describe('registro de logs', () => {
       expect(redact).toContain(variable);
       expect(redact).toContain(`*.${variable}`);
     }
+  });
+});
+
+describe('espera a Mercado Pago', () => {
+  it('es claramente menor que el plazo de una transacción, porque se renueva con la fila bloqueada', () => {
+    expect(ESPERA_MERCADO_PAGO_MS).toBeLessThanOrEqual(TIMEOUT_TRANSACCION_MS - 1_000);
+  });
+
+  it('cada llamada usa esa espera por defecto', async () => {
+    const plazo = vi.spyOn(AbortSignal, 'timeout');
+    const proveedor = new MercadoPago({
+      clientId: CLIENT_ID,
+      clientSecret: CLIENT_SECRET,
+      fetch: responde(404, {}),
+    });
+    await proveedor.consultarPago(TOKEN, '1');
+    expect(plazo).toHaveBeenCalledWith(ESPERA_MERCADO_PAGO_MS);
+    plazo.mockRestore();
   });
 });

@@ -18,6 +18,9 @@ export interface ContextoBD {
   readonly superadmin?: boolean;
 }
 
+/** Lo que puede durar una transacción con contexto antes de que Prisma la cancele. */
+export const TIMEOUT_TRANSACCION_MS = 10_000;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validarContexto({ usuarioId, gimnasioId }: ContextoBD): void {
@@ -51,7 +54,7 @@ export function enContexto<T>(
                set_config('app.superadmin', ${contexto.superadmin === true ? 'si' : ''}, true)`;
         return operacion(tx);
       },
-      { maxWait: 2_000, timeout: 10_000 },
+      { maxWait: 2_000, timeout: TIMEOUT_TRANSACCION_MS },
     );
   });
 }
