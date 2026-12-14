@@ -42,7 +42,7 @@ export function BotonWhatsapp({
   enLista?: boolean;
   /** Solo el ícono, para filas angostas. El nombre queda para lectores de pantalla. */
   compacto?: boolean;
-  urlPago?: string | undefined;
+  urlPago?: string;
 }>) {
   // En una lista la explicación va una sola vez arriba; en cada fila queda para lectores
   // de pantalla y el botón es secundario.

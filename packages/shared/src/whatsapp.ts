@@ -10,7 +10,7 @@ export type TipoWhatsappManual = 'plan_vencido' | 'recordatorio_moroso';
  */
 export function textoWhatsappManual(
   tipo: TipoWhatsappManual,
-  d: { nombre: string; gimnasio: string; vencimiento: FechaISO; urlPago?: string | undefined },
+  d: { nombre: string; gimnasio: string; vencimiento: FechaISO; urlPago?: string },
 ): string {
   const texto = textoPlantilla(tipo, [d.nombre, d.gimnasio, formatearFecha(d.vencimiento)]);
   return d.urlPago === undefined ? texto : `${texto}\nPuedes pagar aquí: ${d.urlPago}`;

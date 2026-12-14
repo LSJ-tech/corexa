@@ -62,6 +62,11 @@ function estadoParaElSocio(estado: string): EstadoRevision['estado'] {
   return estado === 'rechazado' || estado === 'vencido' ? 'rechazado' : 'confirmando';
 }
 
+function sinGuardar(respuesta: FastifyReply): void {
+  // Lo que ve una persona con su enlace no se guarda en cachés compartidas.
+  void respuesta.header('cache-control', 'no-store');
+}
+
 /**
  * Rutas públicas de la página de pago del socio (`/pagar/<código>`). No hay sesión: el gimnasio
  * y el socio salen del código del enlace. Un código inexistente, uno revocado, un gimnasio sin la
@@ -92,11 +97,6 @@ export function rutasPagarPublicas(
     if (proveedor === null || clave === undefined) return null;
     if (!(await gimnasioPuedeCobrar(tx, gimnasioId))) return null;
     return tx.cuentaCobro.findFirst({ select: { codigoAviso: true } });
-  }
-
-  function sinGuardar(respuesta: FastifyReply): void {
-    // Lo que ve una persona con su enlace no se guarda en cachés compartidas.
-    void respuesta.header('cache-control', 'no-store');
   }
 
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {

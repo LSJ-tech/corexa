@@ -147,6 +147,29 @@ function exigirMismoPlan(esperado: string | undefined, actual: string): void {
   if (esperado !== undefined && esperado !== actual) throw conflicto(MENSAJE_OTRO_PLAN);
 }
 
+/** La membresía vigente del socio, bloqueada hasta el final de la transacción. */
+async function bloquearMembresiaParaPagar(
+  tx: ClienteTx,
+  socioId: string,
+): Promise<MembresiaBloqueada> {
+  const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
+    SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento,
+           dia_pago AS "diaPago", estado::text AS "estado"
+    FROM membresias
+    WHERE socio_id = ${socioId}::uuid AND estado <> 'terminada'
+    FOR UPDATE`;
+  if (membresia === undefined) {
+    const socio = await tx.socio.findUnique({
+      where: { id: socioId, eliminadoEn: null },
+      select: { id: true },
+    });
+    if (socio === null) throw noEncontrado('No encontramos ese socio.');
+    throw conflicto('Este socio no tiene un plan vigente al que sumar el pago');
+  }
+  if (membresia.estado === 'congelada') throw conflicto(MENSAJE_CONGELADA);
+  return membresia;
+}
+
 /**
  * Registra un pago y extiende la membresía. `usuarioId` es null solo para un pago en línea
  * (medio `link`) que confirma Mercado Pago, sin persona que lo registre: con cualquier otro
@@ -162,22 +185,7 @@ export async function registrarPago(
     );
   }
   // Primero el bloqueo: todo lo que se lea después ya incluye los pagos anteriores.
-  const [membresia] = await tx.$queryRaw<MembresiaBloqueada[]>`
-    SELECT id::text AS "id", socio_id::text AS "socioId", plan_id::text AS "planId", vencimiento,
-           dia_pago AS "diaPago", estado::text AS "estado"
-    FROM membresias
-    WHERE socio_id = ${p.socioId}::uuid AND estado <> 'terminada'
-    FOR UPDATE`;
-  if (membresia === undefined) {
-    const socio = await tx.socio.findUnique({
-      where: { id: p.socioId, eliminadoEn: null },
-      select: { id: true },
-    });
-    if (socio === null) throw noEncontrado('No encontramos ese socio.');
-    throw conflicto('Este socio no tiene un plan vigente al que sumar el pago');
-  }
-
-  if (membresia.estado === 'congelada') throw conflicto(MENSAJE_CONGELADA);
+  const membresia = await bloquearMembresiaParaPagar(tx, p.socioId);
 
   // Un reenvío del mismo formulario no registra otro pago ni vuelve a avisar.
   const enviado = await pagoYaEnviado(tx, p);

@@ -36,7 +36,7 @@ async function exigirSocio(tx: ClienteTx, socioId: string): Promise<void> {
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
 }
 
-async function activoDe(tx: ClienteTx, socioId: string): Promise<{ codigo: string } | null> {
+function activoDe(tx: ClienteTx, socioId: string): Promise<{ codigo: string } | null> {
   return tx.enlacePago.findFirst({
     where: { socioId, revocadoEn: null },
     select: { codigo: true },

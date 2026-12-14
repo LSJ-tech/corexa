@@ -253,21 +253,38 @@ async function resolver(
     return pago === null ? 'sin_cambios' : revisarAplicado(tx, cobro, pago, p.vendedorId);
   }
 
-  if (pago?.estado === 'aprobado') {
-    // Un pago de otro cobro no dice nada de este.
-    if (pago.referencia !== cobro.id) return 'sin_cambios';
-    // Si ese pago ya está anotado en otro cobro, no se aplica de nuevo.
-    const usado = await tx.cobroEnLinea.findFirst({
-      where: { proveedorPagoId: pago.id, id: { not: cobro.id } },
-      select: { id: true },
-    });
-    if (usado !== null) return 'sin_cambios';
-    const motivo = motivoDeDiferencia(cobro, pago, p.vendedorId);
-    return motivo === null
-      ? aplicar(tx, cobro, pago, p.ahora)
-      : porRevisar(tx, cobro.id, motivo, pago.id);
-  }
+  return pago?.estado === 'aprobado'
+    ? resolverAprobado(tx, cobro, pago, p)
+    : resolverSinAprobar(tx, cobro, pago, p.ahora);
+}
 
+async function resolverAprobado(
+  tx: ClienteTx,
+  cobro: Parameters<typeof aplicar>[1],
+  pago: PagoProveedor,
+  p: { vendedorId: string; ahora: Date },
+): Promise<ResultadoConfirmacion> {
+  // Un pago de otro cobro no dice nada de este.
+  if (pago.referencia !== cobro.id) return 'sin_cambios';
+  // Si ese pago ya está anotado en otro cobro, no se aplica de nuevo.
+  const usado = await tx.cobroEnLinea.findFirst({
+    where: { proveedorPagoId: pago.id, id: { not: cobro.id } },
+    select: { id: true },
+  });
+  if (usado !== null) return 'sin_cambios';
+  const motivo = motivoDeDiferencia(cobro, pago, p.vendedorId);
+  return motivo === null
+    ? aplicar(tx, cobro, pago, p.ahora)
+    : porRevisar(tx, cobro.id, motivo, pago.id);
+}
+
+/** Sin un pago aprobado solo cambia un cobro recién creado: queda rechazado o vencido. */
+async function resolverSinAprobar(
+  tx: ClienteTx,
+  cobro: { id: string; estado: string; expiraEn: Date },
+  pago: PagoProveedor | null,
+  ahora: Date,
+): Promise<ResultadoConfirmacion> {
   if (cobro.estado !== 'creado') return 'sin_cambios';
   if (pago?.estado === 'rechazado') {
     if (pago.referencia !== cobro.id) return 'sin_cambios';
@@ -276,7 +293,7 @@ async function resolver(
   }
   // Un pago en curso todavía puede aprobarse.
   if (pago?.estado === 'pendiente' || pago?.estado === 'otro') return 'sin_cambios';
-  if (p.ahora.getTime() <= cobro.expiraEn.getTime() + MS_ESPERA_SIN_PAGO) return 'sin_cambios';
+  if (ahora.getTime() <= cobro.expiraEn.getTime() + MS_ESPERA_SIN_PAGO) return 'sin_cambios';
   await tx.cobroEnLinea.update({ where: { id: cobro.id }, data: { estado: 'vencido' } });
   return 'vencido';
 }

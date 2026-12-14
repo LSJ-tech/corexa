@@ -27,6 +27,16 @@ import {
 } from './cuenta.js';
 import type { ProveedorPagos } from './proveedor.js';
 
+/** Quién pide, con el soporte rechazado y, si se pide, el plan con la función. */
+async function revisar(tx: ClienteTx, request: FastifyRequest, exigirPlan: boolean) {
+  const identidad = identidadDe(request);
+  const gimnasioId = identidad.gimnasioId;
+  if (gimnasioId === null) throw prohibido();
+  await rechazarSoporte(tx, identidad.usuarioId);
+  if (exigirPlan) await exigirFuncion(tx, 'cobro_en_linea');
+  return { gimnasioId, usuarioId: identidad.usuarioId };
+}
+
 /**
  * Conectar la cuenta de Mercado Pago del gimnasio, encender o apagar el cobro en línea y
  * desconectarla. Solo el administrador (no el soporte de COREXA), y salvo el estado, solo con la
@@ -45,16 +55,6 @@ export function rutasCuentaCobro(
   function servicio(): { proveedor: ProveedorPagos; clave: string } {
     if (proveedor === null || clave === undefined) throw servicioNoDisponible();
     return { proveedor, clave };
-  }
-
-  /** Quién pide, con el soporte rechazado y, si se pide, el plan con la función. */
-  async function revisar(tx: ClienteTx, request: FastifyRequest, exigirPlan: boolean) {
-    const identidad = identidadDe(request);
-    const gimnasioId = identidad.gimnasioId;
-    if (gimnasioId === null) throw prohibido();
-    await rechazarSoporte(tx, identidad.usuarioId);
-    if (exigirPlan) await exigirFuncion(tx, 'cobro_en_linea');
-    return { gimnasioId, usuarioId: identidad.usuarioId };
   }
 
   async function comoAdmin<T>(
