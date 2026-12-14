@@ -261,6 +261,81 @@ La API **no es idempotente** al registrar pagos: dos llamadas **confirmadas** cr
 
 Ejemplos de anulación en [la política aprobada](docs/superpowers/specs/2026-11-27-sprint-2-politicas.md).
 
+## Cobro en línea
+
+Los socios de un gimnasio con plan **Pro** pagan su mensualidad desde un enlace, con Mercado Pago. La plata llega directo a la cuenta de Mercado Pago del gimnasio (Corexa no la toca ni cobra comisión; la comisión de Mercado Pago la absorbe el gimnasio) y, cuando Mercado Pago confirma el pago, el vencimiento del socio se mueve solo. Diseño: [2026-12-13-pago-en-linea-design.md](docs/superpowers/specs/2026-12-13-pago-en-linea-design.md).
+
+**Todavía no está encendido.** Antes de abrirlo a socios hay que seguir los pasos de [Antes de abrirlo a socios](#antes-de-abrirlo-a-socios). Lo que se supone sobre Mercado Pago **no está confirmado en su documentación** (§8 del diseño): hay que revisarlo antes.
+
+### Cómo se usa
+
+1. **Superadmin:** en **Planes comerciales**, marca **Cobro en línea (plan Pro)** en el plan y asígnalo al gimnasio.
+2. **Administrador del gimnasio:** en **Configuración → Cobro en línea**, **Conectar con Mercado Pago** (con la cuenta del negocio) y enciende el interruptor. El usuario de soporte no puede hacerlo.
+3. **Recepción:** en la ficha del socio, **Copiar enlace de pago** y mandarlo. También va en el WhatsApp manual y, como botón **Pagar**, en los correos de aviso. **Generar enlace nuevo** anula el anterior.
+4. **Socio:** abre el enlace, ve lo que debe, elige cuántos meses y paga. Al día no puede pagar por adelantado; congelado, inactivo o sin plan le pide ir a recepción.
+5. **Cobros en línea** (menú): lo que no se pudo registrar solo queda **Por revisar** (por ejemplo, si pagó en recepción entre medio). Ahí se decide si se devuelve la plata en Mercado Pago o se registra a mano. **Devolver dinero se hace en Mercado Pago**, no en Corexa, y anular un pago en Corexa no devuelve la plata.
+
+El correo solo llega a quien lo aceptó: para que sirva hay que completar correos y consentimientos.
+
+### Crear la aplicación en Mercado Pago
+
+Se crea **una sola aplicación de Corexa, a nombre de la SpA de DevQuad**, en el panel de desarrolladores de Mercado Pago (Chile). Si después se cambia por otra, cada gimnasio tendría que volver a conectar su cuenta.
+
+| Qué pide Mercado Pago                                        | Valor                                                                                                                   |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Producto                                                     | Checkout Pro, con autorización de terceros (OAuth)                                                                      |
+| URL de redirección (a donde vuelve el gimnasio al autorizar) | `https://app.corexa.cl/configuracion/cobro-en-linea/conectado`                                                          |
+| URL de avisos (webhooks)                                     | No se configura: Corexa la manda en cada cobro (`https://api.corexa.cl/v1/cobro-en-linea/avisos/<código del gimnasio>`) |
+
+El socio, al terminar de pagar, vuelve a `https://app.corexa.cl/pagar/<su código>/resultado`. De la aplicación se copian el **Client ID** y el **Client Secret** de producción.
+
+### Variables en Render
+
+Render **no comparte variables** entre servicios: hay que cargarlas en `corexa-api` **y** en la tarea `corexa-recordatorios`, con los mismos valores.
+
+| Variable           | `corexa-api`               | `corexa-recordatorios`     | Qué es                                               |
+| ------------------ | -------------------------- | -------------------------- | ---------------------------------------------------- |
+| `PAGOS_MODO`       | [render.yaml](render.yaml) | [render.yaml](render.yaml) | `apagado` o `real`. En producción, `fake` no arranca |
+| `API_URL`          | [render.yaml](render.yaml) | [render.yaml](render.yaml) | `https://api.corexa.cl`, donde avisa Mercado Pago    |
+| `MP_CLIENT_ID`     | a mano                     | a mano                     | De la aplicación de Mercado Pago                     |
+| `MP_CLIENT_SECRET` | a mano                     | a mano                     | De la aplicación. Secreto                            |
+| `MP_CLAVE_CIFRADO` | a mano                     | a mano                     | Clave que cifra los tokens de cada gimnasio. Secreto |
+
+- **A mano** quiere decir en Render → servicio → **Environment**: con el Blueprint ya creado, Render no las pide solo.
+- `MP_CLAVE_CIFRADO` se genera una vez con `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. **Guárdala en un lugar privado y no la cambies**: con otra clave no se pueden leer las conexiones guardadas y cada gimnasio tendría que desconectar y volver a conectar.
+- **No definas `MP_WEBHOOK_SECRET`** hasta comprobar, en una prueba real, que los avisos de un cobro hecho con la cuenta de un gimnasio llegan firmados con ese secreto. Si la firma no coincide, Corexa rechaza los avisos. Sin la variable igual es seguro: nunca se cree el contenido de un aviso, se consulta cada pago a Mercado Pago.
+- La tarea de recordatorios solo corre si `CORREO_MODO=real` ([Encender los avisos en Render](#encender-los-avisos-en-render)). Es el respaldo si un aviso de Mercado Pago no llega: revisa los cobros de las últimas 48 horas en cada corrida.
+
+En tu computador y en las pruebas se usa `PAGOS_MODO=fake`: no se llama a Mercado Pago (para conectar y encender hace falta además `MP_CLAVE_CIFRADO` en el `.env`).
+
+### Probar con cuentas de prueba
+
+Con `PAGOS_MODO=real` y **solo un gimnasio de prueba** con el plan Pro (ningún gimnasio real lo tiene todavía, así que nadie más puede cobrar):
+
+1. En el panel de desarrolladores de Mercado Pago, crea dos cuentas de prueba: una vendedora y una compradora (confirma en su documentación cómo se usan con OAuth y qué tarjetas de prueba sirven en Chile).
+2. En el gimnasio de prueba, conecta la cuenta vendedora y enciende el cobro.
+3. Crea un socio ficticio con meses atrasados, abre su enlace y paga con la cuenta compradora.
+4. Comprueba: la página dice **Pago recibido**, la ficha muestra el nuevo vencimiento y el historial dice **Pago en línea · Mercado Pago**.
+5. Repite con un pago rechazado, y con un pago en recepción entre medio (tiene que quedar **Por revisar**).
+
+### Antes de abrirlo a socios
+
+1. Crear la aplicación de Mercado Pago a nombre de la SpA.
+2. Cargar las variables en Render.
+3. Probar con cuentas de prueba.
+4. Hacer **un pago real pequeño** desde la cuenta de un gimnasio de prueba y **devolverlo** en Mercado Pago.
+5. Recién ahí, dejar `PAGOS_MODO=real` y encender el cobro en el gimnasio Pro.
+
+Los pasos 3 y 4 necesitan `PAGOS_MODO=real`: hasta el paso 5 solo el gimnasio de prueba debe tener el plan con cobro en línea. Además, antes de empezar: confirmar lo pendiente de la §8 del diseño y que la revisión legal apruebe el texto de términos propuesto (§13).
+
+Al publicar: esta versión aplica migraciones, y desde el **primer pago en línea** la API ya no se puede volver a una versión anterior. Un cambio en `render.yaml` se despliega por _Blueprint sync_ sin esperar el CI.
+
+### Cómo apagarlo
+
+- **Un gimnasio:** Configuración → Cobro en línea → apagar el interruptor. No se crean cobros nuevos y los pagos que ya venían en camino se siguen confirmando. **No uses Desconectar** si quedan pagos en camino: sin la conexión no se pueden confirmar.
+- **Un plan:** si el gimnasio pasa a un plan sin cobro en línea, los enlaces muestran "no disponible"; no se borra nada y lo ya pagado se aplica igual.
+- **Todo (emergencia):** `PAGOS_MODO=apagado` en [render.yaml](render.yaml), en la API y en la tarea. Con esto Corexa **ignora los avisos** de Mercado Pago: al volver a encender, entra a **Cobros en línea** de cada gimnasio y aprieta **Revisar ahora** en lo que quedó sin pagar.
+
 ## WhatsApp manual
 
 Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.

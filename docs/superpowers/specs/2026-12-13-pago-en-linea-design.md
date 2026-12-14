@@ -108,15 +108,23 @@ Cada etapa se prueba con el proveedor simulado; antes de abrirlo a socios se hac
 
 **Pruebas que no pueden faltar:** aviso repetido, dos avisos a la vez, pago en recepción entre medio, monto distinto, cuenta de otro gimnasio, enlace revocado, moroso con precio especial, aislamiento entre gimnasios.
 
-## 8. Por confirmar en la documentación de Mercado Pago (antes del plan)
+## 8. Por confirmar en la documentación de Mercado Pago (antes de `PAGOS_MODO=real`)
 
-La página rechazó la lectura automática; lo siguiente sale de búsquedas o falta verificarlo:
+**Nada de esto está confirmado** (2026-12-14). El sitio de Mercado Pago rechaza la lectura automática: el código se escribió con lo que se sabía y con búsquedas. Cada fila dice qué **supone** hoy; hay que confirmarlo en la documentación oficial o en la prueba con cuentas de prueba. Casi todo vive en `apps/api/src/modules/cobro-en-linea/mercado-pago.ts`.
 
-- Si Checkout Pro con preferencias sigue siendo lo recomendado en Chile, o la API de Orders.
-- Nombres de campos: expiración, referencia externa, URL de aviso, `binary_mode`, medios excluidos.
-- Firma `x-signature` de los avisos creados con el token de un vendedor, y sus reintentos.
-- Estados de un pago, incluidos reembolso y contracargo.
-- OAuth: parámetro `state`, PKCE y renovación del token.
+| # | Punto | Estado | Lo que supone el código |
+| --- | --- | --- | --- |
+| 1 | Checkout Pro con preferencias o API de Orders | PENDIENTE | `POST /checkout/preferences` con el token del gimnasio, sin comisión de Corexa; la respuesta trae `id` e `init_point` |
+| 2 | Campos de la preferencia | PENDIENTE | `items` (`title`, `quantity` 1, `unit_price`, `currency_id` CLP), `external_reference`, `notification_url`, `back_urls` (`success`, `pending`, `failure`), `auto_return: approved`, `binary_mode: true`, `expires`, `expiration_date_to` (ISO 8601), `payment_methods.excluded_payment_types` (`ticket`, `atm`). Sin `payer` |
+| 3 | Parámetros al volver del pago | PENDIENTE | Mercado Pago agrega `external_reference` a la URL de vuelta. **Si no lo agrega, la página de resultado diría "No se pudo cobrar"** aunque el pago esté hecho (el aviso o la tarea igual lo aplicarían) |
+| 4 | Consultar un pago | PENDIENTE | `GET /v1/payments/{id}` trae `id`, `status`, `transaction_amount`, `currency_id`, `collector_id`, `external_reference`; 404 si no existe |
+| 5 | Buscar por referencia | PENDIENTE | `GET /v1/payments/search?external_reference=` responde `results[]` con los mismos campos, y ahí están todos los intentos del cobro |
+| 6 | Estados de un pago | PENDIENTE | `approved` aprobado; `pending`, `in_process`, `authorized` pendiente; `rejected`, `cancelled` rechazado; `refunded` devuelto; `charged_back` contracargo; cualquier otro, "otro". No se contempla el reembolso parcial |
+| 7 | Forma del aviso y reintentos | PENDIENTE | `type` o `topic` = `payment` y el id en `data.id` (o `id` en el formato antiguo), en la URL o en el cuerpo. Con 200 no vuelve a avisar; con 5xx reintenta |
+| 8 | Firma `x-signature` con el token de un vendedor | PENDIENTE | Manifiesto `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, HMAC-SHA256 con el secreto de la aplicación. Se revisa solo si `MP_WEBHOOK_SECRET` está definida y el aviso trae la cabecera. **No definirla hasta comprobarlo** |
+| 9 | OAuth: autorización | PENDIENTE | `https://auth.mercadopago.cl/authorization` con `client_id`, `response_type=code`, `platform_id=mp`, `state`, `redirect_uri`. Sin PKCE |
+| 10 | OAuth: tokens y renovación | PENDIENTE | `POST /oauth/token` (JSON) con `client_id`, `client_secret` y `authorization_code` o `refresh_token`; responde `access_token`, `refresh_token`, `expires_in`, `user_id`. Se renueva cuando quedan menos de 7 días, y el refresh token usado puede dejar de servir |
+| 11 | Cuentas de prueba | PENDIENTE | Se puede autorizar por OAuth una cuenta vendedora de prueba y pagar con una compradora de prueba |
 
 ## 9. Decisiones propuestas (confirmar al aprobar)
 
@@ -151,3 +159,28 @@ Los precios se editan en Planes comerciales y no los fija el código (referencia
 ## 11. Queda a criterio de quien implemente
 
 Nombres de rutas y módulos, forma de las pantallas (siguiendo el diseño actual del panel) y límites de solicitudes de las rutas públicas.
+
+## 13. Términos: texto propuesto (pendiente de revisión legal)
+
+**Sin aplicar.** Ni `apps/admin/src/legal/*` ni `VERSION_TERMINOS` se han cambiado. Si la revisión legal lo aprueba, se copia el texto, se sube `VERSION_TERMINOS` y todos los administradores vuelven a aceptar.
+
+**Términos de uso — sección nueva, después de "4. Precio y pago": "Cobro en línea a los socios"**
+
+> Si su plan lo incluye, el gimnasio puede cobrar a sus socios en línea con Mercado Pago, que actúa como el procesador de pagos del gimnasio. El gimnasio conecta su propia cuenta y autoriza a COREXA a crear los cobros y consultar su estado. El dinero llega directo a la cuenta del gimnasio: COREXA no lo recibe, no lo retiene y no cobra comisión por él. Las comisiones, plazos de abono, devoluciones y contracargos se rigen por las condiciones que el gimnasio tenga con Mercado Pago, y las devoluciones se hacen desde esa cuenta. COREXA guarda cifradas las credenciales de la conexión, y el gimnasio puede apagar el cobro o desconectar su cuenta cuando quiera.
+>
+> COREXA registra el pago cuando Mercado Pago lo confirma. Lo que no pueda registrar solo queda señalado para que el gimnasio lo revise, y es el gimnasio quien decide si devuelve el dinero o lo registra.
+
+**Términos de uso — "7. Proveedores y datos fuera de Chile"**, agregar a la lista de proveedores:
+
+> …y, si el gimnasio activa el cobro en línea, Mercado Pago, que procesa los pagos de los socios.
+
+**Aviso de privacidad — "Con quién se comparten"**, agregar:
+
+> Si tu gimnasio cobra en línea y decides pagar así, el pago lo procesa Mercado Pago, el medio de pago de tu gimnasio. Corexa le envía el monto, el nombre del gimnasio y un código del cobro, no tu nombre, RUT, teléfono ni correo. Tus datos de tarjeta o cuenta los entregas directamente a Mercado Pago, que los trata según sus propias condiciones; Corexa no los ve.
+
+**Para la revisión legal:**
+
+- Qué es Mercado Pago respecto de los datos del pago (responsable por su cuenta, lo más probable, o encargado) y si hay que enlazar su política de privacidad.
+- La dirección de vuelta que recibe Mercado Pago incluye el código del enlace de pago del socio.
+- Si hace falta algo en la página de pago (por ejemplo, un enlace al aviso de privacidad: hoy no lo tiene).
+- El precio en línea es el mismo que en recepción: el gimnasio absorbe la comisión.
