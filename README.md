@@ -270,10 +270,10 @@ Los socios de un gimnasio con plan **Pro** pagan su mensualidad desde un enlace,
 ### Cómo se usa
 
 1. **Superadmin:** en **Planes comerciales**, marca **Cobro en línea (plan Pro)** en el plan y asígnalo al gimnasio.
-2. **Administrador del gimnasio:** en **Configuración → Cobro en línea**, **Conectar con Mercado Pago** (con la cuenta del negocio) y enciende el interruptor. El usuario de soporte no puede hacerlo.
+2. **Administrador del gimnasio:** en **Configuración → Cobro en línea**, **Conectar con Mercado Pago** (con la cuenta del negocio) y enciende el interruptor. El usuario de soporte no puede hacerlo. Mientras haya pagos en curso, Corexa no deja desconectar la cuenta ni cambiarla por otra ([Cómo apagarlo](#cómo-apagarlo)).
 3. **Recepción:** en la ficha del socio, **Copiar enlace de pago** y mandarlo. También va en el WhatsApp manual y, como botón **Pagar**, en los correos de aviso. **Generar enlace nuevo** anula el anterior.
 4. **Socio:** abre el enlace, ve lo que debe, elige cuántos meses y paga. Al día no puede pagar por adelantado; congelado, inactivo o sin plan le pide ir a recepción.
-5. **Cobros en línea** (menú): lo que no se pudo registrar solo queda **Por revisar** (por ejemplo, si pagó en recepción entre medio). Ahí se decide si se devuelve la plata en Mercado Pago o se registra a mano. **Devolver dinero se hace en Mercado Pago**, no en Corexa, y anular un pago en Corexa no devuelve la plata.
+5. **Cobros en línea** (menú): lo que no se pudo registrar solo queda **Por revisar** (por ejemplo, si pagó en recepción entre medio). Ahí se decide si se devuelve la plata en Mercado Pago o se registra a mano. **Devolver dinero se hace en Mercado Pago**, no en Corexa, y anular un pago en Corexa no devuelve la plata. **Ojo:** si un cobro ya está **Por revisar** o **Resuelto**, Corexa no se entera si después se devuelve ese dinero o el socio lo desconoce ante su banco: hay que estar atento a los correos de Mercado Pago.
 
 El correo solo llega a quien lo aceptó: para que sirva hay que completar correos y consentimientos.
 
@@ -308,9 +308,19 @@ Render **no comparte variables** entre servicios: hay que cargarlas en `corexa-a
 
 En tu computador y en las pruebas se usa `PAGOS_MODO=fake`: no se llama a Mercado Pago (para conectar y encender hace falta además `MP_CLAVE_CIFRADO` en el `.env`).
 
+### Encenderlo
+
+En este orden:
+
+1. En Render, carga `MP_CLIENT_ID`, `MP_CLIENT_SECRET` y `MP_CLAVE_CIFRADO` en **los dos** servicios, `corexa-api` y `corexa-recordatorios`, con los mismos valores. Copia la clave completa: si está mal escrita, **el servicio no arranca**.
+2. En [render.yaml](render.yaml), cambia `PAGOS_MODO` de `apagado` a `real` en **los dos** bloques (`corexa-api` y `corexa-recordatorios`).
+3. Abre un PR con ese cambio y fusiónalo a `main`.
+
+Cambiarlo solo en el panel de Render **no sirve**: la próxima sincronización del Blueprint vuelve a poner el valor que dice el archivo.
+
 ### Probar con cuentas de prueba
 
-Con `PAGOS_MODO=real` y **solo un gimnasio de prueba** con el plan Pro (ningún gimnasio real lo tiene todavía, así que nadie más puede cobrar):
+Ya [encendido](#encenderlo) y con **solo un gimnasio de prueba** con el plan Pro (ningún gimnasio real lo tiene todavía, así que nadie más puede cobrar):
 
 1. En el panel de desarrolladores de Mercado Pago, crea dos cuentas de prueba: una vendedora y una compradora (confirma en su documentación cómo se usan con OAuth y qué tarjetas de prueba sirven en Chile).
 2. En el gimnasio de prueba, conecta la cuenta vendedora y enciende el cobro.
@@ -321,20 +331,31 @@ Con `PAGOS_MODO=real` y **solo un gimnasio de prueba** con el plan Pro (ningún 
 ### Antes de abrirlo a socios
 
 1. Crear la aplicación de Mercado Pago a nombre de la SpA.
-2. Cargar las variables en Render.
+2. [Encenderlo](#encenderlo): variables en Render y `PAGOS_MODO=real`.
 3. Probar con cuentas de prueba.
 4. Hacer **un pago real pequeño** desde la cuenta de un gimnasio de prueba y **devolverlo** en Mercado Pago.
-5. Recién ahí, dejar `PAGOS_MODO=real` y encender el cobro en el gimnasio Pro.
+5. Recién ahí, dar el plan Pro al gimnasio real, para que conecte su cuenta y encienda el cobro.
 
-Los pasos 3 y 4 necesitan `PAGOS_MODO=real`: hasta el paso 5 solo el gimnasio de prueba debe tener el plan con cobro en línea. Además, antes de empezar: confirmar lo pendiente de la §8 del diseño y que la revisión legal apruebe el texto de términos propuesto (§13).
+Los pasos 3 y 4 se hacen con `PAGOS_MODO=real`: hasta el paso 5 solo el gimnasio de prueba debe tener el plan con cobro en línea. Además, antes de empezar: confirmar lo pendiente de la §8 del diseño y que la revisión legal apruebe el texto de términos propuesto (§13).
 
 Al publicar: esta versión aplica migraciones, y desde el **primer pago en línea** la API ya no se puede volver a una versión anterior. Un cambio en `render.yaml` se despliega por _Blueprint sync_ sin esperar el CI.
 
 ### Cómo apagarlo
 
-- **Un gimnasio:** Configuración → Cobro en línea → apagar el interruptor. No se crean cobros nuevos y los pagos que ya venían en camino se siguen confirmando. **No uses Desconectar** si quedan pagos en camino: sin la conexión no se pueden confirmar.
+Casi siempre conviene apagar **solo el gimnasio con problemas**, con su interruptor:
+
+- **Un gimnasio:** Configuración → Cobro en línea → apagar el interruptor. No se crean cobros nuevos y los pagos que ya venían en camino se siguen confirmando.
 - **Un plan:** si el gimnasio pasa a un plan sin cobro en línea, los enlaces muestran "no disponible"; no se borra nada y lo ya pagado se aplica igual.
-- **Todo (emergencia):** `PAGOS_MODO=apagado` en [render.yaml](render.yaml), en la API y en la tarea. Con esto Corexa **ignora los avisos** de Mercado Pago: al volver a encender, entra a **Cobros en línea** de cada gimnasio y aprieta **Revisar ahora** en lo que quedó sin pagar.
+- **Todo (emergencia):** `PAGOS_MODO=apagado` en [render.yaml](render.yaml), en la API y en la tarea, con PR y fusión a `main` (igual que para [encenderlo](#encenderlo)). Mientras esté apagado, Corexa le contesta a Mercado Pago que avise más tarde, y ningún pago se registra solo.
+
+Después de volver a encender un apagado total, entra a **Cobros en línea** de cada gimnasio y aprieta **Revisar ahora** en:
+
+- cada **Sin pagar todavía** o **Pago rechazado** de más de 48 horas (los más nuevos los revisa la tarea de recordatorios, si está corriendo);
+- los **Pagado y registrado** recientes, si mientras estaba apagado se devolvió algún pago.
+
+La lista muestra los últimos 30 días: si estuvo apagado más tiempo, compara además con los movimientos de Mercado Pago.
+
+**Desconectar** (o cambiar de cuenta) no se puede mientras haya pagos en curso, porque sin esa conexión no se podrían confirmar. Corexa avisa: "Hay pagos en curso. Apaga el cobro y vuelve a intentarlo en unas horas." Un cobro deja de contar 2 horas después de vencer (vence a la hora de creado).
 
 ## WhatsApp manual
 

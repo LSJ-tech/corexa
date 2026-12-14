@@ -73,16 +73,17 @@ Muestra solo el nombre de pila, el gimnasio, los meses y el monto. Al volver de 
 ## 6. Cómo funciona
 
 1. **Conexión.** OAuth: Corexa tiene una aplicación en Mercado Pago y cada gimnasio la autoriza. Nadie copia claves. Los tokens se guardan cifrados (AES-256-GCM, clave en una variable de entorno), no salen por la API y se renuevan solos antes de vencer (duran 180 días). Si la renovación falla, el cobro se apaga y el administrador lo ve.
-2. **Solo el administrador** conecta, desconecta o enciende. El usuario de soporte **no puede**, porque decide a qué cuenta llega la plata.
+2. **Solo el administrador** conecta, desconecta o enciende. El usuario de soporte **no puede**, porque decide a qué cuenta llega la plata. Con pagos en curso (cobros sin confirmar que ya salieron a Mercado Pago, hasta 2 horas después de vencer) no se desconecta ni se cambia de cuenta.
 3. **Al apretar "Pagar"** el servidor calcula el monto (con la misma función que usa recepción; el navegador nunca lo envía), guarda un *cobro* con el vencimiento y el plan de ese momento, y crea la preferencia en la cuenta del gimnasio. Dura 1 hora, sin medios que se pagan después (efectivo en caja), y no lleva datos personales del socio.
 4. **Confirmación.** Llega el aviso de Mercado Pago. No se le cree al contenido: se consulta el pago a Mercado Pago con el token del gimnasio y se exige aprobado, mismo monto en CLP, misma referencia y misma cuenta.
 5. **Aplicación.** Con la membresía bloqueada, si el vencimiento y el plan siguen como en el cobro, se usa `registrarPago` (la misma ruta que recepción): medio `link`, referencia = id de Mercado Pago. Eso mueve el vencimiento, deja el aviso de "pago recibido" y audita.
 6. **Si algo cambió** (ya pagó en recepción, cambió de plan, se congeló) no se aplica: queda **por revisar** y el administrador decide si devuelve la plata en Mercado Pago o lo registra a mano.
-7. **Si el aviso no llega**, se vuelve a consultar cuando el socio regresa a la página, en cada corrida de la tarea de recordatorios y con un botón "Revisar ahora".
+7. **Si el aviso no llega**, se vuelve a consultar cuando el socio regresa a la página, en cada corrida de la tarea de recordatorios y con un botón "Revisar ahora". Al volver, la página manda el número de pago de la dirección solo como pista (se ignora si no es de ese cobro), y si la dirección dice aprobado nunca muestra "No se pudo cobrar".
+8. **Con `PAGOS_MODO=apagado`** los avisos de pago reciben 503, para que Mercado Pago los repita.
 
 ### Devoluciones y contracargos
 
-No se anula solo (solo se puede anular el último pago válido). El cobro queda por revisar y el administrador anula. Al anular un pago en línea, la ventana advierte que **eso no devuelve la plata**.
+No se anula solo (solo se puede anular el último pago válido). El cobro queda por revisar y el administrador anula. Al anular un pago en línea, la ventana advierte que **eso no devuelve la plata**. Límite conocido: en un cobro que ya está por revisar o resuelto, Corexa no detecta una devolución o un contracargo posterior.
 
 ### Datos
 
@@ -116,7 +117,7 @@ Cada etapa se prueba con el proveedor simulado; antes de abrirlo a socios se hac
 | --- | --- | --- | --- |
 | 1 | Checkout Pro con preferencias o API de Orders | PENDIENTE | `POST /checkout/preferences` con el token del gimnasio, sin comisión de Corexa; la respuesta trae `id` e `init_point` |
 | 2 | Campos de la preferencia | PENDIENTE | `items` (`title`, `quantity` 1, `unit_price`, `currency_id` CLP), `external_reference`, `notification_url`, `back_urls` (`success`, `pending`, `failure`), `auto_return: approved`, `binary_mode: true`, `expires`, `expiration_date_to` (ISO 8601), `payment_methods.excluded_payment_types` (`ticket`, `atm`). Sin `payer` |
-| 3 | Parámetros al volver del pago | PENDIENTE | Mercado Pago agrega `external_reference` a la URL de vuelta. **Si no lo agrega, la página de resultado diría "No se pudo cobrar"** aunque el pago esté hecho (el aviso o la tarea igual lo aplicarían) |
+| 3 | Parámetros al volver del pago | PENDIENTE | Mercado Pago agrega `external_reference`, `payment_id` y `status` (o `collection_status`) a la URL de vuelta. **Si no agrega ni `external_reference` ni el estado, la página de resultado diría "No se pudo cobrar"** aunque el pago esté hecho (el aviso o la tarea igual lo aplicarían) |
 | 4 | Consultar un pago | PENDIENTE | `GET /v1/payments/{id}` trae `id`, `status`, `transaction_amount`, `currency_id`, `collector_id`, `external_reference`; 404 si no existe |
 | 5 | Buscar por referencia | PENDIENTE | `GET /v1/payments/search?external_reference=` responde `results[]` con los mismos campos, y ahí están todos los intentos del cobro |
 | 6 | Estados de un pago | PENDIENTE | `approved` aprobado; `pending`, `in_process`, `authorized` pendiente; `rejected`, `cancelled` rechazado; `refunded` devuelto; `charged_back` contracargo; cualquier otro, "otro". No se contempla el reembolso parcial |
@@ -166,7 +167,7 @@ Nombres de rutas y módulos, forma de las pantallas (siguiendo el diseño actual
 
 **Términos de uso — sección nueva, después de "4. Precio y pago": "Cobro en línea a los socios"**
 
-> Si su plan lo incluye, el gimnasio puede cobrar a sus socios en línea con Mercado Pago, que actúa como el procesador de pagos del gimnasio. El gimnasio conecta su propia cuenta y autoriza a COREXA a crear los cobros y consultar su estado. El dinero llega directo a la cuenta del gimnasio: COREXA no lo recibe, no lo retiene y no cobra comisión por él. Las comisiones, plazos de abono, devoluciones y contracargos se rigen por las condiciones que el gimnasio tenga con Mercado Pago, y las devoluciones se hacen desde esa cuenta. COREXA guarda cifradas las credenciales de la conexión, y el gimnasio puede apagar el cobro o desconectar su cuenta cuando quiera.
+> Si su plan lo incluye, el gimnasio puede cobrar a sus socios en línea con Mercado Pago, que actúa como el procesador de pagos del gimnasio. El gimnasio conecta su propia cuenta y autoriza a COREXA a crear los cobros y consultar su estado. El dinero llega directo a la cuenta del gimnasio: COREXA no lo recibe, no lo retiene y no cobra comisión por él. Las comisiones, plazos de abono, devoluciones y contracargos se rigen por las condiciones que el gimnasio tenga con Mercado Pago, y las devoluciones se hacen desde esa cuenta. COREXA guarda cifradas las credenciales de la conexión, y el gimnasio puede apagar el cobro cuando quiera, y desconectar su cuenta cuando no haya pagos en curso.
 >
 > COREXA registra el pago cuando Mercado Pago lo confirma. Lo que no pueda registrar solo queda señalado para que el gimnasio lo revise, y es el gimnasio quien decide si devuelve el dinero o lo registra.
 
