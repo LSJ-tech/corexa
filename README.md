@@ -265,7 +265,7 @@ Ejemplos de anulación en [la política aprobada](docs/superpowers/specs/2026-11
 
 Los socios de un gimnasio con plan **Pro** pagan su mensualidad desde un enlace, con Mercado Pago. La plata llega directo a la cuenta de Mercado Pago del gimnasio (Corexa no la toca ni cobra comisión; la comisión de Mercado Pago la absorbe el gimnasio) y, cuando Mercado Pago confirma el pago, el vencimiento del socio se mueve solo. Diseño: [2026-12-13-pago-en-linea-design.md](docs/superpowers/specs/2026-12-13-pago-en-linea-design.md).
 
-**Todavía no está encendido.** Antes de abrirlo a socios hay que seguir los pasos de [Antes de abrirlo a socios](#antes-de-abrirlo-a-socios). Lo que se supone sobre Mercado Pago **no está confirmado en su documentación** (§8 del diseño): hay que revisarlo antes.
+**Está publicado y encendido en producción** (`PAGOS_MODO=real`, desde el 2026-12-14) y probado de punta a punta con un gimnasio de prueba. Antes de darle el plan Pro a un gimnasio real hay que cerrar lo pendiente de [Antes de abrirlo a socios](#antes-de-abrirlo-a-socios). Lo que se supone sobre Mercado Pago **no está confirmado en su documentación** (§8 del diseño): hay que revisarlo.
 
 ### Cómo se usa
 
@@ -733,6 +733,68 @@ Diseño: [docs/superpowers/specs/2026-12-02-plataforma-comercial.md](docs/superp
 - Las tablas `planes_comerciales`, `suscripciones` y `pagos_suscripcion` las escribe solo el superadmin; cada gimnasio lee lo suyo.
 - **Datos para transferir** (`/planes-comerciales`): el superadmin los escribe una vez y cada administrador los ve en **Mi suscripción**. Es un ajuste de la plataforma, sin redeploy.
 - **Mi suscripción** (`/suscripcion`, solo el administrador del gimnasio): su plan, hasta cuándo está pagado, cómo pagar, su historial de pagos y el botón **Ya transferí**. Ese aviso (fecha, monto, meses y número de operación) queda pendiente; el superadmin lo ve en la lista y en la página del gimnasio, y lo **confirma** (se registra el pago) o lo **rechaza** con un motivo. Un gimnasio tiene a lo más un aviso pendiente. No ve notas internas ni el motivo de su precio.
+
+### Día de cobro
+
+Diseño: [2026-12-14-dia-de-cobro-design.md](docs/superpowers/specs/2026-12-14-dia-de-cobro-design.md). Todos los gimnasios le pagan a COREXA el mismo día del mes, el **25**, para que la plata llegue antes del cobro de Render (el día 2). Migración `20261219000000`.
+
+- **Ajuste de la plataforma:** en `/planes-comerciales` → **Día de cobro** (del 1 al 28, parte en 25). Es el valor con que se parte al asignar un plan; cambiarlo no mueve a los gimnasios que ya tienen suscripción.
+- **En cada gimnasio:** al asignar un plan o en **Editar suscripción** se fijan la **Fecha de inicio** (desde cuándo usa COREXA; por defecto hoy) y el **Día de cobro** de ese gimnasio (por defecto el de la plataforma).
+- **Un pago ya no cambia el día de cobro.** Antes, un pago atrasado lo movía al día del pago; ahora se mantiene. La vigencia siempre termina en un día de cobro.
+- **Cuánto cubre y cuánto cuesta un pago:**
+  - Desde donde termina lo pagado, si paga a tiempo; desde la fecha del pago, si pagó atrasado (no se cobra el tiempo sin pagar); desde la fecha de inicio, si es el primer pago.
+  - Si esa fecha cae en el día de cobro: N meses completos, N × precio.
+  - Si no, el primer tramo llega hasta el siguiente día de cobro y cuesta `precio × días / 30`, redondeado al peso. Si ese tramo es de menos de 7 días, se suma además un mes completo. El resto de los meses son completos.
+- **Dónde se ve el monto:** el gimnasio lo ve en **Mi suscripción** ("Próximo pago: $X, cubre hasta dd-mm-aaaa"); al registrar un pago, el superadmin ve el monto que corresponde (si deja el campo vacío se registra ese) y puede escribir otro.
+
+Ejemplos con un plan de $39.990 y día de cobro 25:
+
+| Caso                                        | Paga                     | Cubre hasta |
+| ------------------------------------------- | ------------------------ | ----------- |
+| Empieza el 15-12, paga 1 mes                | $13.330 (10 días)        | 25-12       |
+| Empieza el 22-12, paga 1 mes                | $43.989 (3 días + 1 mes) | 25-01       |
+| Vigente hasta el 25-12, paga a tiempo 1 mes | $39.990                  | 25-01       |
+| Vigente hasta el 25-12, paga el 03-01       | $29.326 (22 días)        | 25-01       |
+| Empieza el 25-12, paga 2 meses              | $79.980                  | 25-02       |
+| Prueba hasta el 20-12, paga a tiempo        | $46.655 (5 días + 1 mes) | 25-01       |
+
+**Mover un gimnasio que ya existía al 25.** Su día de cobro es el de su primer pago y no cambia solo. Para moverlo: página del gimnasio → **Editar suscripción** → **Día de cobro** = 25. El siguiente pago trae el tramo proporcional hasta el 25 (al registrarlo se ve el monto que corresponde). Un gimnasio que no se toca sigue pagando como hasta ahora.
+
+### Pasar a Pro
+
+Diseño: [2026-12-14-pedir-pro-design.md](docs/superpowers/specs/2026-12-14-pedir-pro-design.md). El administrador de un gimnasio en Básico compara los dos planes en **Mi suscripción** (tarjeta **Planes**), pide el Pro y transfiere solo la diferencia. El superadmin lo confirma y el Pro se activa. Migraciones `20261219000100` (tabla `solicitudes_plan` y tipo de pago) y `20261219000200` (el gimnasio puede leer el plan comercial al que apunta su propia solicitud; los demás planes siguen sin ser visibles para él).
+
+**Cuándo aparece la oferta.** Todo a la vez:
+
+1. El [cobro en línea](#cobro-en-línea) está disponible en el servidor (`PAGOS_MODO` distinto de `apagado` y `MP_CLAVE_CIFRADO` configurada). Así nadie paga un Pro que no puede usar; con el cobro apagado la tarjeta no aparece y la API rechaza la solicitud.
+2. Hay un plan comercial activo con **Cobro en línea (plan Pro)**. Si hay varios, se ofrece el más barato.
+3. El plan del gimnasio no tiene esa función.
+4. La suscripción no está suspendida ni cancelada.
+
+La piden solo los administradores del gimnasio; el acceso de soporte no puede.
+
+**Cuánto se paga.** El monto lo calcula la API al pedir, se guarda con la solicitud y no cambia después.
+
+| Situación                       | Paga para activar                        | Después                          |
+| ------------------------------- | ---------------------------------------- | -------------------------------- |
+| Mensualidad al día o por vencer | La diferencia por lo que le queda pagado | Precio Pro                       |
+| En periodo de prueba            | Nada                                     | Precio Pro al terminar la prueba |
+| Vencida o sin pagos             | Una mensualidad a precio Pro             | Precio Pro                       |
+
+La diferencia es `precio Pro − precio que paga hoy` (cuenta un precio especial). Lo que le queda se cuenta desde hoy hasta el vencimiento: los meses completos pagan la diferencia entera y los días sueltos pagan `diferencia × días / 30` (con tope de un mes), redondeado al peso. Si vence hoy, o la diferencia es cero o negativa, no paga nada. Ejemplo con Básico $39.990 y Pro $59.990 (diferencia $20.000): le quedan 15 días, paga $10.000; le queda 1 mes, $20.000; le quedan 6 meses, $120.000.
+
+**Qué hace el gimnasio.** **Pedir Pro** abre un diálogo con cuánto transferir y por qué, los datos para transferir, el precio mensual que pagará después, la fecha de la transferencia y el número de operación (opcional). Si el monto es cero no se piden datos de transferencia. Con la solicitud enviada, **Mi suscripción** dice "Pediste el plan Pro. Estamos confirmando tu pago" y no se puede pedir otra. Si se rechaza, muestra el motivo y se puede pedir de nuevo.
+
+**Qué hace el superadmin.** La solicitud aparece en la página del gimnasio ("Pidió el plan Pro") y con la marca **Pidió Pro** en la lista de Gimnasios.
+
+- **Confirmar:** revisa tu banco. Puedes ajustar el **monto recibido** y el **precio mensual del gimnasio** (parten con lo pedido y el precio del plan Pro; un precio distinto pide motivo). En una sola transacción se cambia el plan y el precio, se registra el pago y queda en la auditoría.
+  - Si pagó la diferencia, el pago es de tipo **Cambio a plan Pro**: suma a los ingresos de la plataforma pero **no mueve la vigencia**.
+  - Si estaba vencido o sin pagos, el pago es una mensualidad normal y sí extiende la vigencia.
+  - Si el monto es cero (prueba, o un precio especial igual o mayor al del Pro), se cambia el plan sin registrar pago.
+  - Si desde que pidió cambió la vigencia, el plan o el precio del gimnasio, la API responde 409 y no escribe nada: se rechaza y el gimnasio vuelve a pedir con el monto correcto.
+- **Rechazar:** con un motivo que ve el gimnasio. No se registra ningún pago.
+- **Anular** el pago de cambio de plan (solo si es el último, como cualquier pago) devuelve el plan y el precio anteriores. Si hay una mensualidad posterior, primero se anula esa.
+- **Volver a Básico:** con **Editar suscripción**, cuando toque la siguiente mensualidad. No hay devolución de la diferencia y no se programa solo: si se cambia antes, el gimnasio pierde el Pro en ese momento.
 
 ## Términos de uso y aviso de privacidad
 
