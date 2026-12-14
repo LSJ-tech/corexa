@@ -13,8 +13,9 @@ import { Encabezado } from '@/components/panel/encabezado';
 import { MenuCelular } from '@/components/panel/menu-celular';
 import { Esqueleto } from '@/components/ui/estados';
 import { salirDelSoporteEnApi } from '@/lib/api';
-import { MENU } from '@/lib/navegacion';
+import { MENU, RUTA_COBROS } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
+import { useTotalCobros } from '@/lib/usar-total-cobros';
 import { useTotalMorosos } from '@/lib/usar-total-morosos';
 import { useTotalSolicitudes } from '@/lib/usar-total-solicitudes';
 
@@ -39,9 +40,14 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
     conContador && tienePermiso(usuario.rol, 'solicitudes.resolver'),
     ruta,
   );
+  const cobros = useTotalCobros(
+    conContador && tienePermiso(usuario.rol, 'cobro_en_linea.revisar'),
+    ruta,
+  );
   const contadores = {
     '/morosos': { cantidad: morosos, descripcion: 'con el pago atrasado' },
     '/solicitudes': { cantidad: porAprobar, descripcion: 'por aprobar' },
+    [RUTA_COBROS]: { cantidad: cobros.total, descripcion: 'por revisar' },
   };
 
   useEffect(() => {
@@ -63,7 +69,9 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
     );
   }
 
-  const items = MENU.filter((item) => item.visible(usuario.rol));
+  const items = MENU.filter(
+    (item) => item.visible(usuario.rol) && (item.ruta !== RUTA_COBROS || cobros.visible),
+  );
   // Gana la ruta más específica: en /socios/importar no se marca también "Socios".
   const [rutaActiva] = items
     .map((item) => item.ruta)

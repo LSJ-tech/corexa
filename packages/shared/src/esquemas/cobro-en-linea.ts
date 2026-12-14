@@ -89,3 +89,90 @@ export const esquemaEstadoRevision = z.object({
   estado: z.enum(['aplicado', 'confirmando', 'rechazado']),
 });
 export type EstadoRevision = z.infer<typeof esquemaEstadoRevision>;
+
+// --- Cobros por revisar (panel) ---------------------------------------------------------------
+
+export const ESTADOS_COBRO = [
+  'creado',
+  'aplicado',
+  'rechazado',
+  'vencido',
+  'por_revisar',
+  'resuelto',
+] as const;
+export type EstadoCobro = (typeof ESTADOS_COBRO)[number];
+
+/**
+ * Los estados en que todavía tiene sentido preguntarle a Mercado Pago por un cobro. Un cobro
+ * `por_revisar` o `resuelto` ya lo decide una persona.
+ */
+export const ESTADOS_COBRO_CONSULTABLES: readonly EstadoCobro[] = [
+  'creado',
+  'aplicado',
+  'rechazado',
+  'vencido',
+];
+
+/**
+ * Los motivos fijos por los que un cobro queda por revisar. El servidor guarda estos textos tal
+ * cual y el panel los explica; además puede guardar el mensaje con que se rechazó el registro
+ * del pago.
+ */
+export const MOTIVOS_COBRO = {
+  monto: 'monto distinto',
+  moneda: 'moneda distinta',
+  cuenta: 'otra cuenta',
+  cambio: 'ya cambió el vencimiento',
+  devuelto: 'devolución en Mercado Pago',
+  contracargo: 'contracargo',
+} as const;
+export type MotivoCobro = (typeof MOTIVOS_COBRO)[keyof typeof MOTIVOS_COBRO];
+
+/**
+ * Un cobro como lo ve el equipo del gimnasio. De Mercado Pago solo sale el número de operación:
+ * ni preferencia, ni dirección de pago, ni cuenta, ni tokens.
+ */
+export const esquemaCobroEnLinea = z.object({
+  id: z.uuid(),
+  socio: z.object({
+    id: z.uuid(),
+    nombre: z.string(),
+    apellido: z.string(),
+    /** Se eliminaron sus datos: no hay ficha que abrir. */
+    eliminado: z.boolean(),
+  }),
+  monto: z.number().int(),
+  periodos: z.number().int(),
+  creadoEn: z.iso.datetime(),
+  estado: z.enum(ESTADOS_COBRO),
+  motivo: z.string().nullable(),
+  numeroOperacion: z.string().nullable(),
+  /** Lo que escribió quien lo marcó como resuelto. */
+  nota: z.string().nullable(),
+  resueltoPor: z.string().nullable(),
+  resueltoEn: z.iso.datetime().nullable(),
+});
+export type CobroEnLinea = z.infer<typeof esquemaCobroEnLinea>;
+
+/** Sin `estado`: lo que hay por revisar y todo lo de los últimos 30 días. */
+export const esquemaFiltroCobros = z.strictObject({ estado: z.enum(ESTADOS_COBRO).optional() });
+
+export const esquemaListaCobros = z.object({ cobros: z.array(esquemaCobroEnLinea) });
+
+export const esquemaRespuestaCobro = z.object({ cobro: esquemaCobroEnLinea });
+
+/** `visible`: si el menú muestra la entrada (plan con la función, o queda algo por revisar). */
+export const esquemaTotalCobrosPorRevisar = z.object({
+  total: z.number().int().min(0),
+  visible: z.boolean(),
+});
+export type TotalCobrosPorRevisar = z.infer<typeof esquemaTotalCobrosPorRevisar>;
+
+export const esquemaResolverCobro = z.strictObject({
+  nota: z
+    .string({ error: 'Cuenta qué hiciste con este cobro.' })
+    .trim()
+    .min(10, { error: 'Cuenta qué hiciste, con al menos 10 letras.' })
+    .max(300, { error: 'La nota es demasiado larga (máximo 300 letras).' }),
+});
+export type ResolverCobro = z.infer<typeof esquemaResolverCobro>;

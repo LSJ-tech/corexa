@@ -70,6 +70,7 @@ export const ACCIONES_AUDITORIA = {
   COBRO_EN_LINEA_APAGAR: 'cobro_en_linea.apagar',
   COBRO_EN_LINEA_RENOVACION_FALLIDA: 'cobro_en_linea.renovacion_fallida',
   COBRO_EN_LINEA_REGENERAR_ENLACE: 'cobro_en_linea.regenerar_enlace',
+  COBRO_EN_LINEA_RESOLVER: 'cobro_en_linea.resolver',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

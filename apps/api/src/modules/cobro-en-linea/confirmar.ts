@@ -1,4 +1,11 @@
-import { calcularNuevoVencimiento, dateAFecha, diaDe, hoyEnChile } from '@corexa/shared';
+import {
+  calcularNuevoVencimiento,
+  dateAFecha,
+  diaDe,
+  ESTADOS_COBRO_CONSULTABLES,
+  hoyEnChile,
+  MOTIVOS_COBRO as MOTIVOS,
+} from '@corexa/shared';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../../lib/db/index.js';
 import { buscarCuentaPorCodigoAviso } from '../../lib/db/sin-contexto.js';
@@ -32,18 +39,8 @@ export interface DependenciasConfirmacion {
   ahora: Date;
 }
 
-/**
- * Los motivos que ve el administrador. Son textos fijos: esta columna no se redacta al eliminar
- * los datos de un socio, así que nunca lleva nada del proveedor ni datos personales.
- */
-const MOTIVOS = {
-  monto: 'monto distinto',
-  moneda: 'moneda distinta',
-  cuenta: 'otra cuenta',
-  cambio: 'ya cambió el vencimiento',
-  devuelto: 'devolución en Mercado Pago',
-  contracargo: 'contracargo',
-} as const;
+// Los motivos (`MOTIVOS_COBRO`) son textos fijos: esa columna no se redacta al eliminar los
+// datos de un socio, así que nunca lleva nada del proveedor ni datos personales.
 
 /** Cuánto se espera, después de que vence el cobro, antes de darlo por no pagado. */
 const MS_ESPERA_SIN_PAGO = 2 * 60 * 60_000;
@@ -55,7 +52,7 @@ const MS_REVISION_PENDIENTES = 48 * 60 * 60_000;
  * definitivos ante un pago aprobado: en la misma preferencia el socio puede fallar con una tarjeta
  * y pagar con otra, y esa plata no se puede quedar sin aplicar ni sin avisar.
  */
-const CONSULTABLES = new Set(['creado', 'aplicado', 'rechazado', 'vencido']);
+const CONSULTABLES = new Set<string>(ESTADOS_COBRO_CONSULTABLES);
 
 const CODIGO_DE_AVISO = /^[A-Za-z0-9_-]{22}$/;
 const ID_DE_COBRO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -25,6 +25,7 @@ import { rutasImportaciones } from './modules/importaciones/rutas.js';
 import { rutasAvisosCobro } from './modules/cobro-en-linea/rutas-avisos.js';
 import { rutasCuentaCobro } from './modules/cobro-en-linea/rutas-cuenta.js';
 import { rutasEnlacesPago } from './modules/cobro-en-linea/rutas-enlaces.js';
+import { rutasRevisionCobros } from './modules/cobro-en-linea/rutas-revision.js';
 import { rutasPagarPublicas } from './modules/cobro-en-linea/rutas-publicas.js';
 import { crearProveedorPagos } from './modules/cobro-en-linea/fabrica.js';
 import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
@@ -149,6 +150,9 @@ export async function construirApp({
     prefix: '/v1/cobro-en-linea',
   });
   await app.register(rutasAvisosCobro(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/cobro-en-linea',
+  });
+  await app.register(rutasRevisionCobros(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });
   await app.register(rutasEnlacesPago(prisma, opciones.config), { prefix: '/v1/socios' });

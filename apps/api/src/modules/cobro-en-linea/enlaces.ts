@@ -22,7 +22,7 @@ interface Quien {
  * dos peticiones a la vez no chocan con el índice único (una espera a la otra y ve su resultado),
  * y nadie crea un enlace para un socio que se está eliminando.
  */
-async function turnoDelSocio(tx: ClienteTx, socioId: string): Promise<void> {
+export async function turnoDelSocio(tx: ClienteTx, socioId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${socioId}, 0))`;
 }
 

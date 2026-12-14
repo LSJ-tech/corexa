@@ -26,9 +26,13 @@ const ICONOS = {
   configuracion:
     'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   gimnasios: 'M4 21V5l8-3 8 3v16M9 21v-5h6v5M9 9h.01M15 9h.01',
+  cobros: 'M3 6h18v12H3zM3 10h18M7 15h4',
   solicitudes:
     'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2M9 14l2 2 4-4',
 };
+
+/** Solo se muestra con la función del plan o si queda algo por revisar (lo dice el servidor). */
+export const RUTA_COBROS = '/cobros-en-linea';
 
 type Entrada = [
   ruta: string,
@@ -54,6 +58,7 @@ const ENTRADAS: readonly Entrada[] = [
     ICONOS.solicitudes,
     ['solicitudes.crear', 'solicitudes.resolver'],
   ],
+  [RUTA_COBROS, 'Cobros en línea', 'Gestión', ICONOS.cobros, 'cobro_en_linea.revisar'],
   ['/usuarios', 'Usuarios', 'Administración', ICONOS.usuarios, 'usuarios.gestionar'],
   [
     '/configuracion',
