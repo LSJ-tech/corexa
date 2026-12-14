@@ -81,6 +81,13 @@ export class ProveedorPagosFake implements ProveedorPagos {
     return devuelto;
   }
 
+  /** El dueño de la tarjeta desconoció el cargo. */
+  contracargar(pagoId: string): PagoProveedor {
+    const pago: PagoProveedor = { ...this.devolver(pagoId), estado: 'contracargo' };
+    this.pagos.set(pagoId, pago);
+    return pago;
+  }
+
   /** La próxima llamada al proveedor falla (solo esa). */
   fallarProximo(transitorio: boolean): void {
     this.falla = { transitorio };

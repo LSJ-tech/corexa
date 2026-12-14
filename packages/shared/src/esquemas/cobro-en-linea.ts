@@ -80,3 +80,12 @@ export type CrearCobro = z.infer<typeof esquemaCrearCobro>;
 /** A dónde mandar al socio para que pague. */
 export const esquemaUrlPago = z.object({ urlPago: z.url() });
 export type UrlPago = z.infer<typeof esquemaUrlPago>;
+
+/**
+ * Cómo va el pago de un socio que vuelve de Mercado Pago. `confirmando` incluye los cobros que
+ * el gimnasio tiene que revisar.
+ */
+export const esquemaEstadoRevision = z.object({
+  estado: z.enum(['aplicado', 'confirmando', 'rechazado']),
+});
+export type EstadoRevision = z.infer<typeof esquemaEstadoRevision>;

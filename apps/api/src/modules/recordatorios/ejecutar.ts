@@ -1,6 +1,9 @@
 import { enVentanaDeEnvio } from '@corexa/shared';
+import type { Config } from '../../config/env.js';
 import { gimnasiosParaJob, type ClienteBD, type LiberarBloqueo } from '../../lib/db/index.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
+import { revisarCobrosPendientes } from '../cobro-en-linea/confirmar.js';
+import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/proveedor.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import {
   enviarRecordatorio,
@@ -26,6 +29,8 @@ export interface ResumenJob {
   omitidos: number;
   /** Filas que quedaron a medias en una ejecución anterior. */
   inciertos: number;
+  /** Cobros en línea sin confirmar que se consultaron al proveedor de pagos. */
+  cobrosRevisados: number;
   /** Fallas internas (base de datos o programa); no son fallas del proveedor. */
   errores: number;
 }
@@ -50,6 +55,8 @@ export interface OpcionesJob {
   registrar?: Registrar;
   /** Espera entre un envío y el siguiente, para respetar el límite del proveedor. */
   pausar?: () => Promise<void>;
+  /** Con qué revisar los cobros en línea pendientes; sin esto (cobro apagado) se omite. */
+  pagos?: { proveedor: ProveedorPagos; config: Pick<Config, 'MP_CLAVE_CIFRADO'> } | null;
 }
 
 type Contexto = OpcionesJob & { reloj: Reloj; cupo: { agotado: boolean } };
@@ -118,8 +125,35 @@ async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> 
 }
 
 /**
- * Registra la ejecución, toma el bloqueo, respeta la ventana horaria de Chile y recorre los
- * gimnasios activos. Repetirla no duplica envíos.
+ * Los cobros en línea cuyo aviso no llegó, un gimnasio a la vez. No envía nada, así que corre a
+ * cualquier hora. Una falla del proveedor no cuenta como error interno ni detiene a los demás.
+ */
+async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<void> {
+  const { prisma, reloj, registrar, pagos } = contexto;
+  if (!pagos) return;
+  await enSerie(await gimnasiosParaJob(prisma), async ({ id }) => {
+    const anotar = (evento: string, error: unknown, cobroId?: string) => {
+      if (!(error instanceof ErrorProveedorPagos)) resumen.errores += 1;
+      registrar?.({ evento, gimnasioId: id, cobroId, error: tipoDeError(error) });
+    };
+    try {
+      resumen.cobrosRevisados += await revisarCobrosPendientes(
+        { prisma, ...pagos, ahora: reloj() },
+        id,
+        (error, cobroId) => {
+          anotar('error_cobro', error, cobroId);
+        },
+      );
+    } catch (error) {
+      anotar('error_cobros_gimnasio', error);
+    }
+    return true;
+  });
+}
+
+/**
+ * Registra la ejecución, toma el bloqueo, revisa los cobros en línea pendientes y, dentro de la
+ * ventana horaria de Chile, recorre los gimnasios activos. Repetirla no duplica envíos.
  */
 export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<ResultadoJob> {
   const { prisma, ahora, registrar, reloj = relojDesde(ahora) } = opciones;
@@ -130,6 +164,7 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     fallidos: 0,
     omitidos: 0,
     inciertos: 0,
+    cobrosRevisados: 0,
     errores: 0,
   };
   const { id } = await prisma.ejecucionJob.create({
@@ -157,9 +192,19 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
       where: { nombre: NOMBRE_JOB, estado: 'en_curso', id: { not: id } },
       data: { estado: 'fallida', terminadoEn: reloj() },
     });
-    if (!enVentanaDeEnvio(reloj())) return await cerrar('fuera_de_ventana');
+    const contexto: Contexto = { ...opciones, reloj, cupo: { agotado: false } };
+    // Antes de la ventana: confirmar un pago no envía mensajes y no debe esperar a la mañana.
     try {
-      await recorrer({ ...opciones, reloj, cupo: { agotado: false } }, resumen);
+      await revisarCobros(contexto, resumen);
+    } catch (error) {
+      resumen.errores += 1;
+      registrar?.({ evento: 'error_cobros', error: tipoDeError(error) });
+    }
+    if (!enVentanaDeEnvio(reloj())) {
+      return await cerrar(resumen.errores === 0 ? 'fuera_de_ventana' : 'fallida');
+    }
+    try {
+      await recorrer(contexto, resumen);
     } catch (error) {
       resumen.errores += 1;
       registrar?.({ evento: 'error_job', error: tipoDeError(error) });

@@ -1,4 +1,10 @@
-import { esquemaEstadoPagina, esquemaUrlPago, type EstadoPagina } from '@corexa/shared';
+import {
+  esquemaEstadoPagina,
+  esquemaEstadoRevision,
+  esquemaUrlPago,
+  type EstadoPagina,
+  type EstadoRevision,
+} from '@corexa/shared';
 import { URL_API } from '@/lib/api';
 
 /** La página de pago del socio no tiene sesión: solo el código de su enlace. */
@@ -57,4 +63,13 @@ export async function leerEstadoPagina(codigo: string): Promise<EstadoPagina> {
 export async function crearCobroDePago(codigo: string, periodos: number): Promise<string> {
   const respuesta = await llamar(`${encodeURIComponent(codigo)}/cobros`, { periodos });
   return esquemaUrlPago.parse(respuesta).urlPago;
+}
+
+/** A la vuelta de Mercado Pago: cómo va el pago de ese cobro. */
+export async function revisarPago(
+  codigo: string,
+  cobroId: string,
+): Promise<EstadoRevision['estado']> {
+  const ruta = `${encodeURIComponent(codigo)}/cobros/${encodeURIComponent(cobroId)}/revisar`;
+  return esquemaEstadoRevision.parse(await llamar(ruta, {})).estado;
 }

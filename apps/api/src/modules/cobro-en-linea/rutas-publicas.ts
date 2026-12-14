@@ -2,8 +2,10 @@ import {
   CODIGOS_ERROR,
   esquemaCrearCobro,
   esquemaEstadoPagina,
+  esquemaEstadoRevision,
   esquemaUrlPago,
   type EstadoPagina,
+  type EstadoRevision,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -16,14 +18,19 @@ import { verificarOrigen } from '../auth/sesion-http.js';
 import { funcionesDelGimnasio } from '../plataforma/funciones.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { crearCobro, pagoNoDisponible, situacionDelSocio } from './cobros.js';
+import { confirmarCobro } from './confirmar.js';
 import { leerEstadoDeCuenta, tokenVigente } from './cuenta.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
 
-/** Tope de solicitudes de "Pagar" por IP: cada una puede crear un cobro y llamar a Mercado Pago. */
+/**
+ * Tope por IP de "Pagar" y de la revisión a la vuelta (cada ruta cuenta aparte): las dos pueden
+ * llamar a Mercado Pago.
+ */
 const LIMITE_COBROS = { max: 30, timeWindow: '15 minutes' } as const;
 
 const CODIGO_VALIDO = /^[A-Za-z0-9_-]{22}$/;
 const parametros = z.object({ codigo: z.string().max(64) });
+const parametrosDeCobro = parametros.extend({ cobroId: z.string().max(64) });
 
 interface Enlace {
   enlaceId: string;
@@ -43,6 +50,18 @@ function errorDePago(error: unknown): unknown {
   );
 }
 
+/** En estos estados todavía puede aparecer un pago que no se ha visto. */
+const POR_CONSULTAR = new Set(['creado', 'rechazado', 'vencido']);
+
+/**
+ * Lo que se le dice al socio que vuelve de pagar. Un cobro por revisar (o ya resuelto) no es
+ * "no se pudo cobrar": la plata pudo salir, y no hay que invitarlo a pagar de nuevo.
+ */
+function estadoParaElSocio(estado: string): EstadoRevision['estado'] {
+  if (estado === 'aplicado') return 'aplicado';
+  return estado === 'rechazado' || estado === 'vencido' ? 'rechazado' : 'confirmando';
+}
+
 /**
  * Rutas públicas de la página de pago del socio (`/pagar/<código>`). No hay sesión: el gimnasio
  * y el socio salen del código del enlace. Un código inexistente, uno revocado, un gimnasio sin la
@@ -55,6 +74,8 @@ export function rutasPagarPublicas(
   config: Config,
 ) {
   const clave = config.MP_CLAVE_CIFRADO;
+  // El factor es 1 salvo en los E2E (ver config/env.ts).
+  const limite = { ...LIMITE_COBROS, max: LIMITE_COBROS.max * config.FACTOR_LIMITES_AUTH };
 
   /** El enlace de un código vigente, o `null`. Revisa también el origen del panel. */
   async function enlaceDe(request: FastifyRequest, codigo: string): Promise<Enlace | null> {
@@ -126,11 +147,7 @@ export function rutasPagarPublicas(
     app.post(
       '/:codigo/cobros',
       {
-        config: {
-          publica: true,
-          // El factor es 1 salvo en los E2E (ver config/env.ts).
-          rateLimit: { ...LIMITE_COBROS, max: LIMITE_COBROS.max * config.FACTOR_LIMITES_AUTH },
-        },
+        config: { publica: true, rateLimit: limite },
         schema: {
           params: parametros,
           body: esquemaCrearCobro,
@@ -195,6 +212,51 @@ export function rutasPagarPublicas(
           return guardado?.urlPago ?? preferencia.urlPago;
         });
         return { urlPago };
+      },
+    );
+
+    // El socio vuelve de Mercado Pago: se consulta su pago por si el aviso no ha llegado.
+    app.post(
+      '/:codigo/cobros/:cobroId/revisar',
+      {
+        config: { publica: true, rateLimit: limite },
+        schema: { params: parametrosDeCobro, response: { 200: esquemaEstadoRevision } },
+      },
+      async (request, respuesta) => {
+        sinGuardar(respuesta);
+        const { codigo, cobroId } = request.params;
+        const enlace = await enlaceDe(request, codigo);
+        if (
+          enlace === null ||
+          proveedor === null ||
+          clave === undefined ||
+          !z.uuid().safeParse(cobroId).success
+        ) {
+          throw pagoNoDisponible();
+        }
+        // Sin revisar el plan ni si el cobro está encendido: la plata ya pudo llegar.
+        const leer = () =>
+          enContexto(prisma, contextoDeSistema(enlace.gimnasioId), (tx) =>
+            tx.cobroEnLinea.findFirst({
+              where: { id: cobroId, enlaceId: enlace.enlaceId },
+              select: { estado: true },
+            }),
+          );
+        const antes = await leer();
+        if (antes === null) throw pagoNoDisponible();
+        if (!POR_CONSULTAR.has(antes.estado)) return { estado: estadoParaElSocio(antes.estado) };
+
+        try {
+          await confirmarCobro(
+            { prisma, proveedor, config, ahora: new Date() },
+            { gimnasioId: enlace.gimnasioId, cobroId },
+          );
+        } catch (error) {
+          // Si Mercado Pago no responde, se sigue confirmando: el aviso o la tarea lo harán.
+          if (!(error instanceof ErrorProveedorPagos)) throw error;
+        }
+        const despues = await leer();
+        return { estado: estadoParaElSocio(despues?.estado ?? antes.estado) };
       },
     );
 

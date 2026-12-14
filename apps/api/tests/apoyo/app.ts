@@ -30,10 +30,12 @@ export interface AppDePrueba {
 
 /**
  * La aplicación completa contra la base de tests, con el rol de la aplicación (RLS).
- * `antesDeIniciar` permite registrar rutas de prueba antes de que la app arranque.
+ * `antesDeIniciar` permite registrar rutas de prueba antes de que la app arranque, y `variables`
+ * agregar variables de entorno a las de prueba.
  */
 export async function crearAppDePrueba(
   antesDeIniciar?: (app: FastifyInstance) => void,
+  variables: Record<string, string> = {},
 ): Promise<AppDePrueba> {
   const bd = conectarComoApp();
   const config = cargarConfig({
@@ -42,6 +44,7 @@ export async function crearAppDePrueba(
     LOG_LEVEL: 'info',
     MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
     DATABASE_URL: process.env.TEST_DATABASE_URL,
+    ...variables,
   });
   const lineasLog: string[] = [];
   const canales = canalesFake();

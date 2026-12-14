@@ -6,6 +6,9 @@
  *   (`0 11-15 * * *`). Solo envía entre las 09:00 y las 20:59 de Chile. Con ese horario, en
  *   la práctica un envío fallido tiene un solo reintento (se acepta).
  *
+ * Antes de enviar, y a cualquier hora, confirma los cobros en línea pendientes (se omite con
+ * `PAGOS_MODO=apagado`).
+ *
  * Usa las mismas variables que la API. Con `CORREO_MODO` y `WHATSAPP_MODO` en `fake` (el
  * valor por defecto fuera de producción) no sale ningún mensaje real. Termina con código 1
  * si hubo fallas internas.
@@ -13,6 +16,7 @@
 import { tipoDeError } from '../lib/segundo-plano.js';
 import { cargarConfig, limpiarSecretosDeArranque } from '../config/env.js';
 import { conectarBD, verificarRolSeguro } from '../lib/db/index.js';
+import { crearProveedorPagos } from '../modules/cobro-en-linea/fabrica.js';
 import { crearCanales } from '../modules/mensajeria/fabrica.js';
 import { purgarYRegistrar } from '../modules/socios/purga.js';
 import {
@@ -36,13 +40,16 @@ async function main(): Promise<void> {
       evento: 'job_iniciado',
       correo: config.CORREO_MODO,
       whatsapp: config.WHATSAPP_MODO,
+      pagos: config.PAGOS_MODO,
     });
+    const proveedorPagos = crearProveedorPagos(config);
     const { estado } = await ejecutarRecordatorios({
       prisma: bd.prisma,
       canales: crearCanales(config),
       ahora: new Date(),
       bloquear: () => bd.intentarBloqueo(`job:${NOMBRE_JOB}`),
       registrar,
+      pagos: proveedorPagos === null ? null : { proveedor: proveedorPagos, config },
       // Resend limita las solicitudes por segundo.
       pausar: () => new Promise((listo) => setTimeout(listo, 500)),
     });

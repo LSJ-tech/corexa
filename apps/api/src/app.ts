@@ -22,6 +22,7 @@ import { rutasPlataforma } from './modules/plataforma/rutas.js';
 import { rutasSuscripcion } from './modules/suscripcion/rutas.js';
 import { rutasTerminos } from './modules/terminos/rutas.js';
 import { rutasImportaciones } from './modules/importaciones/rutas.js';
+import { rutasAvisosCobro } from './modules/cobro-en-linea/rutas-avisos.js';
 import { rutasCuentaCobro } from './modules/cobro-en-linea/rutas-cuenta.js';
 import { rutasEnlacesPago } from './modules/cobro-en-linea/rutas-enlaces.js';
 import { rutasPagarPublicas } from './modules/cobro-en-linea/rutas-publicas.js';
@@ -145,6 +146,9 @@ export async function construirApp({
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
   await app.register(rutasPagos(prisma, canales, segundoPlano), { prefix: '/v1' });
   await app.register(rutasCuentaCobro(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/cobro-en-linea',
+  });
+  await app.register(rutasAvisosCobro(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });
   await app.register(rutasEnlacesPago(prisma, opciones.config), { prefix: '/v1/socios' });
