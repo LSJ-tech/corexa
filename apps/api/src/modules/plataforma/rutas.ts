@@ -38,6 +38,8 @@ import { registrarAuditoria } from '../auditoria/registrar.js';
 import { aGimnasio, contextoSuperadmin } from '../gimnasios/rutas.js';
 import {
   bloquear,
+  CLAVE_DIA_COBRO,
+  diaCobroDeAjuste,
   exigirSuscripcion,
   gimnasioNoEncontrado,
   leerSuscripcion,
@@ -546,6 +548,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
         return {
           datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
           datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
+          diaCobro: diaCobroDeAjuste(valorDe(CLAVE_DIA_COBRO)),
         };
       },
     );
@@ -561,6 +564,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
         const cambios = [
           { clave: CLAVE_DATOS_TRANSFERENCIA, valor: request.body.datosTransferencia },
           { clave: CLAVE_DATOS_PROVEEDOR, valor: request.body.datosProveedor },
+          { clave: CLAVE_DIA_COBRO, valor: request.body.diaCobro?.toString() },
         ].filter((c): c is { clave: string; valor: string } => c.valor !== undefined);
         const ajustes = await enContexto(
           prisma,
@@ -591,6 +595,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
         return {
           datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
           datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
+          diaCobro: diaCobroDeAjuste(valorDe(CLAVE_DIA_COBRO)),
         };
       },
     );

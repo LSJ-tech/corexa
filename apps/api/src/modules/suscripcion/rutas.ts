@@ -1,12 +1,16 @@
 import {
   ACCIONES_AUDITORIA,
+  cobroDeSuscripcion,
   dateAFecha,
   esquemaAvisoDelGimnasio,
   esquemaEnviarAvisoPago,
   esquemaMiSuscripcion,
   fechaADate,
+  fechaOpcional,
   hoyEnChile,
   type AvisoDelGimnasio,
+  type EstadoSuscripcion,
+  type FechaISO,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -16,7 +20,8 @@ import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { aSuscripcion, INCLUIR_SUSCRIPCION } from '../plataforma/mapeo.js';
+import { diaCobroDeLaPlataforma } from '../plataforma/comun.js';
+import { aSuscripcion, INCLUIR_SUSCRIPCION, type FilaSuscripcion } from '../plataforma/mapeo.js';
 
 /**
  * "Mi suscripción": lo que el administrador de un gimnasio ve de su plan en COREXA y el aviso
@@ -50,6 +55,29 @@ function aAviso(fila: {
   };
 }
 
+/** Lo que cuesta pagar 1 mes hoy y hasta cuándo cubre; nulo si la suscripción está cerrada. */
+function proximoPago(
+  fila: Pick<
+    FilaSuscripcion,
+    'vigenteHasta' | 'pruebaHasta' | 'inicio' | 'diaCobro' | 'precioMensual'
+  >,
+  estado: EstadoSuscripcion,
+  hoy: FechaISO,
+  diaCobroPlataforma: number,
+): { monto: number; cubreHasta: string } | null {
+  if (estado === 'cancelada' || estado === 'suspendida') return null;
+  const cobro = cobroDeSuscripcion({
+    vigenteHasta: fechaOpcional(fila.vigenteHasta),
+    pruebaHasta: fechaOpcional(fila.pruebaHasta),
+    inicio: fechaOpcional(fila.inicio),
+    diaCobro: fila.diaCobro ?? diaCobroPlataforma,
+    fechaPago: hoy,
+    meses: 1,
+    precio: fila.precioMensual,
+  });
+  return { monto: cobro.monto, cubreHasta: cobro.vigenteHasta };
+}
+
 export function rutasSuscripcion(prisma: ClienteBD) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
@@ -81,13 +109,14 @@ export function rutasSuscripcion(prisma: ClienteBD) {
           ajuste: await tx.ajustePlataforma.findUnique({
             where: { clave: CLAVE_DATOS_TRANSFERENCIA },
           }),
+          diaCobroPlataforma: await diaCobroDeLaPlataforma(tx),
         }));
         const suscripcion =
           datos.suscripcion === null ? null : aSuscripcion(datos.suscripcion, hoy);
         return {
           hoy,
           suscripcion:
-            suscripcion === null
+            suscripcion === null || datos.suscripcion === null
               ? null
               : {
                   plan: {
@@ -100,6 +129,12 @@ export function rutasSuscripcion(prisma: ClienteBD) {
                   vigenteHasta: suscripcion.vigenteHasta,
                   estado: suscripcion.estado,
                   diasDeAtraso: suscripcion.diasDeAtraso,
+                  proximoPago: proximoPago(
+                    datos.suscripcion,
+                    suscripcion.estado,
+                    hoy,
+                    datos.diaCobroPlataforma,
+                  ),
                 },
           pagos: datos.pagos.map((pago) => ({
             id: pago.id,

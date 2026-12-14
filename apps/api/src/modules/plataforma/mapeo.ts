@@ -28,6 +28,7 @@ export interface FilaSuscripcion {
   pruebaHasta: Date | null;
   vigenteHasta: Date | null;
   diaCobro: number | null;
+  inicio: Date | null;
   suspendidaEn: Date | null;
   motivoSuspension: string | null;
   canceladaEn: Date | null;
@@ -59,6 +60,7 @@ export function aSuscripcion(fila: FilaSuscripcion, hoy: FechaISO): Suscripcion 
     motivoPrecio: fila.motivoPrecio,
     pruebaHasta,
     vigenteHasta,
+    inicio: fechaOpcional(fila.inicio),
     diaCobro: fila.diaCobro,
     estado,
     diasDeAtraso: diasDeAtraso(vigenteHasta, hoy, estado),

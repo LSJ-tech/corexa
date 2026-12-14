@@ -636,7 +636,9 @@ model Suscripcion {
   /// Hasta cuándo está pagado, inclusive.
   vigenteHasta      DateTime? @map("vigente_hasta") @db.Date
   diaCobro          Int?      @map("dia_cobro") @db.SmallInt
-  suspendidaEn      DateTime? @map("suspendida_en") @db.Timestamptz(6)
+  /// Desde cuándo usa COREXA; nulo en los gimnasios que ya existían.
+  inicio            DateTime? @db.Date
+  suspendidaEn     DateTime? @map("suspendida_en") @db.Timestamptz(6)
   motivoSuspension  String?   @map("motivo_suspension") @db.VarChar(300)
   canceladaEn       DateTime? @map("cancelada_en") @db.Timestamptz(6)
   motivoCancelacion String?   @map("motivo_cancelacion") @db.VarChar(300)

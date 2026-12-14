@@ -122,6 +122,7 @@ describe('ajustes del superadmin', () => {
     expect(guardado.json<AjustesPlataforma>()).toEqual({
       datosTransferencia: 'Banco de Prueba 123',
       datosProveedor: PROVEEDOR,
+      diaCobro: 25,
     });
     const filas = await migrador.prisma.auditoria.findMany({
       where: { accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR },

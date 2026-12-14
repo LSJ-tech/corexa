@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
+  diaDe,
   fechaADate,
   hoyEnChile,
   sumarDias,
@@ -78,6 +79,8 @@ async function escenario(opciones: { conSuscripcion?: boolean } = {}) {
       precioMensual: 25_000,
       motivoPrecio: 'Gimnasio fundador (confidencial)',
       pruebaHasta: null,
+      // Cobra hoy: el primer pago es de un mes completo, no del tramo hasta el día de cobro.
+      diaCobro: diaDe(hoy),
       referidoPorId: null,
       notas: 'Nota interna que el gimnasio no debe ver',
     });

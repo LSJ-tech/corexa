@@ -1,7 +1,7 @@
 import {
   ACCIONES_AUDITORIA,
+  cobroDeSuscripcion,
   esquemaPesos,
-  extenderSuscripcion,
   fechaADate,
   fechaOpcional,
   hoyEnChile,
@@ -10,10 +10,11 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { exigirSuscripcion, leerSuscripcion } from './comun.js';
+import { diaCobroDeLaPlataforma, exigirSuscripcion, leerSuscripcion } from './comun.js';
 
 /**
- * Registra un pago de la suscripción y extiende su vencimiento, todo en la transacción en
+ * Registra un pago de la suscripción y extiende su vencimiento hasta un día de cobro (el de la
+ * suscripción, o el de la plataforma si aún no tiene), todo en la transacción en
  * curso (con el gimnasio de su contexto). Lo usan el registro directo y la confirmación de un
  * aviso de transferencia, así las dos formas aplican exactamente las mismas reglas.
  * Si llega una `claveEnvio` ya usada, devuelve ese pago sin registrar otro.
@@ -44,17 +45,21 @@ export async function registrarPagoSuscripcion(
     });
     if (repetido !== null) return { pago: repetido, suscripcion, repetido: true };
   }
-  const monto = datos.monto ?? datos.meses * suscripcion.precioMensual;
+  // Un pago nunca cambia el día de cobro: si la suscripción aún no tenía, queda el que se usó.
+  const diaCobro = suscripcion.diaCobro ?? (await diaCobroDeLaPlataforma(tx));
+  const cobro = cobroDeSuscripcion({
+    vigenteHasta: fechaOpcional(suscripcion.vigenteHasta),
+    pruebaHasta: fechaOpcional(suscripcion.pruebaHasta),
+    inicio: fechaOpcional(suscripcion.inicio),
+    diaCobro,
+    fechaPago: datos.fechaPago,
+    meses: datos.meses,
+    precio: suscripcion.precioMensual,
+  });
+  const monto = datos.monto ?? cobro.monto;
   if (!esquemaPesos.safeParse(monto).success) {
     throw errorDeValidacion([{ campo: 'monto', mensaje: 'El monto es demasiado grande.' }]);
   }
-  const extension = extenderSuscripcion({
-    vigenteHasta: fechaOpcional(suscripcion.vigenteHasta),
-    pruebaHasta: fechaOpcional(suscripcion.pruebaHasta),
-    diaCobro: suscripcion.diaCobro,
-    fechaPago: datos.fechaPago,
-    meses: datos.meses,
-  });
   const pago = await tx.pagoSuscripcion.create({
     data: {
       gimnasioId,
@@ -65,14 +70,14 @@ export async function registrarPagoSuscripcion(
       documento: datos.documento,
       vencimientoAnterior: suscripcion.vigenteHasta,
       diaCobroAnterior: suscripcion.diaCobro,
-      vigenteHasta: fechaADate(extension.vigenteHasta),
+      vigenteHasta: fechaADate(cobro.vigenteHasta),
       registradoPorId: usuarioId,
       claveEnvio: datos.claveEnvio ?? null,
     },
   });
   await tx.suscripcion.update({
     where: { gimnasioId },
-    data: { vigenteHasta: fechaADate(extension.vigenteHasta), diaCobro: extension.diaCobro },
+    data: { vigenteHasta: fechaADate(cobro.vigenteHasta), diaCobro },
   });
   await registrarAuditoria(tx, {
     gimnasioId,
@@ -84,8 +89,8 @@ export async function registrarPagoSuscripcion(
       monto,
       meses: datos.meses,
       fechaPago: datos.fechaPago,
-      vigenteHasta: extension.vigenteHasta,
-      vencimientoAnterior: extension.vencimientoAnterior,
+      vigenteHasta: cobro.vigenteHasta,
+      vencimientoAnterior: cobro.vencimientoAnterior,
       ...(opciones.origen === undefined ? {} : { origen: opciones.origen }),
     },
   });
