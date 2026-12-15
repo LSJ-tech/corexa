@@ -437,6 +437,77 @@ describe('encender, apagar y desconectar', () => {
   });
 });
 
+describe('el cobro automático se apaga junto con el cobro en línea', () => {
+  /** Conecta, enciende el cobro en línea y, directo en la base, también el automático. */
+  async function conAmbosEncendidos() {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await pedir('PUT', '/encendido', g.admin.token, { encendido: true });
+    await migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: { automaticoEncendido: true },
+    });
+    expect(await cuentaDe(g.gimnasio.id)).toMatchObject({
+      encendido: true,
+      automaticoEncendido: true,
+    });
+    return g;
+  }
+
+  it('apagar el cobro apaga también el automático', async () => {
+    const g = await conAmbosEncendidos();
+    const respuesta = await pedir('PUT', '/encendido', g.admin.token, { encendido: false });
+    expect(respuesta.statusCode).toBe(200);
+    expect(await cuentaDe(g.gimnasio.id)).toMatchObject({
+      encendido: false,
+      automaticoEncendido: false,
+    });
+  });
+
+  it('desconectar la cuenta apaga también el automático', async () => {
+    const g = await conAmbosEncendidos();
+    expect((await pedir('DELETE', '/conexion', g.admin.token)).statusCode).toBe(204);
+    expect(await cuentaDe(g.gimnasio.id)).toMatchObject({
+      encendido: false,
+      automaticoEncendido: false,
+    });
+  });
+
+  it('conectar otra cuenta apaga también el automático; la misma lo mantiene', async () => {
+    const g = await conAmbosEncendidos();
+    await conectar(g);
+    expect(await cuentaDe(g.gimnasio.id)).toMatchObject({
+      encendido: true,
+      automaticoEncendido: true,
+    });
+
+    prueba.pagos.vendedorId = '333';
+    try {
+      await conectar(g);
+    } finally {
+      prueba.pagos.vendedorId = '111';
+    }
+    expect(await cuentaDe(g.gimnasio.id)).toMatchObject({
+      encendido: false,
+      automaticoEncendido: false,
+    });
+  });
+
+  it('una renovación rechazada apaga también el automático', async () => {
+    const g = await conAmbosEncendidos();
+    await migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: { tokenExpiraEn: new Date(Date.now() + 24 * 3_600_000) },
+    });
+    prueba.pagos.fallarProximo(false);
+    expect(await conTokenVigente(g)).toBeNull();
+    expect(await cuentaDe(g.gimnasio.id)).toMatchObject({
+      encendido: false,
+      automaticoEncendido: false,
+    });
+  });
+});
+
 /** Un socio con su enlace: sobre él se anotan cobros directo en la base. */
 async function socioConEnlace(g: Gimnasio) {
   const plan = await crearPlan(migrador.prisma, g.gimnasio.id);

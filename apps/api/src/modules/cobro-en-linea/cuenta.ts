@@ -261,6 +261,8 @@ export async function guardarConexion(
       refreshTokenCifrado: cifrar(tokens.refreshToken, clave),
       tokenExpiraEn: tokens.expiraEn,
       encendido: mismaCuenta && anterior.encendido,
+      // El cobro automático no puede quedar encendido con el cobro en línea apagado (CHECK).
+      automaticoEncendido: mismaCuenta && anterior.encendido && anterior.automaticoEncendido,
       conectadaPorId: datos.usuarioId,
       conectadaEn: ahora,
       desconectadaEn: null,
@@ -288,7 +290,11 @@ export async function cambiarEncendido(
   }
   // Sin cambios no hay nada que anotar.
   if (cuenta === null || cuenta.encendido === encendido) return;
-  await tx.cuentaCobro.update({ where: { id: cuenta.id }, data: { encendido } });
+  // Apagar el cobro apaga también el automático, que no puede seguir encendido sin él.
+  await tx.cuentaCobro.update({
+    where: { id: cuenta.id },
+    data: encendido ? { encendido } : { encendido, automaticoEncendido: false },
+  });
   await registrarAuditoria(tx, {
     gimnasioId: datos.gimnasioId,
     usuarioId: datos.usuarioId,
@@ -313,6 +319,7 @@ export async function desconectarCuenta(
     where: { id: cuenta.id },
     data: {
       encendido: false,
+      automaticoEncendido: false,
       vendedorId: null,
       accessTokenCifrado: null,
       refreshTokenCifrado: null,
@@ -391,7 +398,10 @@ async function tokenVigenteEnTx(
     nuevos = await proveedor.renovar(descifrar(cuenta.refreshTokenCifrado, clave));
   } catch (error) {
     if (!(error instanceof ErrorProveedorPagos) || error.transitorio) throw error;
-    await tx.cuentaCobro.update({ where: { id: cuenta.id }, data: { encendido: false } });
+    await tx.cuentaCobro.update({
+      where: { id: cuenta.id },
+      data: { encendido: false, automaticoEncendido: false },
+    });
     await registrarAuditoria(tx, {
       gimnasioId: cuenta.gimnasioId,
       usuarioId: null,
