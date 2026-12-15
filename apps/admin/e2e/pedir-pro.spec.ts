@@ -112,6 +112,8 @@ async function prepararEscenario(browser: Browser, page: Page): Promise<Escenari
 /** El administrador compara y pide el Pro con la fecha de hoy. */
 async function pedirElPro(admin: Page, escenario: Escenario, operacion: string): Promise<void> {
   await expect(admin.getByRole('heading', { name: 'Planes' })).toBeVisible();
+  // En Básico no ve la tarjeta de lo que incluye el Pro.
+  await expect(admin.getByRole('heading', { name: /Lo que incluye tu plan/ })).toHaveCount(0);
   await expect(admin.getByRole('heading', { name: escenario.basico })).toBeVisible();
   await expect(admin.getByRole('heading', { name: escenario.pro })).toBeVisible();
   await expect(admin.getByText('$39.990 al mes').first()).toBeVisible();
@@ -184,6 +186,15 @@ test('el administrador compara, pide el Pro con la diferencia y el superadmin lo
   await expect(admin.getByText('$54.990 al mes')).toBeVisible();
   await expect(admin.getByRole('heading', { name: 'Planes' })).toHaveCount(0);
   await expect(admin.getByText(/Estamos confirmando tu pago/)).toHaveCount(0);
+  // Ya en Pro, ve lo que incluye su plan (sin botón).
+  await expect(
+    admin.getByRole('heading', { name: `Lo que incluye tu plan ${escenario.pro}` }),
+  ).toBeVisible();
+  await expect(
+    admin.getByText('Tus socios pagan en línea con un enlace (Mercado Pago)'),
+  ).toBeVisible();
+  await expect(admin.getByText('Socios y membresías')).toBeVisible();
+  await sinDesborde(admin);
 
   // Ya no queda nada por confirmar en la lista.
   await irAlMenu(superadmin, 'Gimnasios');
