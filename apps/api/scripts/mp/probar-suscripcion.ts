@@ -47,7 +47,7 @@ import { parseArgs } from 'node:util';
 const API = 'https://api.mercadopago.com';
 const ESPERA_MS = 20_000;
 /** Mercado Pago exige una back_url https. Se puede cambiar con MP_PRUEBA_BACK_URL. */
-const BACK_URL_POR_DEFECTO = 'https://corexa.devquad.cl';
+const BACK_URL_POR_DEFECTO = 'https://app.corexa.cl';
 const DIA_MS = 86_400_000;
 
 type Metodo = 'GET' | 'POST' | 'PUT';
@@ -173,6 +173,8 @@ function aplanar(
 function formatear(ruta: string, valor: Escalar): string {
   if (ruta === 'payer_email' && typeof valor === 'string') return enmascarar(valor);
   const texto = String(valor);
+  // El enlace para inscribir la tarjeta se imprime entero: cortado no sirve.
+  if (ruta === 'init_point') return texto;
   return texto.length > LARGO_MAXIMO ? `${texto.slice(0, LARGO_MAXIMO)}…` : texto;
 }
 
