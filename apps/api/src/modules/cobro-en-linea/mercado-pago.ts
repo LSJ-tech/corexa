@@ -131,6 +131,7 @@ function traducirSuscripcion(datos: unknown): SuscripcionProveedor {
   const monto = numero(propiedad(propiedad(datos, 'auto_recurring'), 'transaction_amount'));
   if (!id || !status || monto === undefined) throw new ErrorProveedorPagos(false);
   // `payer_email` vuelve vacío en la lectura: no se usa para nada.
+  // Ojo: un valor solo con fecha se leería como medianoche UTC (la muestra confirmada trae desfase).
   const siguiente = texto(propiedad(datos, 'next_payment_date'));
   const instante = siguiente === undefined ? undefined : new Date(siguiente);
   return {
@@ -307,13 +308,15 @@ export class MercadoPago implements ProveedorPagos {
     );
     if (!('fallo' in respuesta) && respuesta.estado === 404) return null;
     const cargo = leerCargo(exigirExito(respuesta));
-    if (!cargo) return null;
+    // Sin suscripción no se puede ligar a nada de Corexa.
+    if (!cargo?.suscripcionId) return null;
     return this.pagoDelCargo(token, cargo.pagoId, cargo.suscripcionId);
   }
 
   async buscarCargos(token: string, suscripcionId: string): Promise<PagoProveedor[]> {
     const cargos: { suscripcionId: string | null; pagoId: string }[] = [];
     let leidos = 0;
+    let completo = false;
     for (let pagina = 0; pagina < MAX_PAGINAS_CARGOS; pagina += 1) {
       const parametros = new URLSearchParams({ preapproval_id: suscripcionId });
       if (leidos > 0) parametros.set('offset', String(leidos));
@@ -331,8 +334,13 @@ export class MercadoPago implements ProveedorPagos {
       }
       leidos += resultados.length;
       const total = numero(propiedad(propiedad(cuerpo, 'paging'), 'total')) ?? leidos;
-      if (resultados.length === 0 || leidos >= total) break;
+      if (resultados.length === 0 || leidos >= total) {
+        completo = true;
+        break;
+      }
     }
+    // Una lista parcial pasaría por completa: mejor fallar y reintentar.
+    if (!completo) throw new ErrorProveedorPagos(true);
     const pagos: PagoProveedor[] = [];
     for (const cargo of cargos) {
       const pago = await this.pagoDelCargo(

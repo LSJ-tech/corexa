@@ -109,7 +109,11 @@ describe('ProveedorPagosFake: cargos', () => {
     });
     expect(await pagos.consultarCargo(TOKEN, cargo.id)).toEqual(cargo);
     expect(await pagos.buscarCargos(TOKEN, suscripcionId)).toEqual([cargo]);
-    expect(await pagos.consultarPago(TOKEN, cargo.id)).toEqual(cargo);
+    // Como el real: consultar el pago a secas no dice de qué suscripción viene.
+    expect(await pagos.consultarPago(TOKEN, cargo.id)).toEqual({ ...cargo, suscripcionId: null });
+    expect(await pagos.buscarPorReferencia(TOKEN, 'susc-1')).toEqual([
+      { ...cargo, suscripcionId: null },
+    ]);
   });
 
   it('simularCargo admite otro monto y estado, y recuerda la fecha', async () => {

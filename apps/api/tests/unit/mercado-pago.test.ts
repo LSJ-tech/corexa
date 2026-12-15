@@ -625,6 +625,13 @@ describe('cargos de una suscripción', () => {
       expect(llamadaN(falso, 1).url).toBe(`${MP}/v1/payments/555`);
     });
 
+    it('un cargo sin preapproval_id no se puede ligar a una suscripción: devuelve null', async () => {
+      const falso = respondeEnOrden([200, { id: 77, payment: { id: 987_654_321 } }]);
+
+      expect(await proveedor(falso).consultarCargo(TOKEN, '77')).toBeNull();
+      expect(falso).toHaveBeenCalledTimes(1);
+    });
+
     it('sin pago todavía devuelve null y no consulta pagos', async () => {
       const falso = respondeEnOrden([200, { id: 77, preapproval_id: 'preap-1' }]);
 
@@ -731,7 +738,7 @@ describe('cargos de una suscripción', () => {
       expect(pagos.map((p) => p.id)).toEqual(['11', '12', '13']);
     });
 
-    it('no pide páginas sin fin: se detiene en el máximo de páginas', async () => {
+    it('no pide páginas sin fin: al llegar al máximo con resultados pendientes falla como transitorio', async () => {
       const falso = vi.fn<typeof fetch>((url) => {
         const esBusqueda = (typeof url === 'string' ? url : '').includes(
           '/authorized_payments/search',
@@ -742,8 +749,13 @@ describe('cargos de una suscripción', () => {
         return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: 200 }));
       });
 
-      expect(await proveedor(falso).buscarCargos(TOKEN, 'preap-1')).toEqual([]);
-      expect(falso.mock.calls.length).toBeLessThanOrEqual(20);
+      const error = await proveedor(falso)
+        .buscarCargos(TOKEN, 'preap-1')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(true);
+      expect(falso).toHaveBeenCalledTimes(20);
     });
 
     it('sin resultados devuelve una lista vacía', async () => {

@@ -62,12 +62,14 @@ export class ProveedorPagosFake implements ProveedorPagos {
   }
 
   consultarPago(_token: string, pagoId: string): Promise<PagoProveedor | null> {
-    return this.conFalla(() => this.pagos.get(pagoId) ?? null);
+    return this.conFalla(() => this.comoPagoSuelto(this.pagos.get(pagoId)) ?? null);
   }
 
   buscarPorReferencia(_token: string, referencia: string): Promise<PagoProveedor[]> {
     return this.conFalla(() =>
-      [...this.pagos.values()].filter((pago) => pago.referencia === referencia),
+      [...this.pagos.values()]
+        .filter((pago) => pago.referencia === referencia)
+        .map((pago) => this.comoPagoSuelto(pago) as PagoProveedor),
     );
   }
 
@@ -197,6 +199,11 @@ export class ProveedorPagosFake implements ProveedorPagos {
   /** Alias de `fallarProximo`: la próxima llamada al proveedor falla (solo esa). */
   fallarSiguiente(transitorio: boolean): void {
     this.fallarProximo(transitorio);
+  }
+
+  /** Como el real: consultar un pago a secas nunca dice de qué suscripción viene. */
+  private comoPagoSuelto(pago: PagoProveedor | undefined): PagoProveedor | undefined {
+    return pago && { ...pago, suscripcionId: null };
   }
 
   private leerSuscripcion(id: string): SuscripcionProveedor | null {
