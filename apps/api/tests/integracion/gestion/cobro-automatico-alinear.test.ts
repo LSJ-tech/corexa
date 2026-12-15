@@ -507,7 +507,7 @@ describe('precio', () => {
       (await auditoria(g.gimnasio.id, ACCIONES_AUDITORIA.COBRO_AUTOMATICO_MONTO)).map(
         (a) => a.datos,
       ),
-    ).toEqual([{ antes: 25_000, despues: 30_000, rigeDesde: null }]);
+    ).toEqual([{ antes: 25_000, despues: 30_000, rigeDesde: null, promovido: true }]);
   });
 
   it('subirlo 2 días antes del cargo deja rige_desde en el periodo siguiente, y rige cuando el cargo llega allá', async () => {

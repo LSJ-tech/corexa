@@ -45,7 +45,7 @@ export interface DependenciasAvisos {
   config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
   ahora: Date;
   /**
-   * La hora real tras llamar al proveedor de correo; por defecto, `ahora` más lo que tardó. Sirve
+   * La hora real tras llamar al proveedor de correo; por defecto, `ahora` más lo que lleva el lote (o el envío, si es uno solo). Sirve
    * para no anotar un envío que cruzó la medianoche (ver `enviarAvisoSubida`).
    */
   reloj?: () => Date;
@@ -381,6 +381,7 @@ export async function enviarAvisos(
   gimnasioId: string,
   ids?: readonly string[],
 ): Promise<number> {
+  const inicio = Date.now();
   const limite = limiteDeReserva(deps.ahora);
   const recuperables = new Date(deps.ahora.getTime() - DIAS_RECUPERABLE * MS_POR_DIA);
   const reintento = ids === undefined;
@@ -417,11 +418,17 @@ export async function enviarAvisos(
       ...(reintento ? { take: MAXIMO_REVISADOS_POR_VUELTA } : {}),
     }),
   );
+  // Lo que tardan los envíos anteriores cuenta para el siguiente: el reloj se mide desde que
+  // empieza el lote y no desde cada correo.
+  const delLote: DependenciasAvisos = {
+    ...deps,
+    reloj: deps.reloj ?? (() => new Date(deps.ahora.getTime() + (Date.now() - inicio))),
+  };
   let enviados = 0;
   await enSerie(filas, async ({ id, estado }) => {
     try {
       const enviar = estado === 'cancelada' ? enviarAvisoReinscripcion : enviarAvisoSubida;
-      if ((await enviar(deps, gimnasioId, id)) === 'enviado') enviados += 1;
+      if ((await enviar(delLote, gimnasioId, id)) === 'enviado') enviados += 1;
     } catch (error) {
       deps.alFallar?.(error);
     }

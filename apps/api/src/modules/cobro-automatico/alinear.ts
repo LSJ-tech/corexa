@@ -189,7 +189,12 @@ export async function promoverMontoNuevo(tx: ClienteTx, s: SuscripcionCobro): Pr
   });
   if (count !== 1) return false;
   registrarTocada(tx, s.id);
-  await anotarMonto(tx, s, { antes: s.monto, despues: s.montoNuevo, rigeDesde: null });
+  await anotarMonto(tx, s, {
+    antes: s.monto,
+    despues: s.montoNuevo,
+    rigeDesde: null,
+    promovido: true,
+  });
   return true;
 }
 

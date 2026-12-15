@@ -78,6 +78,7 @@ async function credencialDe(
 function cambioNecesario(
   suscripcion: Suscripcion,
   remota: SuscripcionProveedor,
+  subidaAvisada: boolean,
 ): { cambio: CambioSuscripcion; alineable: boolean } {
   const cambio: CambioSuscripcion = {};
   if (remota.estado === 'cancelada') {
@@ -96,7 +97,10 @@ function cambioNecesario(
     }
     return { cambio, alineable: remota.estado === 'pendiente' };
   }
-  if (remota.monto !== suscripcion.monto) cambio.monto = suscripcion.monto;
+  // Una activa o pausada nunca recibe un monto más alto que el que Mercado Pago ya cobra, salvo un
+  // aumento que ya pasó por su aviso de 7 días: lo demás sube solo por `monto_nuevo`.
+  const subeSinAviso = remota.monto > 0 && suscripcion.monto > remota.monto && !subidaAvisada;
+  if (remota.monto !== suscripcion.monto && !subeSinAviso) cambio.monto = suscripcion.monto;
   // Activa o pausada: sin tarjeta inscrita (pendiente) no hay nada que activar ni pausar.
   if (remota.estado === 'pendiente' || remota.estado === 'otro')
     return { cambio, alineable: false };
@@ -265,11 +269,75 @@ async function igualarEnProveedor(
   // Una suscripción de otra cuenta no se toca.
   if (remota.vendedorId !== credencial.vendedorId) return SIN_CAMBIOS;
 
-  const { cambio, alineable } = cambioNecesario(s, remota);
+  let subidaAvisada = false;
+  if (
+    (s.estado === 'activa' || s.estado === 'pausada') &&
+    remota.estado !== 'cancelada' &&
+    remota.monto > 0 &&
+    s.monto > remota.monto
+  ) {
+    subidaAvisada = await fueSubidaAvisada(deps, s);
+    if (!subidaAvisada) {
+      // Un monto más alto que el de Mercado Pago sin que haya pasado por el aviso (una escritura
+      // con una fila vieja): se devuelve al que se cobra y la subida sigue su camino de aviso.
+      const reparada = await repararSubidaSinAviso(deps, s, remota.monto);
+      if (reparada === null) return { urlInscripcion: null, alineada: true };
+      s = reparada;
+    }
+  }
+
+  const { cambio, alineable } = cambioNecesario(s, remota, subidaAvisada);
   if (cambio.monto !== undefined || cambio.estado !== undefined) {
     await deps.proveedor.actualizarSuscripcion(credencial.token, proveedorId, cambio);
   }
   return finalizar(deps, s, proveedorId, alineable);
+}
+
+/**
+ * ¿El monto de la fila es el de un aumento que ya cumplió su aviso? Solo esos suben el cobro en
+ * Mercado Pago: `promoverMontoNuevo` deja `promovido` en la última anotación de monto.
+ */
+async function fueSubidaAvisada(
+  deps: DependenciasSincronizacion,
+  s: Suscripcion,
+): Promise<boolean> {
+  const ultima = await enContexto(deps.prisma, contextoDeSistema(s.gimnasioId), (tx) =>
+    tx.auditoria.findFirst({
+      where: {
+        accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_MONTO,
+        entidad: 'suscripcion_cobro',
+        entidadId: s.id,
+      },
+      orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
+      select: { datos: true },
+    }),
+  );
+  const datos = ultima?.datos;
+  if (datos === null || typeof datos !== 'object' || Array.isArray(datos)) return false;
+  return datos.promovido === true && datos.despues === s.monto;
+}
+
+/**
+ * Devuelve al monto que cobra Mercado Pago una fila que lo superaba sin aviso, y deja que
+ * `alinearPrecio` vuelva a anotar la subida (con su aviso de 7 días) si el precio sigue más alto.
+ * `null` si la fila desapareció; si cambió mientras tanto, queda como la dejó el otro cambio.
+ */
+async function repararSubidaSinAviso(
+  deps: DependenciasSincronizacion,
+  s: Suscripcion,
+  montoRemoto: number,
+): Promise<Suscripcion | null> {
+  return enContexto(deps.prisma, contextoDeSistema(s.gimnasioId), async (tx) => {
+    const { count } = await tx.suscripcionCobro.updateMany({
+      where: { id: s.id, estado: s.estado, monto: s.monto },
+      data: { monto: montoRemoto, desalineada: true },
+    });
+    if (count === 1) {
+      const fresca = await tx.suscripcionCobro.findUniqueOrThrow({ where: { id: s.id } });
+      await alinearPrecio(tx, fresca, deps.ahora);
+    }
+    return tx.suscripcionCobro.findUnique({ where: { id: s.id } });
+  });
 }
 
 /** Marca la fila como alineada, salvo que haya cambiado mientras se hablaba con Mercado Pago. */
@@ -375,7 +443,9 @@ export async function refrescarConLectura(
     });
     // Una subida de precio mientras estaba sin autorizar ya no llega de golpe: pasa por el aviso de
     // 7 días. Una baja rige de inmediato. En su propia transacción corta, con la membresía bloqueada.
-    if (resultado === 'activada' && remota.monto !== antes.monto) {
+    // Siempre: el precio pudo cambiar entre la lectura y la activación aunque el monto coincida, y
+    // `alinearPrecio` no hace nada si no hay diferencia.
+    if (resultado === 'activada') {
       await enContexto(deps.prisma, contexto, async (tx) => {
         await tx.$queryRaw`SELECT id FROM membresias WHERE id = ${antes.membresiaId}::uuid FOR UPDATE`;
         const activa = await tx.suscripcionCobro.findFirst({

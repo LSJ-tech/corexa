@@ -50,7 +50,7 @@ async function filaDeMembresia(tx: ClienteTx, membresiaId: string): Promise<Fila
 export async function anotarMonto(
   tx: ClienteTx,
   s: SuscripcionCobro,
-  cambio: { antes: number; despues: number; rigeDesde: FechaISO | null },
+  cambio: { antes: number; despues: number; rigeDesde: FechaISO | null; promovido?: true },
 ): Promise<void> {
   await registrarAuditoria(tx, {
     gimnasioId: s.gimnasioId,
@@ -70,9 +70,14 @@ export async function anotarMonto(
  */
 export async function alinearPrecio(
   tx: ClienteTx,
-  s: SuscripcionCobro,
+  vista: SuscripcionCobro,
   ahora: Date,
 ): Promise<ResultadoAlineacion> {
+  // La fila que llega pudo leerse antes de que otra transacción la activara, la cancelara o le
+  // anotara otro monto: se bloquea y se vuelve a leer, y todo se decide con lo que hay de verdad.
+  await tx.$queryRaw`SELECT id FROM suscripciones_cobro WHERE id = ${vista.id}::uuid FOR UPDATE`;
+  const s = await tx.suscripcionCobro.findUnique({ where: { id: vista.id } });
+  if (s === null || s.estado === 'cancelada') return SIN_AVISOS;
   const fila = await filaDeMembresia(tx, s.membresiaId);
   if (fila === null) return SIN_AVISOS;
   const hoy = hoyEnChile(ahora);

@@ -25,7 +25,9 @@ import {
   type DependenciasAvisos,
 } from '../../../src/modules/cobro-automatico/avisos.js';
 import { tocadasEn } from '../../../src/modules/cobro-automatico/cancelacion.js';
+import { alinearPrecio } from '../../../src/modules/cobro-automatico/precio.js';
 import {
+  refrescarDesdeProveedor,
   sincronizarSuscripcion,
   type DependenciasSincronizacion,
 } from '../../../src/modules/cobro-automatico/sincronizar.js';
@@ -834,5 +836,186 @@ describe('inscripción que Mercado Pago ya autorizó y el precio sube', () => {
     expect((await cambiarEspecial(g, s, 20_000)).statusCode).toBe(200);
     expect(await fila(s.id)).toMatchObject({ estado: 'activa', monto: 20_000, montoNuevo: null });
     expect(prueba.pagos.suscripciones.get(proveedorId)?.monto).toBe(20_000);
+  });
+});
+
+/** La inscripción llega a Mercado Pago y el socio la autoriza; Corexa todavía no se entera. */
+async function creadaYAutorizada(g: Gimnasio, s: Socio): Promise<string> {
+  await migrador.prisma.suscripcionCobro.update({
+    where: { id: s.id },
+    data: { desalineada: true },
+  });
+  await sincronizarSuscripcion(dependenciasSinc(), g.gimnasio.id, s.id);
+  const proveedorId = (await fila(s.id)).proveedorSuscripcionId;
+  if (proveedorId === null) throw new Error('No se creó la suscripción en el proveedor.');
+  prueba.pagos.autorizar(proveedorId);
+  return proveedorId;
+}
+
+const precioEspecial = (s: Socio, monto: number) =>
+  migrador.prisma.membresia.update({
+    where: { id: s.membresia.id },
+    data: { precioEspecial: monto, motivoPrecioEspecial: 'Convenio' },
+  });
+
+describe('subida de precio que se cruza con una activación', () => {
+  it('una fila leída como pendiente y activada después no recibe el monto más alto sin aviso', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, { estado: 'pendiente', vencimientoEnDias: 3 });
+    const proveedorId = await creadaYAutorizada(g, s);
+    // La edición del plan lee la fila cuando todavía es `pendiente`...
+    const vista = await fila(s.id);
+    expect(vista.estado).toBe('pendiente');
+    // ...y antes de que escriba, otra solicitud la activa con el monto que el socio aceptó.
+    expect(await refrescarDesdeProveedor(dependenciasSinc(), g.gimnasio.id, s.id)).toBe('activada');
+    await precioEspecial(s, 30_000);
+
+    const espia = vi.spyOn(prueba.pagos, 'actualizarSuscripcion');
+    try {
+      await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+        alinearPrecio(tx, vista, new Date()),
+      );
+      expect(await fila(s.id)).toMatchObject({
+        estado: 'activa',
+        monto: PRECIO,
+        montoNuevo: 30_000,
+      });
+
+      await enviarAvisos(dependenciasAvisos(), g.gimnasio.id, [s.id]);
+      await sincronizarPendientes(dependenciasSinc(), g.gimnasio.id, { ids: [s.id] });
+
+      const despues = await fila(s.id);
+      expect(despues).toMatchObject({ monto: PRECIO, montoNuevo: 30_000 });
+      expect(despues.avisoSubidaEn).not.toBeNull();
+      expect(prueba.pagos.suscripciones.get(proveedorId)?.monto).toBe(PRECIO);
+      expect(
+        espia.mock.calls.some(
+          ([, , cambio]) => cambio.monto !== undefined && cambio.monto > PRECIO,
+        ),
+      ).toBe(false);
+      const [correo, ...otros] = correosA(s.correo);
+      expect(otros).toEqual([]);
+      expect(correo?.texto).toContain('será de $30.000 (antes $25.000)');
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it('una activa con un monto más alto que el de Mercado Pago y sin aviso vuelve a su monto y la subida pasa por el aviso', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, { estado: 'pendiente', vencimientoEnDias: 3 });
+    const proveedorId = await creadaYAutorizada(g, s);
+    expect(await refrescarDesdeProveedor(dependenciasSinc(), g.gimnasio.id, s.id)).toBe('activada');
+    // Una escritura con la fila vieja dejó el monto más alto, sin monto nuevo ni aviso.
+    await precioEspecial(s, 30_000);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { monto: 30_000, desalineada: true },
+    });
+
+    const espia = vi.spyOn(prueba.pagos, 'actualizarSuscripcion');
+    try {
+      await sincronizarSuscripcion(dependenciasSinc(), g.gimnasio.id, s.id);
+      await enviarAvisos(dependenciasAvisos(), g.gimnasio.id, [s.id]);
+      expect(await fila(s.id)).toMatchObject({ monto: PRECIO, montoNuevo: 30_000 });
+      expect((await fila(s.id)).avisoSubidaEn).not.toBeNull();
+      expect(prueba.pagos.suscripciones.get(proveedorId)?.monto).toBe(PRECIO);
+      expect(
+        espia.mock.calls.some(
+          ([, , cambio]) => cambio.monto !== undefined && cambio.monto > PRECIO,
+        ),
+      ).toBe(false);
+      expect(correosA(s.correo)).toHaveLength(1);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it('un monto más alto sin aviso sobre un precio que ya no sube se devuelve al de Mercado Pago, sin monto nuevo', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, { estado: 'pendiente', vencimientoEnDias: 3 });
+    const proveedorId = await creadaYAutorizada(g, s);
+    expect(await refrescarDesdeProveedor(dependenciasSinc(), g.gimnasio.id, s.id)).toBe('activada');
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { monto: 30_000, desalineada: true },
+    });
+    await sincronizarSuscripcion(dependenciasSinc(), g.gimnasio.id, s.id);
+    expect(await fila(s.id)).toMatchObject({ monto: PRECIO, montoNuevo: null, desalineada: false });
+    expect(prueba.pagos.suscripciones.get(proveedorId)?.monto).toBe(PRECIO);
+    expect(correosA(s.correo)).toHaveLength(0);
+  });
+
+  it('un aumento que ya cumplió su aviso sí llega a Mercado Pago', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, { estado: 'pendiente', vencimientoEnDias: 3 });
+    const proveedorId = await creadaYAutorizada(g, s);
+    expect(await refrescarDesdeProveedor(dependenciasSinc(), g.gimnasio.id, s.id)).toBe('activada');
+    await precioEspecial(s, 30_000);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: {
+        montoNuevo: 30_000,
+        rigeDesde: fechaADate(hoy()),
+        avisoSubidaReservadoEn: new Date(),
+        avisoSubidaEn: new Date(),
+        desalineada: false,
+      },
+    });
+    await sincronizarPendientes(dependenciasSinc(), g.gimnasio.id);
+    expect(await fila(s.id)).toMatchObject({ monto: 30_000, montoNuevo: null });
+    expect(prueba.pagos.suscripciones.get(proveedorId)?.monto).toBe(30_000);
+  });
+
+  it('al activar una inscripción se vuelve a alinear el precio aunque el monto de Mercado Pago coincida con el de la fila', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, { estado: 'pendiente', vencimientoEnDias: 3 });
+    await creadaYAutorizada(g, s);
+    // El precio subió entre la lectura de la fila y la activación: la fila sigue en 25.000.
+    await precioEspecial(s, 30_000);
+
+    expect(await refrescarDesdeProveedor(dependenciasSinc(), g.gimnasio.id, s.id)).toBe('activada');
+    expect(await fila(s.id)).toMatchObject({ estado: 'activa', monto: PRECIO, montoNuevo: 30_000 });
+    await enviarAvisos(dependenciasAvisos(), g.gimnasio.id, [s.id]);
+    expect(correosA(s.correo)).toHaveLength(1);
+  });
+});
+
+describe('aviso de subida en lote que cruza la medianoche', () => {
+  it('el tiempo de los envíos anteriores cuenta para el siguiente', async () => {
+    const g = await gimnasio();
+    const a = await socio(g, { vencimientoEnDias: 2 });
+    const b = await socio(g, { vencimientoEnDias: 2 });
+    await conSubidaAnotada(g, a);
+    await conSubidaAnotada(g, b);
+
+    // 10:00 en Chile: cada envío tarda 8 horas, el primero termina a las 18:00 y el segundo ya es
+    // del día siguiente aunque, medido solo, tardó lo mismo que el primero.
+    const inicio = new Date(`${hoy()}T13:00:00Z`);
+    const lento = {
+      ...prueba.canales,
+      correo: {
+        canal: 'correo' as const,
+        enviar: prueba.canales.correo.enviar.bind(prueba.canales.correo),
+        enviarCorreo: async (correo: Parameters<typeof prueba.canales.correo.enviarCorreo>[0]) => {
+          vi.setSystemTime(new Date(Date.now() + 8 * 3_600_000));
+          return prueba.canales.correo.enviarCorreo(correo);
+        },
+      },
+    };
+    vi.useFakeTimers({ toFake: ['Date'], now: inicio });
+    let enviados: number;
+    try {
+      enviados = await enviarAvisos(
+        { ...dependenciasAvisos(inicio), canales: lento },
+        g.gimnasio.id,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+    const [primero, segundo] = [a.id, b.id].sort();
+    expect(enviados).toBe(1);
+    expect((await fila(primero ?? '')).avisoSubidaEn).not.toBeNull();
+    expect((await fila(segundo ?? '')).avisoSubidaEn).toBeNull();
   });
 });
