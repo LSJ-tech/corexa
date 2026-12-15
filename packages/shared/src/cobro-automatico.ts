@@ -1,0 +1,40 @@
+import { type FechaISO, sumarDias } from './fechas.js';
+import { sumarMesesConDia } from './periodos.js';
+
+/** Cobro automático mensual con Mercado Pago: constantes y reglas que comparten la API y el panel. */
+
+/** Estados de la suscripción de cobro de un socio, tal como los guarda Corexa. */
+export const ESTADOS_SUSCRIPCION_COBRO = ['pendiente', 'activa', 'pausada', 'cancelada'] as const;
+export type EstadoSuscripcionCobro = (typeof ESTADOS_SUSCRIPCION_COBRO)[number];
+
+/** Días de aviso que lleva una subida de monto antes de regir. Una baja rige de inmediato. */
+export const DIAS_AVISO_SUBIDA = 7;
+
+/**
+ * Días después del vencimiento en que todavía se acepta un cargo como el periodo que vencía
+ * (Mercado Pago reintenta un cargo rechazado en los días siguientes).
+ */
+export const DIAS_HOLGURA_CARGO = 3;
+
+/** Mercado Pago rechaza suscripciones por menos de esto (pesos chilenos). */
+export const MONTO_MINIMO_SUSCRIPCION = 950;
+
+/**
+ * Desde qué cargo rige un monto nuevo que sube: el primer cargo que cae en `proximoCargo` o
+ * después (en pasos de `periodoMeses`, con el día de pago del socio) y que está al menos
+ * `DIAS_AVISO_SUBIDA` días después del aviso. Cada fecha se calcula desde `proximoCargo`, así el
+ * día de pago no se corre al pasar por un mes corto.
+ */
+export function rigeDesdeSubida(p: {
+  aviso: FechaISO;
+  proximoCargo: FechaISO;
+  periodoMeses: number;
+  diaPago: number;
+}): FechaISO {
+  const minimo = sumarDias(p.aviso, DIAS_AVISO_SUBIDA);
+  let cargo = p.proximoCargo;
+  for (let pasos = 1; cargo < minimo; pasos++) {
+    cargo = sumarMesesConDia(p.proximoCargo, pasos * p.periodoMeses, p.diaPago);
+  }
+  return cargo;
+}

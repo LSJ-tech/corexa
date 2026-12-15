@@ -46,6 +46,27 @@ export type EnlacePago = z.infer<typeof esquemaEnlacePago>;
 export const PERIODOS_MAXIMOS_COBRO = 120;
 
 /**
+ * Lo que la página pública dice del cobro automático. `disponible`: puede inscribirse (`desde` es
+ * el vencimiento desde el que se cobra); `activo`: ya está inscrito; `ponte_al_dia`: debe más de
+ * un periodo y primero tiene que ponerse al día. Cuando no aplica, el campo es `null`.
+ */
+export const esquemaAutomaticoPagina = z.discriminatedUnion('tipo', [
+  z.object({
+    tipo: z.literal('disponible'),
+    monto: z.number().int().min(1),
+    periodoMeses: z.number().int().min(1),
+    desde: esquemaFecha,
+  }),
+  z.object({
+    tipo: z.literal('activo'),
+    monto: z.number().int().min(1),
+    proximoCargo: esquemaFecha.nullable(),
+  }),
+  z.object({ tipo: z.literal('ponte_al_dia') }),
+]);
+export type AutomaticoPagina = z.infer<typeof esquemaAutomaticoPagina>;
+
+/**
  * Lo que ve el socio al abrir su enlace. Sin sesión: lleva solo su nombre de pila y el nombre del
  * gimnasio, nunca su RUT, apellido, correo ni teléfono. `no_disponible` es igual para un código
  * que no existe, uno revocado, un gimnasio sin la función o con el cobro apagado.
@@ -60,12 +81,16 @@ export const esquemaEstadoPagina = z.discriminatedUnion('tipo', [
     precioPorPeriodo: z.number().int().min(1),
     /** "Renovación pendiente" o "Debes 3 meses". */
     etiqueta: z.string(),
+    /** Ausente o `null` cuando el cobro automático no aplica. */
+    automatico: esquemaAutomaticoPagina.nullish(),
   }),
   z.object({
     tipo: z.literal('al_dia'),
     nombre: z.string(),
     gimnasio: z.string(),
     vencimiento: esquemaFecha,
+    /** Ausente o `null` cuando el cobro automático no aplica. */
+    automatico: esquemaAutomaticoPagina.nullish(),
   }),
   /** Congelado, inactivo o sin plan: tiene que pasar por recepción. */
   z.object({ tipo: z.literal('recepcion'), gimnasio: z.string() }),
@@ -138,6 +163,14 @@ export const MOTIVOS_COBRO = {
   repetido: 'pago repetido',
   devuelto: 'devolución en Mercado Pago',
   contracargo: 'contracargo',
+  /** Cargo automático por un monto que no es el que corresponde cobrar. */
+  montoNoCorresponde: 'monto que no corresponde',
+  /** Cargo automático de una suscripción que ya se canceló. */
+  suscripcionCancelada: 'cobro automático cancelado',
+  /** Cargo automático que no cae en el periodo que vence. */
+  fueraDeFecha: 'cargo fuera de fecha',
+  /** Cargo automático de un socio que debe más de un periodo. */
+  debeVarios: 'debe más de un periodo',
 } as const;
 export type MotivoCobro = (typeof MOTIVOS_COBRO)[keyof typeof MOTIVOS_COBRO];
 

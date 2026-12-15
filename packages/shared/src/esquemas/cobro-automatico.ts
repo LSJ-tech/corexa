@@ -1,0 +1,25 @@
+import { z } from 'zod';
+import { ESTADOS_SUSCRIPCION_COBRO } from '../cobro-automatico.js';
+import { esquemaEmail, esquemaFecha } from './campos.js';
+
+/** Cobro automático mensual: lo que se envía y lo que se muestra de la suscripción de un socio. */
+
+/** El correo con que el socio inscribe su tarjeta. Solo va a Mercado Pago. */
+export const esquemaInscripcionAutomatica = z.strictObject({ correo: esquemaEmail });
+export type InscripcionAutomatica = z.infer<typeof esquemaInscripcionAutomatica>;
+
+/** La suscripción de un socio como la ve el equipo del gimnasio en su ficha. */
+export const esquemaCobroAutomaticoSocio = z.object({
+  estado: z.enum(ESTADOS_SUSCRIPCION_COBRO),
+  /** Lo que se cobra hoy en cada cargo. */
+  monto: z.number().int().min(0),
+  /** Monto que sube y todavía no rige (hay un aviso en curso). */
+  montoNuevo: z.number().int().min(0).nullable(),
+  /** Desde qué cargo rige `montoNuevo`. */
+  rigeDesde: esquemaFecha.nullable(),
+  proximoCargo: esquemaFecha.nullable(),
+  /** Corexa tiene un cambio que Mercado Pago todavía no recibió. */
+  desalineada: z.boolean(),
+  periodoMeses: z.number().int().min(1),
+});
+export type CobroAutomaticoSocio = z.infer<typeof esquemaCobroAutomaticoSocio>;

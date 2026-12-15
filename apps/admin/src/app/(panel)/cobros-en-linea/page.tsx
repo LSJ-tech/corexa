@@ -75,6 +75,22 @@ const MOTIVOS: Record<MotivoCobro, { titulo: string; ayuda: string }> = {
     titulo: 'El socio desconoció el pago ante su banco',
     ayuda: `Mercado Pago puede retener ese dinero. ${ANULAR_A_MANO}`,
   },
+  [MOTIVOS_COBRO.montoNoCorresponde]: {
+    titulo: 'El cobro automático no coincide con lo que correspondía',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
+  [MOTIVOS_COBRO.suscripcionCancelada]: {
+    titulo: 'Llegó un cobro de un cobro automático ya cancelado',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
+  [MOTIVOS_COBRO.fueraDeFecha]: {
+    titulo: 'El cobro automático llegó fuera de fecha',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
+  [MOTIVOS_COBRO.debeVarios]: {
+    titulo: 'El socio debe más de un periodo',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
 };
 
 const esMotivoFijo = (motivo: string): motivo is MotivoCobro => Object.hasOwn(MOTIVOS, motivo);
