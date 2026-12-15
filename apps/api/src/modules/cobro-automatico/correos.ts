@@ -3,8 +3,9 @@ import type { CorreoSimple } from '../mensajeria/canal.js';
 import { boton, paginaCorreo, parrafo } from '../mensajeria/diseno.js';
 
 /**
- * Los correos del cobro automático al socio. Van al correo que dio al inscribirse, con el diseño de
- * los demás correos al socio. Llevan solo su nombre de pila, el gimnasio, los montos y un enlace a
+ * Los correos del cobro automático al socio, con el diseño de los demás correos al socio. El aviso de
+ * subida va al correo del pagador (el que dio al inscribirse) y la invitación a volver a inscribirse,
+ * al correo del propio socio si aceptó recibirlos. Llevan solo su nombre de pila, el gimnasio, los montos y un enlace a
  * su página de pago: nunca RUT ni teléfono.
  */
 

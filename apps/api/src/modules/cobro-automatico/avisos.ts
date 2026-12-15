@@ -20,15 +20,18 @@ import { SIN_AVISO_DE_SUBIDA } from './cancelacion.js';
 import { correoReinscripcion, correoSubidaDeMonto } from './correos.js';
 
 /**
- * Los avisos del cobro automático al socio, que van a `correo_pagador` (lo que dio al inscribirse;
- * inscribirse es su consentimiento para estos avisos):
+ * Los avisos del cobro automático al socio:
  *
- * - la subida de monto: nunca se cobra más sin que el correo haya salido. Los 7 días de aviso se
+ * - la subida de monto, que va a `correo_pagador` (lo que dio al inscribirse, solo para avisarle
+ *   cambios de monto; inscribirse es su consentimiento para ese aviso): nunca se cobra más sin que el correo haya salido. Los 7 días de aviso se
  *   cuentan desde el día en que el correo sale, así que `rige_desde` se recalcula en la misma
  *   escritura que lo reserva, y `aviso_subida_en` (que el cambio de monto promueve solo si no es
  *   nulo) se anota al enviarlo;
- * - la reinscripción: cuando una suscripción se canceló porque cambió la fecha del plan (o al
- *   congelarlo y reactivarlo), una sola vez por suscripción cancelada.
+ * - la reinscripción: cuando una suscripción que llegó a estar activa se canceló porque cambió la
+ *   fecha del plan (o al congelarlo y reactivarlo), una sola vez por suscripción cancelada. Va al
+ *   correo del propio socio y solo si aceptó recibir correos (consentimiento registrado): el correo
+ *   del pagador no se usa para esto. Sin consentimiento o sin correo no se envía nada, y el
+ *   gimnasio ve la cancelación en la ficha.
  *
  * Cada correo se reserva antes de enviarlo con una escritura protegida (quien no la gana no
  * envía), sale con una clave de idempotencia para el proveedor y se anota como enviado después. Un
@@ -41,6 +44,11 @@ export interface DependenciasAvisos {
   canales: Pick<Canales, 'correo' | 'correoPermitido'>;
   config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
   ahora: Date;
+  /**
+   * La hora real tras llamar al proveedor de correo; por defecto, `ahora` más lo que tardó. Sirve
+   * para no anotar un envío que cruzó la medianoche (ver `enviarAvisoSubida`).
+   */
+  reloj?: () => Date;
   /** Para anotar el tipo de una falla (nunca su contenido). */
   alFallar?: (error: unknown) => void;
 }
@@ -48,8 +56,11 @@ export interface DependenciasAvisos {
 /** Una reserva más vieja que esto se da por perdida: el intento falló o el proceso murió. */
 export const MINUTOS_RESERVA = 30;
 const MS_POR_MINUTO = 60_000;
-/** Lo más que revisa la tarea de una vez por gimnasio. */
-const MAXIMO_REVISADOS_POR_VUELTA = 100;
+/** Lo más que revisa la tarea de una vez por gimnasio (una ruta revisa todo lo que tocó). */
+const MAXIMO_REVISADOS_POR_VUELTA = 300;
+/** Una cancelación que nunca se intentó avisar se recupera en la tarea hasta este plazo. */
+const DIAS_RECUPERABLE = 7;
+const MS_POR_DIA = 86_400_000;
 
 export type ResultadoAviso = 'enviado' | 'cancelado' | 'omitido' | 'fallido';
 
@@ -188,8 +199,13 @@ export async function enviarAvisoSubida(
   if ('resultado' in reservado) return reservado.resultado;
   const { correo, rigeDesde, montoNuevo } = reservado.reserva;
 
+  const inicio = Date.now();
   const envio = await deps.canales.correo.enviarCorreo(correo);
   if (!envio.ok) return 'fallido';
+  // Los 7 días se contaron desde el día de la reserva: si el envío cruzó la medianoche, no se anota
+  // (la reserva vence y el reintento vuelve a calcular la fecha desde el día en que sale).
+  const despues = deps.reloj?.() ?? new Date(deps.ahora.getTime() + (Date.now() - inicio));
+  if (hoyEnChile(despues) !== hoyEnChile(deps.ahora)) return 'fallido';
   await enContexto(deps.prisma, contexto, async (tx) => {
     // Si el monto o la fecha cambiaron mientras tanto, ese cambio tiene su propio aviso.
     const { count } = await tx.suscripcionCobro.updateMany({
@@ -235,7 +251,16 @@ async function reservarReinscripcion(
         select: {
           id: true,
           estado: true,
-          socio: { select: { id: true, nombre: true, activo: true, eliminadoEn: true } },
+          socio: {
+            select: {
+              id: true,
+              nombre: true,
+              email: true,
+              aceptaCorreo: true,
+              activo: true,
+              eliminadoEn: true,
+            },
+          },
         },
       },
     },
@@ -249,8 +274,20 @@ async function reservarReinscripcion(
     membresia.socio.eliminadoEn !== null
   )
     return { resultado: 'omitido' };
-  const destino = destinoDe(deps, s.correoPagador);
+  // Al correo del propio socio y solo con su consentimiento (Ley 21.719): nunca al del pagador.
+  const destino = membresia.socio.aceptaCorreo
+    ? destinoDe(deps, membresia.socio.email ?? '')
+    : null;
   if (destino === null) return { resultado: 'omitido' };
+  // Una inscripción que nunca llegó a activarse no tuvo cobro automático que reanudar.
+  const alguna = await tx.auditoria.count({
+    where: {
+      entidad: 'suscripcion_cobro',
+      entidadId: id,
+      accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_ACTIVAR,
+    },
+  });
+  if (alguna === 0) return { resultado: 'omitido' };
 
   // Solo la última cancelada, y solo si no se inscribió de nuevo: ese es el único caso en que
   // `debeReinscribir` sigue siendo cierto.
@@ -329,11 +366,14 @@ export async function enviarAvisoReinscripcion(
 }
 
 /**
- * Los avisos que corresponden a unas suscripciones (las que acaba de tocar una ruta: `ids`) o, sin
- * `ids`, los que la tarea tiene que reintentar:
+ * Los avisos que corresponden a unas suscripciones (las que acaba de tocar una ruta: `ids`, todas,
+ * sin tope: enviar un correo no llama a Mercado Pago) o, sin `ids`, los que la tarea tiene que
+ * reintentar:
  * - subidas sin correo enviado (con o sin reserva: de ellas depende que el monto nuevo rija);
- * - invitaciones a reinscribirse que ya se intentaron y no salieron. Una que nunca se intentó (el
- *   proceso murió entre confirmar y enviar) no se recupera: un solo intento ya basta.
+ * - invitaciones a reinscribirse que se intentaron y no salieron, y las que nunca se intentaron
+ *   (el proceso murió entre confirmar y enviar, o la ruta tocó más de las que alcanzó) si la
+ *   suscripción se canceló hace menos de `DIAS_RECUPERABLE` días. Solo entran las que tienen a
+ *   quién escribirle: así las que no tienen consentimiento no ocupan el cupo de la vuelta.
  * Una falla de una no detiene a las demás: se anota con `alFallar`. Devuelve cuántos correos salieron.
  */
 export async function enviarAvisos(
@@ -342,6 +382,7 @@ export async function enviarAvisos(
   ids?: readonly string[],
 ): Promise<number> {
   const limite = limiteDeReserva(deps.ahora);
+  const recuperables = new Date(deps.ahora.getTime() - DIAS_RECUPERABLE * MS_POR_DIA);
   const reintento = ids === undefined;
   const filas = await enContexto(deps.prisma, contextoDeSistema(gimnasioId), (tx) =>
     tx.suscripcionCobro.findMany({
@@ -358,20 +399,22 @@ export async function enviarAvisos(
             estado: 'cancelada',
             motivoCancelacion: { in: MOTIVOS_REINSCRIPCION },
             avisoReinscripcionEn: null,
-            ...(reintento
-              ? { avisoReinscripcionReservadoEn: { lt: limite } }
-              : {
-                  OR: [
-                    { avisoReinscripcionReservadoEn: null },
-                    { avisoReinscripcionReservadoEn: { lt: limite } },
-                  ],
-                }),
+            membresia: {
+              estado: 'activa',
+              socio: { activo: true, aceptaCorreo: true, eliminadoEn: null },
+            },
+            OR: [
+              { avisoReinscripcionReservadoEn: { lt: limite } },
+              reintento
+                ? { avisoReinscripcionReservadoEn: null, canceladaEn: { gte: recuperables } }
+                : { avisoReinscripcionReservadoEn: null },
+            ],
           },
         ],
       },
       select: { id: true, estado: true },
       orderBy: { id: 'asc' },
-      take: MAXIMO_REVISADOS_POR_VUELTA,
+      ...(reintento ? { take: MAXIMO_REVISADOS_POR_VUELTA } : {}),
     }),
   );
   let enviados = 0;

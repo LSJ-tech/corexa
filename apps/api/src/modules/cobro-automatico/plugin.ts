@@ -40,35 +40,44 @@ export function decorarSincronizacion(
       if (gimnasioId === null || proveedor === null || config.MP_CLAVE_CIFRADO === undefined)
         return;
       if (ids.length === 0) return;
-      const tocadas = ids.slice(0, MAXIMO_SINCRONIZADAS_POR_RUTA);
+      // Los avisos van con todo lo que se tocó (no llaman a Mercado Pago); la sincronización, solo
+      // con las primeras: el resto lo termina la tarea.
+      const paraSincronizar = ids.slice(0, MAXIMO_SINCRONIZADAS_POR_RUTA);
       const alFallar = (error: unknown) => {
         app.log.error({ tipo: tipoDeError(error) }, 'no se pudo sincronizar el cobro automático');
       };
+      const avisar = async () => {
+        try {
+          await enviarAvisos(
+            {
+              prisma,
+              canales,
+              config,
+              ahora: new Date(),
+              alFallar: (error) => {
+                app.log.error({ tipo: tipoDeError(error) }, 'no se pudo avisar al socio');
+              },
+            },
+            gimnasioId,
+            ids,
+          );
+        } catch (error) {
+          // Nunca impide sincronizar: la tarea reintenta los avisos que no salieron.
+          app.log.error({ tipo: tipoDeError(error) }, 'no se pudo avisar al socio');
+        }
+      };
       segundoPlano.lanzar(
         async () => {
-          try {
-            await enviarAvisos(
-              {
-                prisma,
-                canales,
-                config,
-                ahora: new Date(),
-                alFallar: (error) => {
-                  app.log.error({ tipo: tipoDeError(error) }, 'no se pudo avisar al socio');
-                },
-              },
-              gimnasioId,
-              tocadas,
-            );
-          } catch (error) {
-            // Nunca impide sincronizar: la tarea reintenta los avisos que no salieron.
-            app.log.error({ tipo: tipoDeError(error) }, 'no se pudo avisar al socio');
-          }
-          return sincronizarPendientes(
+          await avisar();
+          const alineadas = await sincronizarPendientes(
             { prisma, proveedor, config, ahora: new Date(), alFallar },
             gimnasioId,
-            { ids: tocadas },
+            { ids: paraSincronizar },
           );
+          // Sincronizar puede anotar una subida nueva (una inscripción que Mercado Pago ya tenía
+          // autorizada): su correo sale ahora, sin esperar a la tarea.
+          await avisar();
+          return alineadas;
         },
         (tipo) => {
           app.log.error({ tipo }, 'falló la sincronización del cobro automático');

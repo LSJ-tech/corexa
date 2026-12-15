@@ -13,6 +13,7 @@ import {
 import type { Canales } from '../mensajeria/fabrica.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { MOTIVOS_CANCELACION, MS_VIGENCIA_INSCRIPCION } from './inscripcion.js';
+import { alinearPrecio } from './precio.js';
 
 /**
  * Llevar a Mercado Pago lo que dice Corexa de cada suscripción de cobro, y traer a Corexa lo que
@@ -87,9 +88,15 @@ function cambioNecesario(
     cambio.estado = 'cancelada';
     return { cambio, alineable: true };
   }
-  if (remota.monto !== suscripcion.monto) cambio.monto = suscripcion.monto;
-  if (suscripcion.estado === 'pendiente')
+  if (suscripcion.estado === 'pendiente') {
+    // Solo una inscripción que allá sigue sin autorizar se ajusta: si el socio ya la autorizó con
+    // otro monto, ese es el que aceptó y no se le cambia (ver `refrescarConLectura`).
+    if (remota.estado === 'pendiente' && remota.monto !== suscripcion.monto) {
+      cambio.monto = suscripcion.monto;
+    }
     return { cambio, alineable: remota.estado === 'pendiente' };
+  }
+  if (remota.monto !== suscripcion.monto) cambio.monto = suscripcion.monto;
   // Activa o pausada: sin tarjeta inscrita (pendiente) no hay nada que activar ni pausar.
   if (remota.estado === 'pendiente' || remota.estado === 'otro')
     return { cambio, alineable: false };
@@ -235,9 +242,23 @@ async function crearEnProveedor(
 async function igualarEnProveedor(
   deps: DependenciasSincronizacion,
   credencial: Credencial,
-  s: Suscripcion,
+  suscripcion: Suscripcion,
   proveedorId: string,
 ): Promise<ResultadoSincronizacion> {
+  let s = suscripcion;
+  if (s.estado === 'pendiente') {
+    // El socio pudo autorizarla sin que llegara el aviso: antes de llevarle un monto, se trae lo
+    // que dice Mercado Pago. Si ya está autorizada se activa con el monto que él aceptó, y un
+    // aumento sigue el camino de siempre (aviso de 7 días) en vez de llegar de golpe.
+    const { resultado } = await refrescarConLectura(deps, s.gimnasioId, s.id);
+    if (resultado !== 'sin_cambios') {
+      const fresca = await enContexto(deps.prisma, contextoDeSistema(s.gimnasioId), (tx) =>
+        tx.suscripcionCobro.findUnique({ where: { id: s.id } }),
+      );
+      if (fresca === null) return { urlInscripcion: null, alineada: true };
+      s = fresca;
+    }
+  }
   const remota = await deps.proveedor.consultarSuscripcion(credencial.token, proveedorId);
   // Una cancelada que Mercado Pago no conoce no necesita nada; una viva que no conoce, sí un humano.
   if (remota === null) return finalizar(deps, s, proveedorId, s.estado === 'cancelada');
@@ -337,8 +358,9 @@ export async function refrescarConLectura(
           ...(remota.proximoCargo === null
             ? {}
             : { proximoCargo: fechaADate(remota.proximoCargo) }),
-          // Si el monto allá no es el de la fila, la tarea lo corrige.
-          ...(remota.monto === antes.monto ? {} : { desalineada: true }),
+          // El socio autorizó el monto que Mercado Pago tiene, no el que la fila tomó después: se
+          // activa con ese, y lo que haya cambiado desde entonces lo resuelve `alinearPrecio`.
+          ...(remota.monto > 0 ? { monto: remota.monto } : {}),
         },
       });
       if (count !== 1) return 'sin_cambios' as const;
@@ -351,6 +373,17 @@ export async function refrescarConLectura(
       });
       return 'activada' as const;
     });
+    // Una subida de precio mientras estaba sin autorizar ya no llega de golpe: pasa por el aviso de
+    // 7 días. Una baja rige de inmediato. En su propia transacción corta, con la membresía bloqueada.
+    if (resultado === 'activada' && remota.monto !== antes.monto) {
+      await enContexto(deps.prisma, contexto, async (tx) => {
+        await tx.$queryRaw`SELECT id FROM membresias WHERE id = ${antes.membresiaId}::uuid FOR UPDATE`;
+        const activa = await tx.suscripcionCobro.findFirst({
+          where: { id: antes.id, estado: 'activa' },
+        });
+        if (activa !== null) await alinearPrecio(tx, activa, deps.ahora);
+      });
+    }
     return conLectura(resultado);
   }
 

@@ -150,8 +150,10 @@ async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> 
 
 /**
  * Los cobros en línea cuyo aviso no llegó y las suscripciones de cobro automático por sincronizar,
- * un gimnasio a la vez. No envía nada, así que corre a
- * cualquier hora. Una falla del proveedor no cuenta como error interno ni detiene a los demás.
+ * un gimnasio a la vez. Corre a cualquier hora: confirmar y sincronizar no envían nada. Los correos
+ * del cobro automático al socio (subida de monto, reinscripción) que haya pendientes sí salen, pero
+ * solo si la hora está dentro de la ventana de envío (los demás avisos, además, esperan a la
+ * ventana más abajo). Una falla del proveedor no cuenta como error interno ni detiene a los demás.
  */
 async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<void> {
   const { prisma, canales, reloj, registrar, pagos } = contexto;
