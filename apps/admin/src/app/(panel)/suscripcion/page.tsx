@@ -10,7 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import { EtiquetaSuscripcion } from '@/components/plataforma/etiqueta-suscripcion';
 import { plural } from '@/components/plataforma/formato';
-import { CompararPlanes } from '@/components/suscripcion/comparar-planes';
+import { CompararPlanes, LoQueIncluyeTuPlan } from '@/components/suscripcion/comparar-planes';
 import { DatosTransferencia } from '@/components/suscripcion/datos-transferencia';
 import { DialogoAviso } from '@/components/suscripcion/dialogo-aviso';
 import { DialogoPedirPro } from '@/components/suscripcion/dialogo-pedir-pro';
@@ -181,6 +181,10 @@ export default function PaginaMiSuscripcion() {
                     }
               }
             />
+          )}
+
+          {ofertaPro === null && suscripcion.plan.funciones.includes('cobro_en_linea') && (
+            <LoQueIncluyeTuPlan suscripcion={suscripcion} />
           )}
 
           <Tarjeta>

@@ -391,6 +391,8 @@ export const esquemaMiSuscripcion = z.object({
         nombre: z.string(),
         precioMensual: z.number(),
         topeSocios: z.number().nullable(),
+        /** Lo que incluye el plan además de lo básico (por ejemplo, `cobro_en_linea` en el Pro). */
+        funciones: z.array(z.enum(FUNCIONES_PLAN)),
       }),
       precioMensual: z.number(),
       pruebaHasta: z.string().nullable(),

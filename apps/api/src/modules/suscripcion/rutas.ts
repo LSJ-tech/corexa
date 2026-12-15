@@ -5,6 +5,7 @@ import {
   esquemaEnviarAvisoPago,
   esquemaMiSuscripcion,
   esquemaPedirPro,
+  esFuncionPlan,
   esquemaSolicitudPlan,
   fechaADate,
   hoyEnChile,
@@ -93,7 +94,10 @@ export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible:
         const datos = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           const suscripcion = await tx.suscripcion.findUnique({
             where: { gimnasioId },
-            include: INCLUIR_SUSCRIPCION,
+            include: {
+              ...INCLUIR_SUSCRIPCION,
+              plan: { select: { ...INCLUIR_SUSCRIPCION.plan.select, funciones: true } },
+            },
           });
           const diaCobroPlataforma = await diaCobroDeLaPlataforma(tx);
           return {
@@ -141,6 +145,7 @@ export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible:
                     nombre: suscripcion.plan.nombre,
                     precioMensual: suscripcion.plan.precioMensual,
                     topeSocios: suscripcion.plan.topeSocios,
+                    funciones: datos.suscripcion.plan.funciones.filter(esFuncionPlan),
                   },
                   precioMensual: suscripcion.precioMensual,
                   pruebaHasta: suscripcion.pruebaHasta,

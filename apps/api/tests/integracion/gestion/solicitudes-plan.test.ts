@@ -201,6 +201,16 @@ describe('la oferta del plan Pro', () => {
     });
   });
 
+  it('el plan trae sus funciones: vacías en Básico y con el cobro en línea en Pro', async () => {
+    const basico = await gimnasioDePrueba();
+    expect((await miSuscripcion(basico.admin.token)).suscripcion?.plan.funciones).toEqual([]);
+
+    const pro = await gimnasioDePrueba({ planId: proId, precioMensual: PRECIO_PRO });
+    expect((await miSuscripcion(pro.admin.token)).suscripcion?.plan.funciones).toContain(
+      'cobro_en_linea',
+    );
+  });
+
   it('cada pago trae su tipo', async () => {
     const g = await gimnasioDePrueba();
     await migrador.prisma.pagoSuscripcion.create({

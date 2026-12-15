@@ -11,12 +11,13 @@ const INCLUYE_BASICO = [
   'Reportes e importación desde Excel',
 ];
 
-const INCLUYE_PRO = [
-  'Todo lo de Básico',
+const INCLUYE_PRO_EXTRA = [
   'Tus socios pagan en línea con un enlace (Mercado Pago)',
   'Botón de pago en los avisos y en el WhatsApp manual',
   'La comisión de Mercado Pago va aparte',
 ];
+
+const INCLUYE_PRO = ['Todo lo de Básico', ...INCLUYE_PRO_EXTRA];
 
 function Columna({
   nombre,
@@ -84,6 +85,24 @@ export function CompararPlanes({
           {alPedir !== null && <Boton onClick={alPedir}>Pedir Pro</Boton>}
         </Columna>
       </div>
+    </Tarjeta>
+  );
+}
+
+/** Lo que incluye el plan de un gimnasio que ya cobra en línea (Pro). Sin botón. */
+export function LoQueIncluyeTuPlan({
+  suscripcion,
+}: Readonly<{ suscripcion: NonNullable<MiSuscripcion['suscripcion']> }>) {
+  return (
+    <Tarjeta>
+      <TituloPanel titulo={`Lo que incluye tu plan ${suscripcion.plan.nombre}`} />
+      <ul className="mt-3 flex min-w-0 flex-col gap-1.5 text-sm text-text-strong">
+        {[...INCLUYE_BASICO, ...INCLUYE_PRO_EXTRA].map((texto) => (
+          <li key={texto} className="break-words">
+            {texto}
+          </li>
+        ))}
+      </ul>
     </Tarjeta>
   );
 }
