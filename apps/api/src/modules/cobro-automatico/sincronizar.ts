@@ -283,15 +283,28 @@ export async function refrescarDesdeProveedor(
   gimnasioId: string,
   suscripcionId: string,
 ): Promise<ResultadoRefresco> {
+  return (await refrescarConLectura(deps, gimnasioId, suscripcionId)).resultado;
+}
+
+/**
+ * Como `refrescarDesdeProveedor`, y además entrega lo que Mercado Pago dijo de la suscripción, ya
+ * comprobado (misma cuenta y misma referencia); `null` si no la conoce o no es de esta fila.
+ */
+export async function refrescarConLectura(
+  deps: Pick<DependenciasSincronizacion, 'prisma' | 'proveedor' | 'config' | 'ahora'>,
+  gimnasioId: string,
+  suscripcionId: string,
+): Promise<{ resultado: ResultadoRefresco; remota: SuscripcionProveedor | null }> {
+  const sinCambios = { resultado: 'sin_cambios', remota: null } as const;
   const contexto = contextoDeSistema(gimnasioId);
   const antes = await enContexto(deps.prisma, contexto, (tx) =>
     tx.suscripcionCobro.findUnique({ where: { id: suscripcionId } }),
   );
   if (antes === null || antes.proveedorSuscripcionId === null || antes.estado === 'cancelada') {
-    return 'sin_cambios';
+    return sinCambios;
   }
   const credencial = await credencialDe(deps, gimnasioId);
-  if (credencial === null) return 'sin_cambios';
+  if (credencial === null) return sinCambios;
 
   const remota = await deps.proveedor.consultarSuscripcion(
     credencial.token,
@@ -302,11 +315,14 @@ export async function refrescarDesdeProveedor(
     remota?.vendedorId !== credencial.vendedorId ||
     remota.referencia !== referenciaDeSuscripcion(antes.id)
   ) {
-    return 'sin_cambios';
+    return sinCambios;
   }
+  const conLectura = (resultado: ResultadoRefresco) => ({ resultado, remota });
 
   if (remota.estado === 'activa' && antes.estado === 'pendiente') {
-    return enContexto(deps.prisma, contexto, async (tx) => {
+    const resultado = await enContexto(deps.prisma, contexto, async (tx) => {
+      // El mismo bloqueo que toma `inscribir`: una inscripción nueva no se cruza con esta activación.
+      await tx.$queryRaw`SELECT id FROM membresias WHERE id = ${antes.membresiaId}::uuid FOR UPDATE`;
       const { count } = await tx.suscripcionCobro.updateMany({
         where: { id: antes.id, estado: 'pendiente' },
         data: {
@@ -329,10 +345,11 @@ export async function refrescarDesdeProveedor(
       });
       return 'activada' as const;
     });
+    return conLectura(resultado);
   }
 
   if (remota.estado === 'cancelada') {
-    return enContexto(deps.prisma, contexto, async (tx) => {
+    const resultado = await enContexto(deps.prisma, contexto, async (tx) => {
       const { count } = await tx.suscripcionCobro.updateMany({
         where: { id: antes.id, estado: { not: 'cancelada' } },
         data: {
@@ -356,8 +373,9 @@ export async function refrescarDesdeProveedor(
       });
       return 'cancelada' as const;
     });
+    return conLectura(resultado);
   }
-  return 'sin_cambios';
+  return conLectura('sin_cambios');
 }
 
 /**

@@ -42,6 +42,7 @@ describe('ProveedorPagosFake: suscripciones', () => {
       referencia: 'susc-1',
       vendedorId: '111',
       proximoCargo: '2026-12-17',
+      urlInscripcion,
     });
     expect(pagos.suscripciones.get(suscripcionId)?.datos).toEqual(datos);
   });

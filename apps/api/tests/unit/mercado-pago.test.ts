@@ -243,6 +243,7 @@ function suscripcionMp(estado: string, extra: Record<string, unknown> = {}) {
     payer_email: '',
     auto_recurring: { transaction_amount: 25_000, currency_id: 'CLP' },
     next_payment_date: '2026-12-17T07:33:59.000-04:00',
+    init_point: 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=preap-1',
     ...extra,
   };
 }
@@ -383,6 +384,7 @@ describe('MercadoPago.consultarSuscripcion', () => {
       referencia: 'susc-1',
       vendedorId: '555001',
       proximoCargo: '2026-12-17',
+      urlInscripcion: 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=preap-1',
     });
     const peticion = llamada(falso);
     expect(peticion.url).toBe(`${MP}/preapproval/preap-1`);
@@ -424,6 +426,14 @@ describe('MercadoPago.consultarSuscripcion', () => {
     ).consultarSuscripcion(TOKEN, 'preap-1');
 
     expect(resultado).toMatchObject({ proximoCargo: null, referencia: null, vendedorId: null });
+  });
+
+  it('sin init_point, la dirección de inscripción queda en null', async () => {
+    const resultado = await proveedor(
+      responde(200, suscripcionMp('pending', { init_point: undefined })),
+    ).consultarSuscripcion(TOKEN, 'preap-1');
+
+    expect(resultado?.urlInscripcion).toBeNull();
   });
 
   it('una fecha ilegible deja proximoCargo en null', async () => {

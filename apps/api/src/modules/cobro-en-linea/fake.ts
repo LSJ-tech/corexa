@@ -12,11 +12,14 @@ import {
   type TokensCuenta,
 } from './proveedor.js';
 
+const urlDeInscripcion = (suscripcionId: string): string =>
+  `https://pago.simulado/suscripcion/${suscripcionId}`;
+
 export interface PreferenciaGuardada extends DatosPreferencia {
   preferenciaId: string;
 }
 
-export interface SuscripcionGuardada extends SuscripcionProveedor {
+export interface SuscripcionGuardada extends Omit<SuscripcionProveedor, 'urlInscripcion'> {
   datos: DatosSuscripcionProveedor;
 }
 
@@ -90,7 +93,7 @@ export class ProveedorPagosFake implements ProveedorPagos {
       });
       return {
         suscripcionId,
-        urlInscripcion: `https://pago.simulado/suscripcion/${suscripcionId}`,
+        urlInscripcion: urlDeInscripcion(suscripcionId),
       };
     });
   }
@@ -221,7 +224,15 @@ export class ProveedorPagosFake implements ProveedorPagos {
     const guardada = this.suscripciones.get(id);
     if (!guardada) return null;
     const { id: suscripcionId, estado, monto, referencia, vendedorId, proximoCargo } = guardada;
-    return { id: suscripcionId, estado, monto, referencia, vendedorId, proximoCargo };
+    return {
+      id: suscripcionId,
+      estado,
+      monto,
+      referencia,
+      vendedorId,
+      proximoCargo,
+      urlInscripcion: urlDeInscripcion(suscripcionId),
+    };
   }
 
   private tokens(): TokensCuenta {

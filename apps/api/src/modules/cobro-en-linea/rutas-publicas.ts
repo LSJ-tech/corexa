@@ -16,9 +16,14 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
-import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
+import {
+  enContexto,
+  esViolacionDeUnicidad,
+  type ClienteBD,
+  type ClienteTx,
+} from '../../lib/db/index.js';
 import { buscarEnlacePorCodigo } from '../../lib/db/sin-contexto.js';
-import { ErrorApp } from '../../lib/errores.js';
+import { conflicto, ErrorApp } from '../../lib/errores.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
 import { verificarOrigen } from '../auth/sesion-http.js';
@@ -28,6 +33,7 @@ import {
   opcionAutomatica,
 } from '../cobro-automatico/inscripcion.js';
 import {
+  refrescarConLectura,
   refrescarDesdeProveedor,
   sincronizarSuscripcion,
   type DependenciasSincronizacion,
@@ -43,6 +49,8 @@ import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
  * llamar a Mercado Pago.
  */
 const LIMITE_COBROS = { max: 30, timeWindow: '15 minutes' } as const;
+
+const MENSAJE_YA_ACTIVO = 'Tu cobro automático ya está activo.';
 
 /** Entre dos consultas a Mercado Pago de la misma inscripción pendiente, al abrir la página. */
 const MS_ENTRE_CONSULTAS = 5_000;
@@ -380,19 +388,59 @@ export function rutasPagarPublicas(
         const deps = sincronizacion(request);
         if (enlace === null || deps === null) throw pagoNoDisponible();
 
-        // 1. La inscripción, con la membresía bloqueada: se confirma antes de hablar con Mercado Pago.
-        const preparada = await enContexto(
-          prisma,
-          contextoDeSistema(enlace.gimnasioId),
-          async (tx) => {
-            if ((await cuentaParaCobrar(tx, enlace.gimnasioId)) === null) return null;
-            if (!(await gimnasioPuedeCobrarAutomatico(tx, enlace.gimnasioId))) return null;
+        const contexto = contextoDeSistema(enlace.gimnasioId);
+
+        // 1. ¿Hay una inscripción sin terminar que ya existe en Mercado Pago? Antes de reutilizarla
+        // o descartarla se le pregunta a Mercado Pago (fuera de transacción): el socio pudo haberla
+        // autorizado hace un momento, y el aviso o la página todavía no se enteran.
+        const previa = await enContexto(prisma, contexto, async (tx) => {
+          if ((await cuentaParaCobrar(tx, enlace.gimnasioId)) === null) return null;
+          if (!(await gimnasioPuedeCobrarAutomatico(tx, enlace.gimnasioId))) return null;
+          const pendiente = await tx.suscripcionCobro.findFirst({
+            where: {
+              estado: 'pendiente',
+              proveedorSuscripcionId: { not: null },
+              membresia: { socioId: enlace.socioId },
+            },
+            select: { id: true },
+          });
+          return { id: pendiente?.id };
+        });
+        if (previa === null) throw pagoNoDisponible();
+        let verificada: { suscripcionId: string; urlInscripcion: string } | undefined;
+        if (previa.id !== undefined) {
+          let lectura;
+          try {
+            lectura = await refrescarConLectura(deps, enlace.gimnasioId, previa.id);
+          } catch (error) {
+            if (!(error instanceof ErrorProveedorPagos)) throw error;
+            deps.alFallar?.(error);
+            throw new ErrorApp(
+              502,
+              CODIGOS_ERROR.ERROR_INTERNO,
+              'No pudimos revisar tu inscripción anterior. Intenta de nuevo en unos minutos.',
+            );
+          }
+          if (lectura.resultado === 'activada') throw conflicto(MENSAJE_YA_ACTIVO);
+          const { remota } = lectura;
+          if (remota?.estado === 'pendiente' && remota.urlInscripcion !== null) {
+            verificada = { suscripcionId: previa.id, urlInscripcion: remota.urlInscripcion };
+          }
+        }
+
+        // 2. La inscripción, con la membresía bloqueada: se confirma antes de crear nada allá.
+        let preparada;
+        try {
+          preparada = await enContexto(prisma, contexto, async (tx) => {
             const suscripcion = await inscribir(tx, {
               gimnasioId: enlace.gimnasioId,
               enlaceId: enlace.enlaceId,
               socioId: enlace.socioId,
               correo: request.body.correo,
               ahora: deps.ahora,
+              ...(verificada === undefined
+                ? {}
+                : { verificada: { suscripcionId: verificada.suscripcionId } }),
             });
             // Las que se descartaron (una inscripción anterior): hay que cancelarlas en Mercado Pago.
             const descartadas = await tx.suscripcionCobro.findMany({
@@ -404,16 +452,19 @@ export function rutasPagarPublicas(
               select: { id: true },
             });
             return { suscripcion, descartadas };
-          },
-        );
-        if (preparada === null) throw pagoNoDisponible();
+          });
+        } catch (error) {
+          // Una activación que se cruzó con esta inscripción (índice de una sola vigente).
+          if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_YA_ACTIVO);
+          throw error;
+        }
 
-        // 2. Mercado Pago, fuera de toda transacción.
-        const { urlInscripcion } = await sincronizarSuscripcion(
-          deps,
-          enlace.gimnasioId,
-          preparada.suscripcion.id,
-        );
+        // 3. Mercado Pago, fuera de toda transacción. Una inscripción que sigue pendiente allá se
+        // reutiliza con la dirección que Mercado Pago acaba de dar.
+        const reutilizada = preparada.suscripcion.id === verificada?.suscripcionId;
+        const { urlInscripcion } = reutilizada
+          ? { urlInscripcion: verificada?.urlInscripcion ?? null }
+          : await sincronizarSuscripcion(deps, enlace.gimnasioId, preparada.suscripcion.id);
         for (const { id } of preparada.descartadas) {
           await sincronizarSuscripcion(deps, enlace.gimnasioId, id);
         }
@@ -444,7 +495,7 @@ export function rutasPagarPublicas(
         const enlace = await enlaceDe(request, request.params.codigo);
         if (enlace === null) throw pagoNoDisponible();
 
-        const cancelada = await enContexto(prisma, contextoDeSistema(enlace.gimnasioId), (tx) =>
+        const canceladas = await enContexto(prisma, contextoDeSistema(enlace.gimnasioId), (tx) =>
           cancelarDesdeSocio(tx, {
             gimnasioId: enlace.gimnasioId,
             enlaceId: enlace.enlaceId,
@@ -454,8 +505,10 @@ export function rutasPagarPublicas(
         );
         // Si Mercado Pago no responde, la fila queda `desalineada` y la tarea la cancela allá.
         const deps = sincronizacion(request);
-        if (cancelada !== null && deps !== null) {
-          await sincronizarSuscripcion(deps, enlace.gimnasioId, cancelada.id);
+        if (deps !== null) {
+          for (const { id } of canceladas) {
+            await sincronizarSuscripcion(deps, enlace.gimnasioId, id);
+          }
         }
         return { cancelado: true as const };
       },

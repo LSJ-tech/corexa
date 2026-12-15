@@ -24,6 +24,9 @@ import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 /** Una inscripción sin terminar sirve una hora; pasado ese plazo se descarta. */
 export const MS_VIGENCIA_INSCRIPCION = 60 * 60_000;
 
+/** Se reutiliza hasta unos minutos antes del plazo, para no devolver una dirección a punto de vencer. */
+const MS_REUTILIZABLE = MS_VIGENCIA_INSCRIPCION - 5 * 60_000;
+
 /** Los motivos de cancelación que se guardan y se auditan (textos fijos, sin datos personales). */
 export const MOTIVOS_CANCELACION = {
   socio: 'socio',
@@ -124,7 +127,7 @@ export async function opcionAutomatica(
 function mensajeNoDisponible(evaluacion: Evaluacion): string {
   switch (evaluacion.opcion?.tipo) {
     case 'activo':
-      return 'Ya tienes el cobro automático activo.';
+      return 'Tu cobro automático ya está activo.';
     case 'ponte_al_dia':
       return 'Ponte al día para activar el cobro automático.';
     default:
@@ -158,17 +161,27 @@ async function bloquearMembresias(tx: ClienteTx, socioId: string): Promise<void>
  * la membresía bloqueada. El enlace y la membresía tienen que ser del mismo socio (la base solo
  * fija que sean del mismo gimnasio): la membresía sale de `socioId` y el enlace se busca con él.
  *
- * Una inscripción anterior sin terminar:
- * - sin suscripción en Mercado Pago todavía (falló al crearla), de menos de una hora y con el mismo
- *   correo y los mismos términos, se reutiliza;
- * - en cualquier otro caso se descarta (`cancelada`, motivo `expirada`, `desalineada`) y se crea
- *   una nueva. Una suscripción pendiente en Mercado Pago no devuelve su dirección de inscripción, y
- *   dejarla viva permitiría que se autorice una que Corexa ya no mira: la sincronización cancela la
- *   vieja allá. Hay a lo sumo una no cancelada por membresía.
+ * Una inscripción anterior sin terminar se reutiliza si tiene menos de una hora (con un margen de
+ * unos minutos), el mismo correo y los mismos términos, y:
+ * - todavía no existe en Mercado Pago (falló al crearla), o
+ * - existe y quien llama ya comprobó con Mercado Pago, fuera de la transacción, que sigue pendiente
+ *   (`verificada`); la dirección de inscripción la lee quien llama de esa misma consulta.
+ * En cualquier otro caso se descarta (`cancelada`, motivo `expirada`, `desalineada`) y se crea una
+ * nueva; la sincronización cancela la vieja allá. Nunca se descarta una que exista en Mercado Pago
+ * sin haberla comprobado: el socio pudo autorizarla (ver `rutas-publicas.ts`). Hay a lo sumo una no
+ * cancelada por membresía.
  */
 export async function inscribir(
   tx: ClienteTx,
-  p: { gimnasioId: string; enlaceId: string; socioId: string; correo: string; ahora: Date },
+  p: {
+    gimnasioId: string;
+    enlaceId: string;
+    socioId: string;
+    correo: string;
+    ahora: Date;
+    /** La suscripción pendiente que Mercado Pago confirmó como todavía sin autorizar. */
+    verificada?: { suscripcionId: string };
+  },
 ): Promise<SuscripcionCobro> {
   await exigirEnlaceDelSocio(tx, p.enlaceId, p.socioId);
   await bloquearMembresias(tx, p.socioId);
@@ -183,8 +196,8 @@ export async function inscribir(
   });
   if (pendiente !== null) {
     const reutilizable =
-      pendiente.proveedorSuscripcionId === null &&
-      p.ahora.getTime() - pendiente.creadoEn.getTime() < MS_VIGENCIA_INSCRIPCION &&
+      (pendiente.proveedorSuscripcionId === null || p.verificada?.suscripcionId === pendiente.id) &&
+      p.ahora.getTime() - pendiente.creadoEn.getTime() < MS_REUTILIZABLE &&
       pendiente.correoPagador.toLowerCase() === correo &&
       pendiente.enlaceId === p.enlaceId &&
       pendiente.monto === monto &&
@@ -244,38 +257,43 @@ async function descartar(
 }
 
 /**
- * El socio cancela su cobro automático (o descarta una inscripción sin terminar). Deja la fila
- * `cancelada` y `desalineada`; quien llama sincroniza después, fuera de la transacción, y si
- * Mercado Pago falla la tarea lo termina. Devuelve la suscripción cancelada, o `null` si no tenía
- * ninguna (cancelar dos veces no es un error).
+ * El socio cancela su cobro automático (o descarta una inscripción sin terminar): todas las
+ * suscripciones no canceladas de sus membresías, en orden. Deja cada fila `cancelada` y
+ * `desalineada`; quien llama sincroniza después, fuera de la transacción, y si Mercado Pago falla
+ * la tarea lo termina. Devuelve las canceladas; vacío si no tenía ninguna (cancelar dos veces no es
+ * un error).
  */
 export async function cancelarDesdeSocio(
   tx: ClienteTx,
   p: { gimnasioId: string; enlaceId: string; socioId: string; ahora: Date },
-): Promise<SuscripcionCobro | null> {
+): Promise<SuscripcionCobro[]> {
   await exigirEnlaceDelSocio(tx, p.enlaceId, p.socioId);
   await bloquearMembresias(tx, p.socioId);
-  const vigente = await tx.suscripcionCobro.findFirst({
+  const vigentes = await tx.suscripcionCobro.findMany({
     where: { estado: { not: 'cancelada' }, membresia: { socioId: p.socioId } },
+    orderBy: { id: 'asc' },
   });
-  if (vigente === null) return null;
-  const cancelada = await tx.suscripcionCobro.update({
-    where: { id: vigente.id },
-    data: {
-      estado: 'cancelada',
-      motivoCancelacion: MOTIVOS_CANCELACION.socio,
-      canceladaPorId: null,
-      canceladaEn: p.ahora,
-      desalineada: true,
-    },
-  });
-  await registrarAuditoria(tx, {
-    gimnasioId: p.gimnasioId,
-    usuarioId: null,
-    accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_CANCELAR,
-    entidad: 'suscripcion_cobro',
-    entidadId: cancelada.id,
-    datos: { motivo: MOTIVOS_CANCELACION.socio },
-  });
-  return cancelada;
+  const canceladas: SuscripcionCobro[] = [];
+  for (const vigente of vigentes) {
+    const cancelada = await tx.suscripcionCobro.update({
+      where: { id: vigente.id },
+      data: {
+        estado: 'cancelada',
+        motivoCancelacion: MOTIVOS_CANCELACION.socio,
+        canceladaPorId: null,
+        canceladaEn: p.ahora,
+        desalineada: true,
+      },
+    });
+    await registrarAuditoria(tx, {
+      gimnasioId: p.gimnasioId,
+      usuarioId: null,
+      accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_CANCELAR,
+      entidad: 'suscripcion_cobro',
+      entidadId: cancelada.id,
+      datos: { motivo: MOTIVOS_CANCELACION.socio },
+    });
+    canceladas.push(cancelada);
+  }
+  return canceladas;
 }

@@ -143,6 +143,7 @@ function traducirSuscripcion(datos: unknown): SuscripcionProveedor {
     // El día que importa es el de Chile, no el del servidor ni el UTC.
     proximoCargo:
       instante === undefined || Number.isNaN(instante.getTime()) ? null : hoyEnChile(instante),
+    urlInscripcion: texto(propiedad(datos, 'init_point')) ?? null,
   };
 }
 

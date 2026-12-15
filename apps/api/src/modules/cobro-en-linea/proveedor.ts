@@ -62,6 +62,8 @@ export interface SuscripcionProveedor {
   referencia: string | null;
   vendedorId: string | null;
   proximoCargo: FechaISO | null;
+  /** Dónde el socio inscribe su tarjeta (`init_point`); `null` si el proveedor no lo entrega. */
+  urlInscripcion: string | null;
 }
 
 /** Lo que Corexa puede pedir cambiar de una suscripción ya creada. */
