@@ -1,3 +1,4 @@
+import { fechaADate, hoyEnChile, ZONA_HORARIA_CHILE, type FechaISO } from '@corexa/shared';
 import {
   esEstadoTransitorio,
   esExito,
@@ -6,10 +7,15 @@ import {
 } from '../mensajeria/canal.js';
 import {
   ErrorProveedorPagos,
+  exigirCambioAplicado,
+  type CambioSuscripcion,
   type DatosPreferencia,
+  type DatosSuscripcionProveedor,
   type EstadoPagoProveedor,
+  type EstadoSuscripcionProveedor,
   type PagoProveedor,
   type ProveedorPagos,
+  type SuscripcionProveedor,
   type TokensCuenta,
 } from './proveedor.js';
 
@@ -30,6 +36,22 @@ const ESTADOS: Record<string, EstadoPagoProveedor> = {
   refunded: 'devuelto',
   charged_back: 'contracargo',
 };
+
+const ESTADOS_SUSCRIPCION: Record<string, EstadoSuscripcionProveedor> = {
+  pending: 'pendiente',
+  authorized: 'activa',
+  paused: 'pausada',
+  cancelled: 'cancelada',
+};
+
+const ESTADO_SUSCRIPCION_PEDIDO: Record<NonNullable<CambioSuscripcion['estado']>, string> = {
+  activa: 'authorized',
+  pausada: 'paused',
+  cancelada: 'cancelled',
+};
+
+/** Máximo de páginas al listar los cargos de una suscripción (corta un bucle por datos raros). */
+const MAX_PAGINAS_CARGOS = 20;
 
 /**
  * Cuánto se espera a Mercado Pago en cada llamada. Es menor que el plazo de una transacción
@@ -80,7 +102,58 @@ function traducirPago(datos: unknown): PagoProveedor {
     moneda,
     referencia: texto(propiedad(datos, 'external_reference')) ?? null,
     vendedorId,
+    suscripcionId: null,
   };
+}
+
+const formateadorDesfase = new Intl.DateTimeFormat('en-US', {
+  timeZone: ZONA_HORARIA_CHILE,
+  timeZoneName: 'longOffset',
+});
+
+/**
+ * El mediodía de esa fecha chilena como texto ISO con el desfase que Chile tiene ese día (cambia
+ * por el horario de verano). A las 12:00 UTC ya pasó el cambio de hora del día, que ocurre de
+ * madrugada, así que el desfase de esa hora vale para el mediodía local.
+ */
+function mediodiaEnChile(fecha: FechaISO): string {
+  const sonda = fechaADate(fecha);
+  sonda.setUTCHours(12);
+  const nombre = formateadorDesfase.formatToParts(sonda).find((p) => p.type === 'timeZoneName');
+  const desfase = /^GMT([+-]\d{2}:\d{2})$/.exec(nombre?.value ?? '')?.[1];
+  if (!desfase) throw new RangeError('No se pudo calcular el desfase horario de Chile.');
+  return `${fecha}T12:00:00.000${desfase}`;
+}
+
+function traducirSuscripcion(datos: unknown): SuscripcionProveedor {
+  const id = texto(propiedad(datos, 'id'));
+  const status = texto(propiedad(datos, 'status'));
+  const monto = numero(propiedad(propiedad(datos, 'auto_recurring'), 'transaction_amount'));
+  if (!id || !status || monto === undefined) throw new ErrorProveedorPagos(false);
+  // `payer_email` vuelve vacío en la lectura: no se usa para nada.
+  const siguiente = texto(propiedad(datos, 'next_payment_date'));
+  const instante = siguiente === undefined ? undefined : new Date(siguiente);
+  return {
+    id,
+    estado: ESTADOS_SUSCRIPCION[status] ?? 'otro',
+    monto,
+    referencia: texto(propiedad(datos, 'external_reference')) ?? null,
+    vendedorId: texto(propiedad(datos, 'collector_id')) ?? null,
+    // El día que importa es el de Chile, no el del servidor ni el UTC.
+    proximoCargo:
+      instante === undefined || Number.isNaN(instante.getTime()) ? null : hoyEnChile(instante),
+  };
+}
+
+/**
+ * Cargo de una suscripción (authorized_payment): de qué suscripción es y qué pago lo respalda.
+ * Forma por confirmar con el primer cargo real (§8.7). Es el único lugar que lee esos campos.
+ */
+function leerCargo(datos: unknown): { suscripcionId: string | null; pagoId: string } | null {
+  const pagoId =
+    texto(propiedad(propiedad(datos, 'payment'), 'id')) ?? texto(propiedad(datos, 'payment_id'));
+  if (!pagoId) return null;
+  return { suscripcionId: texto(propiedad(datos, 'preapproval_id')) ?? null, pagoId };
 }
 
 export class MercadoPago implements ProveedorPagos {
@@ -169,6 +242,118 @@ export class MercadoPago implements ProveedorPagos {
     return resultados.map(traducirPago);
   }
 
+  async crearSuscripcion(
+    token: string,
+    datos: DatosSuscripcionProveedor,
+  ): Promise<{ suscripcionId: string; urlInscripcion: string }> {
+    const respuesta = await this.llamar('POST', '/preapproval', {
+      token,
+      // Sin plan ni tarjeta: el socio inscribe la tarjeta en el enlace de Mercado Pago. Un
+      // `start_date` futuro es el periodo de gracia: el primer cargo cae ese día.
+      cuerpo: {
+        reason: datos.titulo,
+        external_reference: datos.referencia,
+        payer_email: datos.correoPagador,
+        back_url: datos.urlVuelta,
+        status: 'pending',
+        auto_recurring: {
+          frequency: datos.periodoMeses,
+          frequency_type: 'months',
+          transaction_amount: datos.monto,
+          currency_id: 'CLP',
+          start_date: mediodiaEnChile(datos.inicio),
+        },
+      },
+    });
+    const cuerpo = exigirExito(respuesta);
+    const suscripcionId = texto(propiedad(cuerpo, 'id'));
+    const urlInscripcion = texto(propiedad(cuerpo, 'init_point'));
+    if (!suscripcionId || !urlInscripcion) throw new ErrorProveedorPagos(false);
+    return { suscripcionId, urlInscripcion };
+  }
+
+  async consultarSuscripcion(token: string, id: string): Promise<SuscripcionProveedor | null> {
+    const respuesta = await this.llamar('GET', `/preapproval/${encodeURIComponent(id)}`, { token });
+    if (!('fallo' in respuesta) && respuesta.estado === 404) return null;
+    return traducirSuscripcion(exigirExito(respuesta));
+  }
+
+  async actualizarSuscripcion(
+    token: string,
+    id: string,
+    cambio: CambioSuscripcion,
+  ): Promise<SuscripcionProveedor> {
+    const respuesta = await this.llamar('PUT', `/preapproval/${encodeURIComponent(id)}`, {
+      token,
+      cuerpo: {
+        ...(cambio.monto === undefined
+          ? {}
+          : { auto_recurring: { transaction_amount: cambio.monto } }),
+        ...(cambio.estado === undefined
+          ? {}
+          : { status: ESTADO_SUSCRIPCION_PEDIDO[cambio.estado] }),
+      },
+    });
+    exigirExito(respuesta);
+    // Mercado Pago responde 200 aunque ignore el cambio: solo vale lo que se lee después.
+    return exigirCambioAplicado(await this.consultarSuscripcion(token, id), cambio);
+  }
+
+  async consultarCargo(token: string, cargoId: string): Promise<PagoProveedor | null> {
+    const respuesta = await this.llamar(
+      'GET',
+      `/authorized_payments/${encodeURIComponent(cargoId)}`,
+      { token },
+    );
+    if (!('fallo' in respuesta) && respuesta.estado === 404) return null;
+    const cargo = leerCargo(exigirExito(respuesta));
+    if (!cargo) return null;
+    return this.pagoDelCargo(token, cargo.pagoId, cargo.suscripcionId);
+  }
+
+  async buscarCargos(token: string, suscripcionId: string): Promise<PagoProveedor[]> {
+    const cargos: { suscripcionId: string | null; pagoId: string }[] = [];
+    let leidos = 0;
+    for (let pagina = 0; pagina < MAX_PAGINAS_CARGOS; pagina += 1) {
+      const parametros = new URLSearchParams({ preapproval_id: suscripcionId });
+      if (leidos > 0) parametros.set('offset', String(leidos));
+      const respuesta = await this.llamar(
+        'GET',
+        `/authorized_payments/search?${parametros.toString()}`,
+        { token },
+      );
+      const cuerpo = exigirExito(respuesta);
+      const resultados = propiedad(cuerpo, 'results');
+      if (!Array.isArray(resultados)) throw new ErrorProveedorPagos(false);
+      for (const resultado of resultados) {
+        const cargo = leerCargo(resultado);
+        if (cargo) cargos.push(cargo);
+      }
+      leidos += resultados.length;
+      const total = numero(propiedad(propiedad(cuerpo, 'paging'), 'total')) ?? leidos;
+      if (resultados.length === 0 || leidos >= total) break;
+    }
+    const pagos: PagoProveedor[] = [];
+    for (const cargo of cargos) {
+      const pago = await this.pagoDelCargo(
+        token,
+        cargo.pagoId,
+        cargo.suscripcionId ?? suscripcionId,
+      );
+      if (pago) pagos.push(pago);
+    }
+    return pagos;
+  }
+
+  private async pagoDelCargo(
+    token: string,
+    pagoId: string,
+    suscripcionId: string | null,
+  ): Promise<PagoProveedor | null> {
+    const pago = await this.consultarPago(token, pagoId);
+    return pago && { ...pago, suscripcionId };
+  }
+
   private async pedirTokens(cuerpo: Record<string, string>): Promise<TokensCuenta> {
     // El canje de OAuth se autentica con client_id y client_secret, no con Bearer.
     const respuesta = await this.llamar('POST', '/oauth/token', {
@@ -195,7 +380,7 @@ export class MercadoPago implements ProveedorPagos {
    * token o datos del socio a los registros.
    */
   private async llamar(
-    metodo: 'GET' | 'POST',
+    metodo: 'GET' | 'POST' | 'PUT',
     ruta: string,
     opciones: { token?: string; cuerpo?: unknown },
   ): Promise<RespuestaProveedor> {

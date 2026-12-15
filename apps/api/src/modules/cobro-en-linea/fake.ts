@@ -1,8 +1,14 @@
+import { hoyEnChile, type FechaISO } from '@corexa/shared';
 import {
   ErrorProveedorPagos,
+  exigirCambioAplicado,
+  type CambioSuscripcion,
   type DatosPreferencia,
+  type DatosSuscripcionProveedor,
+  type EstadoPagoProveedor,
   type PagoProveedor,
   type ProveedorPagos,
+  type SuscripcionProveedor,
   type TokensCuenta,
 } from './proveedor.js';
 
@@ -10,16 +16,26 @@ export interface PreferenciaGuardada extends DatosPreferencia {
   preferenciaId: string;
 }
 
+export interface SuscripcionGuardada extends SuscripcionProveedor {
+  datos: DatosSuscripcionProveedor;
+}
+
 /**
  * Proveedor de pagos simulado, determinista y en memoria. Sirve para desarrollo, E2E y tests:
- * nunca sale a internet. Los tests guían el "pago" con `aprobar`, `devolver` y `fallarProximo`.
+ * nunca sale a internet. Los tests guían el "pago" con `aprobar`, `devolver` y `fallarProximo`, y
+ * los cargos de una suscripción con `simularCargo`. En un cargo simulado, el id del cargo
+ * (`consultarCargo`) es el mismo id del pago.
  */
 export class ProveedorPagosFake implements ProveedorPagos {
   /** Cuenta de Mercado Pago que "conecta" cualquier gimnasio. */
   vendedorId = '111';
   readonly preferencias: PreferenciaGuardada[] = [];
   private readonly pagos = new Map<string, PagoProveedor>();
+  readonly suscripciones = new Map<string, SuscripcionGuardada>();
+  /** Día en que se simuló cada cargo, por id de pago. */
+  readonly fechasDeCargo = new Map<string, FechaISO>();
   private falla: { transitorio: boolean } | undefined;
+  private ignorarCambio = false;
 
   urlAutorizacion(state: string, urlRetorno: string): string {
     const parametros = new URLSearchParams({ state, redirect_uri: urlRetorno });
@@ -55,6 +71,90 @@ export class ProveedorPagosFake implements ProveedorPagos {
     );
   }
 
+  crearSuscripcion(
+    _token: string,
+    datos: DatosSuscripcionProveedor,
+  ): Promise<{ suscripcionId: string; urlInscripcion: string }> {
+    return this.conFalla(() => {
+      const suscripcionId = `susc-${String(this.suscripciones.size + 1)}`;
+      this.suscripciones.set(suscripcionId, {
+        id: suscripcionId,
+        estado: 'pendiente',
+        monto: datos.monto,
+        referencia: datos.referencia,
+        vendedorId: this.vendedorId,
+        proximoCargo: datos.inicio,
+        datos,
+      });
+      return {
+        suscripcionId,
+        urlInscripcion: `https://pago.simulado/suscripcion/${suscripcionId}`,
+      };
+    });
+  }
+
+  consultarSuscripcion(_token: string, id: string): Promise<SuscripcionProveedor | null> {
+    return this.conFalla(() => this.leerSuscripcion(id));
+  }
+
+  actualizarSuscripcion(
+    _token: string,
+    id: string,
+    cambio: CambioSuscripcion,
+  ): Promise<SuscripcionProveedor> {
+    return this.conFalla(() => {
+      const guardada = this.suscripciones.get(id);
+      if (!guardada) throw new ErrorProveedorPagos(false);
+      // Como Mercado Pago: el cambio "se acepta" aunque a veces no se aplique.
+      if (this.ignorarCambio) {
+        this.ignorarCambio = false;
+      } else {
+        if (cambio.monto !== undefined) guardada.monto = cambio.monto;
+        if (cambio.estado !== undefined) guardada.estado = cambio.estado;
+      }
+      return exigirCambioAplicado(this.leerSuscripcion(id), cambio);
+    });
+  }
+
+  consultarCargo(_token: string, cargoId: string): Promise<PagoProveedor | null> {
+    return this.conFalla(() => {
+      const pago = this.pagos.get(cargoId);
+      return pago?.suscripcionId ? pago : null;
+    });
+  }
+
+  buscarCargos(_token: string, suscripcionId: string): Promise<PagoProveedor[]> {
+    return this.conFalla(() =>
+      [...this.pagos.values()].filter((pago) => pago.suscripcionId === suscripcionId),
+    );
+  }
+
+  /** Mercado Pago cobra un periodo de la suscripción. Devuelve el pago del cargo. */
+  simularCargo(
+    suscripcionId: string,
+    cargo: { estado: EstadoPagoProveedor; monto?: number; fecha?: FechaISO },
+  ): PagoProveedor {
+    const suscripcion = this.suscripciones.get(suscripcionId);
+    if (!suscripcion) throw new Error(`No existe la suscripción ${suscripcionId}`);
+    const pago: PagoProveedor = {
+      id: String(900_000 + this.pagos.size + 1),
+      estado: cargo.estado,
+      monto: cargo.monto ?? suscripcion.monto,
+      moneda: 'CLP',
+      referencia: suscripcion.referencia,
+      vendedorId: this.vendedorId,
+      suscripcionId,
+    };
+    this.pagos.set(pago.id, pago);
+    this.fechasDeCargo.set(pago.id, cargo.fecha ?? hoyEnChile());
+    return pago;
+  }
+
+  /** El próximo `actualizarSuscripcion` responde bien pero no cambia nada, como a veces Mercado Pago. */
+  ignorarSiguienteCambio(): void {
+    this.ignorarCambio = true;
+  }
+
   /** El socio paga la preferencia con esa referencia. Devuelve el pago aprobado. */
   aprobar(referencia: string, cambios: Partial<PagoProveedor> = {}): PagoProveedor {
     const preferencia = this.preferencias.findLast((p) => p.referencia === referencia);
@@ -66,6 +166,7 @@ export class ProveedorPagosFake implements ProveedorPagos {
       moneda: 'CLP',
       referencia,
       vendedorId: this.vendedorId,
+      suscripcionId: null,
       ...cambios,
     };
     this.pagos.set(pago.id, pago);
@@ -93,6 +194,18 @@ export class ProveedorPagosFake implements ProveedorPagos {
     this.falla = { transitorio };
   }
 
+  /** Alias de `fallarProximo`: la próxima llamada al proveedor falla (solo esa). */
+  fallarSiguiente(transitorio: boolean): void {
+    this.fallarProximo(transitorio);
+  }
+
+  private leerSuscripcion(id: string): SuscripcionProveedor | null {
+    const guardada = this.suscripciones.get(id);
+    if (!guardada) return null;
+    const { id: suscripcionId, estado, monto, referencia, vendedorId, proximoCargo } = guardada;
+    return { id: suscripcionId, estado, monto, referencia, vendedorId, proximoCargo };
+  }
+
   private tokens(): TokensCuenta {
     return {
       accessToken: 'token-simulado',
@@ -108,6 +221,10 @@ export class ProveedorPagosFake implements ProveedorPagos {
       this.falla = undefined;
       return Promise.reject(new ErrorProveedorPagos(transitorio));
     }
-    return Promise.resolve(accion());
+    try {
+      return Promise.resolve(accion());
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 }
