@@ -13,6 +13,7 @@ import {
   esquemaParamId,
   esquemaPlanComercial,
   esquemaConfirmarSolicitudPlan,
+  esquemaCobrosAutomaticosVivos,
   esquemaRegistrarPagoSuscripcion,
   esquemaResumenPlataforma,
   esquemaSinCuerpo,
@@ -47,7 +48,11 @@ import {
   leerSuscripcion,
   sinSuscripcion,
 } from './comun.js';
-import { cancelarSiPierdeElCobroAutomatico, tocadasEn } from '../cobro-automatico/cancelacion.js';
+import {
+  cancelarSiPierdeElCobroAutomatico,
+  contarCobrosAutomaticosVivos,
+  tocadasEn,
+} from '../cobro-automatico/cancelacion.js';
 import { guardarSuscripcion } from './guardar-suscripcion.js';
 import { registrarPagoSuscripcion } from './pagos.js';
 import { confirmarSolicitudPlan, rechazarSolicitudPlan } from './solicitudes-plan.js';
@@ -336,6 +341,29 @@ export function rutasPlataforma(prisma: ClienteBD) {
           pagos: datos.pagos.map(aPagoSuscripcion),
           referidos: datos.referidos.map((r) => r.gimnasio),
         };
+      },
+    );
+
+    // Cuántos cobros automáticos se cancelarían si el gimnasio pasa a un plan sin la función.
+    app.get(
+      '/gimnasios/:id/cobros-automaticos',
+      {
+        preHandler: soloSuperadmin,
+        schema: { params: esquemaParamId, response: { 200: esquemaCobrosAutomaticosVivos } },
+      },
+      async (request) => {
+        const { id } = request.params;
+        const vivos = await enContexto(
+          prisma,
+          contextoSuperadmin(identidadDe(request), id),
+          async (tx) => {
+            if ((await tx.gimnasio.findUnique({ where: { id } })) === null) {
+              throw gimnasioNoEncontrado();
+            }
+            return contarCobrosAutomaticosVivos(tx);
+          },
+        );
+        return { vivos };
       },
     );
 

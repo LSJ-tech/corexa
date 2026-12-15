@@ -1,12 +1,14 @@
 'use client';
 
 import {
+  esquemaEstadoCobroAutomatico,
   esquemaEstadoCobroEnLinea,
+  esquemaEstadoConfiguracionCobro,
   esquemaUrlConexion,
   formatearFecha,
   hoyEnChile,
   tienePermiso,
-  type EstadoCobroEnLinea,
+  type EstadoConfiguracionCobro,
 } from '@corexa/shared';
 import { useState } from 'react';
 import { useAvisos } from '@/components/ui/avisos';
@@ -23,10 +25,11 @@ import { useConsulta } from '@/lib/usar-consulta';
 function Contenido({
   estado,
   recargar,
-}: Readonly<{ estado: EstadoCobroEnLinea; recargar: () => void }>) {
+}: Readonly<{ estado: EstadoConfiguracionCobro; recargar: () => void }>) {
   const { avisar } = useAvisos();
   const [ocupado, setOcupado] = useState(false);
   const [desconectando, setDesconectando] = useState(false);
+  const [apagandoAutomatico, setApagandoAutomatico] = useState(false);
 
   async function conectar() {
     setOcupado(true);
@@ -55,6 +58,28 @@ function Contenido({
     } catch (error) {
       avisar(erroresDeApi(error).general ?? 'No se pudo cambiar el cobro en línea.', 'error');
     }
+    recargar();
+    setOcupado(false);
+  }
+
+  async function cambiarAutomatico(encendido: boolean) {
+    setOcupado(true);
+    try {
+      await pedir('/v1/cobro-en-linea/automatico', {
+        metodo: 'PUT',
+        cuerpo: { encendido },
+        esquema: esquemaEstadoCobroAutomatico,
+      });
+      avisar(
+        encendido
+          ? 'El cobro automático quedó encendido.'
+          : 'El cobro automático quedó apagado y cancelamos el de tus socios.',
+      );
+    } catch (error) {
+      // Los mensajes de la API ya vienen escritos para leerse (por ejemplo, el plan no lo incluye).
+      avisar(erroresDeApi(error).general ?? 'No se pudo cambiar el cobro automático.', 'error');
+    }
+    setApagandoAutomatico(false);
     recargar();
     setOcupado(false);
   }
@@ -117,6 +142,24 @@ function Contenido({
           void cambiarCobro(e.target.checked);
         }}
       />
+      {estado.encendido && estado.automatico.incluida && (
+        <Casilla
+          role="switch"
+          etiqueta="Cobro automático"
+          descripcion={
+            estado.automatico.encendido
+              ? 'Encendido: tus socios con plan por meses pueden activar el pago automático desde su enlace.'
+              : 'Apagado: tus socios no pueden activar el pago automático.'
+          }
+          checked={estado.automatico.encendido}
+          disabled={ocupado}
+          onChange={(e) => {
+            // Apagarlo cancela el de todos los socios: antes se pide confirmar.
+            if (e.target.checked) void cambiarAutomatico(true);
+            else setApagandoAutomatico(true);
+          }}
+        />
+      )}
       <Boton
         variante="secundario"
         disabled={ocupado}
@@ -127,6 +170,38 @@ function Contenido({
       >
         Desconectar
       </Boton>
+      <Dialogo
+        abierto={apagandoAutomatico}
+        titulo="¿Apagar el cobro automático?"
+        bloqueado={ocupado}
+        alCerrar={() => {
+          setApagandoAutomatico(false);
+        }}
+      >
+        <p className="mb-6 text-text-strong">
+          Se cancelará el cobro automático de todos tus socios: dejaremos de cobrarles en su tarjeta
+          y tendrán que pagar a mano o inscribirse de nuevo cuando lo vuelvas a encender. Sus
+          vencimientos no cambian.
+        </p>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Boton
+            variante="secundario"
+            disabled={ocupado}
+            onClick={() => {
+              setApagandoAutomatico(false);
+            }}
+          >
+            Volver
+          </Boton>
+          <Boton
+            variante="peligro"
+            cargando={ocupado}
+            onClick={() => void cambiarAutomatico(false)}
+          >
+            Sí, apagar y cancelar
+          </Boton>
+        </div>
+      </Dialogo>
       <Dialogo
         abierto={desconectando}
         titulo="¿Desconectar Mercado Pago?"
@@ -160,7 +235,7 @@ function Contenido({
 
 function Consulta() {
   const { datos, error, cargando, recargar } = useConsulta(
-    () => pedir('/v1/cobro-en-linea/estado', { esquema: esquemaEstadoCobroEnLinea }),
+    () => pedir('/v1/cobro-en-linea/estado', { esquema: esquemaEstadoConfiguracionCobro }),
     'cobro-en-linea',
   );
   return (

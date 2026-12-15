@@ -2,6 +2,7 @@ import {
   esquemaEncenderCobro,
   esquemaEstadoCobroAutomatico,
   esquemaEstadoCobroEnLinea,
+  esquemaEstadoConfiguracionCobro,
   esquemaUrlConexion,
   esquemaVueltaConexion,
 } from '@corexa/shared';
@@ -24,6 +25,7 @@ import {
   errorDeConexion,
   guardarConexion,
   iniciarConexion,
+  leerEstadoAutomatico,
   leerEstadoDeCuenta,
   leerState,
   rechazarSoporte,
@@ -102,12 +104,15 @@ export function rutasCuentaCobro(
 
     app.get(
       '/estado',
-      { preHandler: configurar, schema: { response: { 200: esquemaEstadoCobroEnLinea } } },
+      { preHandler: configurar, schema: { response: { 200: esquemaEstadoConfiguracionCobro } } },
       (request) =>
         comoAdmin(request, false, async (tx, { gimnasioId }) => {
           const incluida = (await funcionesDelGimnasio(tx)).includes('cobro_en_linea');
           const disponible = incluida && proveedor !== null && clave !== undefined;
-          return leerEstadoDeCuenta(tx, gimnasioId, { incluida, disponible });
+          return {
+            ...(await leerEstadoDeCuenta(tx, gimnasioId, { incluida, disponible })),
+            automatico: await leerEstadoAutomatico(tx, gimnasioId),
+          };
         }),
     );
 
@@ -200,19 +205,14 @@ export function rutasCuentaCobro(
         const estado = await comoAdmin(request, false, async (tx, quien) => {
           await cambiarAutomaticoEncendido(tx, quien, request.body.encendido);
           tocadas = tocadasEn(tx);
-          const cuenta = await tx.cuentaCobro.findUnique({
-            where: { gimnasioId: quien.gimnasioId },
-            select: { automaticoEncendido: true },
-          });
           return {
             gimnasioId: quien.gimnasioId,
-            incluida: (await funcionesDelGimnasio(tx)).includes('cobro_automatico'),
-            encendido: cuenta?.automaticoEncendido === true,
+            automatico: await leerEstadoAutomatico(tx, quien.gimnasioId),
           };
         });
         // Apagar canceló las suscripciones: se llevan a Mercado Pago ya confirmado el cambio.
         app.sincronizarSuscripciones(estado.gimnasioId, tocadas);
-        return { incluida: estado.incluida, encendido: estado.encendido };
+        return estado.automatico;
       },
     );
 

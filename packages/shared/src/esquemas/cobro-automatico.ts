@@ -43,3 +43,7 @@ export const esquemaEstadoCobroAutomatico = z.object({
   encendido: z.boolean(),
 });
 export type EstadoCobroAutomatico = z.infer<typeof esquemaEstadoCobroAutomatico>;
+
+/** Cuántos cobros automáticos hay en curso (activos o pausados) en un gimnasio. */
+export const esquemaCobrosAutomaticosVivos = z.object({ vivos: z.number().int().min(0) });
+export type CobrosAutomaticosVivos = z.infer<typeof esquemaCobrosAutomaticosVivos>;

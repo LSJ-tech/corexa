@@ -3,6 +3,7 @@ import {
   esquemaCancelarAutomatico,
   esquemaCobroCancelado,
   esquemaCrearCobro,
+  esquemaEstadoInscripcion,
   esquemaEstadoPagina,
   esquemaEstadoRevision,
   esquemaInscripcionAutomatica,
@@ -10,6 +11,7 @@ import {
   esquemaUrlInscripcion,
   esquemaUrlPago,
   type AutomaticoPagina,
+  type EstadoInscripcion,
   type EstadoPagina,
   type EstadoRevision,
 } from '@corexa/shared';
@@ -476,6 +478,55 @@ export function rutasPagarPublicas(
           );
         }
         return { urlInscripcion };
+      },
+    );
+
+    // El socio vuelve de Mercado Pago a inscribir su tarjeta: se le pregunta a Mercado Pago, sin
+    // fiarse de lo que diga la dirección, y se le dice si quedó activado, se está confirmando o no
+    // se pudo. Una falla de Mercado Pago es "confirmando": no prueba que la inscripción haya fallado.
+    app.post(
+      '/:codigo/automatico/revisar',
+      {
+        config: { publica: true, rateLimit: limite },
+        schema: {
+          params: parametros,
+          body: esquemaCancelarAutomatico,
+          response: { 200: esquemaEstadoInscripcion },
+        },
+      },
+      async (request, respuesta): Promise<EstadoInscripcion> => {
+        sinGuardar(respuesta);
+        const enlace = await enlaceDe(request, request.params.codigo);
+        const deps = sincronizacion(request);
+        if (enlace === null || deps === null) throw pagoNoDisponible();
+
+        // Sin revisar el plan ni si el cobro automático sigue encendido: el socio ya pudo autorizar.
+        const leer = () =>
+          enContexto(prisma, contextoDeSistema(enlace.gimnasioId), async (tx) => {
+            const delSocio = { membresia: { socioId: enlace.socioId } };
+            const activa = await tx.suscripcionCobro.findFirst({
+              where: { estado: { in: ['activa', 'pausada'] }, ...delSocio },
+              select: { id: true },
+            });
+            if (activa !== null) return { estado: 'activado' as const };
+            const pendiente = await tx.suscripcionCobro.findFirst({
+              where: { estado: 'pendiente', proveedorSuscripcionId: { not: null }, ...delSocio },
+              select: { id: true },
+            });
+            return pendiente === null
+              ? { estado: 'no_activado' as const }
+              : { estado: 'confirmando' as const, id: pendiente.id };
+          });
+
+        const antes = await leer();
+        if (antes.estado !== 'confirmando' || !toca(antes.id)) return { estado: antes.estado };
+        try {
+          await refrescarDesdeProveedor(deps, enlace.gimnasioId, antes.id);
+        } catch (error) {
+          if (!(error instanceof ErrorProveedorPagos)) throw error;
+          deps.alFallar?.(error);
+        }
+        return { estado: (await leer()).estado };
       },
     );
 

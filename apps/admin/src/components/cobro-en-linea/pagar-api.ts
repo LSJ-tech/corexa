@@ -1,7 +1,11 @@
 import {
+  esquemaCobroCancelado,
+  esquemaEstadoInscripcion,
   esquemaEstadoPagina,
   esquemaEstadoRevision,
+  esquemaUrlInscripcion,
   esquemaUrlPago,
+  type EstadoInscripcion,
   type EstadoPagina,
   type EstadoRevision,
 } from '@corexa/shared';
@@ -74,4 +78,23 @@ export async function revisarPago(
   const ruta = `${encodeURIComponent(codigo)}/cobros/${encodeURIComponent(cobroId)}/revisar`;
   const cuerpo = pagoId === null ? {} : { pagoProveedorId: pagoId };
   return esquemaEstadoRevision.parse(await llamar(ruta, cuerpo)).estado;
+}
+
+/** El socio inscribe su tarjeta: devuelve a dónde mandarlo en Mercado Pago. El correo solo va allá. */
+export async function inscribirAutomatico(codigo: string, correo: string): Promise<string> {
+  const respuesta = await llamar(`${encodeURIComponent(codigo)}/automatico`, { correo });
+  return esquemaUrlInscripcion.parse(respuesta).urlInscripcion;
+}
+
+/** El socio cancela su cobro automático (también si ya no tenía uno). */
+export async function cancelarAutomatico(codigo: string): Promise<void> {
+  esquemaCobroCancelado.parse(
+    await llamar(`${encodeURIComponent(codigo)}/automatico/cancelar`, {}),
+  );
+}
+
+/** A la vuelta de Mercado Pago: cómo va la inscripción (la API la consulta, no la da por hecha). */
+export async function revisarInscripcion(codigo: string): Promise<EstadoInscripcion['estado']> {
+  const respuesta = await llamar(`${encodeURIComponent(codigo)}/automatico/revisar`, {});
+  return esquemaEstadoInscripcion.parse(respuesta).estado;
 }

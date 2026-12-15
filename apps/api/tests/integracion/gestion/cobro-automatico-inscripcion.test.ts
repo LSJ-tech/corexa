@@ -337,7 +337,7 @@ describe('POST /v1/pagar/:codigo/automatico', () => {
         periodoMeses: 1,
         inicio: e.dia,
         correoPagador: CORREO,
-        urlVuelta: `${prueba.config.APP_URL}/pagar/${e.enlace.codigo}`,
+        urlVuelta: `${prueba.config.APP_URL}/pagar/${e.enlace.codigo}/automatico`,
         titulo: `Mensualidad ${e.gimnasio.nombre}`,
       },
     });

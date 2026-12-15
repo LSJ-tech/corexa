@@ -1,5 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { ACCIONES_AUDITORIA, CODIGOS_ERROR, type EstadoCobroEnLinea } from '@corexa/shared';
+import {
+  ACCIONES_AUDITORIA,
+  CODIGOS_ERROR,
+  type EstadoCobroAutomatico,
+  type EstadoCobroEnLinea,
+} from '@corexa/shared';
 import { z } from 'zod';
 import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../../lib/db/index.js';
 import { cifrar, descifrar } from '../../lib/cifrado.js';
@@ -134,7 +139,8 @@ export function errorDeConexion(error: unknown): unknown {
 // Estado, conexión, encendido y desconexión
 // ---------------------------------------------------------------------------
 
-const MENSAJE_PRIMERO_APAGAR_AUTOMATICO = 'Primero apaga el cobro automático en Cobros en línea.';
+const MENSAJE_PRIMERO_APAGAR_AUTOMATICO =
+  'Primero apaga el cobro automático en Configuración, en la tarjeta Cobro en línea.';
 
 /** El plan trae la función y el servicio está configurado. */
 const DISPONIBLE = { incluida: true, disponible: true } as const;
@@ -460,6 +466,22 @@ export async function gimnasioPuedeCobrarAutomatico(
     select: { automaticoEncendido: true },
   });
   return cuenta?.automaticoEncendido === true;
+}
+
+/**
+ * El interruptor del cobro automático como lo ve el administrador: si el plan lo incluye y si está
+ * encendido (un interruptor que quedó encendido sin la función en el plan no cuenta).
+ */
+export async function leerEstadoAutomatico(
+  tx: ClienteTx,
+  gimnasioId: string,
+): Promise<EstadoCobroAutomatico> {
+  const incluida = (await funcionesDelGimnasio(tx)).includes('cobro_automatico');
+  const cuenta = await tx.cuentaCobro.findUnique({
+    where: { gimnasioId },
+    select: { automaticoEncendido: true },
+  });
+  return { incluida, encendido: incluida && cuenta?.automaticoEncendido === true };
 }
 
 /**

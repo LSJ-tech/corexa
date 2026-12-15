@@ -139,6 +139,11 @@ function FilaCobro({
           >
             {estado.texto}
           </span>
+          {cobro.automatico && (
+            <span className="rounded-full border border-borde bg-surface px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-text-strong">
+              Automático
+            </span>
+          )}
         </span>
         <span className="cifras text-sm font-medium text-text-strong">
           {formatearPesos(cobro.monto)}

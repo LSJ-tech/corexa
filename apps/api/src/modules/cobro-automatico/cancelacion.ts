@@ -33,19 +33,23 @@ export function tocadasEn(tx: ClienteTx): string[] {
   return [...(tocadasPorTransaccion.get(tx) ?? [])];
 }
 
-/** Deja la suscripción cancelada y desalineada (la sincronización la cancela en Mercado Pago). */
+/**
+ * Deja la suscripción cancelada y desalineada (la sincronización la cancela en Mercado Pago).
+ * `usuarioId`: quien la cancela desde el panel; sin él la cancela el sistema (o el socio).
+ */
 export async function cancelar(
   tx: ClienteTx,
   s: SuscripcionCobro,
   motivo: MotivoCancelacionCobro,
   ahora: Date,
+  usuarioId: string | null = null,
 ): Promise<void> {
   await tx.suscripcionCobro.update({
     where: { id: s.id },
     data: {
       estado: 'cancelada',
       motivoCancelacion: motivo,
-      canceladaPorId: null,
+      canceladaPorId: usuarioId,
       canceladaEn: ahora,
       // Un aumento anotado ya no tiene a quién aplicarse.
       montoNuevo: null,
@@ -57,7 +61,7 @@ export async function cancelar(
   registrarTocada(tx, s.id);
   await registrarAuditoria(tx, {
     gimnasioId: s.gimnasioId,
-    usuarioId: null,
+    usuarioId,
     accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_CANCELAR,
     entidad: 'suscripcion_cobro',
     entidadId: s.id,
@@ -71,6 +75,7 @@ async function cancelarVigentes(
   filtro: { socioId?: string },
   motivo: MotivoCancelacionCobro,
   ahora: Date,
+  usuarioId: string | null = null,
 ): Promise<number> {
   const vigentes = await tx.suscripcionCobro.findMany({
     where: {
@@ -80,20 +85,24 @@ async function cancelarVigentes(
     orderBy: { id: 'asc' },
   });
   await enSerie(vigentes, async (s) => {
-    await cancelar(tx, s, motivo, ahora);
+    await cancelar(tx, s, motivo, ahora, usuarioId);
     return true;
   });
   return vigentes.length;
 }
 
-/** Todas las suscripciones vigentes del socio (por ejemplo, al desactivarlo). */
+/**
+ * Todas las suscripciones vigentes del socio (por ejemplo, al desactivarlo, o cuando el gimnasio
+ * las cancela desde la ficha: entonces `usuarioId` es quien lo hizo).
+ */
 export function cancelarDelSocio(
   tx: ClienteTx,
   socioId: string,
   motivo: MotivoCancelacionCobro,
   ahora: Date,
+  usuarioId: string | null = null,
 ): Promise<number> {
-  return cancelarVigentes(tx, { socioId }, motivo, ahora);
+  return cancelarVigentes(tx, { socioId }, motivo, ahora, usuarioId);
 }
 
 /**
@@ -142,4 +151,13 @@ export async function hayCobroAutomaticoEnCurso(
     select: { id: true },
   });
   return hay !== null;
+}
+
+/**
+ * Cuántos cobros automáticos tiene hoy el gimnasio del contexto: los activos y pausados. Una
+ * inscripción sin terminar todavía no cobra nada, así que no cuenta. Es lo que se cancelaría al
+ * pasar el gimnasio a un plan sin la función.
+ */
+export function contarCobrosAutomaticosVivos(tx: ClienteTx): Promise<number> {
+  return tx.suscripcionCobro.count({ where: { estado: { in: ['activa', 'pausada'] } } });
 }

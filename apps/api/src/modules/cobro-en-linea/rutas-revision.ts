@@ -50,6 +50,7 @@ const CAMPOS = {
   estado: true,
   motivo: true,
   proveedorPagoId: true,
+  suscripcionId: true,
   nota: true,
   resueltoEn: true,
   resueltoPor: { select: { nombre: true } },
@@ -66,6 +67,7 @@ interface Fila {
   estado: string;
   motivo: string | null;
   proveedorPagoId: string | null;
+  suscripcionId: string | null;
   nota: string | null;
   resueltoEn: Date | null;
   resueltoPor: { nombre: string } | null;
@@ -90,6 +92,7 @@ function aCobro({ membresia: { socio }, ...fila }: Fila): CobroEnLinea {
     estado: fila.estado as EstadoCobro,
     motivo: fila.motivo,
     numeroOperacion: fila.proveedorPagoId,
+    automatico: fila.suscripcionId !== null,
     nota: fila.nota,
     resueltoPor: fila.resueltoPor?.nombre ?? null,
     resueltoEn: fila.resueltoEn?.toISOString() ?? null,

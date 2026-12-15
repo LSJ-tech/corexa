@@ -865,7 +865,7 @@ describe('soltar la cuenta de Mercado Pago', () => {
     const desconectar = await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token);
     expect(desconectar.statusCode).toBe(409);
     expect(desconectar.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
-      'Primero apaga el cobro automático en Cobros en línea.',
+      'Primero apaga el cobro automático en Configuración, en la tarjeta Cobro en línea.',
     );
 
     expect(
@@ -946,7 +946,7 @@ describe('soltar la cuenta de Mercado Pago', () => {
       const desconectar = await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token);
       expect(desconectar.statusCode).toBe(409);
       expect(desconectar.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
-        'Primero apaga el cobro automático en Cobros en línea.',
+        'Primero apaga el cobro automático en Configuración, en la tarjeta Cobro en línea.',
       );
 
       // El interruptor ya está apagado, pero apagarlo igual las cancela todas.

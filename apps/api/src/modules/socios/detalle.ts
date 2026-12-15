@@ -1,8 +1,49 @@
-import { dateAFecha, diaDe, type SocioDetalle } from '@corexa/shared';
+import {
+  dateAFecha,
+  diaDe,
+  type CobroAutomaticoSocio,
+  type EstadoSuscripcionCobro,
+  type SocioDetalle,
+} from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
 import { deudaDeFila } from '../pagos/deuda.js';
 import { resumenDeSocio } from './consultas.js';
+
+/**
+ * El cobro automático de la membresía del socio, como lo ve el equipo: el vigente (activo o
+ * pausado) o, si no hay, el último que se canceló. Una inscripción sin terminar no se muestra, ni
+ * una que se descartó antes de que el socio la autorizara.
+ */
+async function cobroAutomaticoDe(
+  tx: ClienteTx,
+  membresiaId: string,
+): Promise<CobroAutomaticoSocio | null> {
+  const s =
+    (await tx.suscripcionCobro.findFirst({
+      where: { membresiaId, estado: { in: ['activa', 'pausada'] } },
+    })) ??
+    (await tx.suscripcionCobro.findFirst({
+      where: {
+        membresiaId,
+        estado: 'cancelada',
+        proveedorSuscripcionId: { not: null },
+        motivoCancelacion: { not: 'expirada' },
+      },
+      orderBy: [{ canceladaEn: 'desc' }, { id: 'desc' }],
+    }));
+  if (s === null) return null;
+  return {
+    // La base solo admite estos estados (CHECK).
+    estado: s.estado as EstadoSuscripcionCobro,
+    monto: s.monto,
+    montoNuevo: s.montoNuevo,
+    rigeDesde: s.rigeDesde === null ? null : dateAFecha(s.rigeDesde),
+    proximoCargo: s.proximoCargo === null ? null : dateAFecha(s.proximoCargo),
+    desalineada: s.desalineada,
+    periodoMeses: s.periodoMeses,
+  };
+}
 
 /** Ficha completa de un socio, o null si no está en el gimnasio del contexto. */
 export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
@@ -21,6 +62,8 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
   ]);
   if (socio === null || resumen === null) return null;
   const membresia = socio.membresias[0];
+  const cobroAutomatico =
+    membresia === undefined ? null : await cobroAutomaticoDe(tx, membresia.id);
   return {
     ...resumen,
     sexo: socio.sexo as SocioDetalle['sexo'],
@@ -30,6 +73,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     aceptaWhatsappEn: socio.aceptaWhatsappEn?.toISOString() ?? null,
     aceptaCorreo: socio.aceptaCorreo,
     aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
+    cobroAutomatico,
     membresia:
       membresia === undefined
         ? null

@@ -4,6 +4,7 @@ import { formatearFecha, type EstadoPagina } from '@corexa/shared';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { PaginaPublica } from '@/components/pagina-publica';
+import { CobroAutomaticoSocio } from '@/components/cobro-en-linea/cobro-automatico-socio';
 import { leerEstadoPagina, TEXTO_SIN_CONEXION } from '@/components/cobro-en-linea/pagar-api';
 import { ResumenDeuda } from '@/components/cobro-en-linea/resumen-deuda';
 import { Boton } from '@/components/ui/boton';
@@ -16,7 +17,14 @@ function Mensaje({ children }: Readonly<{ children: string }>) {
   return <p className="text-lg font-semibold text-text-titulo">{children}</p>;
 }
 
-function Contenido({ pagina, codigo }: Readonly<{ pagina: EstadoPagina; codigo: string }>) {
+interface PropsContenido {
+  pagina: EstadoPagina;
+  codigo: string;
+  alCambiar: () => void;
+  alCancelar: () => void;
+}
+
+function Contenido({ pagina, codigo, alCambiar, alCancelar }: Readonly<PropsContenido>) {
   switch (pagina.tipo) {
     case 'puede_pagar':
       return (
@@ -28,6 +36,12 @@ function Contenido({ pagina, codigo }: Readonly<{ pagina: EstadoPagina; codigo: 
             precioPorPeriodo={pagina.precioPorPeriodo}
             etiqueta={pagina.etiqueta}
           />
+          <CobroAutomaticoSocio
+            codigo={codigo}
+            automatico={pagina.automatico}
+            alCambiar={alCambiar}
+            alCancelar={alCancelar}
+          />
         </>
       );
     case 'al_dia':
@@ -35,6 +49,12 @@ function Contenido({ pagina, codigo }: Readonly<{ pagina: EstadoPagina; codigo: 
         <>
           <p>Hola, {pagina.nombre}.</p>
           <Mensaje>{`Estás al día hasta el ${formatearFecha(pagina.vencimiento)}.`}</Mensaje>
+          <CobroAutomaticoSocio
+            codigo={codigo}
+            automatico={pagina.automatico}
+            alCambiar={alCambiar}
+            alCancelar={alCancelar}
+          />
         </>
       );
     case 'recepcion':
@@ -49,6 +69,8 @@ export default function PaginaPagar() {
   const { codigo } = useParams<{ codigo: string }>();
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
   const [intento, setIntento] = useState(0);
+  // Lo que el socio acaba de hacer y la página ya no muestra por sí sola.
+  const [aviso, setAviso] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'Pagar mi mensualidad · Corexa Gym';
@@ -71,7 +93,24 @@ export default function PaginaPagar() {
   return (
     <PaginaPublica titulo={gimnasio ?? 'Pagar mi mensualidad'}>
       {estado.tipo === 'cargando' && <p aria-busy="true">Cargando…</p>}
-      {estado.tipo === 'listo' && <Contenido pagina={estado.pagina} codigo={codigo} />}
+      {aviso !== null && (
+        <p role="status" className="rounded-control bg-surface px-3 py-2 font-medium">
+          {aviso}
+        </p>
+      )}
+      {estado.tipo === 'listo' && (
+        <Contenido
+          pagina={estado.pagina}
+          codigo={codigo}
+          alCambiar={() => {
+            setIntento((n) => n + 1);
+          }}
+          alCancelar={() => {
+            setAviso('Cancelamos tu cobro automático. Ya no se te cobrará solo.');
+            setIntento((n) => n + 1);
+          }}
+        />
+      )}
       {estado.tipo === 'error' && (
         <>
           <Mensaje>{TEXTO_SIN_CONEXION}</Mensaje>

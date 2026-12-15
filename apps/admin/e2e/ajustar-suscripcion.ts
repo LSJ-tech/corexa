@@ -61,3 +61,18 @@ export async function dejarSoloEsteProActivo(nombrePlan: string): Promise<void> 
     );
   });
 }
+
+/**
+ * Le suma `cobro_automatico` al plan comercial que se llama así. Ningún plan real lo trae todavía:
+ * los E2E del cobro automático lo habilitan solo en el plan que crean para la prueba.
+ */
+export async function incluirCobroAutomatico(nombrePlan: string): Promise<void> {
+  await conBaseDeTests(async (cliente) => {
+    await cliente.query(
+      `UPDATE planes_comerciales
+          SET funciones = array_append(funciones, 'cobro_automatico')
+        WHERE nombre = $1 AND NOT ('cobro_automatico' = ANY (funciones))`,
+      [nombrePlan],
+    );
+  });
+}

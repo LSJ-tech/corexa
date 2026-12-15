@@ -161,6 +161,7 @@ function ListaSocios() {
   const activo = parametros.get('activo') ?? 'si';
   const planId = parametros.get('planId') ?? '';
   const sinRut = parametros.get('rutPendiente') === 'si';
+  const conCobro = parametros.get('cobroAutomatico') === 'si';
   const pagina = Number(parametros.get('pagina') ?? '1');
   // Puede venir del buscador del encabezado.
   const [busqueda, setBusqueda] = useState(() => busquedaInicial(parametros.get('q')));
@@ -196,6 +197,7 @@ function ListaSocios() {
   if (estado !== '') filtros.set('estado', estado);
   if (planId !== '') filtros.set('planId', planId);
   if (sinRut) filtros.set('rutPendiente', 'si');
+  if (conCobro) filtros.set('cobroAutomatico', 'si');
   filtros.set('activo', activo);
   if (pagina > 1) filtros.set('pagina', String(pagina));
   const consulta = filtros.toString();
@@ -213,7 +215,14 @@ function ListaSocios() {
     router.replace(`/socios?${nuevos.toString()}`);
   }
 
-  const sinFiltros = q === '' && estado === '' && !sinRut;
+  const sinFiltros = q === '' && estado === '' && !sinRut && !conCobro;
+  // El filtro solo se ofrece si hay socios con cobro automático (o si ya está puesto). Se recuerda
+  // lo último que dijo la API para que no desaparezca mientras carga otra búsqueda.
+  const [hayCobro, setHayCobro] = useState(false);
+  if (datos !== null && datos.hayConCobroAutomatico !== hayCobro) {
+    setHayCobro(datos.hayConCobroAutomatico);
+  }
+  const ofreceCobro = conCobro || hayCobro;
   const totalPaginas = datos === null ? 1 : Math.max(1, Math.ceil(datos.total / datos.porPagina));
   // Las cantidades del filtro son de los socios activos; si fallan, se filtra sin ellas.
   const conteos = useConsulta(
@@ -249,7 +258,13 @@ function ListaSocios() {
         }}
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_14rem_10rem_10rem]">
+      <div
+        className={`mb-4 grid gap-3 sm:grid-cols-2 ${
+          ofreceCobro
+            ? 'xl:grid-cols-[1fr_14rem_10rem_10rem_12rem]'
+            : 'xl:grid-cols-[1fr_14rem_10rem_10rem]'
+        }`}
+      >
         <Entrada
           etiqueta="Buscar"
           type="search"
@@ -294,6 +309,18 @@ function ListaSocios() {
           <option value="">Todos</option>
           <option value="si">Sin RUT</option>
         </Selector>
+        {ofreceCobro && (
+          <Selector
+            etiqueta="Cobro automático"
+            value={conCobro ? 'si' : ''}
+            onChange={(e) => {
+              cambiarFiltro('cobroAutomatico', e.target.value);
+            }}
+          >
+            <option value="">Todos</option>
+            <option value="si">Con cobro automático</option>
+          </Selector>
+        )}
       </div>
 
       {cargando && <Esqueleto filas={6} />}
@@ -311,6 +338,7 @@ function ListaSocios() {
           <p className="mb-2 text-sm text-text-strong">
             {datos.total} {datos.total === 1 ? 'socio' : 'socios'}
             {sinRut && ' sin RUT'}
+            {conCobro && ' con cobro automático'}
           </p>
           <div className="overflow-hidden rounded-tarjeta border border-borde bg-white">
             <div

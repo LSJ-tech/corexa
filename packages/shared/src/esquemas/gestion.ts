@@ -6,6 +6,7 @@ import { tituloDePersona, tituloDePlan } from '../nombres.js';
 import { SEXOS } from '../sexo.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
+import { esquemaCobroAutomaticoSocio } from './cobro-automatico.js';
 import { esquemaRegistrarPago } from './pagos.js';
 
 /**
@@ -281,6 +282,8 @@ export const esquemaFiltrosSocios = z.strictObject({
   planId: z.uuid({ error: 'Identificador inválido.' }).optional(),
   /** Solo los socios a los que les falta el RUT. */
   rutPendiente: z.enum(['si']).optional(),
+  /** Solo los socios con cobro automático activo o pausado. */
+  cobroAutomatico: z.enum(['si']).optional(),
   pagina: esquemaPagina,
 });
 
@@ -317,6 +320,8 @@ export const esquemaListaSocios = z.object({
   total: z.number(),
   pagina: z.number(),
   porPagina: z.number(),
+  /** Algún socio del gimnasio tiene cobro automático: solo entonces la lista ofrece el filtro. */
+  hayConCobroAutomatico: z.boolean().default(false),
 });
 
 /**
@@ -345,6 +350,8 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
   aceptaWhatsappEn: z.string().nullable(),
   aceptaCorreo: z.boolean(),
   aceptaCorreoEn: z.string().nullable(),
+  /** El cobro automático de su membresía: el vigente o, si no hay, el último que se canceló. */
+  cobroAutomatico: esquemaCobroAutomaticoSocio.nullable().default(null),
   membresia: z
     .object({
       id: z.string(),

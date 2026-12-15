@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { esquemaFecha } from './campos.js';
+import { esquemaEstadoCobroAutomatico } from './cobro-automatico.js';
 
 /** Cobro en línea con Mercado Pago: conectar la cuenta del gimnasio y encender el cobro. */
 
@@ -15,6 +16,15 @@ export const esquemaEstadoCobroEnLinea = z.object({
   conectadaEn: z.iso.datetime().nullable(),
 });
 export type EstadoCobroEnLinea = z.infer<typeof esquemaEstadoCobroEnLinea>;
+
+/**
+ * Lo que lee la tarjeta "Cobro en línea" de Configuración: el estado de la cuenta y, aparte, el
+ * del cobro automático (si el plan lo incluye y si el interruptor está encendido).
+ */
+export const esquemaEstadoConfiguracionCobro = esquemaEstadoCobroEnLinea.extend({
+  automatico: esquemaEstadoCobroAutomatico,
+});
+export type EstadoConfiguracionCobro = z.infer<typeof esquemaEstadoConfiguracionCobro>;
 
 /** A dónde mandar al administrador para que autorice la conexión en Mercado Pago. */
 export const esquemaUrlConexion = z.object({ url: z.url() });
@@ -126,6 +136,16 @@ export const esquemaEstadoRevision = z.object({
 });
 export type EstadoRevision = z.infer<typeof esquemaEstadoRevision>;
 
+/**
+ * Cómo va la inscripción al cobro automático de un socio que vuelve de Mercado Pago. `confirmando`:
+ * Mercado Pago todavía no dice que la autorizó (puede tardar unos segundos); `no_activado`: no hay
+ * una inscripción en curso ni activa.
+ */
+export const esquemaEstadoInscripcion = z.object({
+  estado: z.enum(['activado', 'confirmando', 'no_activado']),
+});
+export type EstadoInscripcion = z.infer<typeof esquemaEstadoInscripcion>;
+
 // --- Cobros por revisar (panel) ---------------------------------------------------------------
 
 export const ESTADOS_COBRO = [
@@ -193,6 +213,8 @@ export const esquemaCobroEnLinea = z.object({
   estado: z.enum(ESTADOS_COBRO),
   motivo: z.string().nullable(),
   numeroOperacion: z.string().nullable(),
+  /** Lo cobró una suscripción de cobro automático, no un pago por el enlace. */
+  automatico: z.boolean().default(false),
   /** Lo que escribió quien lo marcó como resuelto. */
   nota: z.string().nullable(),
   resueltoPor: z.string().nullable(),

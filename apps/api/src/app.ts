@@ -31,6 +31,7 @@ import { rutasPagarPublicas } from './modules/cobro-en-linea/rutas-publicas.js';
 import { crearProveedorPagos } from './modules/cobro-en-linea/fabrica.js';
 import { ProveedorPagosFake } from './modules/cobro-en-linea/fake.js';
 import { decorarSincronizacion } from './modules/cobro-automatico/plugin.js';
+import { rutasCobroAutomaticoSocio } from './modules/cobro-automatico/rutas-ficha.js';
 import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasMorosos } from './modules/morosos/rutas.js';
@@ -155,6 +156,7 @@ export async function construirApp({
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });
   await app.register(rutasCambiarPlan(prisma), { prefix: '/v1/socios' });
   await app.register(rutasCongelamiento(prisma), { prefix: '/v1/socios' });
+  await app.register(rutasCobroAutomaticoSocio(prisma), { prefix: '/v1/socios' });
   await app.register(rutasAsignarPlan(prisma), { prefix: '/v1/socios' });
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });

@@ -207,7 +207,8 @@ async function crearEnProveedor(
     inicio: dateAFecha(s.proximoCargo),
     correoPagador: s.correoPagador,
     urlAviso: `${deps.config.API_URL}/v1/cobro-en-linea/avisos/${cuenta.codigoAviso}`,
-    urlVuelta: `${deps.config.APP_URL}/pagar/${codigoEnlace}`,
+    // La página que dice si quedó activado: pregunta a Mercado Pago, no cree lo que traiga la dirección.
+    urlVuelta: `${deps.config.APP_URL}/pagar/${codigoEnlace}/automatico`,
   });
 
   // Se anota si nadie la creó antes. Si otra solicitud ganó, la que sobra se cancela allá.
