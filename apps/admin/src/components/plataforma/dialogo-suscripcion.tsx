@@ -38,6 +38,37 @@ function datosDeInicio(inicio: string, actual: Suscripcion | null): { inicio?: s
   return actual?.inicio === null || actual === null ? {} : { inicio: null };
 }
 
+/** El precio especial que se muestra: vacío si la suscripción paga lo mismo que cuesta el plan. */
+function precioInicial(actual: Suscripcion | null): string {
+  if (actual === null || actual.precioMensual === actual.plan.precioMensual) return '';
+  return String(actual.precioMensual);
+}
+
+/** Los valores con que parte el formulario: los de la suscripción que se edita, o los de una nueva. */
+function valoresIniciales(actual: Suscripcion | null, disponibles: PlanComercial[]) {
+  return {
+    planId: actual?.plan.id ?? disponibles[0]?.id ?? '',
+    precio: precioInicial(actual),
+    motivo: actual?.motivoPrecio ?? '',
+    prueba: actual?.pruebaHasta ?? '',
+    // Al asignar un plan, la fecha de inicio parte en hoy; al editar, en la que ya tiene.
+    inicio: actual === null ? hoyEnChile() : (actual.inicio ?? ''),
+    referido: actual?.referidoPor?.id ?? '',
+    notas: actual?.notas ?? '',
+  };
+}
+
+/** El día de cobro que se muestra: el escrito; si no, el de la suscripción o el de la plataforma. */
+function diaDeCobro(
+  escrito: string | null,
+  actual: Suscripcion | null,
+  diaPlataforma: number | undefined,
+): string {
+  if (escrito !== null) return escrito;
+  const porDefecto = actual === null ? (diaPlataforma ?? null) : actual.diaCobro;
+  return porDefecto === null ? '' : String(porDefecto);
+}
+
 function Formulario({
   gimnasio,
   actual,
@@ -47,20 +78,16 @@ function Formulario({
   alGuardar,
 }: Readonly<Omit<Props, 'abierto'>>) {
   const disponibles = planes.filter((plan) => plan.activo || plan.id === actual?.plan.id);
-  const [planId, setPlanId] = useState(actual?.plan.id ?? disponibles[0]?.id ?? '');
-  const [precio, setPrecio] = useState(
-    actual !== null && actual.precioMensual !== actual.plan.precioMensual
-      ? String(actual.precioMensual)
-      : '',
-  );
-  const [motivo, setMotivo] = useState(actual?.motivoPrecio ?? '');
-  const [prueba, setPrueba] = useState(actual?.pruebaHasta ?? '');
-  // Al asignar un plan, la fecha de inicio parte en hoy; al editar, en la que ya tiene.
-  const [inicio, setInicio] = useState(actual === null ? hoyEnChile() : (actual.inicio ?? ''));
+  const [iniciales] = useState(() => valoresIniciales(actual, disponibles));
+  const [planId, setPlanId] = useState(iniciales.planId);
+  const [precio, setPrecio] = useState(iniciales.precio);
+  const [motivo, setMotivo] = useState(iniciales.motivo);
+  const [prueba, setPrueba] = useState(iniciales.prueba);
+  const [inicio, setInicio] = useState(iniciales.inicio);
   // Nulo mientras no se toca: entonces vale el de la plataforma (o el que ya tiene el gimnasio).
   const [diaEscrito, setDiaEscrito] = useState<string | null>(null);
-  const [referido, setReferido] = useState(actual?.referidoPor?.id ?? '');
-  const [notas, setNotas] = useState(actual?.notas ?? '');
+  const [referido, setReferido] = useState(iniciales.referido);
+  const [notas, setNotas] = useState(iniciales.notas);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -73,8 +100,7 @@ function Formulario({
 
   const plan = disponibles.find((p) => p.id === planId);
   const precioEscrito = precio.trim() !== '';
-  const diaPorDefecto = actual === null ? (diaPlataforma ?? null) : actual.diaCobro;
-  const dia = diaEscrito ?? (diaPorDefecto === null ? '' : String(diaPorDefecto));
+  const dia = diaDeCobro(diaEscrito, actual, diaPlataforma);
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
