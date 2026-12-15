@@ -8,10 +8,12 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
-import { prohibido } from '../../lib/errores.js';
+import { conflicto, prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tipoDeError } from '../../lib/segundo-plano.js';
+import { sincronizarCancelacionesPendientes } from '../cobro-automatico/alinear.js';
 import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { exigirFuncion, funcionesDelGimnasio } from '../plataforma/funciones.js';
 import {
@@ -27,6 +29,7 @@ import {
   rechazarSoporte,
   servicioNoDisponible,
   stateNoValido,
+  tokenVigente,
 } from './cuenta.js';
 import type { ProveedorPagos } from './proveedor.js';
 
@@ -58,6 +61,30 @@ export function rutasCuentaCobro(
   function servicio(): { proveedor: ProveedorPagos; clave: string } {
     if (proveedor === null || clave === undefined) throw servicioNoDisponible();
     return { proveedor, clave };
+  }
+
+  /**
+   * ¿Se puede hablar hoy con Mercado Pago en nombre del gimnasio? Con la renovación rechazada o sin
+   * token, no: ahí ya no hay cómo cancelar nada y se deja desconectar. Una falla pasajera del
+   * proveedor no prueba que la cuenta esté perdida, así que cuenta como utilizable.
+   */
+  async function cuentaUtilizable(
+    request: FastifyRequest,
+    mercadoPago: ProveedorPagos,
+    claveCifrado: string,
+  ): Promise<boolean> {
+    try {
+      const credencial = await tokenVigente(
+        prisma,
+        contextoDe(identidadDe(request)),
+        mercadoPago,
+        claveCifrado,
+        { incluirApagada: true },
+      );
+      return credencial !== null;
+    } catch {
+      return true;
+    }
   }
 
   async function comoAdmin<T>(
@@ -145,11 +172,20 @@ export function rutasCuentaCobro(
         preHandler: configurar,
         schema: { body: esquemaEncenderCobro, response: { 200: esquemaEstadoCobroEnLinea } },
       },
-      (request) =>
-        comoAdmin(request, true, async (tx, quien) => {
+      async (request) => {
+        let tocadas: string[] = [];
+        const estado = await comoAdmin(request, true, async (tx, quien) => {
           await cambiarEncendido(tx, quien, request.body.encendido);
-          return leerEstadoDeCuenta(tx, quien.gimnasioId);
-        }),
+          tocadas = tocadasEn(tx);
+          return {
+            gimnasioId: quien.gimnasioId,
+            estado: await leerEstadoDeCuenta(tx, quien.gimnasioId),
+          };
+        });
+        // Apagar cancela las inscripciones sin terminar: se le avisa a Mercado Pago ya confirmado.
+        app.sincronizarSuscripciones(estado.gimnasioId, tocadas);
+        return estado.estado;
+      },
     );
 
     // El interruptor del cobro automático. El plan se revisa adentro: sin él, encender es un 409.
@@ -181,6 +217,32 @@ export function rutasCuentaCobro(
     );
 
     app.delete('/conexion', { preHandler: configurar }, async (request, reply) => {
+      const { gimnasioId } = await comoAdmin(request, true, (_tx, quien) => Promise.resolve(quien));
+      // Al soltar la cuenta se borran los tokens y no hay cómo cancelar nada después: primero se
+      // le avisa a Mercado Pago, sin tope y fuera de toda transacción, de lo que ya está cancelado
+      // en Corexa. Si algo no llega y la cuenta todavía sirve, se espera.
+      if (proveedor !== null && clave !== undefined) {
+        const sinAvisar = await sincronizarCancelacionesPendientes(
+          {
+            prisma,
+            proveedor,
+            config,
+            ahora: new Date(),
+            alFallar: (error) => {
+              request.log.error(
+                { tipo: tipoDeError(error) },
+                'no se pudo cancelar el cobro automático antes de desconectar',
+              );
+            },
+          },
+          gimnasioId,
+        );
+        if (sinAvisar > 0 && (await cuentaUtilizable(request, proveedor, clave))) {
+          throw conflicto(
+            `Todavía estamos cancelando ${sinAvisar} cobros automáticos en Mercado Pago. Intenta de nuevo en unos minutos.`,
+          );
+        }
+      }
       await comoAdmin(request, true, (tx, quien) => desconectarCuenta(tx, quien, new Date()));
       return reply.status(204).send();
     });

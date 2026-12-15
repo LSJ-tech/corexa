@@ -327,8 +327,8 @@ export async function desconectarCuenta(
   if (!estaConectada(cuenta)) return;
   await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
   // Sin la cuenta no se pueden cancelar las suscripciones en Mercado Pago: primero se apaga el
-  // cobro automático, que las cancela en Corexa. Lo que ya está cancelado en Corexa no impide
-  // desconectar aunque Mercado Pago no se haya enterado: con la cuenta caída no hay cómo avisarle.
+  // cobro automático, que las cancela en Corexa. Lo ya cancelado en Corexa no se mira aquí: la ruta
+  // le avisó a Mercado Pago antes de llegar (o no pudo, y la cuenta ya no servía).
   if (await hayCobroAutomaticoEnCurso(tx, { conPendientes: true })) {
     throw conflicto(MENSAJE_PRIMERO_APAGAR_AUTOMATICO);
   }

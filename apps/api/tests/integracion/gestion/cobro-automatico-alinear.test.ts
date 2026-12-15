@@ -792,7 +792,7 @@ describe('soltar la cuenta de Mercado Pago', () => {
     expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(204);
   });
 
-  it('una cancelación que todavía no llegó a Mercado Pago no impide desconectar', async () => {
+  it('con el token sano y la cancelación fallando, desconectar da 409 y conserva los tokens; al llegar, desconecta', async () => {
     const g = await gimnasio();
     const s = await socioConSuscripcion(g);
     prueba.pagos.fallarSiguiente(true);
@@ -803,10 +803,39 @@ describe('soltar la cuenta de Mercado Pago', () => {
     expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', desalineada: true });
     expect(enElFake(s)?.estado).toBe('activa');
 
-    // En Corexa ya está cancelada: sin credencial no hay cómo avisarle a Mercado Pago, y eso no
-    // puede dejar al gimnasio sin poder soltar su cuenta.
+    // Desconectar vuelve a intentar la cancelación; si Mercado Pago sigue fallando no suelta la cuenta.
+    prueba.pagos.fallarSiguiente(true);
+    const desconectar = await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token);
+    expect(desconectar.statusCode).toBe(409);
+    expect(desconectar.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+      'Todavía estamos cancelando 1 cobros automáticos en Mercado Pago. Intenta de nuevo en unos minutos.',
+    );
+    const cuenta = await migrador.prisma.cuentaCobro.findUniqueOrThrow({
+      where: { gimnasioId: g.gimnasio.id },
+    });
+    expect(cuenta.accessTokenCifrado).not.toBeNull();
+    expect(cuenta.refreshTokenCifrado).not.toBeNull();
+    expect(enElFake(s)?.estado).toBe('activa');
+
+    // Ahora la cancelación llega, y recién entonces se suelta la cuenta.
     expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(204);
+    expect(enElFake(s)?.estado).toBe('cancelada');
+    expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', desalineada: false });
   });
+
+  it('con más de 20 suscripciones, apagar y desconectar enseguida las cancela todas antes del 204', async () => {
+    const g = await gimnasio();
+    const socios = await Promise.all(Array.from({ length: 22 }, () => socioConSuscripcion(g)));
+    const apagar = await pedir('PUT', '/v1/cobro-en-linea/automatico', g.token, {
+      encendido: false,
+    });
+    expect(apagar.statusCode, apagar.body).toBe(200);
+    // La ruta solo alcanza a llevar 20 a Mercado Pago: las 2 últimas siguen vivas allá.
+    expect(socios.filter((s) => enElFake(s)?.estado === 'activa')).toHaveLength(2);
+
+    expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(204);
+    for (const s of socios) expect(enElFake(s)?.estado).toBe('cancelada');
+  }, 90_000);
 
   it('una inscripción sin terminar que ya existe en Mercado Pago también da 409 al desconectar', async () => {
     const g = await gimnasio();
@@ -850,6 +879,18 @@ describe('soltar la cuenta de Mercado Pago', () => {
       estado: 'cancelada',
       motivoCancelacion: 'gimnasio',
     });
+  });
+
+  it('apagar el cobro en línea cancela en Mercado Pago las inscripciones sin terminar', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { sinAutorizar: true });
+    expect(enElFake(s)?.estado).toBe('pendiente');
+    const apagar = await pedir('PUT', '/v1/cobro-en-linea/encendido', g.token, {
+      encendido: false,
+    });
+    expect(apagar.statusCode, apagar.body).toBe(200);
+    expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', desalineada: false });
+    expect(enElFake(s)?.estado).toBe('cancelada');
   });
 
   it('con el token muerto el gimnasio igual puede apagar el automático y soltar su cuenta', async () => {
@@ -911,6 +952,23 @@ describe('soltar la cuenta de Mercado Pago', () => {
     } finally {
       renovar.mockRestore();
     }
+  });
+});
+
+describe('eliminar los datos del socio', () => {
+  it('su suscripción queda cancelada y llega a Mercado Pago apenas se confirma', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const respuesta = await pedir('POST', `/v1/socios/${s.socio.id}/eliminar-datos`, g.token, {
+      rut: s.socio.rut,
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+    expect(await fila(s.id)).toMatchObject({
+      estado: 'cancelada',
+      motivoCancelacion: 'socio_eliminado',
+      desalineada: false,
+    });
+    expect(enElFake(s)?.estado).toBe('cancelada');
   });
 });
 
@@ -1075,6 +1133,26 @@ describe('sincronizarPendientes y la tarea programada', () => {
     expect(enElFake(vieja)?.estado).toBe('cancelada');
     expect(await fila(fresca.id)).toMatchObject({ estado: 'pendiente' });
     expect(enElFake(fresca)?.estado).toBe('pendiente');
+  });
+
+  it('una inscripción abandonada que Mercado Pago no pudo confirmar en esta vuelta no se expira', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { sinAutorizar: true });
+    // El socio la autorizó allá, pero la consulta falla: no se puede dar por abandonada.
+    prueba.pagos.autorizar(s.proveedorId);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { creadoEn: new Date(Date.now() - 8 * 24 * 3_600_000) },
+    });
+    prueba.pagos.fallarSiguiente(true);
+    const fallas: unknown[] = [];
+    await revisarSuscripciones(dependencias(fallas), g.gimnasio.id);
+    expect(fallas).toHaveLength(1);
+    expect(await fila(s.id)).toMatchObject({ estado: 'pendiente' });
+    expect(enElFake(s)?.estado).not.toBe('cancelada');
+    // En la vuelta siguiente la consulta funciona y la activa.
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+    expect((await fila(s.id)).estado).toBe('activa');
   });
 
   it('la tarea cuenta como error una falla interna de una fila, no la del proveedor', async () => {

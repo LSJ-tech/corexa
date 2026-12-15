@@ -395,10 +395,21 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
             gimnasioId,
             usuarioId: identidad.usuarioId,
           });
-          tocadas = tocadasEn(tx);
+          // La función SQL cancela sus suscripciones de cobro sin pasar por el registro de
+          // `tocadas`: se buscan las que quedaron canceladas y por avisarle a Mercado Pago.
+          const porCancelar = await tx.suscripcionCobro.findMany({
+            where: {
+              estado: 'cancelada',
+              desalineada: true,
+              membresia: { socioId: request.params.id },
+            },
+            select: { id: true },
+            orderBy: { id: 'asc' },
+          });
+          tocadas = [...tocadasEn(tx), ...porCancelar.map((s) => s.id)];
           return eliminado;
         });
-        // Sus suscripciones de cobro quedaron canceladas en la misma transacción.
+        // Quedaron canceladas en la misma transacción; Mercado Pago se entera ya confirmado.
         app.sincronizarSuscripciones(gimnasioId, tocadas);
         return { resultado };
       },

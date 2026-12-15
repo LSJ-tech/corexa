@@ -347,26 +347,78 @@ export async function sincronizarPendientes(
  * Las inscripciones sin terminar que llevan más de `DIAS_INSCRIPCION_ABANDONADA` días en Mercado Pago
  * sin que el socio las autorice se dan por abandonadas: se cancelan (`expirada`) y quedan
  * desalineadas para que la sincronización las cancele también allá y la tarea deje de consultarlas.
+ * Se salta las que Mercado Pago no pudo confirmar en esta vuelta (podrían estar autorizadas), y cada
+ * fila va en su propia transacción: una falla se anota y no detiene a las demás.
  */
 async function expirarInscripcionesAbandonadas(
   deps: DependenciasSincronizacion,
   gimnasioId: string,
+  sinConfirmar: ReadonlySet<string>,
 ): Promise<void> {
   const limite = new Date(deps.ahora.getTime() - DIAS_INSCRIPCION_ABANDONADA * MS_POR_DIA);
-  await enContexto(deps.prisma, contextoDeSistema(gimnasioId), async (tx) => {
-    const abandonadas = await tx.suscripcionCobro.findMany({
+  const contexto = contextoDeSistema(gimnasioId);
+  const abandonadas = await enContexto(deps.prisma, contexto, (tx) =>
+    tx.suscripcionCobro.findMany({
       where: {
         estado: 'pendiente',
         proveedorSuscripcionId: { not: null },
         creadoEn: { lt: limite },
       },
+      select: { id: true },
       orderBy: { id: 'asc' },
-    });
-    await enSerie(abandonadas, async (s) => {
-      await cancelar(tx, s, 'expirada', deps.ahora);
+    }),
+  );
+  await enSerie(
+    abandonadas.filter(({ id }) => !sinConfirmar.has(id)),
+    async ({ id }) => {
+      try {
+        await enContexto(deps.prisma, contexto, async (tx) => {
+          // Se vuelve a leer: el socio pudo autorizarla desde que se listó.
+          const s = await tx.suscripcionCobro.findFirst({ where: { id, estado: 'pendiente' } });
+          if (s !== null) await cancelar(tx, s, 'expirada', deps.ahora);
+        });
+      } catch (error) {
+        deps.alFallar?.(error);
+      }
       return true;
-    });
+    },
+  );
+}
+
+const CANCELADA_SIN_AVISAR = {
+  estado: 'cancelada',
+  desalineada: true,
+  proveedorSuscripcionId: { not: null },
+} as const;
+
+/**
+ * Antes de soltar la cuenta de Mercado Pago: lleva allá, de a una y sin tope, todas las
+ * cancelaciones que Corexa ya decidió y Mercado Pago todavía no recibió (sin la cuenta conectada no
+ * habría cómo hacerlo después). Devuelve cuántas siguen sin llegar.
+ */
+export async function sincronizarCancelacionesPendientes(
+  deps: DependenciasSincronizacion,
+  gimnasioId: string,
+): Promise<number> {
+  const contexto = contextoDeSistema(gimnasioId);
+  const pendientes = await enContexto(deps.prisma, contexto, (tx) =>
+    tx.suscripcionCobro.findMany({
+      where: CANCELADA_SIN_AVISAR,
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    }),
+  );
+  await enSerie(pendientes, async ({ id }) => {
+    try {
+      await sincronizarSuscripcion(deps, gimnasioId, id);
+    } catch (error) {
+      deps.alFallar?.(error);
+    }
+    return true;
   });
+  return enContexto(deps.prisma, contexto, (tx) =>
+    tx.suscripcionCobro.count({ where: CANCELADA_SIN_AVISAR }),
+  );
 }
 
 /**
@@ -385,16 +437,23 @@ export async function revisarSuscripciones(
       orderBy: { id: 'asc' },
     }),
   );
+  const sinConfirmar = new Set<string>();
   await enSerie(pendientes, async ({ id }) => {
     try {
       await refrescarDesdeProveedor(deps, gimnasioId, id);
     } catch (error) {
       // Mercado Pago caído o una fila con problemas: se anota y la tarea sigue con las demás.
+      sinConfirmar.add(id);
       deps.alFallar?.(error);
     }
     return true;
   });
-  await expirarInscripcionesAbandonadas(deps, gimnasioId);
+  try {
+    await expirarInscripcionesAbandonadas(deps, gimnasioId, sinConfirmar);
+  } catch (error) {
+    // Aunque falle, lo desalineado del gimnasio igual se sincroniza.
+    deps.alFallar?.(error);
+  }
   return {
     pendientes: pendientes.length,
     alineadas: await sincronizarPendientes(deps, gimnasioId),
