@@ -1,10 +1,15 @@
 import {
   CODIGOS_ERROR,
+  esquemaCancelarAutomatico,
+  esquemaCobroCancelado,
   esquemaCrearCobro,
   esquemaEstadoPagina,
   esquemaEstadoRevision,
+  esquemaInscripcionAutomatica,
   esquemaRevisarPago,
+  esquemaUrlInscripcion,
   esquemaUrlPago,
+  type AutomaticoPagina,
   type EstadoPagina,
   type EstadoRevision,
 } from '@corexa/shared';
@@ -15,11 +20,22 @@ import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.j
 import { buscarEnlacePorCodigo } from '../../lib/db/sin-contexto.js';
 import { ErrorApp } from '../../lib/errores.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tipoDeError } from '../../lib/segundo-plano.js';
 import { verificarOrigen } from '../auth/sesion-http.js';
+import {
+  cancelarDesdeSocio,
+  inscribir,
+  opcionAutomatica,
+} from '../cobro-automatico/inscripcion.js';
+import {
+  refrescarDesdeProveedor,
+  sincronizarSuscripcion,
+  type DependenciasSincronizacion,
+} from '../cobro-automatico/sincronizar.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
-import { crearCobro, pagoNoDisponible, situacionDelSocio } from './cobros.js';
+import { crearCobro, pagoNoDisponible, situacionDelSocio, type Situacion } from './cobros.js';
 import { confirmarCobro, ID_DE_PAGO } from './confirmar.js';
-import { gimnasioPuedeCobrar, tokenVigente } from './cuenta.js';
+import { gimnasioPuedeCobrar, gimnasioPuedeCobrarAutomatico, tokenVigente } from './cuenta.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
 
 /**
@@ -27,6 +43,10 @@ import { ErrorProveedorPagos, type ProveedorPagos } from './proveedor.js';
  * llamar a Mercado Pago.
  */
 const LIMITE_COBROS = { max: 30, timeWindow: '15 minutes' } as const;
+
+/** Entre dos consultas a Mercado Pago de la misma inscripción pendiente, al abrir la página. */
+const MS_ENTRE_CONSULTAS = 5_000;
+const MAXIMO_CONSULTAS_RECORDADAS = 1_000;
 
 const CODIGO_VALIDO = /^[A-Za-z0-9_-]{22}$/;
 const parametros = z.object({ codigo: z.string().max(64) });
@@ -99,6 +119,45 @@ export function rutasPagarPublicas(
     return tx.cuentaCobro.findFirst({ select: { codigoAviso: true } });
   }
 
+  /** El cobro automático que ve el socio: solo si el gimnasio lo ofrece y puede pagar en línea. */
+  async function automaticoDe(
+    tx: ClienteTx,
+    enlace: Enlace,
+    situacion: Situacion,
+  ): Promise<AutomaticoPagina | null> {
+    if (situacion.tipo === 'recepcion') return null;
+    if (!(await gimnasioPuedeCobrarAutomatico(tx, enlace.gimnasioId))) return null;
+    return opcionAutomatica(tx, enlace.socioId);
+  }
+
+  /** Cada socio se consulta a Mercado Pago a lo más una vez cada pocos segundos. */
+  const ultimaConsulta = new Map<string, number>();
+  function toca(suscripcionId: string): boolean {
+    const ahora = Date.now();
+    const antes = ultimaConsulta.get(suscripcionId);
+    if (antes !== undefined && ahora - antes < MS_ENTRE_CONSULTAS) return false;
+    if (ultimaConsulta.size >= MAXIMO_CONSULTAS_RECORDADAS) ultimaConsulta.clear();
+    ultimaConsulta.set(suscripcionId, ahora);
+    return true;
+  }
+
+  /** Lo que hace falta para hablar con Mercado Pago a nombre del gimnasio; `null` si no hay servicio. */
+  function sincronizacion(request: FastifyRequest): DependenciasSincronizacion | null {
+    if (proveedor === null || clave === undefined) return null;
+    return {
+      prisma,
+      proveedor,
+      config,
+      ahora: new Date(),
+      alFallar: (error) => {
+        request.log.error(
+          { tipo: tipoDeError(error) },
+          'no se pudo sincronizar el cobro automático',
+        );
+      },
+    };
+  }
+
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
 
@@ -113,13 +172,44 @@ export function rutasPagarPublicas(
         const enlace = await enlaceDe(request, request.params.codigo);
         if (enlace === null) return { tipo: 'no_disponible' };
         const contexto = contextoDeSistema(enlace.gimnasioId);
-        const estado = await enContexto(prisma, contexto, async (tx) => {
-          if ((await cuentaParaCobrar(tx, enlace.gimnasioId)) === null) return null;
-          return situacionDelSocio(tx, enlace.socioId);
-        });
+        const leer = () =>
+          enContexto(prisma, contexto, async (tx) => {
+            if ((await cuentaParaCobrar(tx, enlace.gimnasioId)) === null) return null;
+            const actual = await situacionDelSocio(tx, enlace.socioId);
+            if (actual === null) return null;
+            const automatico = await automaticoDe(tx, enlace, actual.situacion);
+            // Una inscripción que el socio pudo terminar en Mercado Pago sin que haya llegado el aviso.
+            const pendiente =
+              automatico === null
+                ? null
+                : await tx.suscripcionCobro.findFirst({
+                    where: {
+                      estado: 'pendiente',
+                      proveedorSuscripcionId: { not: null },
+                      membresia: { socioId: enlace.socioId },
+                    },
+                    select: { id: true },
+                  });
+            return { ...actual, automatico, pendienteId: pendiente?.id };
+          });
+        let estado = await leer();
+        const deps = sincronizacion(request);
+        if (estado?.pendienteId !== undefined && deps !== null && toca(estado.pendienteId)) {
+          try {
+            const refresco = await refrescarDesdeProveedor(
+              deps,
+              enlace.gimnasioId,
+              estado.pendienteId,
+            );
+            if (refresco !== 'sin_cambios') estado = await leer();
+          } catch (error) {
+            // Si Mercado Pago no responde, la página se ve igual: el aviso o la tarea lo harán.
+            if (!(error instanceof ErrorProveedorPagos)) throw error;
+          }
+        }
         if (estado === null) return { tipo: 'no_disponible' };
 
-        const { nombre, situacion } = estado;
+        const { nombre, situacion, automatico } = estado;
         switch (situacion.tipo) {
           case 'recepcion':
             return { tipo: 'recepcion', gimnasio: enlace.gimnasio };
@@ -129,6 +219,7 @@ export function rutasPagarPublicas(
               nombre,
               gimnasio: enlace.gimnasio,
               vencimiento: situacion.vencimiento,
+              automatico,
             };
           case 'puede_pagar':
             return {
@@ -138,6 +229,7 @@ export function rutasPagarPublicas(
               periodosMaximo: situacion.periodosMaximo,
               precioPorPeriodo: situacion.precioPorPeriodo,
               etiqueta: situacion.etiqueta,
+              automatico,
             };
         }
       },
@@ -268,6 +360,104 @@ export function rutasPagarPublicas(
         }
         const despues = await leer();
         return { estado: estadoParaElSocio(despues?.estado ?? antes.estado) };
+      },
+    );
+
+    // El socio inscribe su tarjeta: se deja la inscripción, se crea en Mercado Pago y se le manda allá.
+    app.post(
+      '/:codigo/automatico',
+      {
+        config: { publica: true, rateLimit: limite },
+        schema: {
+          params: parametros,
+          body: esquemaInscripcionAutomatica,
+          response: { 200: esquemaUrlInscripcion },
+        },
+      },
+      async (request, respuesta) => {
+        sinGuardar(respuesta);
+        const enlace = await enlaceDe(request, request.params.codigo);
+        const deps = sincronizacion(request);
+        if (enlace === null || deps === null) throw pagoNoDisponible();
+
+        // 1. La inscripción, con la membresía bloqueada: se confirma antes de hablar con Mercado Pago.
+        const preparada = await enContexto(
+          prisma,
+          contextoDeSistema(enlace.gimnasioId),
+          async (tx) => {
+            if ((await cuentaParaCobrar(tx, enlace.gimnasioId)) === null) return null;
+            if (!(await gimnasioPuedeCobrarAutomatico(tx, enlace.gimnasioId))) return null;
+            const suscripcion = await inscribir(tx, {
+              gimnasioId: enlace.gimnasioId,
+              enlaceId: enlace.enlaceId,
+              socioId: enlace.socioId,
+              correo: request.body.correo,
+              ahora: deps.ahora,
+            });
+            // Las que se descartaron (una inscripción anterior): hay que cancelarlas en Mercado Pago.
+            const descartadas = await tx.suscripcionCobro.findMany({
+              where: {
+                membresiaId: suscripcion.membresiaId,
+                estado: 'cancelada',
+                desalineada: true,
+              },
+              select: { id: true },
+            });
+            return { suscripcion, descartadas };
+          },
+        );
+        if (preparada === null) throw pagoNoDisponible();
+
+        // 2. Mercado Pago, fuera de toda transacción.
+        const { urlInscripcion } = await sincronizarSuscripcion(
+          deps,
+          enlace.gimnasioId,
+          preparada.suscripcion.id,
+        );
+        for (const { id } of preparada.descartadas) {
+          await sincronizarSuscripcion(deps, enlace.gimnasioId, id);
+        }
+        if (urlInscripcion === null) {
+          throw new ErrorApp(
+            502,
+            CODIGOS_ERROR.ERROR_INTERNO,
+            'No pudimos preparar tu inscripción. Intenta de nuevo en unos minutos.',
+          );
+        }
+        return { urlInscripcion };
+      },
+    );
+
+    // El socio cancela cuando quiera, sin pedir permiso: no depende de que el cobro siga encendido.
+    app.post(
+      '/:codigo/automatico/cancelar',
+      {
+        config: { publica: true, rateLimit: limite },
+        schema: {
+          params: parametros,
+          body: esquemaCancelarAutomatico,
+          response: { 200: esquemaCobroCancelado },
+        },
+      },
+      async (request, respuesta) => {
+        sinGuardar(respuesta);
+        const enlace = await enlaceDe(request, request.params.codigo);
+        if (enlace === null) throw pagoNoDisponible();
+
+        const cancelada = await enContexto(prisma, contextoDeSistema(enlace.gimnasioId), (tx) =>
+          cancelarDesdeSocio(tx, {
+            gimnasioId: enlace.gimnasioId,
+            enlaceId: enlace.enlaceId,
+            socioId: enlace.socioId,
+            ahora: new Date(),
+          }),
+        );
+        // Si Mercado Pago no responde, la fila queda `desalineada` y la tarea la cancela allá.
+        const deps = sincronizacion(request);
+        if (cancelada !== null && deps !== null) {
+          await sincronizarSuscripcion(deps, enlace.gimnasioId, cancelada.id);
+        }
+        return { cancelado: true as const };
       },
     );
 

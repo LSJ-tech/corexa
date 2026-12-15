@@ -423,3 +423,59 @@ async function tokenVigenteEnTx(
   });
   return { token: nuevos.accessToken, vendedorId: cuenta.vendedorId };
 }
+
+// ---------------------------------------------------------------------------
+// Cobro automático
+// ---------------------------------------------------------------------------
+
+/**
+ * El gimnasio del contexto ofrece el cobro automático ahora: su plan trae `cobro_automatico`, puede
+ * cobrar en línea (función, cuenta conectada y encendida) y tiene encendido el interruptor propio.
+ */
+export async function gimnasioPuedeCobrarAutomatico(
+  tx: ClienteTx,
+  gimnasioId: string,
+): Promise<boolean> {
+  if (!(await funcionesDelGimnasio(tx)).includes('cobro_automatico')) return false;
+  if (!(await gimnasioPuedeCobrar(tx, gimnasioId))) return false;
+  const cuenta = await tx.cuentaCobro.findUnique({
+    where: { gimnasioId },
+    select: { automaticoEncendido: true },
+  });
+  return cuenta?.automaticoEncendido === true;
+}
+
+/**
+ * Enciende o apaga el cobro automático. Solo se enciende con el cobro en línea encendido y con la
+ * función en el plan. Apagarlo no toca las suscripciones que ya existen.
+ */
+export async function cambiarAutomaticoEncendido(
+  tx: ClienteTx,
+  datos: { gimnasioId: string; usuarioId: string },
+  encendido: boolean,
+): Promise<void> {
+  const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId: datos.gimnasioId } });
+  if (encendido) {
+    if (!estaConectada(cuenta) || !cuenta.encendido) {
+      throw conflicto('Primero enciende el cobro en línea para poder ofrecer el cobro automático.');
+    }
+    if (!(await funcionesDelGimnasio(tx)).includes('cobro_automatico')) {
+      throw conflicto('Tu plan no incluye el cobro automático.');
+    }
+  }
+  // Sin cambios no hay nada que anotar.
+  if (cuenta === null || cuenta.automaticoEncendido === encendido) return;
+  await tx.cuentaCobro.update({
+    where: { id: cuenta.id },
+    data: { automaticoEncendido: encendido },
+  });
+  await registrarAuditoria(tx, {
+    gimnasioId: datos.gimnasioId,
+    usuarioId: datos.usuarioId,
+    accion: encendido
+      ? ACCIONES_AUDITORIA.COBRO_AUTOMATICO_ENCENDER
+      : ACCIONES_AUDITORIA.COBRO_AUTOMATICO_APAGAR,
+    entidad: 'cuenta_cobro',
+    entidadId: cuenta.id,
+  });
+}

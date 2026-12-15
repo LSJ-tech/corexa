@@ -74,6 +74,11 @@ export const ACCIONES_AUDITORIA = {
   COBRO_EN_LINEA_RENOVACION_FALLIDA: 'cobro_en_linea.renovacion_fallida',
   COBRO_EN_LINEA_REGENERAR_ENLACE: 'cobro_en_linea.regenerar_enlace',
   COBRO_EN_LINEA_RESOLVER: 'cobro_en_linea.resolver',
+  COBRO_AUTOMATICO_ENCENDER: 'cobro_automatico.encender',
+  COBRO_AUTOMATICO_APAGAR: 'cobro_automatico.apagar',
+  COBRO_AUTOMATICO_INSCRIBIR: 'cobro_automatico.inscribir',
+  COBRO_AUTOMATICO_ACTIVAR: 'cobro_automatico.activar',
+  COBRO_AUTOMATICO_CANCELAR: 'cobro_automatico.cancelar',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

@@ -1,5 +1,6 @@
 import {
   esquemaEncenderCobro,
+  esquemaEstadoCobroAutomatico,
   esquemaEstadoCobroEnLinea,
   esquemaUrlConexion,
   esquemaVueltaConexion,
@@ -13,6 +14,7 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { exigirFuncion, funcionesDelGimnasio } from '../plataforma/funciones.js';
 import {
+  cambiarAutomaticoEncendido,
   cambiarEncendido,
   consumirState,
   desconectarCuenta,
@@ -146,6 +148,27 @@ export function rutasCuentaCobro(
         comoAdmin(request, true, async (tx, quien) => {
           await cambiarEncendido(tx, quien, request.body.encendido);
           return leerEstadoDeCuenta(tx, quien.gimnasioId);
+        }),
+    );
+
+    // El interruptor del cobro automático. El plan se revisa adentro: sin él, encender es un 409.
+    app.put(
+      '/automatico',
+      {
+        preHandler: configurar,
+        schema: { body: esquemaEncenderCobro, response: { 200: esquemaEstadoCobroAutomatico } },
+      },
+      (request) =>
+        comoAdmin(request, false, async (tx, quien) => {
+          await cambiarAutomaticoEncendido(tx, quien, request.body.encendido);
+          const cuenta = await tx.cuentaCobro.findUnique({
+            where: { gimnasioId: quien.gimnasioId },
+            select: { automaticoEncendido: true },
+          });
+          return {
+            incluida: (await funcionesDelGimnasio(tx)).includes('cobro_automatico'),
+            encendido: cuenta?.automaticoEncendido === true,
+          };
         }),
     );
 

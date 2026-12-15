@@ -152,6 +152,17 @@ export class ProveedorPagosFake implements ProveedorPagos {
     return pago;
   }
 
+  /**
+   * El socio inscribió su tarjeta en la página del proveedor: la suscripción pendiente queda
+   * activa. (Por la API real no se puede: `actualizarSuscripcion` no autoriza sin tarjeta.)
+   */
+  autorizar(suscripcionId: string): SuscripcionProveedor {
+    const guardada = this.suscripciones.get(suscripcionId);
+    if (!guardada) throw new Error(`No existe la suscripción ${suscripcionId}`);
+    if (guardada.estado === 'pendiente') guardada.estado = 'activa';
+    return this.leerSuscripcion(suscripcionId) as SuscripcionProveedor;
+  }
+
   /** El próximo `actualizarSuscripcion` responde bien pero no cambia nada, como a veces Mercado Pago. */
   ignorarSiguienteCambio(): void {
     this.ignorarCambio = true;

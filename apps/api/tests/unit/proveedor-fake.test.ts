@@ -191,3 +191,20 @@ describe('ProveedorPagosFake: fallarSiguiente', () => {
     expect(error).toBeInstanceOf(ErrorProveedorPagos);
   });
 });
+
+describe('ProveedorPagosFake: autorizar', () => {
+  it('deja activa la suscripción pendiente, como cuando el socio inscribe su tarjeta', async () => {
+    const { pagos, suscripcionId } = await conSuscripcion();
+
+    expect(pagos.autorizar(suscripcionId).estado).toBe('activa');
+    expect((await pagos.consultarSuscripcion(TOKEN, suscripcionId))?.estado).toBe('activa');
+  });
+
+  it('no revive una cancelada ni inventa suscripciones', async () => {
+    const { pagos, suscripcionId } = await conSuscripcion();
+    await pagos.actualizarSuscripcion(TOKEN, suscripcionId, { estado: 'cancelada' });
+
+    expect(pagos.autorizar(suscripcionId).estado).toBe('cancelada');
+    expect(() => pagos.autorizar('nada')).toThrow();
+  });
+});

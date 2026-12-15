@@ -81,16 +81,16 @@ export const esquemaEstadoPagina = z.discriminatedUnion('tipo', [
     precioPorPeriodo: z.number().int().min(1),
     /** "Renovación pendiente" o "Debes 3 meses". */
     etiqueta: z.string(),
-    /** Ausente o `null` cuando el cobro automático no aplica. */
-    automatico: esquemaAutomaticoPagina.nullish(),
+    /** `null` cuando el cobro automático no aplica. */
+    automatico: esquemaAutomaticoPagina.nullable(),
   }),
   z.object({
     tipo: z.literal('al_dia'),
     nombre: z.string(),
     gimnasio: z.string(),
     vencimiento: esquemaFecha,
-    /** Ausente o `null` cuando el cobro automático no aplica. */
-    automatico: esquemaAutomaticoPagina.nullish(),
+    /** `null` cuando el cobro automático no aplica. */
+    automatico: esquemaAutomaticoPagina.nullable(),
   }),
   /** Congelado, inactivo o sin plan: tiene que pasar por recepción. */
   z.object({ tipo: z.literal('recepcion'), gimnasio: z.string() }),

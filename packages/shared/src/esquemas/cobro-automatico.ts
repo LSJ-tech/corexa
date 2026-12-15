@@ -23,3 +23,23 @@ export const esquemaCobroAutomaticoSocio = z.object({
   periodoMeses: z.number().int().min(1),
 });
 export type CobroAutomaticoSocio = z.infer<typeof esquemaCobroAutomaticoSocio>;
+
+/** A dónde mandar al socio a inscribir su tarjeta en Mercado Pago. */
+export const esquemaUrlInscripcion = z.object({ urlInscripcion: z.url() });
+export type UrlInscripcion = z.infer<typeof esquemaUrlInscripcion>;
+
+/** El socio canceló su cobro automático (también si ya no tenía uno). */
+export const esquemaCobroCancelado = z.object({ cancelado: z.literal(true) });
+export type CobroCancelado = z.infer<typeof esquemaCobroCancelado>;
+
+/** El cuerpo de la cancelación va vacío: se acepta `{}` o nada. */
+export const esquemaCancelarAutomatico = z.strictObject({}).optional();
+
+/** El interruptor del cobro automático de un gimnasio. */
+export const esquemaEstadoCobroAutomatico = z.object({
+  /** El plan del gimnasio incluye la función `cobro_automatico`. */
+  incluida: z.boolean(),
+  /** Los socios pueden inscribirse. Solo se enciende con el cobro en línea encendido. */
+  encendido: z.boolean(),
+});
+export type EstadoCobroAutomatico = z.infer<typeof esquemaEstadoCobroAutomatico>;
