@@ -9,14 +9,20 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { congelarMembresia, reactivarMembresia } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
-function conContexto<T>(
+/** La tarea en su transacción y, ya confirmada, la sincronización de las suscripciones de cobro. */
+async function conContexto<T>(
+  app: FastifyInstance,
   prisma: ClienteBD,
   identidad: Identidad,
   tarea: (tx: ClienteTx, quien: { gimnasioId: string; usuarioId: string }) => Promise<T>,
-) {
+): Promise<T> {
   const { usuarioId, gimnasioId } = identidad;
   if (gimnasioId === null) throw prohibido();
-  return enContexto(prisma, contextoDe(identidad), (tx) => tarea(tx, { gimnasioId, usuarioId }));
+  const resultado = await enContexto(prisma, contextoDe(identidad), (tx) =>
+    tarea(tx, { gimnasioId, usuarioId }),
+  );
+  await app.sincronizarSuscripciones(gimnasioId);
+  return resultado;
 }
 
 /** Congelar y reactivar (solo admin). Todo queda auditado con fechas y motivo. */
@@ -30,7 +36,7 @@ export function rutasCongelamiento(prisma: ClienteBD) {
       '/:id/congelar',
       { preHandler: permiso, schema: { params: esquemaParamId, body: esquemaCongelar, response } },
       async (request) =>
-        conContexto(prisma, identidadDe(request), async (tx, quien) => {
+        conContexto(app, prisma, identidadDe(request), async (tx, quien) => {
           const { id } = request.params;
           const { desde, motivo } = request.body;
           await congelarMembresia(tx, { ...quien, socioId: id, desde, motivo, hoy: hoyEnChile() });
@@ -42,7 +48,7 @@ export function rutasCongelamiento(prisma: ClienteBD) {
       '/:id/reactivar',
       { preHandler: permiso, schema: { params: esquemaParamId, response } },
       async (request) =>
-        conContexto(prisma, identidadDe(request), async (tx, quien) => {
+        conContexto(app, prisma, identidadDe(request), async (tx, quien) => {
           const { id } = request.params;
           await reactivarMembresia(tx, { ...quien, socioId: id, hoy: hoyEnChile() });
           return { socio: await detalleExistente(tx, id) };

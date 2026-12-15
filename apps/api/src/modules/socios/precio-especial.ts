@@ -15,7 +15,8 @@ import { cambiarPrecioEspecial } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
 /** Pone (o quita, con null) el precio especial de la membresía vigente y devuelve al socio. */
-function cambiarPrecio(
+async function cambiarPrecio(
+  app: FastifyInstance,
   prisma: ClienteBD,
   identidad: Identidad,
   socioId: string,
@@ -23,10 +24,12 @@ function cambiarPrecio(
 ) {
   const { usuarioId, gimnasioId } = identidad;
   if (gimnasioId === null) throw prohibido();
-  return enContexto(prisma, contextoDe(identidad), async (tx) => {
+  const respuesta = await enContexto(prisma, contextoDe(identidad), async (tx) => {
     await cambiarPrecioEspecial(tx, { socioId, gimnasioId, usuarioId, nuevo });
     return { socio: await detalleExistente(tx, socioId) };
   });
+  await app.sincronizarSuscripciones(gimnasioId);
+  return respuesta;
 }
 
 /** Precio especial de un socio: solo quien gestiona los precios (admin). */
@@ -47,13 +50,13 @@ export function rutasPrecioEspecial(prisma: ClienteBD) {
         },
       },
       async (request) =>
-        cambiarPrecio(prisma, identidadDe(request), request.params.id, request.body),
+        cambiarPrecio(app, prisma, identidadDe(request), request.params.id, request.body),
     );
 
     app.delete(
       '/:id/precio-especial',
       { preHandler: permiso, schema: { params: esquemaParamId, response: { 200: respuesta } } },
-      async (request) => cambiarPrecio(prisma, identidadDe(request), request.params.id, null),
+      async (request) => cambiarPrecio(app, prisma, identidadDe(request), request.params.id, null),
     );
 
     listo();

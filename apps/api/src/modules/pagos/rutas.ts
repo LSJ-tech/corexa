@@ -75,6 +75,7 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_CLAVE_USADA);
           throw error;
         });
+        await app.sincronizarSuscripciones(gimnasioId);
         if (avisoId === null) return reply.status(200).send(resultado);
         // Ya confirmado: el envío no demora la respuesta ni puede hacerla fallar.
         segundoPlano.lanzar(
@@ -102,7 +103,7 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
         const identidad = identidadDe(request);
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
-        return enContexto(prisma, contextoDe(identidad), async (tx) => {
+        const respuesta = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           const { pago, socioId } = await anularPago(tx, {
             pagoId: request.params.id,
             usuarioId,
@@ -111,6 +112,8 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
           });
           return { pago, socio: await detalleExistente(tx, socioId) };
         });
+        await app.sincronizarSuscripciones(gimnasioId);
+        return respuesta;
       },
     );
 

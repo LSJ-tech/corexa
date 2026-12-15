@@ -7,6 +7,34 @@ import { sumarMesesConDia } from './periodos.js';
 export const ESTADOS_SUSCRIPCION_COBRO = ['pendiente', 'activa', 'pausada', 'cancelada'] as const;
 export type EstadoSuscripcionCobro = (typeof ESTADOS_SUSCRIPCION_COBRO)[number];
 
+/**
+ * Por qué se cancela una suscripción de cobro (se guarda en `motivo_cancelacion` y se audita). Textos
+ * fijos, sin datos personales.
+ * - `socio`, `mercado_pago`, `expirada`, `socio_eliminado`: lo decide el socio, Mercado Pago, el paso
+ *   del tiempo o la eliminación de sus datos.
+ * - `gimnasio`: el gimnasio apagó el cobro automático o su plan ya no lo incluye.
+ * - `congelar`: se congeló la membresía (al reactivar hay que volver a inscribirse).
+ * - `reinscribir`: cambió algo que Mercado Pago no puede seguir (el vencimiento, el día de pago, la
+ *   duración del plan): hay que volver a inscribirse.
+ * - `cambio_plan`, `membresia_terminada`, `socio_inactivo`, `plan_sin_meses`, `monto_minimo`: el
+ *   cobro ya no corresponde.
+ */
+export const MOTIVOS_CANCELACION_COBRO = [
+  'socio',
+  'mercado_pago',
+  'gimnasio',
+  'expirada',
+  'socio_eliminado',
+  'congelar',
+  'reinscribir',
+  'cambio_plan',
+  'membresia_terminada',
+  'socio_inactivo',
+  'plan_sin_meses',
+  'monto_minimo',
+] as const;
+export type MotivoCancelacionCobro = (typeof MOTIVOS_CANCELACION_COBRO)[number];
+
 /** Días de aviso que lleva una subida de monto antes de regir. Una baja rige de inmediato. */
 export const DIAS_AVISO_SUBIDA = 7;
 

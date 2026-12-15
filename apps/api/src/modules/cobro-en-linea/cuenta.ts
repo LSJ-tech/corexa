@@ -5,6 +5,10 @@ import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../
 import { cifrar, descifrar } from '../../lib/cifrado.js';
 import { conflicto, ErrorApp, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import {
+  cancelarTodasDelGimnasio,
+  hayCobroAutomaticoEnCurso,
+} from '../cobro-automatico/cancelacion.js';
 import { funcionesDelGimnasio } from '../plataforma/funciones.js';
 import { MS_ESPERA_SIN_PAGO } from './cobros.js';
 import { ErrorProveedorPagos, type ProveedorPagos, type TokensCuenta } from './proveedor.js';
@@ -129,6 +133,9 @@ export function errorDeConexion(error: unknown): unknown {
 // ---------------------------------------------------------------------------
 // Estado, conexión, encendido y desconexión
 // ---------------------------------------------------------------------------
+
+const MENSAJE_PRIMERO_APAGAR_AUTOMATICO =
+  'Primero apaga el cobro automático: hay socios con una suscripción activa en Mercado Pago.';
 
 /** El plan trae la función y el servicio está configurado. */
 const DISPONIBLE = { incluida: true, disponible: true } as const;
@@ -290,6 +297,9 @@ export async function cambiarEncendido(
   }
   // Sin cambios no hay nada que anotar.
   if (cuenta === null || cuenta.encendido === encendido) return;
+  if (!encendido && (await hayCobroAutomaticoEnCurso(tx, { incluirPorCancelar: false }))) {
+    throw conflicto(MENSAJE_PRIMERO_APAGAR_AUTOMATICO);
+  }
   // Apagar el cobro apaga también el automático, que no puede seguir encendido sin él.
   await tx.cuentaCobro.update({
     where: { id: cuenta.id },
@@ -315,6 +325,11 @@ export async function desconectarCuenta(
   const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId: datos.gimnasioId } });
   if (!estaConectada(cuenta)) return;
   await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
+  // Sin la cuenta no se pueden cancelar las suscripciones en Mercado Pago: primero se apaga el
+  // cobro automático y se espera a que sus cancelaciones lleguen allá.
+  if (await hayCobroAutomaticoEnCurso(tx, { incluirPorCancelar: true })) {
+    throw conflicto(MENSAJE_PRIMERO_APAGAR_AUTOMATICO);
+  }
   await tx.cuentaCobro.update({
     where: { id: cuenta.id },
     data: {
@@ -447,7 +462,7 @@ export async function gimnasioPuedeCobrarAutomatico(
 
 /**
  * Enciende o apaga el cobro automático. Solo se enciende con el cobro en línea encendido y con la
- * función en el plan. Apagarlo no toca las suscripciones que ya existen.
+ * función en el plan. Apagarlo cancela las suscripciones que ya existen (quien llama las sincroniza después).
  */
 export async function cambiarAutomaticoEncendido(
   tx: ClienteTx,
@@ -469,6 +484,8 @@ export async function cambiarAutomaticoEncendido(
     where: { id: cuenta.id },
     data: { automaticoEncendido: encendido },
   });
+  // Apagarlo cancela todas las suscripciones: nadie sigue pagando algo que el gimnasio ya no ofrece.
+  if (!encendido) await cancelarTodasDelGimnasio(tx, 'gimnasio');
   await registrarAuditoria(tx, {
     gimnasioId: datos.gimnasioId,
     usuarioId: datos.usuarioId,

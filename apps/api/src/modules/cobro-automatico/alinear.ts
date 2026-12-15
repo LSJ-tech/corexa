@@ -1,0 +1,320 @@
+import {
+  ACCIONES_AUDITORIA,
+  dateAFecha,
+  diaDe,
+  fechaADate,
+  hoyEnChile,
+  MONTO_MINIMO_SUSCRIPCION,
+  rigeDesdeSubida,
+  type EstadoCobranza,
+  type FechaISO,
+  type MotivoCancelacionCobro,
+} from '@corexa/shared';
+import { enContexto, type ClienteTx } from '../../lib/db/index.js';
+import { enSerie } from '../../lib/serie.js';
+import { registrarAuditoria } from '../auditoria/registrar.js';
+import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
+import { contextoDeSistema } from '../recordatorios/generar.js';
+import { cancelar } from './cancelacion.js';
+import type { SuscripcionCobro } from './inscripcion.js';
+import {
+  refrescarDesdeProveedor,
+  sincronizarSuscripcion,
+  type DependenciasSincronizacion,
+} from './sincronizar.js';
+
+/**
+ * Mantener las suscripciones de cobro automático iguales a la membresía. Todo lo de aquí es base de
+ * datos y corre dentro de la transacción del cambio que lo causa (congelar, cambiar un precio, anular
+ * un pago...): deja en la suscripción el estado que Corexa quiere y la marca `desalineada`. Nada se
+ * llama a Mercado Pago aquí: `sincronizarPendientes` lo lleva allá después de confirmar, y la tarea
+ * programada lo reintenta si falla. Así una falla de Mercado Pago nunca deshace el cambio en Corexa.
+ *
+ * Mercado Pago no mueve la fecha del próximo cargo de una suscripción ya creada (su PUT responde 200
+ * y la ignora). Por eso todo cambio que mueve el vencimiento (congelar, anular un pago, cambiar el
+ * día de pago o la duración del plan) cancela la suscripción en vez de pausarla o moverla: el socio
+ * tiene que volver a inscribirse (el correo que se lo pide es de la etapa de avisos, ver
+ * `debeReinscribir`).
+ */
+
+export type CambioMembresia = 'congelar' | 'reactivar' | 'precio' | 'vencimiento' | 'cancelar';
+
+/** Lo que el cambio dejó por avisar al socio (los correos los envía la etapa de avisos). */
+export interface ResultadoAlineacion {
+  /** El socio tiene que volver a inscribirse: solo con `reactivar` (ver `debeReinscribir`). */
+  reinscribir: boolean;
+  /** Un monto más alto quedó anotado: hay que avisarle al socio antes de que rija. */
+  subida: { suscripcionId: string; montoNuevo: number; rigeDesde: FechaISO } | null;
+}
+
+const SIN_AVISOS: ResultadoAlineacion = { reinscribir: false, subida: null };
+
+/** Las suscripciones no canceladas de una membresía (a lo más una). */
+function vigenteDe(tx: ClienteTx, membresiaId: string): Promise<SuscripcionCobro | null> {
+  return tx.suscripcionCobro.findFirst({
+    where: { membresiaId, estado: { not: 'cancelada' } },
+  });
+}
+
+/**
+ * Cancelar por un cambio de fechas (congelar, vencimiento). Una inscripción sin terminar nunca tuvo
+ * una tarjeta autorizada: se descarta como `expirada` y no pide volver a inscribirse.
+ */
+function cancelarPorFechas(
+  tx: ClienteTx,
+  s: SuscripcionCobro,
+  motivo: 'congelar' | 'reinscribir',
+  ahora: Date,
+): Promise<void> {
+  return cancelar(tx, s, s.estado === 'pendiente' ? 'expirada' : motivo, ahora);
+}
+
+interface FilaMembresia extends Omit<FilaDeuda, 'estado'> {
+  estado: EstadoCobranza;
+}
+
+/** Lo que hace falta para saber cuánto cuesta hoy un periodo de la membresía. */
+async function filaDeMembresia(tx: ClienteTx, membresiaId: string): Promise<FilaMembresia | null> {
+  const [fila] = await tx.$queryRaw<FilaMembresia[]>`
+    SELECT v.estado_cobranza AS "estado", v.vencimiento, m.dia_pago::int AS "diaPago",
+           p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",
+           p.precio AS "precioPlan", m.precio_especial AS "precioEspecial"
+    FROM v_estado_socios v
+    JOIN membresias m ON m.id = v.membresia_id
+    JOIN planes p ON p.id = m.plan_id
+    WHERE m.id = ${membresiaId}::uuid`;
+  return fila ?? null;
+}
+
+async function anotarMonto(
+  tx: ClienteTx,
+  s: SuscripcionCobro,
+  cambio: { antes: number; despues: number; rigeDesde: FechaISO | null },
+): Promise<void> {
+  await registrarAuditoria(tx, {
+    gimnasioId: s.gimnasioId,
+    usuarioId: null,
+    accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_MONTO,
+    entidad: 'suscripcion_cobro',
+    entidadId: s.id,
+    datos: cambio,
+  });
+}
+
+/**
+ * El precio de un periodo cambió. Lo que baja rige de inmediato; lo que sube se anota con la fecha
+ * desde la que rige (el primer cargo con al menos `DIAS_AVISO_SUBIDA` días de aviso) y mientras
+ * tanto se sigue cobrando el monto anterior. Una inscripción sin terminar toma el precio nuevo de
+ * inmediato: todavía no hay nadie a quien avisarle.
+ */
+async function alinearPrecio(
+  tx: ClienteTx,
+  s: SuscripcionCobro,
+  ahora: Date,
+): Promise<ResultadoAlineacion> {
+  const fila = await filaDeMembresia(tx, s.membresiaId);
+  if (fila === null) return SIN_AVISOS;
+  const hoy = hoyEnChile(ahora);
+  const nuevo = deudaDeFila(fila, hoy).precioPorPeriodo;
+  if (nuevo < MONTO_MINIMO_SUSCRIPCION) {
+    await cancelar(tx, s, 'monto_minimo', ahora);
+    return SIN_AVISOS;
+  }
+
+  const subeConAviso = nuevo > s.monto && s.estado !== 'pendiente';
+  if (subeConAviso) {
+    // El mismo aumento ya anotado conserva su fecha: pedir otra vez no reinicia el aviso.
+    if (s.montoNuevo === nuevo) return SIN_AVISOS;
+    const proximoCargo =
+      s.proximoCargo === null ? dateAFecha(fila.vencimiento) : dateAFecha(s.proximoCargo);
+    const rigeDesde = rigeDesdeSubida({
+      aviso: hoy,
+      proximoCargo,
+      periodoMeses: s.periodoMeses,
+      diaPago: fila.diaPago ?? diaDe(proximoCargo),
+    });
+    await tx.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { montoNuevo: nuevo, rigeDesde: fechaADate(rigeDesde), desalineada: true },
+    });
+    await anotarMonto(tx, s, { antes: s.monto, despues: nuevo, rigeDesde });
+    return { reinscribir: false, subida: { suscripcionId: s.id, montoNuevo: nuevo, rigeDesde } };
+  }
+
+  // Igual o más bajo: rige ya, y un aumento anotado deja de tener sentido.
+  if (nuevo === s.monto && s.montoNuevo === null) return SIN_AVISOS;
+  await tx.suscripcionCobro.update({
+    where: { id: s.id },
+    data: { monto: nuevo, montoNuevo: null, rigeDesde: null, desalineada: true },
+  });
+  await anotarMonto(tx, s, { antes: s.montoNuevo ?? s.monto, despues: nuevo, rigeDesde: null });
+  return SIN_AVISOS;
+}
+
+/**
+ * ¿Tiene que volver a inscribirse? Sí si no tiene ninguna suscripción vigente y la última que se
+ * canceló fue por congelar o por un cambio de fechas (`congelar`, `reinscribir`). Quien envía el
+ * correo de reinscripción lo pregunta una vez, al reactivar.
+ */
+export async function debeReinscribir(tx: ClienteTx, membresiaId: string): Promise<boolean> {
+  if ((await vigenteDe(tx, membresiaId)) !== null) return false;
+  const ultima = await tx.suscripcionCobro.findFirst({
+    where: { membresiaId, estado: 'cancelada' },
+    orderBy: { id: 'desc' },
+    select: { motivoCancelacion: true },
+  });
+  return ultima?.motivoCancelacion === 'congelar' || ultima?.motivoCancelacion === 'reinscribir';
+}
+
+/**
+ * Escribe en la suscripción no cancelada de la membresía lo que ahora corresponde, marcándola
+ * `desalineada`. Quien llama ya bloqueó la membresía y ya guardó el cambio, así que se lee la
+ * membresía tal como quedó.
+ *
+ * - `congelar`: cancelada, motivo `congelar` (Mercado Pago no puede mover la fecha del próximo
+ *   cargo, así que pausar y reanudar cobraría en la fecha vieja).
+ * - `reactivar`: no hay nada que reanudar. Dice en `reinscribir` si hay que pedirle al socio que
+ *   vuelva a inscribirse.
+ * - `vencimiento`: cancelada, motivo `reinscribir` (cambió el vencimiento, el día de pago o la duración).
+ * - `precio`: el monto baja de inmediato o sube con aviso (ver `alinearPrecio`).
+ * - `cancelar`: cancelada con el `motivo` dado.
+ */
+export async function alinearMembresia(
+  tx: ClienteTx,
+  membresiaId: string,
+  cambio: CambioMembresia,
+  ahora: Date,
+  motivo?: MotivoCancelacionCobro,
+): Promise<ResultadoAlineacion> {
+  const vigente = await vigenteDe(tx, membresiaId);
+  switch (cambio) {
+    case 'reactivar':
+      // Con una vigente (no debería), el vencimiento ya cambió: tampoco sirve.
+      if (vigente !== null) await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
+      return { reinscribir: await debeReinscribir(tx, membresiaId), subida: null };
+    case 'congelar':
+      if (vigente !== null) await cancelarPorFechas(tx, vigente, 'congelar', ahora);
+      return SIN_AVISOS;
+    case 'vencimiento':
+      if (vigente !== null) await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
+      return SIN_AVISOS;
+    case 'precio':
+      return vigente === null ? SIN_AVISOS : alinearPrecio(tx, vigente, ahora);
+    case 'cancelar':
+      if (motivo === undefined) throw new TypeError('Cancelar una suscripción exige un motivo.');
+      if (vigente !== null) await cancelar(tx, vigente, motivo, ahora);
+      return SIN_AVISOS;
+  }
+}
+
+/**
+ * Las suscripciones de las membresías en curso de un plan, después de editarlo: sin meses se
+ * cancelan (`plan_sin_meses`); con otra duración se cancelan para volver a inscribirse (el periodo
+ * de la suscripción es la duración del plan); si no, se revisa el precio.
+ */
+export async function alinearPlan(tx: ClienteTx, planId: string, ahora: Date): Promise<void> {
+  const vigentes = await tx.suscripcionCobro.findMany({
+    where: { estado: { not: 'cancelada' }, membresia: { planId, estado: { not: 'terminada' } } },
+    orderBy: { id: 'asc' },
+  });
+  if (vigentes.length === 0) return;
+  const plan = await tx.plan.findUniqueOrThrow({
+    where: { id: planId },
+    select: { duracionMeses: true },
+  });
+  await enSerie(vigentes, async (s) => {
+    if (plan.duracionMeses === null) {
+      await cancelar(tx, s, 'plan_sin_meses', ahora);
+    } else if (plan.duracionMeses !== s.periodoMeses) {
+      await cancelarPorFechas(tx, s, 'reinscribir', ahora);
+    } else {
+      await alinearPrecio(tx, s, ahora);
+    }
+    return true;
+  });
+}
+
+/**
+ * Lleva a Mercado Pago, de a una, las suscripciones `desalineada` del gimnasio, fuera de toda
+ * transacción. Antes pasa a rige el monto anotado de las que ya llegaron a su fecha (el próximo
+ * cargo es el primero que lo lleva), porque Mercado Pago recibe siempre el `monto` de la fila.
+ * Una falla del proveedor deja la fila desalineada y sigue con las demás; nunca lanza por eso.
+ * Devuelve cuántas quedaron alineadas.
+ */
+export async function sincronizarPendientes(
+  deps: DependenciasSincronizacion,
+  gimnasioId: string,
+): Promise<number> {
+  const contexto = contextoDeSistema(gimnasioId);
+  const ids = await enContexto(deps.prisma, contexto, async (tx) => {
+    const filas = await tx.suscripcionCobro.findMany({
+      where: {
+        OR: [{ desalineada: true }, { montoNuevo: { not: null }, estado: { not: 'cancelada' } }],
+      },
+      orderBy: { id: 'asc' },
+    });
+    // Un aumento rige desde el cargo cuyo vencimiento es `rigeDesde`.
+    const aplicables = filas.filter(
+      (s) =>
+        s.montoNuevo !== null &&
+        s.rigeDesde !== null &&
+        s.estado !== 'cancelada' &&
+        s.proximoCargo !== null &&
+        dateAFecha(s.proximoCargo) >= dateAFecha(s.rigeDesde),
+    );
+    await enSerie(aplicables, async (s) => {
+      if (s.montoNuevo === null) return true;
+      await tx.suscripcionCobro.update({
+        where: { id: s.id },
+        data: { monto: s.montoNuevo, montoNuevo: null, rigeDesde: null, desalineada: true },
+      });
+      await anotarMonto(tx, s, { antes: s.monto, despues: s.montoNuevo, rigeDesde: null });
+      return true;
+    });
+    const promovidas = new Set(aplicables.map((s) => s.id));
+    return filas.filter((s) => s.desalineada || promovidas.has(s.id)).map((s) => s.id);
+  });
+
+  let alineadas = 0;
+  await enSerie(ids, async (id) => {
+    try {
+      if ((await sincronizarSuscripcion(deps, gimnasioId, id)).alineada) alineadas += 1;
+    } catch (error) {
+      // Una falla interna de una fila no detiene a las demás: la tarea la reintenta.
+      deps.alFallar?.(error);
+    }
+    return true;
+  });
+  return alineadas;
+}
+
+/**
+ * Lo que la tarea programada revisa de cada gimnasio: primero trae lo que Mercado Pago dice de las
+ * inscripciones sin terminar (el socio pudo autorizarlas sin que llegara el aviso) y después lleva
+ * a Mercado Pago lo desalineado. Devuelve cuántas filas se revisaron y cuántas quedaron alineadas.
+ */
+export async function revisarSuscripciones(
+  deps: DependenciasSincronizacion,
+  gimnasioId: string,
+): Promise<{ pendientes: number; alineadas: number }> {
+  const pendientes = await enContexto(deps.prisma, contextoDeSistema(gimnasioId), (tx) =>
+    tx.suscripcionCobro.findMany({
+      where: { estado: 'pendiente', proveedorSuscripcionId: { not: null } },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    }),
+  );
+  await enSerie(pendientes, async ({ id }) => {
+    try {
+      await refrescarDesdeProveedor(deps, gimnasioId, id);
+    } catch (error) {
+      // Mercado Pago caído o una fila con problemas: se anota y la tarea sigue con las demás.
+      deps.alFallar?.(error);
+    }
+    return true;
+  });
+  return {
+    pendientes: pendientes.length,
+    alineadas: await sincronizarPendientes(deps, gimnasioId),
+  };
+}

@@ -30,6 +30,7 @@ import { rutasSimulacionPagos } from './modules/cobro-en-linea/rutas-simulacion.
 import { rutasPagarPublicas } from './modules/cobro-en-linea/rutas-publicas.js';
 import { crearProveedorPagos } from './modules/cobro-en-linea/fabrica.js';
 import { ProveedorPagosFake } from './modules/cobro-en-linea/fake.js';
+import { decorarSincronizacion } from './modules/cobro-automatico/plugin.js';
 import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasMorosos } from './modules/morosos/rutas.js';
@@ -108,6 +109,7 @@ export async function construirApp({
   // Al cerrar, se termina lo que quedó enviándose antes de soltar la base.
   app.addHook('onClose', () => segundoPlano.esperar());
   await registrarAutenticacion(app, opciones.config, prisma);
+  decorarSincronizacion(app, { prisma, proveedor: proveedorPagos, config: opciones.config });
 
   const servicioAuth = crearServicioAuth({
     prisma,

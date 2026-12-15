@@ -11,6 +11,7 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { alinearMembresia } from '../cobro-automatico/alinear.js';
 
 export const MENSAJE_MEMBRESIA_CAMBIO = 'El plan del socio cambió desde que se pidió.';
 
@@ -92,6 +93,7 @@ export async function cambiarPrecioEspecial(
       motivoPrecioEspecial: p.nuevo?.motivo ?? null,
     },
   });
+  await alinearMembresia(tx, membresia.id, 'precio', new Date());
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,
@@ -129,6 +131,7 @@ export async function congelarMembresia(
       motivoCongelamiento: p.motivo,
     },
   });
+  await alinearMembresia(tx, membresia.id, 'congelar', new Date());
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,
@@ -165,6 +168,7 @@ export async function reactivarMembresia(
       motivoCongelamiento: null,
     },
   });
+  await alinearMembresia(tx, membresia.id, 'reactivar', new Date());
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,

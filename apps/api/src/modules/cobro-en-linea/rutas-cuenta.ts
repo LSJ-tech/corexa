@@ -158,18 +158,23 @@ export function rutasCuentaCobro(
         preHandler: configurar,
         schema: { body: esquemaEncenderCobro, response: { 200: esquemaEstadoCobroAutomatico } },
       },
-      (request) =>
-        comoAdmin(request, false, async (tx, quien) => {
+      async (request) => {
+        const estado = await comoAdmin(request, false, async (tx, quien) => {
           await cambiarAutomaticoEncendido(tx, quien, request.body.encendido);
           const cuenta = await tx.cuentaCobro.findUnique({
             where: { gimnasioId: quien.gimnasioId },
             select: { automaticoEncendido: true },
           });
           return {
+            gimnasioId: quien.gimnasioId,
             incluida: (await funcionesDelGimnasio(tx)).includes('cobro_automatico'),
             encendido: cuenta?.automaticoEncendido === true,
           };
-        }),
+        });
+        // Apagar canceló las suscripciones: se llevan a Mercado Pago ya confirmado el cambio.
+        await app.sincronizarSuscripciones(estado.gimnasioId);
+        return { incluida: estado.incluida, encendido: estado.encendido };
+      },
     );
 
     app.delete('/conexion', { preHandler: configurar }, async (request, reply) => {

@@ -929,7 +929,7 @@ describe('enlace de pago en los avisos', () => {
   type Pagos = NonNullable<OpcionesJob['pagos']>;
   const pagos: Pagos = {
     proveedor,
-    config: { APP_URL, MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA },
+    config: { APP_URL, API_URL: APP_URL, MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA },
   };
 
   async function conFuncion(funciones: string[] = ['cobro_en_linea']) {
@@ -1007,7 +1007,10 @@ describe('enlace de pago en los avisos', () => {
       data: { encendido: true },
     });
     await avisoSinEnlace(null);
-    await avisoSinEnlace({ proveedor, config: { APP_URL, MP_CLAVE_CIFRADO: undefined } });
+    await avisoSinEnlace({
+      proveedor,
+      config: { APP_URL, API_URL: APP_URL, MP_CLAVE_CIFRADO: undefined },
+    });
 
     // Con todo: el correo lleva el enlace del socio, creado por el sistema.
     const { socio, email } = await porCorreo();

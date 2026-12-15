@@ -74,6 +74,8 @@ export function rutasPlanes(prisma: ClienteBD) {
             datos: request.body,
           }),
         );
+        // Si cambió su precio o su duración, las suscripciones ya quedaron anotadas.
+        await app.sincronizarSuscripciones(identidad.gimnasioId);
         return { plan };
       },
     );

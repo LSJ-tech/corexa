@@ -31,6 +31,7 @@ import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
 import { completarRut } from './completar-rut.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
+import { cancelarDelSocio } from '../cobro-automatico/cancelacion.js';
 import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 import { eliminarDatosDeSocio } from './eliminar-datos.js';
@@ -306,6 +307,10 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
               }),
             };
             await tx.socio.update({ where: { id }, data: nuevos });
+            // Un socio inactivo no paga: sus suscripciones de cobro automático se cancelan.
+            if (actual.activo && !datos.activo) {
+              await cancelarDelSocio(tx, id, 'socio_inactivo', new Date());
+            }
             // Un canal nuevo permite enviar el aviso que se omitió por no tener ninguno.
             const canalNuevo =
               (!actual.aceptaCorreo && datos.aceptaCorreo) ||
@@ -324,6 +329,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
             });
             return detalleExistente(tx, id);
           });
+          await app.sincronizarSuscripciones(identidad.gimnasioId);
           return { socio };
         } catch (error) {
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_RUT_REPETIDO);
@@ -387,6 +393,8 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
             usuarioId: identidad.usuarioId,
           }),
         );
+        // Sus suscripciones de cobro quedaron canceladas en la misma transacción.
+        await app.sincronizarSuscripciones(gimnasioId);
         return { resultado };
       },
     );

@@ -150,6 +150,8 @@ export function rutasSolicitudes(
             ahora: new Date(),
           }),
         );
+        // Aprobar puede haber congelado, cambiado un precio o anulado un pago.
+        await app.sincronizarSuscripciones(gimnasioId);
         return { solicitud };
       },
     );

@@ -47,6 +47,7 @@ import {
   leerSuscripcion,
   sinSuscripcion,
 } from './comun.js';
+import { cancelarSiPierdeElCobroAutomatico } from '../cobro-automatico/cancelacion.js';
 import { guardarSuscripcion } from './guardar-suscripcion.js';
 import { registrarPagoSuscripcion } from './pagos.js';
 import { confirmarSolicitudPlan, rechazarSolicitudPlan } from './solicitudes-plan.js';
@@ -357,6 +358,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
         const suscripcion = await enContexto(prisma, contextoSuperadmin(identidad, id), (tx) =>
           guardarSuscripcion(tx, { gimnasioId: id, usuarioId: identidad.usuarioId, datos }),
         );
+        await app.sincronizarSuscripciones(id);
         if (suscripcion === null) throw sinSuscripcion();
         return { suscripcion: aSuscripcion(suscripcion, hoyEnChile()) };
       },
@@ -479,9 +481,12 @@ export function rutasPlataforma(prisma: ClienteBD) {
                     }),
               },
             });
+            // Devolver un plan sin `cobro_automatico` deja de cobrarle a los socios.
+            if (devuelve !== null) await cancelarSiPierdeElCobroAutomatico(tx);
             return leerSuscripcion(tx, id);
           },
         );
+        await app.sincronizarSuscripciones(id);
         if (suscripcion === null) throw sinSuscripcion();
         return { suscripcion: aSuscripcion(suscripcion, hoyEnChile()) };
       },

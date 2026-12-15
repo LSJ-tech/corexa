@@ -8,6 +8,7 @@ import {
   type AutomaticoPagina,
   type EstadoCobranza,
   type FechaISO,
+  type MotivoCancelacionCobro,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto } from '../../lib/errores.js';
@@ -27,13 +28,16 @@ export const MS_VIGENCIA_INSCRIPCION = 60 * 60_000;
 /** Se reutiliza hasta unos minutos antes del plazo, para no devolver una dirección a punto de vencer. */
 const MS_REUTILIZABLE = MS_VIGENCIA_INSCRIPCION - 5 * 60_000;
 
-/** Los motivos de cancelación que se guardan y se auditan (textos fijos, sin datos personales). */
+/**
+ * Los motivos de cancelación de esta etapa, con nombre. La lista completa es
+ * `MOTIVOS_CANCELACION_COBRO` (en `@corexa/shared`).
+ */
 export const MOTIVOS_CANCELACION = {
   socio: 'socio',
   mercadoPago: 'mercado_pago',
   gimnasio: 'gimnasio',
   expirada: 'expirada',
-} as const;
+} as const satisfies Record<string, MotivoCancelacionCobro>;
 
 export type SuscripcionCobro = NonNullable<
   Awaited<ReturnType<ClienteTx['suscripcionCobro']['findFirst']>>

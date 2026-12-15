@@ -79,6 +79,7 @@ export const ACCIONES_AUDITORIA = {
   COBRO_AUTOMATICO_INSCRIBIR: 'cobro_automatico.inscribir',
   COBRO_AUTOMATICO_ACTIVAR: 'cobro_automatico.activar',
   COBRO_AUTOMATICO_CANCELAR: 'cobro_automatico.cancelar',
+  COBRO_AUTOMATICO_MONTO: 'cobro_automatico.monto',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];
