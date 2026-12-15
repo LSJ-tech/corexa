@@ -80,7 +80,7 @@ const MOTIVOS: Record<MotivoCobro, { titulo: string; ayuda: string }> = {
     ayuda: `El cargo no se registró. ${QUE_HACER}`,
   },
   [MOTIVOS_COBRO.suscripcionCancelada]: {
-    titulo: 'Llegó un cobro de un cobro automático ya cancelado',
+    titulo: 'Llegó un cargo de un cobro automático ya cancelado',
     ayuda: `El cargo no se registró. ${QUE_HACER}`,
   },
   [MOTIVOS_COBRO.fueraDeFecha]: {

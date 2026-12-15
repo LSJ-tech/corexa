@@ -23,7 +23,8 @@ export const MONTO_MINIMO_SUSCRIPCION = 950;
  * Desde qué cargo rige un monto nuevo que sube: el primer cargo que cae en `proximoCargo` o
  * después (en pasos de `periodoMeses`, con el día de pago del socio) y que está al menos
  * `DIAS_AVISO_SUBIDA` días después del aviso. Cada fecha se calcula desde `proximoCargo`, así el
- * día de pago no se corre al pasar por un mes corto.
+ * día de pago no se corre al pasar por un mes corto. `proximoCargo` ya debe ser una fecha de cargo
+ * alineada al día de pago (la que Mercado Pago tiene como próximo cobro).
  */
 export function rigeDesdeSubida(p: {
   aviso: FechaISO;
@@ -31,6 +32,9 @@ export function rigeDesdeSubida(p: {
   periodoMeses: number;
   diaPago: number;
 }): FechaISO {
+  if (!Number.isInteger(p.periodoMeses) || p.periodoMeses < 1) {
+    throw new RangeError('El periodo debe ser un número entero de meses, de 1 en adelante.');
+  }
   const minimo = sumarDias(p.aviso, DIAS_AVISO_SUBIDA);
   let cargo = p.proximoCargo;
   for (let pasos = 1; cargo < minimo; pasos++) {

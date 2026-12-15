@@ -77,6 +77,17 @@ describe('rigeDesdeSubida', () => {
     });
     expect(rige).toBe('2027-03-10');
   });
+
+  it.each([0, -1, 1.5, Number.NaN])('rechaza un periodo de %s meses', (periodoMeses) => {
+    expect(() =>
+      rigeDesdeSubida({
+        aviso: f('2027-03-08'),
+        proximoCargo: f('2027-03-10'),
+        periodoMeses,
+        diaPago: 10,
+      }),
+    ).toThrow(RangeError);
+  });
 });
 
 describe('constantes del cobro automático', () => {
