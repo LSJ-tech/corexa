@@ -447,13 +447,27 @@ describe('precio', () => {
     // Un aumento de 25.000 a 30.000 que ya llegó a su fecha: la tarea lo va a promover.
     await migrador.prisma.suscripcionCobro.update({
       where: { id: s.id },
-      data: { montoNuevo: 30_000, rigeDesde: fechaADate(hoy()), desalineada: true },
+      data: {
+        montoNuevo: 30_000,
+        rigeDesde: fechaADate(hoy()),
+        // El correo de la subida ya salió: sin él el monto nuevo no rige.
+        avisoSubidaReservadoEn: new Date(),
+        avisoSubidaEn: new Date(),
+        desalineada: true,
+      },
     });
     const vista = await fila(s.id);
     // El administrador baja el precio especial y eso se confirma antes de que la promoción escriba.
     await migrador.prisma.suscripcionCobro.update({
       where: { id: s.id },
-      data: { monto: 9_000, montoNuevo: null, rigeDesde: null, desalineada: true },
+      data: {
+        monto: 9_000,
+        montoNuevo: null,
+        rigeDesde: null,
+        avisoSubidaReservadoEn: null,
+        avisoSubidaEn: null,
+        desalineada: true,
+      },
     });
 
     const promovida = await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
@@ -474,7 +488,14 @@ describe('precio', () => {
     const s = await socioConSuscripcion(g, { vencimientoEnDias: 2 });
     await migrador.prisma.suscripcionCobro.update({
       where: { id: s.id },
-      data: { montoNuevo: 30_000, rigeDesde: fechaADate(hoy()), desalineada: true },
+      data: {
+        montoNuevo: 30_000,
+        rigeDesde: fechaADate(hoy()),
+        // El correo de la subida ya salió: sin él el monto nuevo no rige.
+        avisoSubidaReservadoEn: new Date(),
+        avisoSubidaEn: new Date(),
+        desalineada: true,
+      },
     });
     const vista = await fila(s.id);
     const promovida = await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>

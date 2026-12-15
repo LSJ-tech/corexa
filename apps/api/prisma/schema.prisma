@@ -638,6 +638,13 @@ model SuscripcionCobro {
   /// Un monto nuevo (más alto) y desde cuándo rige.
   montoNuevo             Int?      @map("monto_nuevo")
   rigeDesde              DateTime? @map("rige_desde") @db.Date
+  /// Un intento de enviar el correo de la subida está en curso (o falló y se reintenta).
+  avisoSubidaReservadoEn DateTime? @map("aviso_subida_reservado_en") @db.Timestamptz(6)
+  /// El correo de la subida salió: solo desde entonces el monto nuevo puede regir.
+  avisoSubidaEn          DateTime? @map("aviso_subida_en") @db.Timestamptz(6)
+  /// Lo mismo para el correo que invita a inscribirse de nuevo tras una cancelación por fechas.
+  avisoReinscripcionReservadoEn DateTime? @map("aviso_reinscripcion_reservado_en") @db.Timestamptz(6)
+  avisoReinscripcionEn          DateTime? @map("aviso_reinscripcion_en") @db.Timestamptz(6)
   periodoMeses           Int       @map("periodo_meses") @db.SmallInt
   proximoCargo           DateTime? @map("proximo_cargo") @db.Date
   estado                 String    @default("pendiente") @db.VarChar(12)

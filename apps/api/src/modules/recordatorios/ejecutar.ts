@@ -154,7 +154,7 @@ async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> 
  * cualquier hora. Una falla del proveedor no cuenta como error interno ni detiene a los demás.
  */
 async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<void> {
-  const { prisma, reloj, registrar, pagos } = contexto;
+  const { prisma, canales, reloj, registrar, pagos } = contexto;
   if (!pagos) return;
   await enSerie(await gimnasiosParaJob(prisma), async ({ id }) => {
     const anotar = (evento: string, error: unknown, cobroId?: string) => {
@@ -180,6 +180,8 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
           prisma,
           ...pagos,
           ahora: reloj(),
+          // Los correos al socio solo salen dentro de la ventana horaria.
+          canales: enVentanaDeEnvio(reloj()) ? canales : undefined,
           alFallar: (error) => {
             anotar('error_suscripcion', error);
           },

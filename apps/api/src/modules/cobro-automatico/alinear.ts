@@ -15,7 +15,8 @@ import { enSerie } from '../../lib/serie.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
-import { cancelar, registrarTocada } from './cancelacion.js';
+import { enviarAvisos } from './avisos.js';
+import { cancelar, registrarTocada, SIN_AVISO_DE_SUBIDA } from './cancelacion.js';
 import type { SuscripcionCobro } from './inscripcion.js';
 import {
   refrescarDesdeProveedor,
@@ -135,7 +136,12 @@ async function alinearPrecio(
     });
     await tx.suscripcionCobro.update({
       where: { id: s.id },
-      data: { montoNuevo: nuevo, rigeDesde: fechaADate(rigeDesde), desalineada: true },
+      data: {
+        montoNuevo: nuevo,
+        rigeDesde: fechaADate(rigeDesde),
+        ...SIN_AVISO_DE_SUBIDA,
+        desalineada: true,
+      },
     });
     registrarTocada(tx, s.id);
     await anotarMonto(tx, s, { antes: s.monto, despues: nuevo, rigeDesde });
@@ -146,7 +152,13 @@ async function alinearPrecio(
   if (nuevo === s.monto && s.montoNuevo === null) return SIN_AVISOS;
   await tx.suscripcionCobro.update({
     where: { id: s.id },
-    data: { monto: nuevo, montoNuevo: null, rigeDesde: null, desalineada: true },
+    data: {
+      monto: nuevo,
+      montoNuevo: null,
+      rigeDesde: null,
+      ...SIN_AVISO_DE_SUBIDA,
+      desalineada: true,
+    },
   });
   registrarTocada(tx, s.id);
   await anotarMonto(tx, s, { antes: s.montoNuevo ?? s.monto, despues: nuevo, rigeDesde: null });
@@ -159,13 +171,20 @@ async function alinearPrecio(
  * correo de reinscripción lo pregunta una vez, al reactivar.
  */
 export async function debeReinscribir(tx: ClienteTx, membresiaId: string): Promise<boolean> {
-  if ((await vigenteDe(tx, membresiaId)) !== null) return false;
+  return (await suscripcionAReinscribir(tx, membresiaId)) !== null;
+}
+
+/** La suscripción cancelada cuyo socio tiene que volver a inscribirse (ver `debeReinscribir`). */
+async function suscripcionAReinscribir(tx: ClienteTx, membresiaId: string): Promise<string | null> {
+  if ((await vigenteDe(tx, membresiaId)) !== null) return null;
   const ultima = await tx.suscripcionCobro.findFirst({
     where: { membresiaId, estado: 'cancelada' },
     orderBy: { id: 'desc' },
-    select: { motivoCancelacion: true },
+    select: { id: true, motivoCancelacion: true },
   });
-  return ultima?.motivoCancelacion === 'congelar' || ultima?.motivoCancelacion === 'reinscribir';
+  const pide =
+    ultima?.motivoCancelacion === 'congelar' || ultima?.motivoCancelacion === 'reinscribir';
+  return pide ? ultima.id : null;
 }
 
 /**
@@ -176,7 +195,8 @@ export async function debeReinscribir(tx: ClienteTx, membresiaId: string): Promi
  * - `congelar`: cancelada, motivo `congelar` (Mercado Pago no puede mover la fecha del próximo
  *   cargo, así que pausar y reanudar cobraría en la fecha vieja).
  * - `reactivar`: no hay nada que reanudar. Dice en `reinscribir` si hay que pedirle al socio que
- *   vuelva a inscribirse.
+ *   vuelva a inscribirse, y deja esa suscripción cancelada entre las tocadas: la ruta la lleva a la
+ *   etapa de avisos, que le manda el correo de reinscripción una sola vez.
  * - `vencimiento`: cancelada, motivo `reinscribir` (cambió el vencimiento, el día de pago o la duración).
  * - `precio`: el monto baja de inmediato o sube con aviso (ver `alinearPrecio`).
  * - `cancelar`: cancelada con el `motivo` dado.
@@ -190,10 +210,13 @@ export async function alinearMembresia(
 ): Promise<ResultadoAlineacion> {
   const vigente = await vigenteDe(tx, membresiaId);
   switch (cambio) {
-    case 'reactivar':
+    case 'reactivar': {
       // Con una vigente (no debería), el vencimiento ya cambió: tampoco sirve.
       if (vigente !== null) await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
-      return { reinscribir: await debeReinscribir(tx, membresiaId), subida: null };
+      const aReinscribir = await suscripcionAReinscribir(tx, membresiaId);
+      if (aReinscribir !== null) registrarTocada(tx, aReinscribir);
+      return { reinscribir: aReinscribir !== null, subida: null };
+    }
     case 'congelar':
       if (vigente !== null) await cancelarPorFechas(tx, vigente, 'congelar', ahora);
       return SIN_AVISOS;
@@ -212,14 +235,20 @@ export async function alinearMembresia(
 /**
  * Las suscripciones de las membresías en curso de un plan, después de editarlo: sin meses se
  * cancelan (`plan_sin_meses`); con otra duración se cancelan para volver a inscribirse (el periodo
- * de la suscripción es la duración del plan); si no, se revisa el precio.
+ * de la suscripción es la duración del plan); si no, se revisa el precio. Devuelve las subidas que
+ * quedaron anotadas.
  */
-export async function alinearPlan(tx: ClienteTx, planId: string, ahora: Date): Promise<void> {
+export async function alinearPlan(
+  tx: ClienteTx,
+  planId: string,
+  ahora: Date,
+): Promise<NonNullable<ResultadoAlineacion['subida']>[]> {
+  const subidas: NonNullable<ResultadoAlineacion['subida']>[] = [];
   const vigentes = await tx.suscripcionCobro.findMany({
     where: { estado: { not: 'cancelada' }, membresia: { planId, estado: { not: 'terminada' } } },
     orderBy: { id: 'asc' },
   });
-  if (vigentes.length === 0) return;
+  if (vigentes.length === 0) return subidas;
   const plan = await tx.plan.findUniqueOrThrow({
     where: { id: planId },
     select: { duracionMeses: true },
@@ -230,10 +259,12 @@ export async function alinearPlan(tx: ClienteTx, planId: string, ahora: Date): P
     } else if (plan.duracionMeses !== s.periodoMeses) {
       await cancelarPorFechas(tx, s, 'reinscribir', ahora);
     } else {
-      await alinearPrecio(tx, s, ahora);
+      const { subida } = await alinearPrecio(tx, s, ahora);
+      if (subida !== null) subidas.push(subida);
     }
     return true;
   });
+  return subidas;
 }
 
 /** Una inscripción sin terminar más joven que esto todavía la está terminando su propia ruta. */
@@ -260,8 +291,16 @@ export async function promoverMontoNuevo(tx: ClienteTx, s: SuscripcionCobro): Pr
       monto: s.monto,
       montoNuevo: s.montoNuevo,
       rigeDesde: s.rigeDesde,
+      // Solo rige lo que el socio ya fue avisado (el correo sale antes que cualquier cargo nuevo).
+      avisoSubidaEn: { not: null },
     },
-    data: { monto: s.montoNuevo, montoNuevo: null, rigeDesde: null, desalineada: true },
+    data: {
+      monto: s.montoNuevo,
+      montoNuevo: null,
+      rigeDesde: null,
+      ...SIN_AVISO_DE_SUBIDA,
+      desalineada: true,
+    },
   });
   if (count !== 1) return false;
   registrarTocada(tx, s.id);
@@ -269,10 +308,14 @@ export async function promoverMontoNuevo(tx: ClienteTx, s: SuscripcionCobro): Pr
   return true;
 }
 
-/** ¿El aumento anotado ya llegó a su fecha? Rige desde el cargo cuyo vencimiento es `rigeDesde`. */
+/**
+ * ¿El aumento anotado ya llegó a su fecha y el socio fue avisado? Rige desde el cargo cuyo
+ * vencimiento es `rigeDesde`. Sin el correo enviado no rige nunca: no se cobra más sin avisar.
+ */
 function aumentoVencido(s: SuscripcionCobro): boolean {
   return (
     s.montoNuevo !== null &&
+    s.avisoSubidaEn !== null &&
     s.rigeDesde !== null &&
     s.estado !== 'cancelada' &&
     s.proximoCargo !== null &&
@@ -424,7 +467,8 @@ export async function sincronizarCancelacionesPendientes(
 /**
  * Lo que la tarea programada revisa de cada gimnasio: primero trae lo que Mercado Pago dice de las
  * inscripciones sin terminar (el socio pudo autorizarlas sin que llegara el aviso) y después lleva
- * a Mercado Pago lo desalineado. Devuelve cuántas filas se revisaron y cuántas quedaron alineadas.
+ * a Mercado Pago lo desalineado (antes, si hay canales, reintenta los avisos al socio que no
+ * salieron). Devuelve cuántas filas se revisaron y cuántas quedaron alineadas.
  */
 export async function revisarSuscripciones(
   deps: DependenciasSincronizacion,
@@ -453,6 +497,18 @@ export async function revisarSuscripciones(
   } catch (error) {
     // Aunque falle, lo desalineado del gimnasio igual se sincroniza.
     deps.alFallar?.(error);
+  }
+  // Los correos pendientes (subidas de monto, reinscripciones) salen antes de sincronizar: un monto
+  // más alto solo rige una vez que el socio fue avisado.
+  if (deps.canales !== undefined) {
+    try {
+      await enviarAvisos(
+        { ...deps, canales: deps.canales, config: deps.config, ahora: deps.ahora },
+        gimnasioId,
+      );
+    } catch (error) {
+      deps.alFallar?.(error);
+    }
   }
   return {
     pendientes: pendientes.length,

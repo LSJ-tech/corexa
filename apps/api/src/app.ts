@@ -114,6 +114,7 @@ export async function construirApp({
     proveedor: proveedorPagos,
     config: opciones.config,
     segundoPlano,
+    canales,
   });
 
   const servicioAuth = crearServicioAuth({

@@ -10,6 +10,7 @@ import {
   type ProveedorPagos,
   type SuscripcionProveedor,
 } from '../cobro-en-linea/proveedor.js';
+import type { Canales } from '../mensajeria/fabrica.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { MOTIVOS_CANCELACION, MS_VIGENCIA_INSCRIPCION } from './inscripcion.js';
 
@@ -28,6 +29,11 @@ export interface DependenciasSincronizacion {
   proveedor: ProveedorPagos;
   config: Pick<Config, 'MP_CLAVE_CIFRADO' | 'API_URL' | 'APP_URL'>;
   ahora: Date;
+  /**
+   * Con qué mandar los correos de aviso al socio en la revisión de la tarea (`revisarSuscripciones`).
+   * Sin esto no se envía ninguno (la tarea los envía solo dentro de su ventana horaria).
+   */
+  canales?: Pick<Canales, 'correo' | 'correoPermitido'>;
   /** Para anotar el tipo de una falla del proveedor (nunca su contenido). */
   alFallar?: (error: unknown) => void;
 }

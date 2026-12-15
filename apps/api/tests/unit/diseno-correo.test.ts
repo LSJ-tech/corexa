@@ -1,4 +1,4 @@
-import { textoPlantilla } from '@corexa/shared';
+import { parsearFechaISO, textoPlantilla, type FechaISO } from '@corexa/shared';
 import { describe, expect, it } from 'vitest';
 import {
   boton,
@@ -7,6 +7,10 @@ import {
   fechaGrande,
   paginaCorreo,
 } from '../../src/modules/mensajeria/diseno.js';
+import {
+  correoReinscripcion,
+  correoSubidaDeMonto,
+} from '../../src/modules/cobro-automatico/correos.js';
 import { htmlDePlantilla } from '../../src/modules/mensajeria/plantillas-correo.js';
 
 const MALICIOSO = '<script>alert(1)</script>"&';
@@ -81,5 +85,58 @@ describe('correos de los avisos', () => {
     expect(htmlDePlantilla('pago_recibido', ['Camila', '$25.000', '29-12-2026'])).toContain(
       '$25.000',
     );
+  });
+});
+
+describe('correos del cobro automático', () => {
+  const base = {
+    destino: 'pagador@example.com',
+    nombre: 'Camila',
+    gimnasio: 'Gimnasio Cosmos',
+    enlace: 'https://panel.example.com/pagar/abc',
+    claveIdempotencia: 'clave',
+  };
+
+  it('la subida dice desde cuándo, el monto nuevo y el anterior, y lleva el enlace en texto y botón', () => {
+    const correo = correoSubidaDeMonto({
+      ...base,
+      monto: 25_000,
+      montoNuevo: 30_000,
+      rigeDesde: parsearFechaISO('2026-12-29') as FechaISO,
+    });
+
+    expect(correo.texto).toBe(
+      'Hola Camila, desde el 29-12-2026 tu cobro automático en Gimnasio Cosmos será de $30.000 ' +
+        '(antes $25.000). Si no estás de acuerdo, puedes cancelarlo en: https://panel.example.com/pagar/abc',
+    );
+    expect(correo.html).toContain('href="https://panel.example.com/pagar/abc"');
+    expect(correo.html).toContain('$30.000 (antes $25.000)');
+    expect(correo.destino).toBe('pagador@example.com');
+    expect(correo.claveIdempotencia).toBe('clave');
+  });
+
+  it('la reinscripción cambia el motivo según se detuvo por congelar o por la fecha del plan', () => {
+    const porFecha = correoReinscripcion({ ...base, porCongelar: false });
+    const porCongelar = correoReinscripcion({ ...base, porCongelar: true });
+
+    expect(porFecha.texto).toContain('se detuvo porque cambió la fecha de tu plan');
+    expect(porCongelar.texto).toContain('tu plan en Gimnasio Cosmos se reactivó');
+    expect(porCongelar.texto).toContain('se había detenido al congelarlo');
+    for (const correo of [porFecha, porCongelar]) {
+      expect(correo.texto).toContain('actívalo de nuevo aquí: https://panel.example.com/pagar/abc');
+      expect(correo.html).toContain('href="https://panel.example.com/pagar/abc"');
+    }
+  });
+
+  it('escapan el nombre y el gimnasio en el HTML', () => {
+    const correo = correoReinscripcion({
+      ...base,
+      nombre: MALICIOSO,
+      gimnasio: MALICIOSO,
+      porCongelar: false,
+    });
+
+    expect(correo.html).not.toContain('<script>');
+    expect(correo.html).toContain('&lt;script&gt;');
   });
 });

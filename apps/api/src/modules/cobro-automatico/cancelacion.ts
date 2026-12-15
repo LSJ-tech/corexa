@@ -10,6 +10,12 @@ import type { SuscripcionCobro } from './inscripcion.js';
  * `cancelada` y `desalineada`, y la sincronización las cancela en Mercado Pago después.
  */
 
+/**
+ * Lo que se deja en nulo cada vez que se anota (o se borra) un monto nuevo: el correo que avisa de
+ * una subida es de ese monto y de esa fecha, y vale solo para ellos. La base lo exige (CHECK).
+ */
+export const SIN_AVISO_DE_SUBIDA = { avisoSubidaReservadoEn: null, avisoSubidaEn: null } as const;
+
 const tocadasPorTransaccion = new WeakMap<ClienteTx, Set<string>>();
 
 /**
@@ -44,6 +50,7 @@ export async function cancelar(
       // Un aumento anotado ya no tiene a quién aplicarse.
       montoNuevo: null,
       rigeDesde: null,
+      ...SIN_AVISO_DE_SUBIDA,
       desalineada: true,
     },
   });
