@@ -73,6 +73,18 @@ Al volver de Mercado Pago, la página dice "Cobro automático activado" o "No se
 - Si se registra a mano un pago a un socio con cobro automático activo, la ventana avisa: *"Este socio tiene cobro automático; si pagas aquí, el próximo cargo igual se hará."*
 - La lista "Cobros en línea" incluye los cargos automáticos por revisar.
 
+**Invitación desde recepción** (pedida por el usuario el 2026-12-15):
+
+El gimnasio no puede inscribir la tarjeta por el socio: Mercado Pago exige que la ponga y la autorice el propio socio, y la tarjeta nunca pasa por Corexa. Lo que sí hace es mandarle la invitación por correo.
+
+- En "Nuevo socio", una casilla **"Enviar invitación al cobro automático"**, desmarcada por defecto. Solo aparece si el gimnasio tiene la función y el interruptor encendidos, y el plan elegido es por meses. Se puede marcar solo si el socio tiene correo y acepta correo; si no, se ve deshabilitada con el motivo.
+- En la ficha, el botón **"Enviar invitación al cobro automático"**, para los socios que ya existen. Aparece cuando la opción está disponible para ese socio (la misma regla de la página: al día o por vencer, vencimiento desde mañana, plan por meses, sin una suscripción vigente) y tiene correo con consentimiento. Lo usan administrador, staff y entrenador (es solo un correo; no cambia datos de cobro). Se puede enviar una vez al día por socio.
+- El correo lleva un botón a la página de pago del socio (`/pagar/<código>`), no directo a Mercado Pago, así que no vence: el socio puede abrirlo días después y la página vuelve a revisar si la opción sigue disponible. Texto: *"Hola {nombre}, en {gimnasio} puedes pagar tu plan de forma automática: se cobrará {monto} cada {N} mes(es) en tu tarjeta, desde el {vencimiento}. Para activarlo, entra aquí. Si no lo pediste, ignora este correo."* Sin RUT ni teléfono.
+- **La casilla no es el consentimiento.** Solo dice que el socio pidió la invitación. El consentimiento es cuando autoriza en Mercado Pago, después de leer el monto y la fecha en su página.
+- Si el socio se inscribe con "El socio paga ahora", el vencimiento queda en el periodo siguiente y la invitación sirve de inmediato. Si el vencimiento es hoy o ya pasó, la casilla no aparece.
+- Un correo que no sale no bloquea el alta ni nada más; se puede reenviar desde la ficha. Se audita (`cobro_automatico.invitar`) sin el correo.
+- La importación desde Excel no manda invitaciones.
+
 ## 6. Cómo funciona
 
 1. **Inscripción.** El socio elige la opción. El servidor revisa que se cumpla todo lo de la §5 (estado, plan por meses, función del plan, cuenta conectada y encendida, nada ya activo). Calcula el monto con la misma función que usa recepción, que considera el precio especial. Crea en la cuenta del gimnasio una suscripción de Mercado Pago:
@@ -139,6 +151,7 @@ Sin variables nuevas: usa `PAGOS_MODO`, la aplicación de Mercado Pago y los tok
 2. Cargos: confirmación, aplicación, por revisar y consulta en la tarea.
 3. Alineación: precio, congelar y reactivar, cambio de plan, bajas, paso a Básico y desconexión.
 4. Panel: ficha, filtro, aviso en el registro manual y quitar el aviso preventivo.
+5. Invitación desde recepción: casilla en "Nuevo socio", botón en la ficha y su correo (§5).
 
 Antes de abrirlo a socios: una prueba real pequeña. Se inscribe una tarjeta propia con un plan de prueba de $500 y se dejan pasar dos cargos. Uno se devuelve y la suscripción se cancela al final.
 

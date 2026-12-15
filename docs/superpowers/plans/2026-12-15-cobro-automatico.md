@@ -354,6 +354,39 @@ Sin código de producto. Lo hace el usuario con cuentas de prueba, guiado por un
 - [ ] **Step 4:** E2E en verde y los E2E de `pago-en-linea`, `suscripcion` y `pedir-pro` sin regresiones.
 - [ ] **Step 5: Commit** `feat(admin): cobro automático en la página del socio y en el panel`.
 
+### Task 8B: Invitación desde recepción (diseño §5, agregada el 2026-12-15)
+
+**Files:**
+- Create: `apps/api/src/modules/cobro-automatico/invitacion.ts`
+- Modify:
+  - `apps/api/src/modules/socios/` (alta: campo opcional `invitarCobroAutomatico`; ruta nueva de la ficha);
+  - las plantillas de correo (correo nuevo `invitacion_automatico`, con el mismo diseño de los demás);
+  - `apps/admin/src/components/socios/` (casilla en "Nuevo socio") y `apps/admin/src/app/(panel)/socios/[id]/` (botón en la ficha).
+- Test: `apps/api/tests/integracion/gestion/cobro-automatico-invitacion.test.ts`, `apps/api/tests/unit/diseno-correo.test.ts`, y un caso en `apps/admin/e2e/cobro-automatico.spec.ts`.
+
+**Interfaces:**
+- Consumes: `opcionAutomatica` y `gimnasioPuedeCobrarAutomatico` (Task 4), el enlace de pago del socio (cobro en línea), el envío de correos con reserva e idempotencia (como `enviarBienvenidaSocio`).
+- Produces:
+  - `invitarCobroAutomatico(deps, gimnasioId, socioId, usuarioId): Promise<'enviada' | 'ya_enviada_hoy' | 'no_disponible' | 'sin_correo'>`. Revisa la opción y el consentimiento de correo, crea el enlace si falta y reserva el correo con la clave `socio + fecha de Chile`. El correo sale fuera de la transacción y nunca bloquea nada.
+  - `POST /v1/socios` acepta `invitarCobroAutomatico?: boolean`; si viene en `true`, se invita después del commit del alta (con el primer pago ya aplicado, si lo hubo).
+  - `POST /v1/socios/:id/cobro-automatico/invitar`, con permiso `pagos.registrar` (administrador, staff y entrenador). Responde `{ resultado }`; 409 con mensaje claro para `no_disponible` o `sin_correo`.
+  - El detalle del socio suma `puedeInvitarCobroAutomatico: boolean` para mostrar el botón.
+  - Auditoría `cobro_automatico.invitar`, sin el correo.
+
+- [ ] **Step 1: tests que fallan:**
+  - alta con la casilla y "paga ahora": sale un correo con el enlace a `/pagar/<código>`;
+  - alta sin correo o sin consentimiento: no sale nada y el alta se guarda;
+  - plan por días o vencimiento hoy: `no_disponible`;
+  - segundo envío el mismo día: `ya_enviada_hoy`, un solo correo;
+  - socio con suscripción vigente: `no_disponible`;
+  - el correo no lleva RUT ni teléfono;
+  - el gimnasio B no puede invitar a un socio de A;
+  - E2E: la casilla aparece solo con el interruptor encendido y un plan por meses; el botón de la ficha envía y muestra el resultado.
+- [ ] **Step 2:** FAIL.
+- [ ] **Step 3:** implementar.
+- [ ] **Step 4:** tests en verde, sin regresiones en el alta de socios.
+- [ ] **Step 5: Commit** `feat: invitación al cobro automático desde recepción`.
+
 ### Task 9: Documentación y cierre
 
 **Files:**
