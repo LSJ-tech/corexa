@@ -90,8 +90,10 @@ async function borrarSeedAnterior(tx: ClienteTx): Promise<void> {
   await tx.sesion.deleteMany({ where: { usuarioId: { in: usuarioIds } } });
   await tx.tokenRecuperacion.deleteMany({ where: { usuarioId: { in: usuarioIds } } });
   // Asistencias, recordatorios, pagos e importaciones apuntan a membresías y usuarios: van antes.
-  // Los cobros en línea apuntan a membresías, enlaces, planes y pagos; los enlaces, a socios.
+  // Los cobros en línea apuntan a membresías, enlaces, planes, pagos y suscripciones de cobro;
+  // estas, a membresías y enlaces; los enlaces, a socios.
   await tx.cobroEnLinea.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
+  await tx.suscripcionCobro.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.enlacePago.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.cuentaCobro.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.asistencia.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
