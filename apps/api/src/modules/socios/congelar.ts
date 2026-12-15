@@ -6,6 +6,7 @@ import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { congelarMembresia, reactivarMembresia } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
@@ -18,10 +19,13 @@ async function conContexto<T>(
 ): Promise<T> {
   const { usuarioId, gimnasioId } = identidad;
   if (gimnasioId === null) throw prohibido();
-  const resultado = await enContexto(prisma, contextoDe(identidad), (tx) =>
-    tarea(tx, { gimnasioId, usuarioId }),
-  );
-  await app.sincronizarSuscripciones(gimnasioId);
+  let tocadas: string[] = [];
+  const resultado = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+    const hecho = await tarea(tx, { gimnasioId, usuarioId });
+    tocadas = tocadasEn(tx);
+    return hecho;
+  });
+  app.sincronizarSuscripciones(gimnasioId, tocadas);
   return resultado;
 }
 

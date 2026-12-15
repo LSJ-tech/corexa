@@ -47,7 +47,7 @@ import {
   leerSuscripcion,
   sinSuscripcion,
 } from './comun.js';
-import { cancelarSiPierdeElCobroAutomatico } from '../cobro-automatico/cancelacion.js';
+import { cancelarSiPierdeElCobroAutomatico, tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { guardarSuscripcion } from './guardar-suscripcion.js';
 import { registrarPagoSuscripcion } from './pagos.js';
 import { confirmarSolicitudPlan, rechazarSolicitudPlan } from './solicitudes-plan.js';
@@ -355,10 +355,22 @@ export function rutasPlataforma(prisma: ClienteBD) {
         const identidad = identidadDe(request);
         const { id } = request.params;
         const datos = request.body;
-        const suscripcion = await enContexto(prisma, contextoSuperadmin(identidad, id), (tx) =>
-          guardarSuscripcion(tx, { gimnasioId: id, usuarioId: identidad.usuarioId, datos }),
+        let tocadas: string[] = [];
+        const suscripcion = await enContexto(
+          prisma,
+          contextoSuperadmin(identidad, id),
+          async (tx) => {
+            const guardada = await guardarSuscripcion(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              datos,
+            });
+            tocadas = tocadasEn(tx);
+            return guardada;
+          },
         );
-        await app.sincronizarSuscripciones(id);
+        // Bajar de plan puede cancelar cientos: aquí solo las primeras, la tarea termina el resto.
+        app.sincronizarSuscripciones(id, tocadas);
         if (suscripcion === null) throw sinSuscripcion();
         return { suscripcion: aSuscripcion(suscripcion, hoyEnChile()) };
       },
@@ -405,6 +417,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
       async (request) => {
         const identidad = identidadDe(request);
         const { id, pagoId } = request.params;
+        let tocadas: string[] = [];
         const suscripcion = await enContexto(
           prisma,
           contextoSuperadmin(identidad, id),
@@ -483,10 +496,11 @@ export function rutasPlataforma(prisma: ClienteBD) {
             });
             // Devolver un plan sin `cobro_automatico` deja de cobrarle a los socios.
             if (devuelve !== null) await cancelarSiPierdeElCobroAutomatico(tx);
+            tocadas = tocadasEn(tx);
             return leerSuscripcion(tx, id);
           },
         );
-        await app.sincronizarSuscripciones(id);
+        app.sincronizarSuscripciones(id, tocadas);
         if (suscripcion === null) throw sinSuscripcion();
         return { suscripcion: aSuscripcion(suscripcion, hoyEnChile()) };
       },
@@ -602,14 +616,22 @@ export function rutasPlataforma(prisma: ClienteBD) {
       async (request) => {
         const identidad = identidadDe(request);
         const { id, solicitudId } = request.params;
-        const resultado = await enContexto(prisma, contextoSuperadmin(identidad, id), (tx) =>
-          confirmarSolicitudPlan(tx, {
-            gimnasioId: id,
-            solicitudId,
-            usuarioId: identidad.usuarioId,
-            datos: request.body,
-          }),
+        let tocadas: string[] = [];
+        const resultado = await enContexto(
+          prisma,
+          contextoSuperadmin(identidad, id),
+          async (tx) => {
+            const confirmada = await confirmarSolicitudPlan(tx, {
+              gimnasioId: id,
+              solicitudId,
+              usuarioId: identidad.usuarioId,
+              datos: request.body,
+            });
+            tocadas = tocadasEn(tx);
+            return confirmada;
+          },
         );
+        app.sincronizarSuscripciones(id, tocadas);
         if (resultado.suscripcion === null) throw sinSuscripcion();
         return { suscripcion: aSuscripcion(resultado.suscripcion, hoyEnChile()) };
       },

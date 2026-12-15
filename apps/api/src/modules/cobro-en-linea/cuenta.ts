@@ -134,8 +134,7 @@ export function errorDeConexion(error: unknown): unknown {
 // Estado, conexión, encendido y desconexión
 // ---------------------------------------------------------------------------
 
-const MENSAJE_PRIMERO_APAGAR_AUTOMATICO =
-  'Primero apaga el cobro automático: hay socios con una suscripción activa en Mercado Pago.';
+const MENSAJE_PRIMERO_APAGAR_AUTOMATICO = 'Primero apaga el cobro automático en Cobros en línea.';
 
 /** El plan trae la función y el servicio está configurado. */
 const DISPONIBLE = { incluida: true, disponible: true } as const;
@@ -297,10 +296,12 @@ export async function cambiarEncendido(
   }
   // Sin cambios no hay nada que anotar.
   if (cuenta === null || cuenta.encendido === encendido) return;
-  if (!encendido && (await hayCobroAutomaticoEnCurso(tx, { incluirPorCancelar: false }))) {
+  if (!encendido && (await hayCobroAutomaticoEnCurso(tx, { conPendientes: false }))) {
     throw conflicto(MENSAJE_PRIMERO_APAGAR_AUTOMATICO);
   }
-  // Apagar el cobro apaga también el automático, que no puede seguir encendido sin él.
+  // Apagar el cobro apaga también el automático, que no puede seguir encendido sin él: lo que
+  // queda a medias (inscripciones sin terminar) se cancela, porque el socio ya no podría pagarlo.
+  if (!encendido) await cancelarTodasDelGimnasio(tx, 'gimnasio');
   await tx.cuentaCobro.update({
     where: { id: cuenta.id },
     data: encendido ? { encendido } : { encendido, automaticoEncendido: false },
@@ -326,8 +327,9 @@ export async function desconectarCuenta(
   if (!estaConectada(cuenta)) return;
   await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
   // Sin la cuenta no se pueden cancelar las suscripciones en Mercado Pago: primero se apaga el
-  // cobro automático y se espera a que sus cancelaciones lleguen allá.
-  if (await hayCobroAutomaticoEnCurso(tx, { incluirPorCancelar: true })) {
+  // cobro automático, que las cancela en Corexa. Lo que ya está cancelado en Corexa no impide
+  // desconectar aunque Mercado Pago no se haya enterado: con la cuenta caída no hay cómo avisarle.
+  if (await hayCobroAutomaticoEnCurso(tx, { conPendientes: true })) {
     throw conflicto(MENSAJE_PRIMERO_APAGAR_AUTOMATICO);
   }
   await tx.cuentaCobro.update({
@@ -478,14 +480,16 @@ export async function cambiarAutomaticoEncendido(
       throw conflicto('Tu plan no incluye el cobro automático.');
     }
   }
+  // Apagarlo cancela todas las suscripciones: nadie sigue pagando algo que el gimnasio ya no ofrece.
+  // Va antes de mirar si hubo cambio: si la renovación del token falló, el interruptor ya quedó
+  // apagado pero las suscripciones siguen activas, y el gimnasio tiene que poder cancelarlas.
+  if (!encendido) await cancelarTodasDelGimnasio(tx, 'gimnasio');
   // Sin cambios no hay nada que anotar.
   if (cuenta === null || cuenta.automaticoEncendido === encendido) return;
   await tx.cuentaCobro.update({
     where: { id: cuenta.id },
     data: { automaticoEncendido: encendido },
   });
-  // Apagarlo cancela todas las suscripciones: nadie sigue pagando algo que el gimnasio ya no ofrece.
-  if (!encendido) await cancelarTodasDelGimnasio(tx, 'gimnasio');
   await registrarAuditoria(tx, {
     gimnasioId: datos.gimnasioId,
     usuarioId: datos.usuarioId,

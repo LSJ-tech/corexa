@@ -9,13 +9,14 @@ import {
   sumarMesesConDia,
   vencimientoInicial,
 } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cifrar } from '../../../src/lib/cifrado.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 import {
   alinearMembresia,
   debeReinscribir,
+  promoverMontoNuevo,
   revisarSuscripciones,
   sincronizarPendientes,
 } from '../../../src/modules/cobro-automatico/alinear.js';
@@ -24,6 +25,7 @@ import {
   sincronizarSuscripcion,
   type DependenciasSincronizacion,
 } from '../../../src/modules/cobro-automatico/sincronizar.js';
+import { ErrorProveedorPagos } from '../../../src/modules/cobro-en-linea/proveedor.js';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
 import {
   accessTokenDe,
@@ -93,6 +95,8 @@ interface Opciones {
   vencimientoEnDias?: number;
   precioEspecial?: number;
   funciones?: string[];
+  /** La deja creada en Mercado Pago pero sin que el socio la autorice (sigue `pendiente`). */
+  sinAutorizar?: boolean;
 }
 
 /** Un gimnasio con plan Pro, cuenta conectada, un plan mensual y un administrador con sesión. */
@@ -182,27 +186,33 @@ async function socioConSuscripcion(g: Gimnasio, opciones: Opciones = {}) {
   });
   const proveedorId = creada.proveedorSuscripcionId;
   if (proveedorId === null) throw new Error('No se creó la suscripción en el proveedor.');
-  prueba.pagos.autorizar(proveedorId);
-  await migrador.prisma.suscripcionCobro.update({
-    where: { id: fila.id },
-    data: { estado: 'activa', desalineada: false },
-  });
+  if (opciones.sinAutorizar !== true) {
+    prueba.pagos.autorizar(proveedorId);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: fila.id },
+      data: { estado: 'activa', desalineada: false },
+    });
+  }
   return { socio, membresia, enlace, id: fila.id, proveedorId, dia, monto };
 }
 type Socio = Awaited<ReturnType<typeof socioConSuscripcion>>;
 
-const pedir = (
+/** La solicitud y, ya respondida, la sincronización en segundo plano que dejó lanzada. */
+const pedir = async (
   metodo: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
   token: string,
   payload?: object,
-) =>
-  prueba.app.inject({
+) => {
+  const respuesta = await prueba.app.inject({
     method: metodo,
     url,
     headers: conToken(token),
     ...(payload === undefined ? {} : { payload }),
   });
+  await prueba.esperarSegundoPlano();
+  return respuesta;
+};
 
 const fila = (id: string) => migrador.prisma.suscripcionCobro.findUniqueOrThrow({ where: { id } });
 
@@ -248,6 +258,23 @@ describe('congelar y reactivar', () => {
       await migrador.prisma.suscripcionCobro.count({ where: { membresiaId: s.membresia.id } }),
     ).toBe(1);
     expect(await preguntar()).toBe(true);
+  });
+
+  it('congelar sincroniza solo lo que tocó y deja lo ajeno a la tarea', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const ajena = await socioConSuscripcion(g);
+    await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      alinearMembresia(tx, ajena.membresia.id, 'cancelar', new Date(), 'socio_inactivo'),
+    );
+    const congelar = await pedir('POST', `/v1/socios/${s.socio.id}/congelar`, g.token, {
+      desde: hoy(),
+      motivo: 'Viaje',
+    });
+    expect(congelar.statusCode, congelar.body).toBe(200);
+    expect(enElFake(s)?.estado).toBe('cancelada');
+    expect(await fila(ajena.id)).toMatchObject({ estado: 'cancelada', desalineada: true });
+    expect(enElFake(ajena)?.estado).toBe('activa');
   });
 
   it('reactivar sin una suscripción cancelada por congelar no pide reinscribirse', async () => {
@@ -335,6 +362,58 @@ describe('pagos', () => {
     expect(await fila(s.id)).toMatchObject({ estado: 'activa', desalineada: false });
     expect(enElFake(s)?.estado).toBe('activa');
   });
+
+  it('un pago normal no sincroniza el gimnasio: lo desalineado de otro socio lo deja a la tarea', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const otro = await socioConSuscripcion(g);
+    await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      alinearMembresia(tx, otro.membresia.id, 'congelar', new Date()),
+    );
+    const respuesta = await pedir('POST', `/v1/socios/${s.socio.id}/pagos`, g.token, {
+      monto: PRECIO,
+      medio: 'efectivo',
+      fechaPago: hoy(),
+      referencia: null,
+      periodos: 1,
+      vencimientoEsperado: sumarMesesConDia(s.dia, 1, diaDe(s.dia)),
+      confirmarPagoRepetido: true,
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(201);
+    // Nadie llamó a Mercado Pago por la cancelación ajena: sigue pendiente para la tarea.
+    expect(await fila(otro.id)).toMatchObject({ estado: 'cancelada', desalineada: true });
+    expect(enElFake(otro)?.estado).toBe('activa');
+    expect(await sincronizarPendientes(dependencias(), g.gimnasio.id)).toBe(1);
+    expect(enElFake(otro)?.estado).toBe('cancelada');
+  });
+
+  it('el moroso que paga pierde su precio especial y esa suscripción sí se sincroniza', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { vencimientoEnDias: 5, precioEspecial: 15_000 });
+    // Vencido hace 40 días: moroso (la suscripción sigue con su próximo cargo en el futuro).
+    const vencio = sumarDias(hoy(), -40);
+    await migrador.prisma.membresia.update({
+      where: { id: s.membresia.id },
+      data: {
+        inicio: fechaADate(sumarDias(vencio, -30)),
+        vencimiento: fechaADate(vencio),
+        diaPago: diaDe(vencio),
+      },
+    });
+    const respuesta = await pedir('POST', `/v1/socios/${s.socio.id}/pagos`, g.token, {
+      monto: PRECIO,
+      medio: 'efectivo',
+      fechaPago: hoy(),
+      referencia: null,
+      periodos: 1,
+      vencimientoEsperado: sumarMesesConDia(vencio, 1, diaDe(vencio)),
+      confirmarPagoRepetido: true,
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(201);
+    const despues = await fila(s.id);
+    expect(despues).toMatchObject({ montoNuevo: PRECIO, desalineada: false });
+    expect(despues.sincronizadaEn).not.toBeNull();
+  });
 });
 
 describe('precio', () => {
@@ -360,6 +439,54 @@ describe('precio', () => {
     expect(cambios.map((a) => a.datos)).toEqual([
       { antes: PRECIO, despues: 20_000, rigeDesde: null },
     ]);
+  });
+
+  it('si el precio cambia entre la lectura y la promoción del aumento, gana el cambio más nuevo', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { vencimientoEnDias: 2 });
+    // Un aumento de 25.000 a 30.000 que ya llegó a su fecha: la tarea lo va a promover.
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { montoNuevo: 30_000, rigeDesde: fechaADate(hoy()), desalineada: true },
+    });
+    const vista = await fila(s.id);
+    // El administrador baja el precio especial y eso se confirma antes de que la promoción escriba.
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { monto: 9_000, montoNuevo: null, rigeDesde: null, desalineada: true },
+    });
+
+    const promovida = await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      promoverMontoNuevo(tx, vista),
+    );
+    expect(promovida).toBe(false);
+    expect(await fila(s.id)).toMatchObject({ monto: 9_000, montoNuevo: null, rigeDesde: null });
+    expect(await auditoria(g.gimnasio.id, ACCIONES_AUDITORIA.COBRO_AUTOMATICO_MONTO)).toHaveLength(
+      0,
+    );
+    // Y lo que llega a Mercado Pago es el precio nuevo, nunca el 30.000 viejo.
+    await sincronizarPendientes(dependencias(), g.gimnasio.id);
+    expect(enElFake(s)?.monto).toBe(9_000);
+  });
+
+  it('promover un aumento que sigue igual lo aplica y lo audita', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { vencimientoEnDias: 2 });
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { montoNuevo: 30_000, rigeDesde: fechaADate(hoy()), desalineada: true },
+    });
+    const vista = await fila(s.id);
+    const promovida = await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      promoverMontoNuevo(tx, vista),
+    );
+    expect(promovida).toBe(true);
+    expect(await fila(s.id)).toMatchObject({ monto: 30_000, montoNuevo: null, rigeDesde: null });
+    expect(
+      (await auditoria(g.gimnasio.id, ACCIONES_AUDITORIA.COBRO_AUTOMATICO_MONTO)).map(
+        (a) => a.datos,
+      ),
+    ).toEqual([{ antes: 25_000, despues: 30_000, rigeDesde: null }]);
   });
 
   it('subirlo 2 días antes del cargo deja rige_desde en el periodo siguiente, y rige cuando el cargo llega allá', async () => {
@@ -665,7 +792,7 @@ describe('soltar la cuenta de Mercado Pago', () => {
     expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(204);
   });
 
-  it('si la cancelación todavía no llegó a Mercado Pago, desconectar sigue dando 409', async () => {
+  it('una cancelación que todavía no llegó a Mercado Pago no impide desconectar', async () => {
     const g = await gimnasio();
     const s = await socioConSuscripcion(g);
     prueba.pagos.fallarSiguiente(true);
@@ -676,9 +803,114 @@ describe('soltar la cuenta de Mercado Pago', () => {
     expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', desalineada: true });
     expect(enElFake(s)?.estado).toBe('activa');
 
-    expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(409);
-    await sincronizarPendientes(dependencias(), g.gimnasio.id);
+    // En Corexa ya está cancelada: sin credencial no hay cómo avisarle a Mercado Pago, y eso no
+    // puede dejar al gimnasio sin poder soltar su cuenta.
     expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(204);
+  });
+
+  it('una inscripción sin terminar que ya existe en Mercado Pago también da 409 al desconectar', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { sinAutorizar: true });
+    expect((await fila(s.id)).estado).toBe('pendiente');
+    const desconectar = await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token);
+    expect(desconectar.statusCode).toBe(409);
+    expect(desconectar.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+      'Primero apaga el cobro automático en Cobros en línea.',
+    );
+
+    expect(
+      (await pedir('PUT', '/v1/cobro-en-linea/automatico', g.token, { encendido: false }))
+        .statusCode,
+    ).toBe(200);
+    expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', motivoCancelacion: 'gimnasio' });
+    expect(enElFake(s)?.estado).toBe('cancelada');
+    expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(204);
+  });
+
+  it('apagar el cobro en línea cancela también las inscripciones sin terminar', async () => {
+    const g = await gimnasio();
+    const socio = await crearSocio(migrador.prisma, g.gimnasio.id);
+    const membresia = await crearMembresia(migrador.prisma, {
+      gimnasioId: g.gimnasio.id,
+      socioId: socio.id,
+      planId: g.plan.id,
+      creadoPorId: g.admin.id,
+    });
+    const enlace = await crearEnlacePago(migrador.prisma, g.gimnasio.id, socio.id);
+    const pendiente = await crearSuscripcionCobro(migrador.prisma, {
+      gimnasioId: g.gimnasio.id,
+      membresiaId: membresia.id,
+      enlaceId: enlace.id,
+    });
+    const apagar = await pedir('PUT', '/v1/cobro-en-linea/encendido', g.token, {
+      encendido: false,
+    });
+    expect(apagar.statusCode, apagar.body).toBe(200);
+    expect(await fila(pendiente.id)).toMatchObject({
+      estado: 'cancelada',
+      motivoCancelacion: 'gimnasio',
+    });
+  });
+
+  it('con el token muerto el gimnasio igual puede apagar el automático y soltar su cuenta', async () => {
+    const g = await gimnasio();
+    const a = await socioConSuscripcion(g);
+    const b = await socioConSuscripcion(g);
+    // Hay que renovar el token y Mercado Pago ya no acepta el refresh token.
+    await migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: { tokenExpiraEn: new Date(Date.now() + 24 * 3_600_000) },
+    });
+    const renovar = vi
+      .spyOn(prueba.pagos, 'renovar')
+      .mockRejectedValue(new ErrorProveedorPagos(false));
+    try {
+      // Una sincronización cualquiera intenta renovar: apaga el cobro, pero las suscripciones siguen.
+      await migrador.prisma.suscripcionCobro.update({
+        where: { id: a.id },
+        data: { desalineada: true },
+      });
+      await sincronizarPendientes(dependencias(), g.gimnasio.id);
+      expect(renovar).toHaveBeenCalled();
+      expect(
+        await migrador.prisma.cuentaCobro.findUniqueOrThrow({
+          where: { gimnasioId: g.gimnasio.id },
+        }),
+      ).toMatchObject({ encendido: false, automaticoEncendido: false });
+      expect(await fila(a.id)).toMatchObject({ estado: 'activa', desalineada: true });
+      expect((await fila(b.id)).estado).toBe('activa');
+
+      // No puede soltar la cuenta mientras haya suscripciones activas, y el mensaje dice dónde apagar.
+      const desconectar = await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token);
+      expect(desconectar.statusCode).toBe(409);
+      expect(desconectar.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+        'Primero apaga el cobro automático en Cobros en línea.',
+      );
+
+      // El interruptor ya está apagado, pero apagarlo igual las cancela todas.
+      const apagar = await pedir('PUT', '/v1/cobro-en-linea/automatico', g.token, {
+        encendido: false,
+      });
+      expect(apagar.statusCode, apagar.body).toBe(200);
+      expect(apagar.json()).toMatchObject({ encendido: false });
+      for (const id of [a.id, b.id]) {
+        expect(await fila(id)).toMatchObject({
+          estado: 'cancelada',
+          motivoCancelacion: 'gimnasio',
+          desalineada: true,
+        });
+      }
+
+      // Con el token muerto no llegan a Mercado Pago, y aun así puede desconectar.
+      expect((await pedir('DELETE', '/v1/cobro-en-linea/conexion', g.token)).statusCode).toBe(204);
+      expect(
+        await migrador.prisma.cuentaCobro.findUniqueOrThrow({
+          where: { gimnasioId: g.gimnasio.id },
+        }),
+      ).toMatchObject({ accessTokenCifrado: null, refreshTokenCifrado: null });
+    } finally {
+      renovar.mockRestore();
+    }
   });
 });
 
@@ -758,6 +990,117 @@ describe('sincronizarPendientes y la tarea programada', () => {
     expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', desalineada: false });
     expect(enElFake(s)?.estado).toBe('cancelada');
     expect((await fila(p.id)).estado).toBe('activa');
+  });
+
+  it('una ruta sincroniza solo lo que tocó, y de a lo más 20: el resto lo termina la tarea', async () => {
+    const g = await gimnasio();
+    // 22 inscripciones sin terminar que nunca llegaron a Mercado Pago: al apagar quedan canceladas
+    // y alineadas sin llamar a nadie, así que se ve cuántas alcanzó a sincronizar la ruta.
+    const creadas = await Promise.all(
+      Array.from({ length: 22 }, async () => {
+        const socio = await crearSocio(migrador.prisma, g.gimnasio.id);
+        const membresia = await crearMembresia(migrador.prisma, {
+          gimnasioId: g.gimnasio.id,
+          socioId: socio.id,
+          planId: g.plan.id,
+          creadoPorId: g.admin.id,
+        });
+        const enlace = await crearEnlacePago(migrador.prisma, g.gimnasio.id, socio.id);
+        return crearSuscripcionCobro(migrador.prisma, {
+          gimnasioId: g.gimnasio.id,
+          membresiaId: membresia.id,
+          enlaceId: enlace.id,
+        });
+      }),
+    );
+    const ids = creadas.map((c) => c.id);
+    const apagar = await pedir('PUT', '/v1/cobro-en-linea/automatico', g.token, {
+      encendido: false,
+    });
+    expect(apagar.statusCode, apagar.body).toBe(200);
+    const pendientes = () =>
+      migrador.prisma.suscripcionCobro.count({
+        where: { id: { in: ids }, estado: 'cancelada', desalineada: true },
+      });
+    expect(await pendientes()).toBe(2);
+    expect(await sincronizarPendientes(dependencias(), g.gimnasio.id)).toBe(2);
+    expect(await pendientes()).toBe(0);
+  });
+
+  it('una inscripción de menos de 2 minutos la deja a su propia ruta; con más, la tarea la toma', async () => {
+    const g = await gimnasio();
+    const socio = await crearSocio(migrador.prisma, g.gimnasio.id);
+    const membresia = await crearMembresia(migrador.prisma, {
+      gimnasioId: g.gimnasio.id,
+      socioId: socio.id,
+      planId: g.plan.id,
+      creadoPorId: g.admin.id,
+    });
+    const enlace = await crearEnlacePago(migrador.prisma, g.gimnasio.id, socio.id);
+    const nueva = await crearSuscripcionCobro(migrador.prisma, {
+      gimnasioId: g.gimnasio.id,
+      membresiaId: membresia.id,
+      enlaceId: enlace.id,
+    });
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: nueva.id },
+      data: { desalineada: true },
+    });
+    // Sin proximoCargo y sin proveedor, la tarea la daría por expirada: si la deja es por su edad.
+    expect(await sincronizarPendientes(dependencias(), g.gimnasio.id)).toBe(0);
+    expect(await fila(nueva.id)).toMatchObject({ estado: 'pendiente', desalineada: true });
+
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: nueva.id },
+      data: { creadoEn: new Date(Date.now() - 5 * 60_000) },
+    });
+    expect(await sincronizarPendientes(dependencias(), g.gimnasio.id)).toBe(1);
+    expect(await fila(nueva.id)).toMatchObject({ estado: 'cancelada', desalineada: false });
+  });
+
+  it('una inscripción abandonada hace más de 7 días se cancela como expirada y llega a Mercado Pago', async () => {
+    const g = await gimnasio();
+    const fresca = await socioConSuscripcion(g, { sinAutorizar: true });
+    const vieja = await socioConSuscripcion(g, { sinAutorizar: true });
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: vieja.id },
+      data: { creadoEn: new Date(Date.now() - 8 * 24 * 3_600_000) },
+    });
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+    expect(await fila(vieja.id)).toMatchObject({
+      estado: 'cancelada',
+      motivoCancelacion: 'expirada',
+      desalineada: false,
+    });
+    expect(enElFake(vieja)?.estado).toBe('cancelada');
+    expect(await fila(fresca.id)).toMatchObject({ estado: 'pendiente' });
+    expect(enElFake(fresca)?.estado).toBe('pendiente');
+  });
+
+  it('la tarea cuenta como error una falla interna de una fila, no la del proveedor', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      alinearMembresia(tx, s.membresia.id, 'congelar', new Date()),
+    );
+    // Un token que no se puede descifrar con la clave de la plataforma: falla interna de la fila.
+    await migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: { accessTokenCifrado: cifrar('token', 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=') },
+    });
+    await migrador.prisma.suscripcionCobro.updateMany({
+      where: { desalineada: true, gimnasioId: { not: g.gimnasio.id } },
+      data: { desalineada: false },
+    });
+    const resultado = await ejecutarRecordatorios({
+      prisma: app.prisma,
+      canales: canalesFake(),
+      ahora: new Date(),
+      bloquear: () => app.intentarBloqueo('prueba:alinear-errores'),
+      pagos: { proveedor: prueba.pagos, config: prueba.config },
+    });
+    expect(resultado.resumen.errores).toBeGreaterThanOrEqual(1);
+    expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', desalineada: true });
   });
 
   it('revisarSuscripciones no se rompe con un gimnasio sin cuenta ni suscripciones', async () => {

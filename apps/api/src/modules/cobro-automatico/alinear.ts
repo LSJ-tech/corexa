@@ -15,7 +15,7 @@ import { enSerie } from '../../lib/serie.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
-import { cancelar } from './cancelacion.js';
+import { cancelar, registrarTocada } from './cancelacion.js';
 import type { SuscripcionCobro } from './inscripcion.js';
 import {
   refrescarDesdeProveedor,
@@ -137,6 +137,7 @@ async function alinearPrecio(
       where: { id: s.id },
       data: { montoNuevo: nuevo, rigeDesde: fechaADate(rigeDesde), desalineada: true },
     });
+    registrarTocada(tx, s.id);
     await anotarMonto(tx, s, { antes: s.monto, despues: nuevo, rigeDesde });
     return { reinscribir: false, subida: { suscripcionId: s.id, montoNuevo: nuevo, rigeDesde } };
   }
@@ -147,6 +148,7 @@ async function alinearPrecio(
     where: { id: s.id },
     data: { monto: nuevo, montoNuevo: null, rigeDesde: null, desalineada: true },
   });
+  registrarTocada(tx, s.id);
   await anotarMonto(tx, s, { antes: s.montoNuevo ?? s.monto, despues: nuevo, rigeDesde: null });
   return SIN_AVISOS;
 }
@@ -234,44 +236,97 @@ export async function alinearPlan(tx: ClienteTx, planId: string, ahora: Date): P
   });
 }
 
+/** Una inscripción sin terminar más joven que esto todavía la está terminando su propia ruta. */
+const MINUTOS_INSCRIPCION_EN_CURSO = 2;
+/** Una inscripción sin terminar que lleva tanto en Mercado Pago sin autorizarse se da por abandonada. */
+const DIAS_INSCRIPCION_ABANDONADA = 7;
+/** Lo más que una ruta lleva a Mercado Pago dentro de su propia solicitud; el resto es de la tarea. */
+export const MAXIMO_SINCRONIZADAS_POR_RUTA = 20;
+
+const MS_POR_MINUTO = 60_000;
+const MS_POR_DIA = 86_400_000;
+
 /**
- * Lleva a Mercado Pago, de a una, las suscripciones `desalineada` del gimnasio, fuera de toda
- * transacción. Antes pasa a rige el monto anotado de las que ya llegaron a su fecha (el próximo
- * cargo es el primero que lo lleva), porque Mercado Pago recibe siempre el `monto` de la fila.
- * Una falla del proveedor deja la fila desalineada y sigue con las demás; nunca lanza por eso.
+ * Pasa a rige el monto anotado de una suscripción que ya llegó a su fecha. Solo escribe si la fila
+ * sigue como se leyó: si entre la lectura y la escritura alguien cambió el precio (o canceló), esa
+ * decisión más nueva gana y no se pisa. Devuelve si la promovió.
+ */
+export async function promoverMontoNuevo(tx: ClienteTx, s: SuscripcionCobro): Promise<boolean> {
+  if (s.montoNuevo === null) return false;
+  const { count } = await tx.suscripcionCobro.updateMany({
+    where: {
+      id: s.id,
+      estado: s.estado,
+      monto: s.monto,
+      montoNuevo: s.montoNuevo,
+      rigeDesde: s.rigeDesde,
+    },
+    data: { monto: s.montoNuevo, montoNuevo: null, rigeDesde: null, desalineada: true },
+  });
+  if (count !== 1) return false;
+  registrarTocada(tx, s.id);
+  await anotarMonto(tx, s, { antes: s.monto, despues: s.montoNuevo, rigeDesde: null });
+  return true;
+}
+
+/** ¿El aumento anotado ya llegó a su fecha? Rige desde el cargo cuyo vencimiento es `rigeDesde`. */
+function aumentoVencido(s: SuscripcionCobro): boolean {
+  return (
+    s.montoNuevo !== null &&
+    s.rigeDesde !== null &&
+    s.estado !== 'cancelada' &&
+    s.proximoCargo !== null &&
+    dateAFecha(s.proximoCargo) >= dateAFecha(s.rigeDesde)
+  );
+}
+
+interface OpcionesSincronizacion {
+  /**
+   * Solo estas suscripciones (las que acaba de tocar una ruta): son las únicas que se llevan a
+   * Mercado Pago. Sin esto se revisa todo lo desalineado del gimnasio (la tarea programada).
+   */
+  ids?: readonly string[];
+}
+
+/**
+ * Lleva a Mercado Pago, de a una, las suscripciones `desalineada` del gimnasio (o solo las `ids`),
+ * fuera de toda transacción. Antes pasa a rige el monto anotado de las que ya llegaron a su fecha
+ * (el próximo cargo es el primero que lo lleva), porque Mercado Pago recibe siempre el `monto` de la
+ * fila. Una falla del proveedor deja la fila desalineada y sigue con las demás; nunca lanza por eso.
  * Devuelve cuántas quedaron alineadas.
  */
 export async function sincronizarPendientes(
   deps: DependenciasSincronizacion,
   gimnasioId: string,
+  opciones: OpcionesSincronizacion = {},
 ): Promise<number> {
+  const { ids: pedidas } = opciones;
   const contexto = contextoDeSistema(gimnasioId);
   const ids = await enContexto(deps.prisma, contexto, async (tx) => {
+    // Una inscripción que recién empezó la está terminando su ruta: la tarea no se le adelanta.
+    const demasiadoNueva = new Date(
+      deps.ahora.getTime() - MINUTOS_INSCRIPCION_EN_CURSO * MS_POR_MINUTO,
+    );
     const filas = await tx.suscripcionCobro.findMany({
-      where: {
-        OR: [{ desalineada: true }, { montoNuevo: { not: null }, estado: { not: 'cancelada' } }],
-      },
+      where:
+        pedidas === undefined
+          ? {
+              OR: [
+                {
+                  desalineada: true,
+                  NOT: { estado: 'pendiente', creadoEn: { gt: demasiadoNueva } },
+                },
+                { montoNuevo: { not: null }, estado: { not: 'cancelada' } },
+              ],
+            }
+          : { id: { in: [...pedidas] } },
       orderBy: { id: 'asc' },
     });
-    // Un aumento rige desde el cargo cuyo vencimiento es `rigeDesde`.
-    const aplicables = filas.filter(
-      (s) =>
-        s.montoNuevo !== null &&
-        s.rigeDesde !== null &&
-        s.estado !== 'cancelada' &&
-        s.proximoCargo !== null &&
-        dateAFecha(s.proximoCargo) >= dateAFecha(s.rigeDesde),
-    );
-    await enSerie(aplicables, async (s) => {
-      if (s.montoNuevo === null) return true;
-      await tx.suscripcionCobro.update({
-        where: { id: s.id },
-        data: { monto: s.montoNuevo, montoNuevo: null, rigeDesde: null, desalineada: true },
-      });
-      await anotarMonto(tx, s, { antes: s.monto, despues: s.montoNuevo, rigeDesde: null });
+    const promovidas = new Set<string>();
+    await enSerie(filas.filter(aumentoVencido), async (s) => {
+      if (await promoverMontoNuevo(tx, s)) promovidas.add(s.id);
       return true;
     });
-    const promovidas = new Set(aplicables.map((s) => s.id));
     return filas.filter((s) => s.desalineada || promovidas.has(s.id)).map((s) => s.id);
   });
 
@@ -286,6 +341,32 @@ export async function sincronizarPendientes(
     return true;
   });
   return alineadas;
+}
+
+/**
+ * Las inscripciones sin terminar que llevan más de `DIAS_INSCRIPCION_ABANDONADA` días en Mercado Pago
+ * sin que el socio las autorice se dan por abandonadas: se cancelan (`expirada`) y quedan
+ * desalineadas para que la sincronización las cancele también allá y la tarea deje de consultarlas.
+ */
+async function expirarInscripcionesAbandonadas(
+  deps: DependenciasSincronizacion,
+  gimnasioId: string,
+): Promise<void> {
+  const limite = new Date(deps.ahora.getTime() - DIAS_INSCRIPCION_ABANDONADA * MS_POR_DIA);
+  await enContexto(deps.prisma, contextoDeSistema(gimnasioId), async (tx) => {
+    const abandonadas = await tx.suscripcionCobro.findMany({
+      where: {
+        estado: 'pendiente',
+        proveedorSuscripcionId: { not: null },
+        creadoEn: { lt: limite },
+      },
+      orderBy: { id: 'asc' },
+    });
+    await enSerie(abandonadas, async (s) => {
+      await cancelar(tx, s, 'expirada', deps.ahora);
+      return true;
+    });
+  });
 }
 
 /**
@@ -313,6 +394,7 @@ export async function revisarSuscripciones(
     }
     return true;
   });
+  await expirarInscripcionesAbandonadas(deps, gimnasioId);
   return {
     pendientes: pendientes.length,
     alineadas: await sincronizarPendientes(deps, gimnasioId),

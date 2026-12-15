@@ -18,6 +18,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import type { Config } from '../../config/env.js';
 import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import { avisarSolicitudNueva } from '../avisos/notificar.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import {
   contarPendientes,
@@ -140,18 +141,21 @@ export function rutasSolicitudes(
         const identidad = identidadDe(request);
         const { usuarioId, gimnasioId, rol } = identidad;
         if (gimnasioId === null) throw prohibido();
-        const solicitud = await enContexto(prisma, contextoDe(identidad), (tx) =>
-          resolverSolicitud(tx, {
+        let tocadas: string[] = [];
+        const solicitud = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+          const resuelta = await resolverSolicitud(tx, {
             id: request.params.id,
             gimnasioId,
             usuarioId,
             rol,
             decision: request.body,
             ahora: new Date(),
-          }),
-        );
+          });
+          tocadas = tocadasEn(tx);
+          return resuelta;
+        });
         // Aprobar puede haber congelado, cambiado un precio o anulado un pago.
-        await app.sincronizarSuscripciones(gimnasioId);
+        app.sincronizarSuscripciones(gimnasioId, tocadas);
         return { solicitud };
       },
     );

@@ -25,7 +25,15 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
-import { crearGimnasio, crearUsuario } from '../../apoyo/fabricas.js';
+import {
+  crearEnlacePago,
+  crearGimnasio,
+  crearMembresia,
+  crearPlan,
+  crearSocio,
+  crearSuscripcionCobro,
+  crearUsuario,
+} from '../../apoyo/fabricas.js';
 
 /**
  * El superadmin confirma o rechaza la solicitud de un gimnasio para pasar al plan Pro, y anular
@@ -391,6 +399,34 @@ describe('confirmar la solicitud del Pro', () => {
     expect(await pagosEnBase(e)).toHaveLength(1);
     expect(await auditoria(e, ACCIONES_AUDITORIA.SOLICITUD_PLAN_CONFIRMAR)).toHaveLength(1);
     expect((await estadoDeLaSolicitud(e)).estado).toBe('confirmada');
+  });
+});
+
+describe('el cobro automático al confirmar el Pro', () => {
+  it('pasar a un plan que no trae cobro automático cancela las suscripciones de cobro del gimnasio', async () => {
+    const e = await escenario();
+    const plan = await crearPlan(migrador.prisma, e.gimnasio.id);
+    const socio = await crearSocio(migrador.prisma, e.gimnasio.id);
+    const membresia = await crearMembresia(migrador.prisma, {
+      gimnasioId: e.gimnasio.id,
+      socioId: socio.id,
+      planId: plan.id,
+      creadoPorId: e.admin.id,
+    });
+    const enlace = await crearEnlacePago(migrador.prisma, e.gimnasio.id, socio.id);
+    const cobro = await crearSuscripcionCobro(migrador.prisma, {
+      gimnasioId: e.gimnasio.id,
+      membresiaId: membresia.id,
+      enlaceId: enlace.id,
+      estado: 'activa',
+    });
+
+    // El Pro de este archivo solo trae `cobro_en_linea`.
+    const respuesta = await confirmar(e);
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+    expect(
+      await migrador.prisma.suscripcionCobro.findUniqueOrThrow({ where: { id: cobro.id } }),
+    ).toMatchObject({ estado: 'cancelada', motivoCancelacion: 'gimnasio', desalineada: true });
   });
 });
 

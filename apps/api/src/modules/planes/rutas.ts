@@ -6,6 +6,7 @@ import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { crearPlan, editarPlan, eliminarPlan, leerPlan } from './servicio.js';
 
 /**
@@ -66,16 +67,19 @@ export function rutasPlanes(prisma: ClienteBD) {
       async (request) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        const plan = await enContexto(prisma, contextoDe(identidad), (tx) =>
-          editarPlan(tx, {
+        let tocadas: string[] = [];
+        const plan = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+          const editado = await editarPlan(tx, {
             id,
             gimnasioId: identidad.gimnasioId,
             usuarioId: identidad.usuarioId,
             datos: request.body,
-          }),
-        );
+          });
+          tocadas = tocadasEn(tx);
+          return editado;
+        });
         // Si cambió su precio o su duración, las suscripciones ya quedaron anotadas.
-        await app.sincronizarSuscripciones(identidad.gimnasioId);
+        app.sincronizarSuscripciones(identidad.gimnasioId, tocadas);
         return { plan };
       },
     );

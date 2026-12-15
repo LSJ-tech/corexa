@@ -10,6 +10,23 @@ import type { SuscripcionCobro } from './inscripcion.js';
  * `cancelada` y `desalineada`, y la sincronización las cancela en Mercado Pago después.
  */
 
+const tocadasPorTransaccion = new WeakMap<ClienteTx, Set<string>>();
+
+/**
+ * Anota que esta transacción cambió la suscripción: después de confirmar, la ruta lleva a Mercado
+ * Pago solo esas (`tocadasEn`) y deja el resto a la tarea programada.
+ */
+export function registrarTocada(tx: ClienteTx, suscripcionId: string): void {
+  const ids = tocadasPorTransaccion.get(tx) ?? new Set<string>();
+  ids.add(suscripcionId);
+  tocadasPorTransaccion.set(tx, ids);
+}
+
+/** Las suscripciones que cambió esta transacción hasta ahora. */
+export function tocadasEn(tx: ClienteTx): string[] {
+  return [...(tocadasPorTransaccion.get(tx) ?? [])];
+}
+
 /** Deja la suscripción cancelada y desalineada (la sincronización la cancela en Mercado Pago). */
 export async function cancelar(
   tx: ClienteTx,
@@ -30,6 +47,7 @@ export async function cancelar(
       desalineada: true,
     },
   });
+  registrarTocada(tx, s.id);
   await registrarAuditoria(tx, {
     gimnasioId: s.gimnasioId,
     usuarioId: null,
@@ -96,20 +114,21 @@ export async function cancelarSiPierdeElCobroAutomatico(
 }
 
 /**
- * ¿Hay cobro automático en curso? Con `incluirPorCancelar` también cuenta lo que ya está cancelado
- * en Corexa pero todavía vivo en Mercado Pago: sin la cuenta conectada no se puede cancelar allá,
- * así que el gimnasio no la puede soltar (desconectar) hasta que se sincronice.
+ * ¿Hay cobro automático en curso? Son las suscripciones que Corexa todavía da por vivas: activas,
+ * pausadas y, si `conPendientes`, las inscripciones sin terminar que ya existen en Mercado Pago.
+ * Lo ya cancelado en Corexa no cuenta, aunque Mercado Pago no se haya enterado: sin una cuenta que
+ * se pueda usar no hay cómo cancelarlo allá, y eso no puede dejar al gimnasio sin poder soltarla.
  */
 export async function hayCobroAutomaticoEnCurso(
   tx: ClienteTx,
-  opciones: { incluirPorCancelar: boolean },
+  opciones: { conPendientes: boolean },
 ): Promise<boolean> {
   const hay = await tx.suscripcionCobro.findFirst({
     where: {
       OR: [
         { estado: { in: ['activa', 'pausada'] } },
-        ...(opciones.incluirPorCancelar
-          ? [{ estado: 'cancelada', desalineada: true, proveedorSuscripcionId: { not: null } }]
+        ...(opciones.conPendientes
+          ? [{ estado: 'pendiente', proveedorSuscripcionId: { not: null } }]
           : []),
       ],
     },

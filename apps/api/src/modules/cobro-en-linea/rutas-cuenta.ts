@@ -12,6 +12,7 @@ import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { exigirFuncion, funcionesDelGimnasio } from '../plataforma/funciones.js';
 import {
   cambiarAutomaticoEncendido,
@@ -159,8 +160,10 @@ export function rutasCuentaCobro(
         schema: { body: esquemaEncenderCobro, response: { 200: esquemaEstadoCobroAutomatico } },
       },
       async (request) => {
+        let tocadas: string[] = [];
         const estado = await comoAdmin(request, false, async (tx, quien) => {
           await cambiarAutomaticoEncendido(tx, quien, request.body.encendido);
+          tocadas = tocadasEn(tx);
           const cuenta = await tx.cuentaCobro.findUnique({
             where: { gimnasioId: quien.gimnasioId },
             select: { automaticoEncendido: true },
@@ -172,7 +175,7 @@ export function rutasCuentaCobro(
           };
         });
         // Apagar canceló las suscripciones: se llevan a Mercado Pago ya confirmado el cambio.
-        await app.sincronizarSuscripciones(estado.gimnasioId);
+        app.sincronizarSuscripciones(estado.gimnasioId, tocadas);
         return { incluida: estado.incluida, encendido: estado.encendido };
       },
     );

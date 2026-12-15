@@ -181,7 +181,7 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
           ...pagos,
           ahora: reloj(),
           alFallar: (error) => {
-            registrar?.({ evento: 'error_suscripcion', gimnasioId: id, error: tipoDeError(error) });
+            anotar('error_suscripcion', error);
           },
         },
         id,

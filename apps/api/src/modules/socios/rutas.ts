@@ -31,7 +31,7 @@ import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
 import { completarRut } from './completar-rut.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
-import { cancelarDelSocio } from '../cobro-automatico/cancelacion.js';
+import { cancelarDelSocio, tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 import { eliminarDatosDeSocio } from './eliminar-datos.js';
@@ -286,6 +286,7 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
         const identidad = identidadDe(request);
         const { id } = request.params;
         const datos = request.body;
+        let tocadas: string[] = [];
         try {
           const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
             const actual = await tx.socio.findUnique({ where: { id, eliminadoEn: null } });
@@ -327,9 +328,10 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
                 ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
               },
             });
+            tocadas = tocadasEn(tx);
             return detalleExistente(tx, id);
           });
-          await app.sincronizarSuscripciones(identidad.gimnasioId);
+          app.sincronizarSuscripciones(identidad.gimnasioId, tocadas);
           return { socio };
         } catch (error) {
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_RUT_REPETIDO);
@@ -385,16 +387,19 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
         const identidad = identidadDe(request);
         const { gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
-        const resultado = await enContexto(prisma, contextoDe(identidad), (tx) =>
-          eliminarDatosDeSocio(tx, {
+        let tocadas: string[] = [];
+        const resultado = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+          const eliminado = await eliminarDatosDeSocio(tx, {
             socioId: request.params.id,
             confirmacion: request.body,
             gimnasioId,
             usuarioId: identidad.usuarioId,
-          }),
-        );
+          });
+          tocadas = tocadasEn(tx);
+          return eliminado;
+        });
         // Sus suscripciones de cobro quedaron canceladas en la misma transacción.
-        await app.sincronizarSuscripciones(gimnasioId);
+        app.sincronizarSuscripciones(gimnasioId, tocadas);
         return { resultado };
       },
     );

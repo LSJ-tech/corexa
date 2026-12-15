@@ -109,7 +109,12 @@ export async function construirApp({
   // Al cerrar, se termina lo que quedó enviándose antes de soltar la base.
   app.addHook('onClose', () => segundoPlano.esperar());
   await registrarAutenticacion(app, opciones.config, prisma);
-  decorarSincronizacion(app, { prisma, proveedor: proveedorPagos, config: opciones.config });
+  decorarSincronizacion(app, {
+    prisma,
+    proveedor: proveedorPagos,
+    config: opciones.config,
+    segundoPlano,
+  });
 
   const servicioAuth = crearServicioAuth({
     prisma,

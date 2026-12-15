@@ -11,6 +11,7 @@ import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { cambiarPrecioEspecial } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
@@ -24,11 +25,13 @@ async function cambiarPrecio(
 ) {
   const { usuarioId, gimnasioId } = identidad;
   if (gimnasioId === null) throw prohibido();
+  let tocadas: string[] = [];
   const respuesta = await enContexto(prisma, contextoDe(identidad), async (tx) => {
     await cambiarPrecioEspecial(tx, { socioId, gimnasioId, usuarioId, nuevo });
+    tocadas = tocadasEn(tx);
     return { socio: await detalleExistente(tx, socioId) };
   });
-  await app.sincronizarSuscripciones(gimnasioId);
+  app.sincronizarSuscripciones(gimnasioId, tocadas);
   return respuesta;
 }
 

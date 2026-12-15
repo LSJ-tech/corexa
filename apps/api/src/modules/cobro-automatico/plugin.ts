@@ -1,18 +1,19 @@
 import type { FastifyInstance } from 'fastify';
 import type { Config } from '../../config/env.js';
 import type { ClienteBD } from '../../lib/db/index.js';
-import { tipoDeError } from '../../lib/segundo-plano.js';
+import { tipoDeError, type SegundoPlano } from '../../lib/segundo-plano.js';
 import type { ProveedorPagos } from '../cobro-en-linea/proveedor.js';
-import { sincronizarPendientes } from './alinear.js';
+import { MAXIMO_SINCRONIZADAS_POR_RUTA, sincronizarPendientes } from './alinear.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
     /**
-     * Después de confirmar un cambio que toca las suscripciones de cobro automático: lleva a
-     * Mercado Pago lo que quedó desalineado en el gimnasio. Nunca lanza: una falla del proveedor
-     * no deshace el cambio ni hace fallar la respuesta (la tarea programada lo reintenta).
+     * Después de confirmar un cambio que tocó suscripciones de cobro automático: lleva a Mercado Pago
+     * esas (`ids`, hasta `MAXIMO_SINCRONIZADAS_POR_RUTA`), en segundo plano, sin demorar la
+     * respuesta. Todo lo demás que quede desalineado lo termina la tarea programada. Nunca lanza: una
+     * falla del proveedor no deshace el cambio (la tarea la reintenta).
      */
-    sincronizarSuscripciones(gimnasioId: string | null): Promise<void>;
+    sincronizarSuscripciones(gimnasioId: string | null, ids: readonly string[]): void;
   }
 }
 
@@ -23,30 +24,39 @@ export function decorarSincronizacion(
     prisma: ClienteBD;
     proveedor: ProveedorPagos | null;
     config: Pick<Config, 'MP_CLAVE_CIFRADO' | 'API_URL' | 'APP_URL'>;
+    segundoPlano: SegundoPlano;
   },
 ): void {
-  const { prisma, proveedor, config } = deps;
-  app.decorate('sincronizarSuscripciones', async (gimnasioId: string | null): Promise<void> => {
-    // Sin servicio de pagos no hay a quién llevarle nada.
-    if (gimnasioId === null || proveedor === null || config.MP_CLAVE_CIFRADO === undefined) return;
-    try {
-      await sincronizarPendientes(
-        {
-          prisma,
-          proveedor,
-          config,
-          ahora: new Date(),
-          alFallar: (error) => {
-            app.log.error(
-              { tipo: tipoDeError(error) },
-              'no se pudo sincronizar el cobro automático',
-            );
-          },
+  const { prisma, proveedor, config, segundoPlano } = deps;
+  app.decorate(
+    'sincronizarSuscripciones',
+    (gimnasioId: string | null, ids: readonly string[]): void => {
+      // Sin servicio de pagos, o sin nada tocado, no hay a quién llevarle nada.
+      if (gimnasioId === null || proveedor === null || config.MP_CLAVE_CIFRADO === undefined)
+        return;
+      if (ids.length === 0) return;
+      segundoPlano.lanzar(
+        () =>
+          sincronizarPendientes(
+            {
+              prisma,
+              proveedor,
+              config,
+              ahora: new Date(),
+              alFallar: (error) => {
+                app.log.error(
+                  { tipo: tipoDeError(error) },
+                  'no se pudo sincronizar el cobro automático',
+                );
+              },
+            },
+            gimnasioId,
+            { ids: ids.slice(0, MAXIMO_SINCRONIZADAS_POR_RUTA) },
+          ),
+        (tipo) => {
+          app.log.error({ tipo }, 'falló la sincronización del cobro automático');
         },
-        gimnasioId,
       );
-    } catch (error) {
-      app.log.error({ tipo: tipoDeError(error) }, 'falló la sincronización del cobro automático');
-    }
-  });
+    },
+  );
 }

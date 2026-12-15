@@ -19,6 +19,7 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { alinearMembresia } from '../cobro-automatico/alinear.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { membresiaBloqueada } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
@@ -142,11 +143,13 @@ export function rutasCambiarPlan(prisma: ClienteBD) {
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
         const socioId = request.params.id;
+        let tocadas: string[] = [];
         const respuesta = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           await cambiarPlan(tx, { socioId, gimnasioId, usuarioId, datos: request.body });
+          tocadas = tocadasEn(tx);
           return { socio: await detalleExistente(tx, socioId) };
         });
-        await app.sincronizarSuscripciones(gimnasioId);
+        app.sincronizarSuscripciones(gimnasioId, tocadas);
         return respuesta;
       },
     );
