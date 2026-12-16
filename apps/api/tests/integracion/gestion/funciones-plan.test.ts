@@ -14,7 +14,14 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
-import { crearGimnasio, crearUsuario } from '../../apoyo/fabricas.js';
+import {
+  crearEnlacePago,
+  crearGimnasio,
+  crearMembresia,
+  crearSocio,
+  crearSuscripcionCobro,
+  crearUsuario,
+} from '../../apoyo/fabricas.js';
 
 const app = conectarComoApp();
 const migrador = conectarComoMigrador();
@@ -195,5 +202,231 @@ describe('plan comercial con funciones', () => {
         data: { nombre: nombreUnico(), precioMensual: 30_000, funciones: ['otra'] },
       }),
     ).rejects.toThrow(/planes_comerciales_funciones_check/);
+  });
+});
+
+describe('quitarle cobro_automatico a un plan con cobros en curso', () => {
+  const EN_LINEA_Y_AUTOMATICO = ['cobro_en_linea', 'cobro_automatico'];
+
+  async function planConAutomatico() {
+    const creado = await pedir('POST', '/v1/plataforma/planes', {
+      nombre: nombreUnico(),
+      precioMensual: 40_000,
+      topeSocios: null,
+      funciones: EN_LINEA_Y_AUTOMATICO,
+    });
+    expect(creado.statusCode, creado.body).toBe(201);
+    return creado.json<{ plan: PlanComercial }>().plan;
+  }
+
+  /** Un gimnasio con este plan comercial y un socio con un cobro automático en ese estado. */
+  async function gimnasioConCobro(
+    planComercialId: string,
+    estado: 'activa' | 'pausada' | 'pendiente',
+  ) {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const admin = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'admin' });
+    await migrador.prisma.suscripcion.create({
+      data: { gimnasioId: gimnasio.id, planId: planComercialId, precioMensual: 40_000 },
+    });
+    const planGimnasio = await migrador.prisma.plan.create({
+      data: {
+        gimnasioId: gimnasio.id,
+        nombre: `Mensual ${randomUUID().slice(0, 6)}`,
+        precio: 25_000,
+        duracionDias: 30,
+        duracionMeses: 1,
+      },
+    });
+    const socio = await crearSocio(migrador.prisma, gimnasio.id);
+    const membresia = await crearMembresia(migrador.prisma, {
+      gimnasioId: gimnasio.id,
+      socioId: socio.id,
+      planId: planGimnasio.id,
+      creadoPorId: admin.id,
+    });
+    const enlace = await crearEnlacePago(migrador.prisma, gimnasio.id, socio.id);
+    await crearSuscripcionCobro(migrador.prisma, {
+      gimnasioId: gimnasio.id,
+      membresiaId: membresia.id,
+      enlaceId: enlace.id,
+      estado,
+    });
+    return gimnasio;
+  }
+
+  const editar = (plan: PlanComercial, cambios: object) =>
+    pedir('PATCH', `/v1/plataforma/planes/${plan.id}`, {
+      nombre: plan.nombre,
+      precioMensual: plan.precioMensual,
+      topeSocios: null,
+      activo: true,
+      ...cambios,
+    });
+
+  const funcionesGuardadas = async (plan: PlanComercial) =>
+    (await migrador.prisma.planComercial.findUniqueOrThrow({ where: { id: plan.id } })).funciones;
+
+  it('cambiar solo el precio, mandando las mismas funciones, deja la función y los cobros', async () => {
+    const plan = await planConAutomatico();
+    await gimnasioConCobro(plan.id, 'activa');
+    const respuesta = await editar(plan, {
+      precioMensual: 45_000,
+      funciones: EN_LINEA_Y_AUTOMATICO,
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+    expect(respuesta.json<{ plan: PlanComercial }>().plan.funciones).toEqual(EN_LINEA_Y_AUTOMATICO);
+    expect(await funcionesGuardadas(plan)).toEqual(EN_LINEA_Y_AUTOMATICO);
+  });
+
+  it('con cobros activos en un gimnasio responde 409 en singular y no cambia nada', async () => {
+    const plan = await planConAutomatico();
+    await gimnasioConCobro(plan.id, 'activa');
+    const respuesta = await editar(plan, { precioMensual: 45_000, funciones: ['cobro_en_linea'] });
+    expect(respuesta.statusCode).toBe(409);
+    expect(respuesta.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+      'Hay 1 cobro automático activo en 1 gimnasio con este plan. Cambia de plan a ese gimnasio antes de quitarle la función.',
+    );
+    const guardado = await migrador.prisma.planComercial.findUniqueOrThrow({
+      where: { id: plan.id },
+    });
+    expect(guardado.funciones).toEqual(EN_LINEA_Y_AUTOMATICO);
+    expect(guardado.precioMensual).toBe(40_000);
+    expect(
+      await migrador.prisma.auditoria.count({
+        where: { accion: ACCIONES_AUDITORIA.PLAN_COMERCIAL_EDITAR, entidadId: plan.id },
+      }),
+    ).toBe(0);
+  });
+
+  it('cuenta los cobros activos y pausados de todos los gimnasios, en plural', async () => {
+    const plan = await planConAutomatico();
+    await gimnasioConCobro(plan.id, 'activa');
+    await gimnasioConCobro(plan.id, 'pausada');
+    // Una inscripción sin terminar no cobra nada: no cuenta.
+    await gimnasioConCobro(plan.id, 'pendiente');
+    // Otro plan no cuenta.
+    await gimnasioConCobro((await planConAutomatico()).id, 'activa');
+    const respuesta = await editar(plan, { funciones: ['cobro_en_linea'] });
+    expect(respuesta.statusCode).toBe(409);
+    expect(respuesta.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+      'Hay 2 cobros automáticos activos en 2 gimnasios con este plan. Cambia de plan a esos gimnasios antes de quitarle la función.',
+    );
+  });
+
+  it('varios cobros en un mismo gimnasio: plural de cobros y singular de gimnasio', async () => {
+    const plan = await planConAutomatico();
+    const g = await gimnasioConCobro(plan.id, 'activa');
+    const admin = await migrador.prisma.usuario.findFirstOrThrow({ where: { gimnasioId: g.id } });
+    const planGimnasio = await migrador.prisma.plan.findFirstOrThrow({
+      where: { gimnasioId: g.id },
+    });
+    const socio = await crearSocio(migrador.prisma, g.id);
+    const membresia = await crearMembresia(migrador.prisma, {
+      gimnasioId: g.id,
+      socioId: socio.id,
+      planId: planGimnasio.id,
+      creadoPorId: admin.id,
+    });
+    const enlace = await crearEnlacePago(migrador.prisma, g.id, socio.id);
+    await crearSuscripcionCobro(migrador.prisma, {
+      gimnasioId: g.id,
+      membresiaId: membresia.id,
+      enlaceId: enlace.id,
+      estado: 'activa',
+    });
+    const respuesta = await editar(plan, { funciones: [] });
+    expect(respuesta.statusCode).toBe(409);
+    expect(respuesta.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+      'Hay 2 cobros automáticos activos en 1 gimnasio con este plan. Cambia de plan a ese gimnasio antes de quitarle la función.',
+    );
+  });
+
+  it('sin cobros vivos se puede quitar, y queda auditado', async () => {
+    const plan = await planConAutomatico();
+    await gimnasioConCobro(plan.id, 'pendiente');
+    const respuesta = await editar(plan, { funciones: ['cobro_en_linea'] });
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+    expect(await funcionesGuardadas(plan)).toEqual(['cobro_en_linea']);
+    const edicion = await migrador.prisma.auditoria.findFirstOrThrow({
+      where: { accion: ACCIONES_AUDITORIA.PLAN_COMERCIAL_EDITAR, entidadId: plan.id },
+    });
+    expect(edicion.datos).toMatchObject({
+      funciones: { antes: EN_LINEA_Y_AUTOMATICO, despues: ['cobro_en_linea'] },
+    });
+  });
+
+  it('un plan sin gimnasios se puede editar sin más, y no se pregunta nada si no tenía la función', async () => {
+    const plan = await planConAutomatico();
+    expect((await editar(plan, { funciones: [] })).statusCode).toBe(200);
+    // Ya no la tiene: volver a mandar la lista sin ella no es quitar nada.
+    expect((await editar(plan, { precioMensual: 41_000, funciones: [] })).statusCode).toBe(200);
+  });
+
+  it('no deja a la transacción con otro gimnasio en el contexto: el plan se actualiza y se audita', async () => {
+    const plan = await planConAutomatico();
+    await gimnasioConCobro(plan.id, 'pendiente');
+    const respuesta = await editar(plan, {
+      precioMensual: 50_000,
+      funciones: EN_LINEA_Y_AUTOMATICO,
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+    expect(
+      (await migrador.prisma.planComercial.findUniqueOrThrow({ where: { id: plan.id } }))
+        .precioMensual,
+    ).toBe(50_000);
+  });
+});
+
+describe('el detalle del gimnasio dice a qué plan vuelve un pago al anularlo', () => {
+  it('un pago de cambio de plan trae el plan anterior y si incluye el cobro automático', async () => {
+    const pro = await migrador.prisma.planComercial.create({
+      data: {
+        nombre: nombreUnico(),
+        precioMensual: 60_000,
+        funciones: ['cobro_en_linea', 'cobro_automatico'],
+      },
+    });
+    const basico = await migrador.prisma.planComercial.create({
+      data: { nombre: nombreUnico(), precioMensual: 40_000, funciones: [] },
+    });
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    await migrador.prisma.suscripcion.create({
+      data: { gimnasioId: gimnasio.id, planId: pro.id, precioMensual: 60_000 },
+    });
+    const base = {
+      gimnasioId: gimnasio.id,
+      registradoPorId: superadminId,
+      fechaPago: new Date(),
+      vigenteHasta: new Date(),
+    };
+    const cambio = await migrador.prisma.pagoSuscripcion.create({
+      data: {
+        ...base,
+        monto: 20_000,
+        meses: 0,
+        tipo: 'cambio_plan',
+        planAnteriorId: basico.id,
+        precioAnterior: 40_000,
+      },
+    });
+    const mensualidad = await migrador.prisma.pagoSuscripcion.create({
+      data: { ...base, monto: 60_000, meses: 1, tipo: 'mensualidad' },
+    });
+
+    const respuesta = await prueba.app.inject({
+      method: 'GET',
+      url: `/v1/plataforma/gimnasios/${gimnasio.id}`,
+      headers: conToken(tokenSuperadmin),
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+    const { pagos } = respuesta.json<{
+      pagos: { id: string; devuelvePlan: { nombre: string; cobroAutomatico: boolean } | null }[];
+    }>();
+    expect(pagos.find((p) => p.id === cambio.id)?.devuelvePlan).toEqual({
+      nombre: basico.nombre,
+      cobroAutomatico: false,
+    });
+    expect(pagos.find((p) => p.id === mensualidad.id)?.devuelvePlan).toBeNull();
   });
 });

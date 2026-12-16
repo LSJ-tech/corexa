@@ -7,13 +7,27 @@ import {
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
+import { activadasAlgunaVez } from '../cobro-automatico/cancelacion.js';
 import { deudaDeFila } from '../pagos/deuda.js';
 import { resumenDeSocio } from './consultas.js';
 
+/** La última suscripción cancelada de la membresía que llegó a activarse alguna vez. */
+async function ultimaCanceladaActivada(tx: ClienteTx, membresiaId: string) {
+  const canceladas = await tx.suscripcionCobro.findMany({
+    where: { membresiaId, estado: 'cancelada' },
+    orderBy: [{ canceladaEn: 'desc' }, { id: 'desc' }],
+  });
+  const activadas = await activadasAlgunaVez(
+    tx,
+    canceladas.map((c) => c.id),
+  );
+  return canceladas.find((c) => activadas.has(c.id)) ?? null;
+}
+
 /**
  * El cobro automático de la membresía del socio, como lo ve el equipo: el vigente (activo o
- * pausado) o, si no hay, el último que se canceló. Una inscripción sin terminar no se muestra, ni
- * una que se descartó antes de que el socio la autorizara.
+ * pausado) o, si no hay, el último que se canceló después de haberse activado. Una inscripción sin
+ * terminar no se muestra, ni una que se canceló o descartó antes de que el socio la autorizara.
  */
 async function cobroAutomaticoDe(
   tx: ClienteTx,
@@ -22,16 +36,7 @@ async function cobroAutomaticoDe(
   const s =
     (await tx.suscripcionCobro.findFirst({
       where: { membresiaId, estado: { in: ['activa', 'pausada'] } },
-    })) ??
-    (await tx.suscripcionCobro.findFirst({
-      where: {
-        membresiaId,
-        estado: 'cancelada',
-        proveedorSuscripcionId: { not: null },
-        motivoCancelacion: { not: 'expirada' },
-      },
-      orderBy: [{ canceladaEn: 'desc' }, { id: 'desc' }],
-    }));
+    })) ?? (await ultimaCanceladaActivada(tx, membresiaId));
   if (s === null) return null;
   return {
     // La base solo admite estos estados (CHECK).

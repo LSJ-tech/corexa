@@ -28,3 +28,10 @@ export function leerPesos(texto: string): number | null {
 export function plural(n: number, uno: string, varios: string): string {
   return `${String(n)} ${n === 1 ? uno : varios}`;
 }
+
+/** "Se cancelará 1 cobro automático" / "Se cancelarán 3 cobros automáticos". */
+export function textoCancelacion(vivos: number): string {
+  return vivos === 1
+    ? 'Se cancelará 1 cobro automático'
+    : `Se cancelarán ${String(vivos)} cobros automáticos`;
+}

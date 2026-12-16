@@ -32,8 +32,8 @@ export type UrlInscripcion = z.infer<typeof esquemaUrlInscripcion>;
 export const esquemaCobroCancelado = z.object({ cancelado: z.literal(true) });
 export type CobroCancelado = z.infer<typeof esquemaCobroCancelado>;
 
-/** El cuerpo de la cancelación va vacío: se acepta `{}` o nada. */
-export const esquemaCancelarAutomatico = z.strictObject({}).optional();
+/** El cuerpo de la cancelación va vacío: se acepta `{}` o nada (Fastify entrega `null` sin cuerpo). */
+export const esquemaCancelarAutomatico = z.strictObject({}).nullish();
 
 /** El interruptor del cobro automático de un gimnasio. */
 export const esquemaEstadoCobroAutomatico = z.object({
@@ -41,9 +41,17 @@ export const esquemaEstadoCobroAutomatico = z.object({
   incluida: z.boolean(),
   /** Los socios pueden inscribirse. Solo se enciende con el cobro en línea encendido. */
   encendido: z.boolean(),
+  /**
+   * Cuántos cobros automáticos hay en curso (activos o pausados). Si el interruptor quedó apagado
+   * sin que el administrador lo apagara (la cuenta perdió el permiso, el plan perdió la función),
+   * esto permite ofrecerle cancelarlos. El valor por defecto deja desplegar el panel antes que la API.
+   */
+  vivos: z.number().int().min(0).default(0),
 });
 export type EstadoCobroAutomatico = z.infer<typeof esquemaEstadoCobroAutomatico>;
 
 /** Cuántos cobros automáticos hay en curso (activos o pausados) en un gimnasio. */
-export const esquemaCobrosAutomaticosVivos = z.object({ vivos: z.number().int().min(0) });
+export const esquemaCobrosAutomaticosVivos = z.object({
+  vivos: z.number().int().min(0).default(0),
+});
 export type CobrosAutomaticosVivos = z.infer<typeof esquemaCobrosAutomaticosVivos>;

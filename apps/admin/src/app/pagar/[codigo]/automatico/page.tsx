@@ -72,7 +72,7 @@ export default function PaginaResultadoAutomatico() {
         {vista === 'confirmando' && (
           <p aria-busy={!agotado}>
             {agotado
-              ? 'Si ya autorizaste tu tarjeta en Mercado Pago, no la inscribas de nuevo. Tu gimnasio puede revisarlo.'
+              ? 'Todavía no vemos tu inscripción. Si ya autorizaste tu tarjeta en Mercado Pago, espera unos minutos y revisa tu enlace de pago: no la inscribas de nuevo. Si no la autorizaste, puedes volver a intentarlo desde ahí.'
               : 'Puede tardar hasta un minuto.'}
           </p>
         )}
@@ -88,6 +88,11 @@ export default function PaginaResultadoAutomatico() {
       {vista === 'no_activado' && (
         <Link href={enlace} className={CLASE_ENLACE}>
           Volver a intentar
+        </Link>
+      )}
+      {vista === 'confirmando' && agotado && (
+        <Link href={enlace} className={CLASE_ENLACE}>
+          Volver a mi enlace de pago
         </Link>
       )}
     </PaginaPublica>

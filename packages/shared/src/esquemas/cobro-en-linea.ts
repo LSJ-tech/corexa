@@ -22,7 +22,7 @@ export type EstadoCobroEnLinea = z.infer<typeof esquemaEstadoCobroEnLinea>;
  * del cobro automático (si el plan lo incluye y si el interruptor está encendido).
  */
 export const esquemaEstadoConfiguracionCobro = esquemaEstadoCobroEnLinea.extend({
-  automatico: esquemaEstadoCobroAutomatico,
+  automatico: esquemaEstadoCobroAutomatico.default({ incluida: false, encendido: false, vivos: 0 }),
 });
 export type EstadoConfiguracionCobro = z.infer<typeof esquemaEstadoConfiguracionCobro>;
 

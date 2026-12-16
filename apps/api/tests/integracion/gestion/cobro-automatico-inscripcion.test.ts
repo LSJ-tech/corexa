@@ -979,13 +979,21 @@ describe('PUT /v1/cobro-en-linea/automatico', () => {
 
     const encendido = await poner(g.token, true);
     expect(encendido.statusCode).toBe(200);
-    expect(encendido.json<EstadoCobroAutomatico>()).toEqual({ incluida: true, encendido: true });
+    expect(encendido.json<EstadoCobroAutomatico>()).toEqual({
+      incluida: true,
+      encendido: true,
+      vivos: 0,
+    });
     expect(await interruptorDe(g.gimnasio.id)).toBe(true);
     // Repetir no anota nada nuevo.
     expect((await poner(g.token, true)).statusCode).toBe(200);
 
     const apagado = await poner(g.token, false);
-    expect(apagado.json<EstadoCobroAutomatico>()).toEqual({ incluida: true, encendido: false });
+    expect(apagado.json<EstadoCobroAutomatico>()).toEqual({
+      incluida: true,
+      encendido: false,
+      vivos: 0,
+    });
     expect(await interruptorDe(g.gimnasio.id)).toBe(false);
 
     const acciones = (await auditoriaDe(g.gimnasio.id)).map((a) => a.accion);

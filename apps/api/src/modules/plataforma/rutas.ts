@@ -50,6 +50,7 @@ import {
 } from './comun.js';
 import {
   cancelarSiPierdeElCobroAutomatico,
+  contarCobrosAutomaticosDelPlan,
   contarCobrosAutomaticosVivos,
   tocadasEn,
 } from '../cobro-automatico/cancelacion.js';
@@ -117,6 +118,20 @@ const aSolicitudPlanOpcional = (fila: FilaSolicitudPlan | null | undefined) =>
 const INCLUIR_PLAN_PEDIDO = {
   planPedido: { select: { nombre: true, precioMensual: true } },
 } as const;
+
+/** El 409 de quitarle `cobro_automatico` a un plan con cobros en curso, con singular y plural. */
+function mensajePlanConCobros(cobros: number, gimnasios: number): string {
+  const cuantos =
+    cobros === 1
+      ? 'Hay 1 cobro automático activo'
+      : `Hay ${String(cobros)} cobros automáticos activos`;
+  const donde =
+    gimnasios === 1
+      ? 'en 1 gimnasio con este plan'
+      : `en ${String(gimnasios)} gimnasios con este plan`;
+  const aEsos = gimnasios === 1 ? 'a ese gimnasio' : 'a esos gimnasios';
+  return `${cuantos} ${donde}. Cambia de plan ${aEsos} antes de quitarle la función.`;
+}
 
 export function rutasPlataforma(prisma: ClienteBD) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -200,8 +215,20 @@ export function rutasPlataforma(prisma: ClienteBD) {
         const { id } = request.params;
         try {
           const plan = await enContexto(prisma, contextoSuperadmin(identidad, null), async (tx) => {
+            // Un solo cambio a la vez sobre el plan: la cuenta de cobros vivos y la edición no se pisan.
+            await tx.$queryRaw`SELECT id FROM planes_comerciales WHERE id = ${id}::uuid FOR UPDATE`;
             const antes = await tx.planComercial.findUnique({ where: { id } });
             if (antes === null) throw noEncontrado('No encontramos ese plan.');
+            // Quitar `cobro_automatico` con cobros en curso los dejaría cobrando sin que el plan lo
+            // incluya: primero hay que cambiar de plan a esos gimnasios (eso sí los cancela).
+            const pierde =
+              antes.funciones.includes('cobro_automatico') &&
+              request.body.funciones !== undefined &&
+              !request.body.funciones.includes('cobro_automatico');
+            if (pierde) {
+              const { cobros, gimnasios } = await contarCobrosAutomaticosDelPlan(tx, id);
+              if (cobros > 0) throw conflicto(mensajePlanConCobros(cobros, gimnasios));
+            }
             const editado = await tx.planComercial.update({
               where: { id },
               data: request.body,
@@ -316,6 +343,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
               pagos: await tx.pagoSuscripcion.findMany({
                 where: { gimnasioId: id },
                 orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
+                include: { planAnterior: { select: { nombre: true, funciones: true } } },
               }),
               referidos: await tx.suscripcion.findMany({
                 where: { referidoPorId: id },

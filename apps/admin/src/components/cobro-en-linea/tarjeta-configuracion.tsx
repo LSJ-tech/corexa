@@ -22,14 +22,27 @@ import { erroresDeApi } from '@/lib/formularios';
 import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
 
-function Contenido({
+/** El interruptor del cobro automático está a la vista (y por lo tanto sirve para apagarlo). */
+function interruptorVisible(estado: EstadoConfiguracionCobro): boolean {
+  return estado.disponible && estado.conectada && estado.encendido && estado.automatico.incluida;
+}
+
+function CuerpoCobro({
   estado,
   recargar,
-}: Readonly<{ estado: EstadoConfiguracionCobro; recargar: () => void }>) {
+  ocupado,
+  setOcupado,
+  alCambiarAutomatico,
+}: Readonly<{
+  estado: EstadoConfiguracionCobro;
+  recargar: () => void;
+  ocupado: boolean;
+  setOcupado: (ocupado: boolean) => void;
+  /** Encender va directo; apagar pide confirmar antes (cancela el de todos los socios). */
+  alCambiarAutomatico: (encendido: boolean) => void;
+}>) {
   const { avisar } = useAvisos();
-  const [ocupado, setOcupado] = useState(false);
   const [desconectando, setDesconectando] = useState(false);
-  const [apagandoAutomatico, setApagandoAutomatico] = useState(false);
 
   async function conectar() {
     setOcupado(true);
@@ -58,28 +71,6 @@ function Contenido({
     } catch (error) {
       avisar(erroresDeApi(error).general ?? 'No se pudo cambiar el cobro en línea.', 'error');
     }
-    recargar();
-    setOcupado(false);
-  }
-
-  async function cambiarAutomatico(encendido: boolean) {
-    setOcupado(true);
-    try {
-      await pedir('/v1/cobro-en-linea/automatico', {
-        metodo: 'PUT',
-        cuerpo: { encendido },
-        esquema: esquemaEstadoCobroAutomatico,
-      });
-      avisar(
-        encendido
-          ? 'El cobro automático quedó encendido.'
-          : 'El cobro automático quedó apagado y cancelamos el de tus socios.',
-      );
-    } catch (error) {
-      // Los mensajes de la API ya vienen escritos para leerse (por ejemplo, el plan no lo incluye).
-      avisar(erroresDeApi(error).general ?? 'No se pudo cambiar el cobro automático.', 'error');
-    }
-    setApagandoAutomatico(false);
     recargar();
     setOcupado(false);
   }
@@ -142,7 +133,7 @@ function Contenido({
           void cambiarCobro(e.target.checked);
         }}
       />
-      {estado.encendido && estado.automatico.incluida && (
+      {interruptorVisible(estado) && (
         <Casilla
           role="switch"
           etiqueta="Cobro automático"
@@ -155,8 +146,7 @@ function Contenido({
           disabled={ocupado}
           onChange={(e) => {
             // Apagarlo cancela el de todos los socios: antes se pide confirmar.
-            if (e.target.checked) void cambiarAutomatico(true);
-            else setApagandoAutomatico(true);
+            alCambiarAutomatico(e.target.checked);
           }}
         />
       )}
@@ -170,6 +160,116 @@ function Contenido({
       >
         Desconectar
       </Boton>
+      <Dialogo
+        abierto={desconectando}
+        titulo="¿Desconectar Mercado Pago?"
+        bloqueado={ocupado}
+        alCerrar={() => {
+          setDesconectando(false);
+        }}
+      >
+        <p className="mb-6 text-text-strong">
+          Tus socios dejarán de poder pagar en línea hasta que vuelvas a conectar tu cuenta. Si hay
+          pagos en curso no se puede desconectar: apaga el cobro y vuelve a intentarlo en unas
+          horas.
+        </p>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Boton
+            variante="secundario"
+            onClick={() => {
+              setDesconectando(false);
+            }}
+          >
+            Cancelar
+          </Boton>
+          <Boton variante="peligro" cargando={ocupado} onClick={() => void desconectar()}>
+            Desconectar
+          </Boton>
+        </div>
+      </Dialogo>
+    </div>
+  );
+}
+
+/** Cancelar todos los cobros automáticos cuando el interruptor ya no se ve (apagado por la cuenta o el plan). */
+function CancelarTodos({
+  vivos,
+  ocupado,
+  alPedir,
+}: Readonly<{ vivos: number; ocupado: boolean; alPedir: () => void }>) {
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-borde bg-white p-3">
+      <p className="text-sm text-text-strong">
+        {vivos === 1
+          ? 'Hay 1 socio con cobro automático activo, y el interruptor ya no está disponible.'
+          : `Hay ${String(vivos)} socios con cobro automático activo, y el interruptor ya no está disponible.`}{' '}
+        Puedes cancelarlos todos desde aquí.
+      </p>
+      <Boton variante="secundario" disabled={ocupado} onClick={alPedir} className="sm:self-start">
+        Cancelar todos los cobros automáticos
+      </Boton>
+    </div>
+  );
+}
+
+function Contenido({
+  estado,
+  recargar,
+}: Readonly<{ estado: EstadoConfiguracionCobro; recargar: () => void }>) {
+  const { avisar } = useAvisos();
+  const [ocupado, setOcupado] = useState(false);
+  const [apagandoAutomatico, setApagandoAutomatico] = useState(false);
+
+  async function cambiarAutomatico(encendido: boolean) {
+    setOcupado(true);
+    try {
+      await pedir('/v1/cobro-en-linea/automatico', {
+        metodo: 'PUT',
+        cuerpo: { encendido },
+        esquema: esquemaEstadoCobroAutomatico,
+      });
+      avisar(
+        encendido
+          ? 'El cobro automático quedó encendido.'
+          : 'El cobro automático quedó apagado y cancelamos el de tus socios.',
+      );
+    } catch (error) {
+      // Los mensajes de la API ya vienen escritos para leerse (por ejemplo, el plan no lo incluye).
+      avisar(erroresDeApi(error).general ?? 'No se pudo cambiar el cobro automático.', 'error');
+    }
+    setApagandoAutomatico(false);
+    recargar();
+    setOcupado(false);
+  }
+
+  function cambiarSwitch(encendido: boolean) {
+    if (encendido) void cambiarAutomatico(true);
+    else setApagandoAutomatico(true);
+  }
+
+  // Con cobros en curso y sin interruptor a la vista (la renovación con Mercado Pago falló, el plan
+  // perdió la función o se apagó el cobro), el administrador igual tiene que poder cancelarlos.
+  const sinInterruptor =
+    estado.automatico.vivos > 0 && !(interruptorVisible(estado) && estado.automatico.encendido);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <CuerpoCobro
+        estado={estado}
+        recargar={recargar}
+        ocupado={ocupado}
+        setOcupado={setOcupado}
+        alCambiarAutomatico={cambiarSwitch}
+      />
+      {sinInterruptor && (
+        <CancelarTodos
+          vivos={estado.automatico.vivos}
+          ocupado={ocupado}
+          alPedir={() => {
+            setApagandoAutomatico(true);
+          }}
+        />
+      )}
       <Dialogo
         abierto={apagandoAutomatico}
         titulo="¿Apagar el cobro automático?"
@@ -199,33 +299,6 @@ function Contenido({
             onClick={() => void cambiarAutomatico(false)}
           >
             Sí, apagar y cancelar
-          </Boton>
-        </div>
-      </Dialogo>
-      <Dialogo
-        abierto={desconectando}
-        titulo="¿Desconectar Mercado Pago?"
-        bloqueado={ocupado}
-        alCerrar={() => {
-          setDesconectando(false);
-        }}
-      >
-        <p className="mb-6 text-text-strong">
-          Tus socios dejarán de poder pagar en línea hasta que vuelvas a conectar tu cuenta. Si hay
-          pagos en curso no se puede desconectar: apaga el cobro y vuelve a intentarlo en unas
-          horas.
-        </p>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Boton
-            variante="secundario"
-            onClick={() => {
-              setDesconectando(false);
-            }}
-          >
-            Cancelar
-          </Boton>
-          <Boton variante="peligro" cargando={ocupado} onClick={() => void desconectar()}>
-            Desconectar
           </Boton>
         </div>
       </Dialogo>

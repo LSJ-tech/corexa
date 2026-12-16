@@ -63,15 +63,16 @@ export async function dejarSoloEsteProActivo(nombrePlan: string): Promise<void> 
 }
 
 /**
- * Le suma `cobro_automatico` al plan comercial que se llama así. Ningún plan real lo trae todavía:
- * los E2E del cobro automático lo habilitan solo en el plan que crean para la prueba.
+ * Le quita `cobro_automatico` al plan comercial que se llama así, sin pasar por la API (que no lo
+ * deja con cobros en curso). Deja el estado que sí puede darse (el plan perdió la función con
+ * cobros vivos) para probar que el administrador igual puede cancelarlos.
  */
-export async function incluirCobroAutomatico(nombrePlan: string): Promise<void> {
+export async function quitarCobroAutomatico(nombrePlan: string): Promise<void> {
   await conBaseDeTests(async (cliente) => {
     await cliente.query(
       `UPDATE planes_comerciales
-          SET funciones = array_append(funciones, 'cobro_automatico')
-        WHERE nombre = $1 AND NOT ('cobro_automatico' = ANY (funciones))`,
+          SET funciones = array_remove(funciones, 'cobro_automatico')
+        WHERE nombre = $1`,
       [nombrePlan],
     );
   });

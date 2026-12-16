@@ -12,6 +12,7 @@ import { conflicto, ErrorApp, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import {
   cancelarTodasDelGimnasio,
+  contarCobrosAutomaticosVivos,
   hayCobroAutomaticoEnCurso,
 } from '../cobro-automatico/cancelacion.js';
 import { funcionesDelGimnasio } from '../plataforma/funciones.js';
@@ -470,7 +471,8 @@ export async function gimnasioPuedeCobrarAutomatico(
 
 /**
  * El interruptor del cobro automático como lo ve el administrador: si el plan lo incluye y si está
- * encendido (un interruptor que quedó encendido sin la función en el plan no cuenta).
+ * encendido (un interruptor que quedó encendido sin la función en el plan no cuenta), y cuántos
+ * cobros automáticos siguen en curso aunque el interruptor esté apagado o no se vea.
  */
 export async function leerEstadoAutomatico(
   tx: ClienteTx,
@@ -481,7 +483,11 @@ export async function leerEstadoAutomatico(
     where: { gimnasioId },
     select: { automaticoEncendido: true },
   });
-  return { incluida, encendido: incluida && cuenta?.automaticoEncendido === true };
+  return {
+    incluida,
+    encendido: incluida && cuenta?.automaticoEncendido === true,
+    vivos: await contarCobrosAutomaticosVivos(tx),
+  };
 }
 
 /**

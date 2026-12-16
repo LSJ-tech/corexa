@@ -11,6 +11,7 @@ import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario } from '@/components/ui/estados';
+import { cadaPeriodo } from '@/lib/cada-periodo';
 import { validar } from '@/lib/formularios';
 import {
   cancelarAutomatico,
@@ -20,11 +21,6 @@ import {
 } from './pagar-api';
 
 type Opcion<T extends AutomaticoPagina['tipo']> = Extract<AutomaticoPagina, { tipo: T }>;
-
-/** "cada mes" o "cada 3 meses". */
-function cadaPeriodo(meses: number): string {
-  return meses === 1 ? 'cada mes' : `cada ${String(meses)} meses`;
-}
 
 function Titulo({ children }: Readonly<{ children: string }>) {
   return <h2 className="text-base font-bold text-text-titulo">{children}</h2>;

@@ -16,6 +16,7 @@ import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
+import { cadaPeriodo } from '@/lib/cada-periodo';
 import { erroresDeApi } from '@/lib/formularios';
 
 const respuesta = z.object({ socio: esquemaSocioDetalle });
@@ -35,10 +36,6 @@ const ESTADOS: Partial<Record<EstadoSuscripcionCobro, { texto: string; clases: s
     clases: 'border-solido-neutro bg-estado-neutro-fondo text-estado-neutro',
   },
 };
-
-function cadaPeriodo(meses: number): string {
-  return meses === 1 ? 'cada mes' : `cada ${String(meses)} meses`;
-}
 
 function Dato({ etiqueta, children }: Readonly<{ etiqueta: string; children: ReactNode }>) {
   return (
@@ -126,11 +123,6 @@ export function TarjetaCobroAutomatico({
       {cobro.desalineada && (
         <p className="mt-3 rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer">
           Hay un cambio que Mercado Pago todavía no recibe. Se reintenta solo.
-        </p>
-      )}
-      {cobro.estado === 'cancelada' && (
-        <p className="mt-3 text-sm text-text-muted">
-          El socio puede volver a activarlo desde su enlace de pago.
         </p>
       )}
       {vigente && puedeCancelar && (

@@ -19,7 +19,7 @@ import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
-import { leerPesos } from './formato';
+import { leerPesos, textoCancelacion } from './formato';
 
 interface Props {
   abierto: boolean;
@@ -72,13 +72,6 @@ function diaDeCobro(
 
 const CON_COBRO_AUTOMATICO = 'cobro_automatico';
 
-/** "Se cancelará 1 cobro automático" / "Se cancelarán 3 cobros automáticos". */
-function textoCancelacion(vivos: number): string {
-  return vivos === 1
-    ? 'Se cancelará 1 cobro automático'
-    : `Se cancelarán ${String(vivos)} cobros automáticos`;
-}
-
 function Formulario({
   gimnasio,
   actual,
@@ -110,19 +103,16 @@ function Formulario({
 
   const plan = disponibles.find((p) => p.id === planId);
 
-  // Pasar a un plan sin cobro automático cancela el de todos los socios: se avisa cuántos son.
-  const teniaCobroAutomatico =
-    planes.find((p) => p.id === actual?.plan.id)?.funciones.includes(CON_COBRO_AUTOMATICO) === true;
+  // Guardar un plan sin cobro automático cancela el de todos los socios, sea cual sea el plan de
+  // hoy: siempre se pregunta cuántos hay vivos y se avisa si el plan elegido no lo incluye.
   const pierdeCobroAutomatico =
-    teniaCobroAutomatico && plan !== undefined && !plan.funciones.includes(CON_COBRO_AUTOMATICO);
+    plan !== undefined && !plan.funciones.includes(CON_COBRO_AUTOMATICO);
   const cobrosVivos = useConsulta(
     () =>
-      teniaCobroAutomatico
-        ? pedir(`/v1/plataforma/gimnasios/${gimnasio.id}/cobros-automaticos`, {
-            esquema: esquemaCobrosAutomaticosVivos,
-          })
-        : Promise.resolve(null),
-    `plataforma-cobros-automaticos-${gimnasio.id}-${String(teniaCobroAutomatico)}`,
+      pedir(`/v1/plataforma/gimnasios/${gimnasio.id}/cobros-automaticos`, {
+        esquema: esquemaCobrosAutomaticosVivos,
+      }),
+    `plataforma-cobros-automaticos-${gimnasio.id}`,
   );
   const vivos = cobrosVivos.datos?.vivos ?? 0;
   const precioEscrito = precio.trim() !== '';

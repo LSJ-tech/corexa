@@ -164,6 +164,14 @@ export const esquemaPagoSuscripcion = z.object({
   motivoAnulacion: z.string().nullable(),
   anuladoEn: z.string().nullable(),
   creadoEn: z.string(),
+  /**
+   * El plan al que vuelve el gimnasio si se anula este pago (el que tenía antes de un cambio de
+   * plan), y si ese plan incluye el cobro automático. `null` si anularlo no cambia el plan.
+   */
+  devuelvePlan: z
+    .object({ nombre: z.string(), cobroAutomatico: z.boolean() })
+    .nullable()
+    .default(null),
 });
 export type PagoSuscripcion = z.infer<typeof esquemaPagoSuscripcion>;
 

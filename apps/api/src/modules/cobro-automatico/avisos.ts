@@ -16,7 +16,7 @@ import { urlPagoParaAviso } from '../cobro-en-linea/enlace-de-aviso.js';
 import type { CorreoSimple } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
-import { SIN_AVISO_DE_SUBIDA } from './cancelacion.js';
+import { activadasAlgunaVez, SIN_AVISO_DE_SUBIDA } from './cancelacion.js';
 import { correoReinscripcion, correoSubidaDeMonto } from './correos.js';
 
 /**
@@ -280,14 +280,7 @@ async function reservarReinscripcion(
     : null;
   if (destino === null) return { resultado: 'omitido' };
   // Una inscripción que nunca llegó a activarse no tuvo cobro automático que reanudar.
-  const alguna = await tx.auditoria.count({
-    where: {
-      entidad: 'suscripcion_cobro',
-      entidadId: id,
-      accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_ACTIVAR,
-    },
-  });
-  if (alguna === 0) return { resultado: 'omitido' };
+  if (!(await activadasAlgunaVez(tx, [id])).has(id)) return { resultado: 'omitido' };
 
   // Solo la última cancelada, y solo si no se inscribió de nuevo: ese es el único caso en que
   // `debeReinscribir` sigue siendo cierto.

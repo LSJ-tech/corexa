@@ -156,7 +156,7 @@ describe('plan y permisos', () => {
       conectada: false,
       encendido: false,
       conectadaEn: null,
-      automatico: { incluida: false, encendido: false },
+      automatico: { incluida: false, encendido: false, vivos: 0 },
     });
 
     const rutas = [

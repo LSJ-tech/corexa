@@ -1,7 +1,7 @@
 import { formatearFecha, hoyEnChile, sumarDias, type FechaISO } from '@corexa/shared';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { URL_API, URL_PANEL } from '../playwright.config';
-import { incluirCobroAutomatico } from './ajustar-suscripcion';
+import { quitarCobroAutomatico } from './ajustar-suscripcion';
 import { atrasarMembresia } from './atrasar-membresia';
 import { abrirCobro, entrar, irAlMenu, rutUnico } from './datos';
 import { entrenadorConSesion } from './entrenador';
@@ -18,6 +18,9 @@ import { entrenadorConSesion } from './entrenador';
 test.describe.configure({ mode: 'serial' });
 
 const CLAVE_ADMIN = 'una-clave-nueva-y-larga-para-e2e';
+/** La lista de planes comerciales de una base de tests usada muchas veces tarda en mostrarse. */
+const LENTO = 60_000;
+const esperarLento = expect.configure({ timeout: LENTO });
 const PRECIO = 25_000;
 const CORREO_SOCIO = 'socio.prueba@example.com';
 const TEXTO_AVISO_MANO =
@@ -27,6 +30,8 @@ let sufijo = '';
 let gimnasio = '';
 let correoAdmin = '';
 let plan = '';
+let planComercial = '';
+let planBasico = '';
 
 interface Socio {
   nombre: string;
@@ -62,6 +67,16 @@ async function sinDesborde(page: Page): Promise<void> {
 }
 
 /** El valor que la ficha muestra bajo una etiqueta. */
+/**
+ * El botón "Editar" del plan comercial de la prueba. Se busca por el texto de su fila: la lista de
+ * planes de una base de tests usada muchas veces es larga, y buscar por rol en toda ella es lento.
+ */
+const editarPlan = (page: Page) =>
+  page
+    .locator('li')
+    .filter({ hasText: planComercial })
+    .getByRole('button', { name: /^Editar/ });
+
 const dato = (donde: Page | ReturnType<Page['locator']>, etiqueta: string) =>
   donde
     .locator('dt')
@@ -168,11 +183,13 @@ test('el superadmin vende el plan y el administrador enciende el cobro automáti
   browser,
   page,
 }) => {
+  test.slow();
   sufijo = String(Date.now()).slice(-8);
   gimnasio = `Gimnasio Auto ${sufijo}`;
   correoAdmin = `admin.auto.${sufijo}@example.com`;
   plan = `Mensual ${sufijo}`;
-  const planComercial = `Plan Pro Auto E2E ${sufijo}`;
+  planComercial = `Plan Pro Auto E2E ${sufijo}`;
+  planBasico = `Plan Basico Auto E2E ${sufijo}`;
 
   await entrar(page, 'superadmin@example.com');
   await expect(page.getByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
@@ -181,11 +198,27 @@ test('el superadmin vende el plan y el administrador enciende el cobro automáti
   const nuevoPlan = page.getByRole('dialog');
   await nuevoPlan.getByLabel('Nombre del plan').fill(planComercial);
   await nuevoPlan.getByLabel('Precio mensual').fill('49990');
+  // El cobro automático necesita el cobro en línea: sin él la casilla está deshabilitada.
+  const casillaAutomatico = nuevoPlan.getByLabel('Cobro automático (plan Pro)');
+  await expect(casillaAutomatico).toBeDisabled();
   await nuevoPlan.getByLabel('Cobro en línea (plan Pro)').check();
+  await expect(casillaAutomatico).toBeEnabled();
+  await casillaAutomatico.check();
+  // Desmarcar el cobro en línea desmarca también el automático.
+  await nuevoPlan.getByLabel('Cobro en línea (plan Pro)').uncheck();
+  await expect(casillaAutomatico).not.toBeChecked();
+  await nuevoPlan.getByLabel('Cobro en línea (plan Pro)').check();
+  await casillaAutomatico.check();
   await nuevoPlan.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByText(`${planComercial} se creó.`)).toBeVisible();
-  // Todavía ningún plan real trae el cobro automático: se le suma solo a este plan de prueba.
-  await incluirCobroAutomatico(planComercial);
+  await expect(page.getByText(`${planComercial} se creó.`)).toBeVisible({ timeout: LENTO });
+
+  // Un plan Básico, sin funciones, para probar el aviso al cambiar de plan.
+  await page.getByRole('button', { name: 'Nuevo plan' }).click();
+  const basico = page.getByRole('dialog');
+  await basico.getByLabel('Nombre del plan').fill(planBasico);
+  await basico.getByLabel('Precio mensual').fill('9990');
+  await basico.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText(`${planBasico} se creó.`)).toBeVisible({ timeout: LENTO });
 
   await irAlMenu(page, 'Gimnasios');
   await page.getByRole('button', { name: 'Nuevo gimnasio' }).click();
@@ -413,4 +446,87 @@ test('quien debe más de un periodo solo ve "Pagar" y se le pide ponerse al día
   await sinDesborde(sesion);
   await capturar(sesion, 'pagar-ponte-al-dia');
   await sesion.context().close();
+});
+
+test('quitar la función o cambiar de plan avisa de los cobros vivos, y el administrador puede cancelarlos todos', async ({
+  browser,
+  page,
+}) => {
+  test.slow();
+  // Dora sigue con su cobro activo de la prueba anterior: hay 1 cobro vivo.
+  await entrar(page, 'superadmin@example.com');
+  await expect(page.getByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
+  await irAlMenu(page, 'Gimnasios');
+  await page.getByRole('link', { name: `Abrir ${gimnasio}` }).click();
+  await page.getByRole('button', { name: 'Editar suscripción' }).click();
+  const suscripcion = page.getByRole('dialog', { name: 'Editar suscripción' });
+  const selector = suscripcion.getByLabel('Plan', { exact: true });
+
+  // Un plan sin la función cancela los cobros al guardarse: se dice cuántos.
+  await selector.selectOption({ label: `${planBasico} · $9.990 al mes` });
+  await expect(suscripcion.getByRole('status')).toContainText(
+    'Se cancelará 1 cobro automático: este plan no incluye el cobro automático',
+  );
+  await capturar(page, 'suscripcion-aviso-cancelacion');
+  // El plan con la función no avisa nada.
+  await selector.selectOption({ label: `${planComercial} · $49.990 al mes` });
+  await expect(suscripcion.getByRole('status')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Quitarle la función al plan con cobros vivos no se deja: dice cuántos y en cuántos gimnasios.
+  await irAlMenu(page, 'Planes comerciales');
+  await editarPlan(page).click();
+  const edicion = page.getByRole('dialog', { name: 'Editar plan' });
+  const casilla = edicion.getByLabel('Cobro automático (plan Pro)');
+  await esperarLento(casilla).toBeChecked();
+  await casilla.uncheck();
+  await edicion.getByRole('button', { name: 'Guardar' }).click();
+  await esperarLento(
+    edicion.getByText(
+      'Hay 1 cobro automático activo en 1 gimnasio con este plan. Cambia de plan a ese gimnasio antes de quitarle la función.',
+    ),
+  ).toBeVisible();
+  await edicion.getByRole('button', { name: 'Cancelar' }).click();
+
+  // Cambiar solo el precio no le quita la función al plan.
+  await editarPlan(page).click();
+  await edicion.getByLabel('Precio mensual').fill('52990');
+  await edicion.getByRole('button', { name: 'Guardar' }).click();
+  await esperarLento(page.getByText(`${planComercial} se actualizó.`)).toBeVisible({
+    timeout: LENTO,
+  });
+  await editarPlan(page).click();
+  await esperarLento(edicion.getByLabel('Cobro automático (plan Pro)')).toBeChecked();
+  await edicion.getByRole('button', { name: 'Cancelar' }).click();
+
+  // Si el plan igual pierde la función (aquí, a mano en la base), el interruptor desaparece pero
+  // el administrador ve que hay cobros vivos y puede cancelarlos todos.
+  await quitarCobroAutomatico(planComercial);
+  const admin = await pestanaNueva(browser);
+  await admin.setViewportSize({ width: 360, height: 800 });
+  await entrar(admin, correoAdmin, CLAVE_ADMIN);
+  await expect(admin.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  await admin.goto('/configuracion');
+  await expect(admin.getByRole('switch', { name: /Cobro en línea/ })).toBeVisible();
+  await expect(admin.getByRole('switch', { name: /Cobro automático/ })).toHaveCount(0);
+  await expect(
+    admin.getByText(
+      /Hay 1 socio con cobro automático activo, y el interruptor ya no está disponible/,
+    ),
+  ).toBeVisible();
+  await sinDesborde(admin);
+  await capturar(admin, 'configuracion-cancelar-todos');
+  await admin.getByRole('button', { name: 'Cancelar todos los cobros automáticos' }).click();
+  const confirmar = admin.getByRole('dialog', { name: '¿Apagar el cobro automático?' });
+  await expect(
+    confirmar.getByText(/Se cancelará el cobro automático de todos tus socios/),
+  ).toBeVisible();
+  await confirmar.getByRole('button', { name: 'Sí, apagar y cancelar' }).click();
+  await expect(
+    admin.getByText('El cobro automático quedó apagado y cancelamos el de tus socios.'),
+  ).toBeVisible();
+  await expect(
+    admin.getByRole('button', { name: 'Cancelar todos los cobros automáticos' }),
+  ).toHaveCount(0);
+  await admin.context().close();
 });

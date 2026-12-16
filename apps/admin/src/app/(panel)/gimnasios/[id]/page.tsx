@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  esquemaCobrosAutomaticosVivos,
   esquemaDetalleGimnasioPlataforma,
   esquemaGimnasio,
   esquemaPlanComercial,
@@ -24,7 +25,7 @@ import { DialogoMotivo } from '@/components/plataforma/dialogo-motivo';
 import { DialogoPago } from '@/components/plataforma/dialogo-pago';
 import { DialogoSuscripcion } from '@/components/plataforma/dialogo-suscripcion';
 import { EtiquetaSuscripcion } from '@/components/plataforma/etiqueta-suscripcion';
-import { haceCuantoInstante, plural } from '@/components/plataforma/formato';
+import { haceCuantoInstante, plural, textoCancelacion } from '@/components/plataforma/formato';
 import { ListaPuestaEnMarcha } from '@/components/plataforma/puesta-en-marcha';
 import {
   TarjetaPagos,
@@ -96,6 +97,21 @@ export default function PaginaDetalleGimnasio() {
     () => pedir('/v1/gimnasios', { esquema: z.object({ gimnasios: z.array(esquemaGimnasio) }) }),
     'plataforma-gimnasios',
   );
+
+  // Anular un pago que trajo un cambio de plan devuelve el plan de antes: si ese no tiene cobro
+  // automático, se cancelan los de los socios. Solo se pregunta cuántos con el diálogo abierto.
+  const planAlAnular = abierto === 'anular' ? (pagoAnulado?.devuelvePlan ?? null) : null;
+  const anulaCobroAutomatico = planAlAnular?.cobroAutomatico === false;
+  const cobrosVivos = useConsulta(
+    () =>
+      anulaCobroAutomatico
+        ? pedir(`/v1/plataforma/gimnasios/${id}/cobros-automaticos`, {
+            esquema: esquemaCobrosAutomaticosVivos,
+          })
+        : Promise.resolve(null),
+    `plataforma-${id}-cobros-automaticos-${String(anulaCobroAutomatico)}`,
+  );
+  const vivosAlAnular = cobrosVivos.datos?.vivos ?? 0;
 
   const fila = detalle.datos?.fila;
   useEffect(() => {
@@ -511,7 +527,11 @@ export default function PaginaDetalleGimnasio() {
       <DialogoMotivo
         abierto={abierto === 'anular'}
         titulo="¿Anular este pago?"
-        descripcion="El pago queda marcado como anulado, no se borra, y la suscripción vuelve a su vencimiento anterior. Solo se puede anular el último pago."
+        descripcion={`El pago queda marcado como anulado, no se borra, y la suscripción vuelve a su vencimiento anterior. Solo se puede anular el último pago.${
+          planAlAnular !== null && anulaCobroAutomatico && vivosAlAnular > 0
+            ? ` ${textoCancelacion(vivosAlAnular)}: el gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático.`
+            : ''
+        }`}
         textoBoton="Anular pago"
         alCerrar={cerrar}
         alConfirmar={async (motivo) => {

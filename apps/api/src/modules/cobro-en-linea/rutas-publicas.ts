@@ -434,6 +434,11 @@ export function rutasPagarPublicas(
         let preparada;
         try {
           preparada = await enContexto(prisma, contexto, async (tx) => {
+            // Se vuelve a mirar con lo que hay ahora: el gimnasio pudo apagar el cobro automático o
+            // perder la función desde el paso 1.
+            if (!(await gimnasioPuedeCobrarAutomatico(tx, enlace.gimnasioId))) {
+              throw pagoNoDisponible();
+            }
             const suscripcion = await inscribir(tx, {
               gimnasioId: enlace.gimnasioId,
               enlaceId: enlace.enlaceId,

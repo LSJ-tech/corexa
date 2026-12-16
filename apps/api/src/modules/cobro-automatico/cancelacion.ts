@@ -161,3 +161,50 @@ export async function hayCobroAutomaticoEnCurso(
 export function contarCobrosAutomaticosVivos(tx: ClienteTx): Promise<number> {
   return tx.suscripcionCobro.count({ where: { estado: { in: ['activa', 'pausada'] } } });
 }
+
+/**
+ * Cuántos cobros automáticos vivos (activos o pausados) hay en los gimnasios que tienen un plan
+ * comercial, y en cuántos gimnasios. Lo usa el superadmin al quitarle la función al plan: la
+ * seguridad por filas deja ver los cobros de un gimnasio a la vez, así que la transacción cambia de
+ * gimnasio una vez por cada uno y al final deja el contexto sin gimnasio, como lo encontró.
+ */
+export async function contarCobrosAutomaticosDelPlan(
+  tx: ClienteTx,
+  planId: string,
+): Promise<{ cobros: number; gimnasios: number }> {
+  const suscripciones = await tx.suscripcion.findMany({
+    where: { planId },
+    select: { gimnasioId: true },
+  });
+  let cobros = 0;
+  let gimnasios = 0;
+  try {
+    for (const { gimnasioId } of suscripciones) {
+      await tx.$queryRaw`SELECT set_config('app.gimnasio_id', ${gimnasioId}, true)`;
+      const vivos = await contarCobrosAutomaticosVivos(tx);
+      cobros += vivos;
+      if (vivos > 0) gimnasios += 1;
+    }
+  } finally {
+    await tx.$queryRaw`SELECT set_config('app.gimnasio_id', '', true)`;
+  }
+  return { cobros, gimnasios };
+}
+
+/**
+ * Cuáles de estas suscripciones llegaron a activarse alguna vez (el socio autorizó su tarjeta). Lo
+ * dice la auditoría `cobro_automatico.activar`: una inscripción que se descartó o se canceló sin
+ * terminar nunca tuvo cobro automático.
+ */
+export async function activadasAlgunaVez(tx: ClienteTx, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const filas = await tx.auditoria.findMany({
+    where: {
+      entidad: 'suscripcion_cobro',
+      entidadId: { in: ids },
+      accion: ACCIONES_AUDITORIA.COBRO_AUTOMATICO_ACTIVAR,
+    },
+    select: { entidadId: true },
+  });
+  return new Set(filas.flatMap((f) => (f.entidadId === null ? [] : [f.entidadId])));
+}
