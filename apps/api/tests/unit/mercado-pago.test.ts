@@ -160,6 +160,36 @@ describe('MercadoPago.consultarPago', () => {
     expect(peticion.cabeceras.get('authorization')).toBe(`Bearer ${TOKEN}`);
   });
 
+  it.each([
+    ['"25000.00"', '25000.00', 25_000],
+    ['"25000"', '25000', 25_000],
+    ['25000.5 (número con decimales)', 25_000.5, 25_000.5],
+    ['"25000.50" (texto con decimales)', '25000.50', 25_000.5],
+  ])(
+    'acepta el monto como número o como texto (%s); un monto con decimales no se redondea',
+    async (_nombre, crudo, esperado) => {
+      const pago = await proveedor(
+        responde(200, pagoMp('approved', { transaction_amount: crudo })),
+      ).consultarPago(TOKEN, '1');
+
+      expect(pago?.monto).toBe(esperado);
+    },
+  );
+
+  it.each(['', 'abc', '12,5', '1e3', '-5', null, {}])(
+    'un monto que no se entiende (%j) es un error no transitorio',
+    async (crudo) => {
+      const error = await proveedor(
+        responde(200, pagoMp('approved', { transaction_amount: crudo })),
+      )
+        .consultarPago(TOKEN, '1')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(false);
+    },
+  );
+
   it('devuelve null con 404', async () => {
     const pago = await proveedor(responde(404, { message: 'Payment not found' })).consultarPago(
       TOKEN,
@@ -722,6 +752,74 @@ describe('cargos de una suscripción', () => {
       });
     });
 
+    it('con desde omite los cargos tocados antes (por su última modificación) y no pide su pago', async () => {
+      const falso = porUrl({
+        '/authorized_payments/search?preapproval_id=preap-1': [
+          200,
+          {
+            results: [
+              // Un cargo de hace un mes que se reintentó ayer sigue contando.
+              cargoMp({
+                id: 1,
+                payment: { id: 11 },
+                date_created: '2026-11-01T12:00:00.000-03:00',
+                last_modified: '2026-12-13T12:00:00.000-03:00',
+              }),
+              cargoMp({
+                id: 2,
+                payment: { id: 12 },
+                date_created: '2026-11-01T12:00:00.000-03:00',
+                last_modified: '2026-11-02T12:00:00.000-03:00',
+              }),
+              // Sin fechas: se revisa igual.
+              cargoMp({ id: 3, payment: { id: 13 } }),
+            ],
+            paging: { offset: 0, limit: 50, total: 3 },
+          },
+        ],
+        '/v1/payments/11': [200, pagoMp('approved', { id: 11 })],
+        '/v1/payments/12': [200, pagoMp('approved', { id: 12 })],
+        '/v1/payments/13': [200, pagoMp('approved', { id: 13 })],
+      });
+
+      const pagos = await proveedor(falso).buscarCargos(TOKEN, 'preap-1', '2026-12-04' as FechaISO);
+
+      expect(pagos.map((p) => p.id)).toEqual(['11', '13']);
+      const pedidas = falso.mock.calls.map(([url]) => (typeof url === 'string' ? url : ''));
+      expect(pedidas).not.toContain(`${MP}/v1/payments/12`);
+      expect(pedidas).toContain(`${MP}/v1/payments/11`);
+    });
+
+    it('un cargo que Mercado Pago da por agendado o en reintento sin pago aprobado no se aplica: se traduce por el estado del pago', async () => {
+      const falso = porUrl({
+        '/authorized_payments/search?preapproval_id=preap-1': [
+          200,
+          {
+            results: [
+              cargoMp({
+                id: 1,
+                status: 'recycling',
+                transaction_amount: '25000.00',
+                payment: { id: 11 },
+              }),
+              cargoMp({
+                id: 2,
+                status: 'scheduled',
+                transaction_amount: '25000.00',
+                payment: undefined,
+              }),
+            ],
+            paging: { offset: 0, limit: 50, total: 2 },
+          },
+        ],
+        '/v1/payments/11': [200, pagoMp('rejected', { id: 11 })],
+      });
+
+      const pagos = await proveedor(falso).buscarCargos(TOKEN, 'preap-1');
+
+      expect(pagos.map((p) => [p.id, p.estado])).toEqual([['11', 'rechazado']]);
+    });
+
     it('recorre las páginas hasta el total', async () => {
       const falso = porUrl({
         '/authorized_payments/search?preapproval_id=preap-1': [
@@ -1068,6 +1166,36 @@ describe('ProveedorPagosFake', () => {
     expect(error).toBeInstanceOf(ErrorProveedorPagos);
     expect((error as ErrorProveedorPagos).transitorio).toBe(true);
     expect(await pagos.consultarPago(TOKEN, '1')).toBeNull();
+  });
+
+  it('buscarCargos con desde omite los cargos simulados de antes', async () => {
+    const pagos = fake();
+    await pagos.crearSuscripcion(TOKEN, {
+      referencia: 'corexa-sus-1',
+      titulo: 'Mensualidad',
+      monto: 25_000,
+      periodoMeses: 1,
+      inicio: '2026-12-20' as FechaISO,
+      correoPagador: 'socio@example.com',
+      urlAviso: 'https://api.example.com/avisos',
+      urlVuelta: 'https://panel.example.com/pagar/abc/automatico',
+    });
+    const viejo = pagos.simularCargo('susc-1', {
+      estado: 'aprobado',
+      fecha: '2026-11-01' as FechaISO,
+    });
+    const nuevo = pagos.simularCargo('susc-1', {
+      estado: 'aprobado',
+      fecha: '2026-12-15' as FechaISO,
+    });
+
+    expect((await pagos.buscarCargos(TOKEN, 'susc-1')).map((p) => p.id)).toEqual([
+      viejo.id,
+      nuevo.id,
+    ]);
+    expect(
+      (await pagos.buscarCargos(TOKEN, 'susc-1', '2026-12-01' as FechaISO)).map((p) => p.id),
+    ).toEqual([nuevo.id]);
   });
 
   it('urlAutorizacion lleva el state y el retorno', () => {

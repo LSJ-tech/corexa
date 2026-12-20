@@ -101,7 +101,11 @@ export interface ProveedorPagos {
   ): Promise<SuscripcionProveedor>;
   /** El aviso de un cargo de suscripción, convertido en el pago que lo respalda. */
   consultarCargo(token: string, cargoId: string): Promise<PagoProveedor | null>;
-  buscarCargos(token: string, suscripcionId: string): Promise<PagoProveedor[]>;
+  /**
+   * Los cargos de una suscripción como pagos. Con `desde` solo los tocados ese día o después
+   * (un cargo sin fecha se incluye siempre): no hace falta pedir el pago de cargos de hace meses.
+   */
+  buscarCargos(token: string, suscripcionId: string, desde?: FechaISO): Promise<PagoProveedor[]>;
 }
 
 /**

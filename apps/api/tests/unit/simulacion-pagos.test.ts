@@ -130,3 +130,57 @@ describe('ruta de simulación de suscripciones (solo E2E)', () => {
     expect(proveedor.suscripciones.get(id)?.estado).toBe('pendiente');
   });
 });
+
+describe('ruta de simulación de cargos de suscripción (solo E2E)', () => {
+  const RUTA_COBRAR = '/v1/pruebas/suscripciones/cobrar';
+  const cobrar = (servidor: FastifyInstance, suscripcionId: string) =>
+    servidor.inject({ method: 'POST', url: RUTA_COBRAR, payload: { suscripcionId } });
+
+  async function conSuscripcion(env: Record<string, string>) {
+    const hecho = await crearApp(env);
+    const creada = await hecho.proveedor.crearSuscripcion('token-de-prueba', {
+      referencia: 'corexa-sus-prueba',
+      titulo: 'Mensualidad',
+      monto: 25_000,
+      periodoMeses: 1,
+      inicio: hoyEnChile(),
+      correoPagador: 'socio@ejemplo.cl',
+      urlAviso: 'http://localhost:4000/aviso',
+      urlVuelta: 'http://localhost:3000/pagar/codigo/automatico',
+    });
+    return { ...hecho, id: creada.suscripcionId };
+  }
+
+  it('con NODE_ENV=test y PAGOS_MODO=fake deja un cargo aprobado y devuelve su id', async () => {
+    const { app: servidor, proveedor, id } = await conSuscripcion({ NODE_ENV: 'test' });
+
+    const respuesta = await cobrar(servidor, id);
+
+    expect(respuesta.statusCode).toBe(200);
+    const { cargoId } = respuesta.json<{ cargoId: string }>();
+    await expect(proveedor.consultarCargo('token', cargoId)).resolves.toMatchObject({
+      estado: 'aprobado',
+      monto: 25_000,
+      suscripcionId: id,
+    });
+  });
+
+  it('una suscripción desconocida responde 404 y no cobra nada', async () => {
+    const { app: servidor, proveedor, id } = await conSuscripcion({ NODE_ENV: 'test' });
+
+    expect((await cobrar(servidor, 'susc-999')).statusCode).toBe(404);
+    await expect(proveedor.buscarCargos('token', id)).resolves.toEqual([]);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['development', { NODE_ENV: 'development' }],
+    ['development con PAGOS_MODO=fake', { NODE_ENV: 'development', PAGOS_MODO: 'fake' }],
+    ['test con PAGOS_MODO=apagado', { NODE_ENV: 'test', PAGOS_MODO: 'apagado' }],
+    ['production apagado', { NODE_ENV: 'production' }],
+  ])('en %s no existe (404) y no cobra nada', async (_caso, env) => {
+    const { app: servidor, proveedor, id } = await conSuscripcion(env);
+
+    expect((await cobrar(servidor, id)).statusCode).toBe(404);
+    await expect(proveedor.buscarCargos('token', id)).resolves.toEqual([]);
+  });
+});

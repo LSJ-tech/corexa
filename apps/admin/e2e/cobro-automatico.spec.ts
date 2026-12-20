@@ -1,7 +1,14 @@
-import { formatearFecha, hoyEnChile, sumarDias, type FechaISO } from '@corexa/shared';
+import {
+  diaDe,
+  formatearFecha,
+  hoyEnChile,
+  sumarDias,
+  sumarMesesConDia,
+  type FechaISO,
+} from '@corexa/shared';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { URL_API, URL_PANEL } from '../playwright.config';
-import { fijarCobroEnLinea, quitarCobroAutomatico } from './ajustar-suscripcion';
+import { codigoDeAviso, fijarCobroEnLinea, quitarCobroAutomatico } from './ajustar-suscripcion';
 import { atrasarMembresia } from './atrasar-membresia';
 import { abrirCobro, entrar, irAlMenu, rutUnico } from './datos';
 import { entrenadorConSesion } from './entrenador';
@@ -12,7 +19,8 @@ import { entrenadorConSesion } from './entrenador';
  * mentira y "el socio autorizó" se da por la ruta que solo existe en las pruebas), la ficha lo
  * muestra y se cancela. Usa un plan comercial y un gimnasio propios en cada ejecución.
  *
- * No incluye que un cargo simulado mueva el vencimiento: aplicar los cargos es de otra etapa.
+ * Un cargo de Mercado Pago también se simula (ruta de pruebas) y se avisa como lo haría Mercado
+ * Pago: Corexa lo vuelve a consultar y mueve el vencimiento un periodo, una sola vez.
  */
 
 test.describe.configure({ mode: 'serial' });
@@ -32,6 +40,9 @@ let correoAdmin = '';
 let plan = '';
 let planComercial = '';
 let planBasico = '';
+/** Dora y su suscripción en Mercado Pago (simulado): la usan la prueba del socio vencido y la del cargo. */
+let dora: Socio;
+let suscripcionDeDora = '';
 
 interface Socio {
   nombre: string;
@@ -142,9 +153,10 @@ async function copiarEnlace(page: Page): Promise<string> {
 
 /**
  * El socio abre su enlace, elige "Pagar automático", escribe su correo, sale a Mercado Pago
- * (simulado), inscribe su tarjeta y vuelve. Devuelve la página en la que volvió.
+ * (simulado), inscribe su tarjeta y vuelve. Devuelve el número de su suscripción en Mercado Pago
+ * (simulado), con el que la prueba hace "cobrar" a Mercado Pago.
  */
-async function inscribirTarjeta(socio: Page, datos: Socio): Promise<void> {
+async function inscribirTarjeta(socio: Page, datos: Socio): Promise<string> {
   await socio.route('https://pago.simulado/**', (ruta) =>
     ruta.fulfill({
       contentType: 'text/html; charset=utf-8',
@@ -166,7 +178,7 @@ async function inscribirTarjeta(socio: Page, datos: Socio): Promise<void> {
   await socio.getByLabel('Tu correo').fill(CORREO_SOCIO);
   await socio.getByRole('button', { name: 'Pagar automático cada periodo' }).click();
   await expect(socio.getByRole('heading', { name: 'Mercado Pago (simulado)' })).toBeVisible();
-  const suscripcionId = new URL(socio.url()).pathname.split('/').pop();
+  const suscripcionId = new URL(socio.url()).pathname.split('/').pop() ?? '';
 
   const respuesta = await socio.request.post(`${URL_API}/v1/pruebas/suscripciones/autorizar`, {
     data: { suscripcionId },
@@ -177,6 +189,7 @@ async function inscribirTarjeta(socio: Page, datos: Socio): Promise<void> {
   await socio.goto(urlVuelta);
   await expect(socio.getByRole('heading', { name: 'Cobro automático activado' })).toBeVisible();
   await sinDesborde(socio);
+  return suscripcionId;
 }
 
 test('el superadmin vende el plan y el administrador enciende el cobro automático', async ({
@@ -394,10 +407,10 @@ test('con el cobro activo y el socio vencido ve también "Pagar", y el entrenado
   page,
 }) => {
   await entrarAlGimnasio(page);
-  const dora = await crearSocio(page, 'Dora');
+  dora = await crearSocio(page, 'Dora');
   const sesion = await pestanaNueva(browser);
   await sesion.setViewportSize({ width: 360, height: 800 });
-  await inscribirTarjeta(sesion, dora);
+  suscripcionDeDora = await inscribirTarjeta(sesion, dora);
 
   // Se le pasó el vencimiento (por ejemplo, falló un cargo): sigue activo, pero puede ponerse al día.
   await atrasarMembresia(dora.rut, sumarDias(hoyEnChile(), -5));
@@ -425,6 +438,49 @@ test('con el cobro activo y el socio vencido ve también "Pagar", y el entrenado
   await expect(
     tarjetaCobro(page).getByRole('button', { name: 'Cancelar cobro automático' }),
   ).toBeVisible();
+});
+
+test('un cargo simulado de Mercado Pago mueve el vencimiento, una sola vez, y el socio ve su próximo cargo', async ({
+  browser,
+  page,
+}) => {
+  await entrarAlGimnasio(page);
+  // Dora venció hace 5 días: es el reintento de Mercado Pago el que le cobra su periodo.
+  const vencia = sumarDias(hoyEnChile(), -5);
+  const nuevo = sumarMesesConDia(vencia, 1, diaDe(vencia));
+  await page.goto(dora.ficha);
+  await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(vencia));
+
+  // La ruta de pruebas hace de "Mercado Pago cobró"; después Mercado Pago avisa, y avisa dos veces.
+  const cobro = await page.request.post(`${URL_API}/v1/pruebas/suscripciones/cobrar`, {
+    data: { suscripcionId: suscripcionDeDora },
+  });
+  expect(cobro.status()).toBe(200);
+  const { cargoId } = (await cobro.json()) as { cargoId: string };
+  const aviso = `${URL_API}/v1/cobro-en-linea/avisos/${await codigoDeAviso(gimnasio)}?type=subscription_authorized_payment&data.id=${cargoId}`;
+  for (let vez = 0; vez < 2; vez += 1) {
+    const respuesta = await page.request.post(aviso, { data: { data: { id: cargoId } } });
+    expect(respuesta.status()).toBe(200);
+  }
+
+  // El vencimiento avanzó un periodo (no dos) y la ficha ve el nuevo próximo cargo.
+  await page.reload();
+  await expect(dato(page, 'Vencimiento')).toHaveText(formatearFecha(nuevo));
+  const tarjeta = tarjetaCobro(page);
+  await expect(tarjeta.getByText('Activo', { exact: true })).toBeVisible();
+  await expect(dato(tarjeta, 'Próximo cargo')).toHaveText(formatearFecha(nuevo));
+  await capturar(page, 'ficha-cargo-aplicado');
+
+  // El socio ve su próximo cargo y ya no está atrasado.
+  const sesion = await pestanaNueva(browser);
+  await sesion.setViewportSize({ width: 360, height: 800 });
+  await sesion.goto(dora.enlace);
+  await expect(
+    sesion.getByText(`Cobro automático activo: próximo cargo $25.000 el ${formatearFecha(nuevo)}`),
+  ).toBeVisible();
+  await sinDesborde(sesion);
+  await capturar(sesion, 'pagar-cargo-aplicado');
+  await sesion.context().close();
 });
 
 test('quien debe más de un periodo solo ve "Pagar" y se le pide ponerse al día', async ({

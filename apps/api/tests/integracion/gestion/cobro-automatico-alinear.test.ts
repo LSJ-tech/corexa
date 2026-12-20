@@ -1207,6 +1207,7 @@ describe('sincronizarPendientes y la tarea programada', () => {
     expect(await revisarSuscripciones(dependencias(), g.gimnasio.id)).toEqual({
       pendientes: 0,
       alineadas: 0,
+      cargos: 0,
     });
   });
 });

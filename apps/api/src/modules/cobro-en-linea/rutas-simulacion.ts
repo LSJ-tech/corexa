@@ -53,6 +53,27 @@ export function rutasSimulacionPagos(proveedor: ProveedorPagosFake) {
       },
     );
 
+    // Mercado Pago cobró un periodo de la suscripción: el pago aprobado queda en el proveedor y Corexa
+    // se entera después (por el aviso del cargo o por la tarea), como con un cargo de verdad. Devuelve
+    // el id del cargo (en el simulado es el del pago) para avisar con él.
+    app.post(
+      '/suscripciones/cobrar',
+      {
+        config: { publica: true },
+        schema: {
+          body: z.object({ suscripcionId: z.string().max(80) }),
+          response: { 200: z.object({ cargoId: z.string() }) },
+        },
+      },
+      (request) => {
+        if (!proveedor.suscripciones.has(request.body.suscripcionId)) {
+          throw noEncontrado('No hay esa suscripción.');
+        }
+        const pago = proveedor.simularCargo(request.body.suscripcionId, { estado: 'aprobado' });
+        return { cargoId: pago.id };
+      },
+    );
+
     listo();
   };
 }

@@ -30,12 +30,15 @@ export interface ResultadoAlineacion {
 
 export const SIN_AVISOS: ResultadoAlineacion = { reinscribir: false, subida: null };
 
-interface FilaMembresia extends Omit<FilaDeuda, 'estado'> {
+export interface FilaMembresia extends Omit<FilaDeuda, 'estado'> {
   estado: EstadoCobranza;
 }
 
 /** Lo que hace falta para saber cuánto cuesta hoy un periodo de la membresía. */
-async function filaDeMembresia(tx: ClienteTx, membresiaId: string): Promise<FilaMembresia | null> {
+export async function filaDeMembresia(
+  tx: ClienteTx,
+  membresiaId: string,
+): Promise<FilaMembresia | null> {
   const [fila] = await tx.$queryRaw<FilaMembresia[]>`
     SELECT v.estado_cobranza AS "estado", v.vencimiento, m.dia_pago::int AS "diaPago",
            p.duracion_dias::int AS "duracionDias", p.duracion_meses::int AS "duracionMeses",

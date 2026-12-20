@@ -34,6 +34,8 @@ export interface ResumenJob {
   cobrosRevisados: number;
   /** Suscripciones de cobro automático que quedaron iguales que en Mercado Pago. */
   suscripcionesAlineadas: number;
+  /** Cargos de cobro automático que la tarea encontró sin aplicar y aplicó. */
+  cargosAplicados: number;
   /** Fallas internas (base de datos o programa); no son fallas del proveedor. */
   errores: number;
 }
@@ -177,7 +179,7 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
     // Las suscripciones de cobro automático: las inscripciones sin terminar y lo que quedó
     // desalineado (cancelaciones, montos). Una falla de un gimnasio no detiene a los demás.
     try {
-      const { alineadas } = await revisarSuscripciones(
+      const { alineadas, cargos } = await revisarSuscripciones(
         {
           prisma,
           ...pagos,
@@ -191,6 +193,7 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
         id,
       );
       resumen.suscripcionesAlineadas += alineadas;
+      resumen.cargosAplicados += cargos;
     } catch (error) {
       anotar('error_suscripciones_gimnasio', error);
     }
@@ -213,6 +216,7 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     inciertos: 0,
     cobrosRevisados: 0,
     suscripcionesAlineadas: 0,
+    cargosAplicados: 0,
     errores: 0,
   };
   const { id } = await prisma.ejecucionJob.create({

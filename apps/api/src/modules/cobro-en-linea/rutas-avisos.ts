@@ -42,8 +42,8 @@ function leerAviso(request: FastifyRequest): { tema: string | undefined; id: str
 }
 
 /**
- * El aviso de Mercado Pago de que un pago o una suscripción cambió. Es público y no trae Origin ni sesión. No se
- * le cree a su contenido: solo da un id (de pago o de suscripción) que se consulta al proveedor. Por eso un aviso
+ * El aviso de Mercado Pago de que un pago, una suscripción o un cargo de suscripción cambió. Es público y no trae Origin ni sesión. No se
+ * le cree a su contenido: solo da un id (de pago, de suscripción o de cargo) que se consulta al proveedor. Por eso un aviso
  * sin firma se procesa igual, y con un código desconocido responde lo mismo sin hacer nada.
  * Responde 200 cuando no hay nada que hacer o el proveedor rechaza la consulta; si algo falló y
  * repetir puede servir, 5xx. Con el cobro apagado en la instalación responde 503 a todo aviso de
@@ -98,9 +98,10 @@ export function rutasAvisosCobro(
         const { tema, id } = leerAviso(request);
         exigirFirma(request, id);
         const esSuscripcion = tema === 'subscription_preapproval';
-        if ((tema !== 'payment' && !esSuscripcion) || id === undefined || !ID_DE_PAGO.test(id)) {
-          return recibido;
-        }
+        // Un cargo de una suscripción (cobro automático): el id es el del cargo, no el del pago.
+        const esCargo = tema === 'subscription_authorized_payment';
+        const sirve = tema === 'payment' || esSuscripcion || esCargo;
+        if (!sirve || id === undefined || !ID_DE_PAGO.test(id)) return recibido;
         // Apagado no se puede consultar el pago: con un 200 el aviso se perdería.
         if (proveedor === null) throw masTarde();
         try {
@@ -110,7 +111,7 @@ export function rutasAvisosCobro(
             // Una suscripción cambió de estado: se consulta a Mercado Pago, no se le cree al aviso.
             await refrescarPorAviso(deps, { codigoAviso, proveedorSuscripcionId: id });
           } else {
-            await confirmarPorAviso(deps, { codigoAviso, pagoProveedorId: id });
+            await confirmarPorAviso(deps, { codigoAviso, pagoProveedorId: id, cargo: esCargo });
           }
         } catch (error) {
           // Un error inesperado (base caída, falla al aplicar) sigue al manejador central, que

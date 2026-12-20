@@ -96,3 +96,21 @@ export async function fijarCobroEnLinea(
     );
   });
 }
+
+/**
+ * El código con que Mercado Pago avisa a la cuenta de un gimnasio (va en la dirección del aviso).
+ * La aplicación no lo entrega por ninguna ruta, así que la prueba lo lee de la base de tests.
+ */
+export async function codigoDeAviso(nombreGimnasio: string): Promise<string> {
+  let codigo = '';
+  await conBaseDeTests(async (cliente) => {
+    const resultado = (await cliente.query(
+      `SELECT codigo_aviso FROM cuentas_cobro
+        WHERE gimnasio_id = (SELECT id FROM gimnasios WHERE nombre = $1)`,
+      [nombreGimnasio],
+    )) as { rows: { codigo_aviso: string }[] };
+    codigo = resultado.rows[0]?.codigo_aviso ?? '';
+  });
+  if (codigo === '') throw new Error('El gimnasio no tiene una cuenta de cobro.');
+  return codigo;
+}

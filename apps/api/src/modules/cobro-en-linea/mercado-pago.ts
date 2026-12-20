@@ -79,6 +79,18 @@ function numero(valor: unknown): number | undefined {
   return typeof valor === 'number' && Number.isFinite(valor) ? valor : undefined;
 }
 
+const MONTO_EN_TEXTO = /^\d+(?:\.\d+)?$/;
+
+/**
+ * Un `transaction_amount`: un pago lo trae como número y un cargo de suscripción como texto
+ * ("1000.00"). Se acepta cualquiera de los dos. Un valor con decimales se devuelve tal cual: los
+ * pesos son enteros y quien compara con un monto entero lo rechaza como "no coincide".
+ */
+function montoDe(valor: unknown): number | undefined {
+  if (typeof valor === 'string' && MONTO_EN_TEXTO.test(valor.trim())) return Number(valor.trim());
+  return numero(valor);
+}
+
 /** Éxito → los datos; cualquier otra cosa, un error sin detalles de la respuesta. */
 function exigirExito(respuesta: RespuestaProveedor): unknown {
   if ('fallo' in respuesta) throw new ErrorProveedorPagos(true);
@@ -89,7 +101,7 @@ function exigirExito(respuesta: RespuestaProveedor): unknown {
 function traducirPago(datos: unknown): PagoProveedor {
   const id = texto(propiedad(datos, 'id'));
   const status = texto(propiedad(datos, 'status'));
-  const monto = numero(propiedad(datos, 'transaction_amount'));
+  const monto = montoDe(propiedad(datos, 'transaction_amount'));
   const moneda = texto(propiedad(datos, 'currency_id'));
   const vendedorId = texto(propiedad(datos, 'collector_id'));
   if (!id || !status || monto === undefined || !moneda || !vendedorId) {
@@ -147,15 +159,39 @@ function traducirSuscripcion(datos: unknown): SuscripcionProveedor {
   };
 }
 
+/** El día de Chile de una fecha con hora (ISO), o `null` si falta o no se entiende. */
+function diaDeChile(valor: unknown): FechaISO | null {
+  const escrita = texto(valor);
+  const instante = escrita === undefined ? undefined : new Date(escrita);
+  return instante === undefined || Number.isNaN(instante.getTime()) ? null : hoyEnChile(instante);
+}
+
+interface CargoLeido {
+  suscripcionId: string | null;
+  pagoId: string;
+  /** El último día en que el cargo se tocó (para no pedir el pago de cargos viejos); `null` si no dice. */
+  fecha: FechaISO | null;
+}
+
 /**
  * Cargo de una suscripción (authorized_payment): de qué suscripción es y qué pago lo respalda.
- * Forma por confirmar con el primer cargo real (§8.7). Es el único lugar que lee esos campos.
+ * PROVISIONAL: sale de la documentación de Mercado Pago, no de un cargo real. Se confirma con la
+ * prueba real pequeña (dos cargos de $950). Este y `pagoDelCargo` son los únicos lugares que leen
+ * esos campos. El estado del cargo (`scheduled`, `recycling`...) no se usa: un cargo solo vale
+ * si el pago que lo respalda está aprobado en `/v1/payments`.
  */
-function leerCargo(datos: unknown): { suscripcionId: string | null; pagoId: string } | null {
+function leerCargo(datos: unknown): CargoLeido | null {
   const pagoId =
     texto(propiedad(propiedad(datos, 'payment'), 'id')) ?? texto(propiedad(datos, 'payment_id'));
   if (!pagoId) return null;
-  return { suscripcionId: texto(propiedad(datos, 'preapproval_id')) ?? null, pagoId };
+  const fechas = ['last_modified', 'date_created', 'debit_date']
+    .map((campo) => diaDeChile(propiedad(datos, campo)))
+    .filter((dia): dia is FechaISO => dia !== null);
+  return {
+    suscripcionId: texto(propiedad(datos, 'preapproval_id')) ?? null,
+    pagoId,
+    fecha: fechas.length === 0 ? null : fechas.reduce((a, b) => (a > b ? a : b)),
+  };
 }
 
 export class MercadoPago implements ProveedorPagos {
@@ -314,8 +350,12 @@ export class MercadoPago implements ProveedorPagos {
     return this.pagoDelCargo(token, cargo.pagoId, cargo.suscripcionId);
   }
 
-  async buscarCargos(token: string, suscripcionId: string): Promise<PagoProveedor[]> {
-    const cargos: { suscripcionId: string | null; pagoId: string }[] = [];
+  async buscarCargos(
+    token: string,
+    suscripcionId: string,
+    desde?: FechaISO,
+  ): Promise<PagoProveedor[]> {
+    const cargos: CargoLeido[] = [];
     let leidos = 0;
     let completo = false;
     for (let pagina = 0; pagina < MAX_PAGINAS_CARGOS; pagina += 1) {
@@ -331,7 +371,10 @@ export class MercadoPago implements ProveedorPagos {
       if (!Array.isArray(resultados)) throw new ErrorProveedorPagos(false);
       for (const resultado of resultados) {
         const cargo = leerCargo(resultado);
-        if (cargo) cargos.push(cargo);
+        // Un cargo que no dice cuándo fue se revisa igual: peor es dejar uno sin aplicar.
+        if (!cargo) continue;
+        const viejo = desde !== undefined && cargo.fecha !== null && cargo.fecha < desde;
+        if (!viejo) cargos.push(cargo);
       }
       leidos += resultados.length;
       const total = numero(propiedad(propiedad(cuerpo, 'paging'), 'total')) ?? leidos;
@@ -354,6 +397,11 @@ export class MercadoPago implements ProveedorPagos {
     return pagos;
   }
 
+  /**
+   * El pago que respalda un cargo, ligado a la suscripción que dice el cargo. PROVISIONAL, igual que
+   * `leerCargo`: la documentación no dice cómo se liga un pago a su suscripción, así que el pago
+   * se pide a `/v1/payments` y la suscripción sale del cargo.
+   */
   private async pagoDelCargo(
     token: string,
     pagoId: string,

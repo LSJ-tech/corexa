@@ -3,6 +3,7 @@ import { enContexto, type ClienteTx } from '../../lib/db/index.js';
 import { enSerie } from '../../lib/serie.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { enviarAvisos } from './avisos.js';
+import { revisarCargos } from './cargos.js';
 import { cancelar, registrarTocada, SIN_AVISO_DE_SUBIDA } from './cancelacion.js';
 import type { SuscripcionCobro } from './inscripcion.js';
 import { alinearPrecio, anotarMonto, SIN_AVISOS, type ResultadoAlineacion } from './precio.js';
@@ -356,14 +357,16 @@ export async function sincronizarCancelacionesPendientes(
 
 /**
  * Lo que la tarea programada revisa de cada gimnasio: primero trae lo que Mercado Pago dice de las
- * inscripciones sin terminar (el socio pudo autorizarlas sin que llegara el aviso) y después lleva
- * a Mercado Pago lo desalineado (antes, si hay canales, reintenta los avisos al socio que no
- * salieron). Devuelve cuántas filas se revisaron y cuántas quedaron alineadas.
+ * inscripciones sin terminar (el socio pudo autorizarlas sin que llegara el aviso), después los
+ * cargos de los últimos días de las suscripciones activas y pausadas (un cargo cuyo aviso no llegó
+ * se aplica aquí), y al final lleva a Mercado Pago lo desalineado (antes, si hay canales, reintenta
+ * los avisos al socio que no salieron). Devuelve cuántas inscripciones se revisaron, cuántas filas
+ * quedaron alineadas y cuántos cargos se aplicaron.
  */
 export async function revisarSuscripciones(
   deps: DependenciasSincronizacion,
   gimnasioId: string,
-): Promise<{ pendientes: number; alineadas: number }> {
+): Promise<{ pendientes: number; alineadas: number; cargos: number }> {
   const pendientes = await enContexto(deps.prisma, contextoDeSistema(gimnasioId), (tx) =>
     tx.suscripcionCobro.findMany({
       where: { estado: 'pendiente', proveedorSuscripcionId: { not: null } },
@@ -386,6 +389,13 @@ export async function revisarSuscripciones(
     await expirarInscripcionesAbandonadas(deps, gimnasioId, sinConfirmar);
   } catch (error) {
     // Aunque falle, lo desalineado del gimnasio igual se sincroniza.
+    deps.alFallar?.(error);
+  }
+  // Antes de sincronizar: aplicar un cargo puede hacer regir un monto nuevo, que hay que llevar allá.
+  let cargos = 0;
+  try {
+    cargos = await revisarCargos(deps, gimnasioId);
+  } catch (error) {
     deps.alFallar?.(error);
   }
   // Los correos pendientes (subidas de monto, reinscripciones) salen antes de sincronizar: un monto
@@ -411,5 +421,5 @@ export async function revisarSuscripciones(
   await avisar();
   const alineadas = await sincronizarPendientes(deps, gimnasioId);
   await avisar();
-  return { pendientes: pendientes.length, alineadas };
+  return { pendientes: pendientes.length, alineadas, cargos };
 }
