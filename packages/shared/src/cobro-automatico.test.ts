@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DIAS_AVISO_SUBIDA,
+  cadaPeriodo,
   DIAS_HOLGURA_CARGO,
   ESTADOS_SUSCRIPCION_COBRO,
   MONTO_MINIMO_SUSCRIPCION,
@@ -96,5 +97,12 @@ describe('constantes del cobro automático', () => {
     expect(DIAS_HOLGURA_CARGO).toBe(3);
     expect(MONTO_MINIMO_SUSCRIPCION).toBe(950);
     expect(ESTADOS_SUSCRIPCION_COBRO).toEqual(['pendiente', 'activa', 'pausada', 'cancelada']);
+  });
+});
+
+describe('cadaPeriodo', () => {
+  it('dice "cada mes" para uno y "cada N meses" para más', () => {
+    expect(cadaPeriodo(1)).toBe('cada mes');
+    expect(cadaPeriodo(3)).toBe('cada 3 meses');
   });
 });

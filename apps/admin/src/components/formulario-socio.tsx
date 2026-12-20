@@ -18,6 +18,7 @@ import {
   SEXOS,
   TEXTO_SEXO,
   textoDuracion,
+  vencimientoInicial,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
@@ -46,12 +47,16 @@ interface DatosFormulario {
   monto: string;
   medio: string;
   referencia: string;
+  /** Alta: mandar la invitación al cobro automático (no es el consentimiento para cobrarle). */
+  invitar: boolean;
 }
 
 interface PropsFormularioSocio {
   /** Sin socio: alta (con plan y fecha de inicio). Con socio: edición. */
   socio?: SocioDetalle;
   planes?: Plan[];
+  /** El gimnasio ofrece el cobro automático (función, cuenta conectada e interruptor encendidos). */
+  ofreceCobroAutomatico?: boolean;
   alGuardar: (datos: unknown) => Promise<void>;
   alCancelar: () => void;
 }
@@ -83,10 +88,66 @@ function PrevisionDelAlta({
   return <Prevision vencimiento={vencimiento} periodos={periodos} precio={plan.precio} />;
 }
 
+/** El vencimiento con que quedará el socio nuevo, según pague ahora o ya venga con el periodo pagado. */
+function vencimientoDelAlta(plan: Plan, inicio: string, pagaAhora: boolean): string | null {
+  const desde = parsearFechaISO(inicio);
+  if (desde === null) return null;
+  if (!pagaAhora) return vencimientoInicial(desde, plan);
+  return calcularNuevoVencimiento({
+    vencimiento: desde,
+    fechaPago: hoyEnChile(),
+    plan,
+    diaPago: diaPagoPara(plan, diaDe(desde), desde),
+    periodos: 1,
+  });
+}
+
+/**
+ * La casilla de invitar al cobro automático. Solo se ofrece con un plan por meses y un vencimiento
+ * desde mañana (el cobro de Mercado Pago empieza ese día). Se puede marcar si el socio tiene correo
+ * y acepta correo; si no, se ve deshabilitada con el motivo. No es el consentimiento del socio: ese
+ * lo da él en Mercado Pago.
+ */
+function InvitarAlCobroAutomatico({
+  plan,
+  inicio,
+  pagaAhora,
+  conCorreo,
+  marcada,
+  alCambiar,
+}: Readonly<{
+  plan: Plan | undefined;
+  inicio: string;
+  pagaAhora: boolean;
+  conCorreo: boolean;
+  marcada: boolean;
+  alCambiar: (marcada: boolean) => void;
+}>) {
+  if (plan === undefined || !plan.duracionMeses) return null;
+  const vence = vencimientoDelAlta(plan, inicio, pagaAhora);
+  if (vence === null || vence <= hoyEnChile()) return null;
+  return (
+    <Casilla
+      etiqueta="Enviar invitación al cobro automático"
+      descripcion={
+        conCorreo
+          ? 'Le mandamos por correo un enlace para que active el pago automático. No lo activa por él: el socio lo autoriza en Mercado Pago.'
+          : 'Para enviarla, el socio necesita un correo y aceptar avisos por correo.'
+      }
+      checked={marcada && conCorreo}
+      disabled={!conCorreo}
+      onChange={(e) => {
+        alCambiar(e.target.checked);
+      }}
+    />
+  );
+}
+
 /** Formulario de alta y edición de socio. Valida con los mismos esquemas que la API. */
 export function FormularioSocio({
   socio,
   planes = [],
+  ofreceCobroAutomatico = false,
   alGuardar,
   alCancelar,
 }: Readonly<PropsFormularioSocio>) {
@@ -113,6 +174,7 @@ export function FormularioSocio({
     monto: formatearPesos(planesActivos[0]?.precio ?? 0),
     medio: MEDIOS_PAGO[0],
     referencia: '',
+    invitar: false,
   });
   // Mientras no toque el monto, sigue el precio del plan elegido.
   const [montoEditado, setMontoEditado] = useState(false);
@@ -133,6 +195,10 @@ export function FormularioSocio({
     }));
   };
 
+  const planElegido = planesActivos.find((p) => p.id === datos.planId);
+  const puedeEscribirle = datos.aceptaCorreo && datos.email.trim() !== '';
+  const invitaA = datos.invitar && puedeEscribirle;
+
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
     setGeneral(null);
@@ -152,6 +218,8 @@ export function FormularioSocio({
     const resultado = esAlta
       ? validar(esquemaCrearSocio, {
           ...base,
+          // La API decide si corresponde; la casilla solo existe si la pantalla lo ofrece.
+          ...(ofreceCobroAutomatico && invitaA ? { invitarCobroAutomatico: true } : {}),
           membresia: {
             planId: datos.planId,
             inicio: datos.inicio,
@@ -371,11 +439,25 @@ export function FormularioSocio({
           )}
           <div className="sm:col-span-2">
             <PrevisionDelAlta
-              plan={planesActivos.find((p) => p.id === datos.planId)}
+              plan={planElegido}
               inicio={datos.inicio}
               pagaAhora={datos.pagaAhora}
             />
           </div>
+          {ofreceCobroAutomatico && (
+            <div className="sm:col-span-2">
+              <InvitarAlCobroAutomatico
+                plan={planElegido}
+                inicio={datos.inicio}
+                pagaAhora={datos.pagaAhora}
+                conCorreo={puedeEscribirle}
+                marcada={datos.invitar}
+                alCambiar={(marcada) => {
+                  cambiar('invitar', marcada);
+                }}
+              />
+            </div>
+          )}
         </fieldset>
       ) : (
         <Casilla

@@ -8,7 +8,11 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
 import { activadasAlgunaVez } from '../cobro-automatico/cancelacion.js';
-import { cuentaAlcanzaMercadoPago } from '../cobro-en-linea/cuenta.js';
+import { opcionAutomatica } from '../cobro-automatico/inscripcion.js';
+import {
+  cuentaAlcanzaMercadoPago,
+  gimnasioPuedeCobrarAutomatico,
+} from '../cobro-en-linea/cuenta.js';
 import { deudaDeFila } from '../pagos/deuda.js';
 import { resumenDeSocio } from './consultas.js';
 
@@ -54,6 +58,28 @@ async function cobroAutomaticoDe(
   };
 }
 
+/**
+ * Se le puede mandar la invitación al cobro automático: tiene correo con consentimiento, el gimnasio
+ * lo ofrece y la opción está disponible para él (la misma regla de su página de pago). Lo barato
+ * se mira primero, porque cada respuesta que trae la ficha pasa por aquí.
+ */
+async function puedeInvitar(
+  tx: ClienteTx,
+  socio: {
+    id: string;
+    gimnasioId: string;
+    activo: boolean;
+    email: string | null;
+    aceptaCorreo: boolean;
+  },
+  membresia: { estado: string; plan: { duracionMeses: number | null } } | undefined,
+): Promise<boolean> {
+  if (!socio.activo || !socio.aceptaCorreo || (socio.email ?? '').trim() === '') return false;
+  if (membresia?.estado !== 'activa' || membresia.plan.duracionMeses === null) return false;
+  if (!(await gimnasioPuedeCobrarAutomatico(tx, socio.gimnasioId))) return false;
+  return (await opcionAutomatica(tx, socio.id))?.tipo === 'disponible';
+}
+
 /** Ficha completa de un socio, o null si no está en el gimnasio del contexto. */
 export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
   const [socio, resumen] = await Promise.all([
@@ -83,6 +109,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     aceptaCorreo: socio.aceptaCorreo,
     aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
     cobroAutomatico,
+    puedeInvitarCobroAutomatico: await puedeInvitar(tx, socio, membresia),
     membresia:
       membresia === undefined
         ? null

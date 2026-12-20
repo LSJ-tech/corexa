@@ -152,11 +152,24 @@ export async function construirApp({
   await app.register(rutasTerminos(prisma), { prefix: '/v1/terminos' });
   await app.register(rutasUsuarios(prisma, canales, opciones.config), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
-  await app.register(rutasSocios(prisma, canales, segundoPlano), { prefix: '/v1/socios' });
+  await app.register(
+    rutasSocios(prisma, canales, segundoPlano, {
+      hayServicio: proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined,
+      config: opciones.config,
+    }),
+    { prefix: '/v1/socios' },
+  );
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });
   await app.register(rutasCambiarPlan(prisma), { prefix: '/v1/socios' });
   await app.register(rutasCongelamiento(prisma), { prefix: '/v1/socios' });
-  await app.register(rutasCobroAutomaticoSocio(prisma), { prefix: '/v1/socios' });
+  await app.register(
+    rutasCobroAutomaticoSocio(prisma, {
+      canales,
+      proveedor: proveedorPagos,
+      config: opciones.config,
+    }),
+    { prefix: '/v1/socios' },
+  );
   await app.register(rutasAsignarPlan(prisma), { prefix: '/v1/socios' });
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });

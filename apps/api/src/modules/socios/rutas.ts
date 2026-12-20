@@ -7,6 +7,7 @@ import {
   esquemaFiltrosSocios,
   esquemaListaSocios,
   esquemaParamId,
+  esquemaRespuestaAltaSocio,
   esquemaResultadoEliminarDatos,
   esquemaSocioDetalle,
   calcularNuevoVencimiento,
@@ -15,15 +16,17 @@ import {
   diaPagoPara,
   hoyEnChile,
   vencimientoInicial,
+  type ResultadoInvitacion,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { Config } from '../../config/env.js';
 import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado, prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
-import type { SegundoPlano } from '../../lib/segundo-plano.js';
+import { tipoDeError, type SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
@@ -32,6 +35,7 @@ import { enviarBienvenidaSocio } from './bienvenida.js';
 import { completarRut } from './completar-rut.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
 import { cancelarDelSocio, tocadasEn } from '../cobro-automatico/cancelacion.js';
+import { invitarCobroAutomatico } from '../cobro-automatico/invitacion.js';
 import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 import { eliminarDatosDeSocio } from './eliminar-datos.js';
@@ -70,12 +74,52 @@ function fechaConsentimiento(
   return antes.acepta && antes.en !== null ? antes.en : new Date();
 }
 
+/** La invitación del alta nunca la hace fallar: cualquier error es "fallida". */
+async function invitarSinFallar(
+  log: { warn: (datos: object, mensaje: string) => void },
+  p: {
+    prisma: ClienteBD;
+    canales: Canales;
+    config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
+    hayServicioDePagos: boolean;
+    gimnasioId: string;
+    socioId: string;
+    usuarioId: string;
+  },
+): Promise<ResultadoInvitacion> {
+  const avisar = (error: unknown) => {
+    log.warn({ tipo: tipoDeError(error), socioId: p.socioId }, 'no se pudo enviar la invitación');
+  };
+  try {
+    return await invitarCobroAutomatico(
+      {
+        prisma: p.prisma,
+        canales: p.canales,
+        config: p.config,
+        hayServicioDePagos: p.hayServicioDePagos,
+        alFallar: avisar,
+      },
+      p.gimnasioId,
+      p.socioId,
+      p.usuarioId,
+    );
+  } catch (error) {
+    avisar(error);
+    return 'fallida';
+  }
+}
+
 /**
  * Socios del gimnasio: crear (con su membresía inicial), listar con búsqueda y filtros,
  * ver el detalle y editar. Admin y staff. Un socio se desactiva; sus datos personales solo los
  * elimina el administrador (`eliminar-datos`, Ley 21.719).
  */
-export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: SegundoPlano) {
+export function rutasSocios(
+  prisma: ClienteBD,
+  canales: Canales,
+  segundoPlano: SegundoPlano,
+  pagos: { hayServicio: boolean; config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'> },
+) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const permiso = requierePermiso('socios.gestionar');
@@ -112,13 +156,13 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
       '/',
       {
         preHandler: permiso,
-        schema: { body: esquemaCrearSocio, response: { 201: respuestaDetalle } },
+        schema: { body: esquemaCrearSocio, response: { 201: esquemaRespuestaAltaSocio } },
       },
       async (request, reply) => {
         const identidad = identidadDe(request);
         const gimnasioId = identidad.gimnasioId;
         if (gimnasioId === null) throw prohibido();
-        const { membresia, ...datos } = request.body;
+        const { membresia, invitarCobroAutomatico: invitar, ...datos } = request.body;
         const ahora = new Date();
 
         try {
@@ -264,7 +308,24 @@ export function rutasSocios(prisma: ClienteBD, canales: Canales, segundoPlano: S
               );
             }, avisar);
           }
-          return await reply.status(201).send({ socio });
+          // La invitación al cobro automático sale con el alta ya confirmada y el primer pago
+          // aplicado. Si no sale, el alta no se toca: la respuesta dice cómo resultó.
+          const invitacion =
+            invitar === true
+              ? await invitarSinFallar(request.log, {
+                  prisma,
+                  canales,
+                  config: pagos.config,
+                  hayServicioDePagos: pagos.hayServicio,
+                  gimnasioId,
+                  socioId: socio.id,
+                  usuarioId: identidad.usuarioId,
+                })
+              : undefined;
+          return await reply.status(201).send({
+            socio,
+            ...(invitacion === undefined ? {} : { invitacionCobroAutomatico: invitacion }),
+          });
         } catch (error) {
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_RUT_REPETIDO);
           throw error;

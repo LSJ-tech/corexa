@@ -68,3 +68,25 @@ export const esquemaCobrosAutomaticosVivos = z.object({
   vivos: z.number().int().min(0).default(0),
 });
 export type CobrosAutomaticosVivos = z.infer<typeof esquemaCobrosAutomaticosVivos>;
+
+/**
+ * Qué pasó con la invitación al cobro automático que recepción manda por correo. Solo `enviada` y
+ * `fallida` salen con 200; las demás son un 409 en la ficha y un aviso dentro del alta del socio.
+ */
+export const RESULTADOS_INVITACION = [
+  'enviada',
+  'fallida',
+  'ya_enviada_hoy',
+  'no_disponible',
+  'sin_correo',
+] as const;
+export const esquemaResultadoInvitacion = z.enum(RESULTADOS_INVITACION);
+export type ResultadoInvitacion = z.infer<typeof esquemaResultadoInvitacion>;
+
+/** La respuesta de "Enviar invitación al cobro automático" en la ficha. */
+export const esquemaRespuestaInvitacion = z.object({ resultado: esquemaResultadoInvitacion });
+export type RespuestaInvitacion = z.infer<typeof esquemaRespuestaInvitacion>;
+
+/** Si el gimnasio ofrece hoy el cobro automático (lo que decide si "Nuevo socio" ofrece invitar). */
+export const esquemaInvitacionDisponible = z.object({ disponible: z.boolean() });
+export type InvitacionDisponible = z.infer<typeof esquemaInvitacionDisponible>;

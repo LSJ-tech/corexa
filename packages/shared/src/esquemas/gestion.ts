@@ -6,7 +6,7 @@ import { tituloDePersona, tituloDePlan } from '../nombres.js';
 import { SEXOS } from '../sexo.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
-import { esquemaCobroAutomaticoSocio } from './cobro-automatico.js';
+import { esquemaCobroAutomaticoSocio, esquemaResultadoInvitacion } from './cobro-automatico.js';
 import { esquemaRegistrarPago } from './pagos.js';
 
 /**
@@ -244,6 +244,11 @@ export const esquemaCrearSocio = z
       inicio: esquemaFecha,
       primerPago: esquemaPrimerPago.optional(),
     }),
+    /**
+     * Mandar al socio la invitación al cobro automático por correo, ya guardada el alta. No es su
+     * consentimiento para cobrarle: eso lo da él en Mercado Pago.
+     */
+    invitarCobroAutomatico: z.boolean().optional(),
   })
   .superRefine(validarConsentimientos);
 
@@ -352,6 +357,11 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
   aceptaCorreoEn: z.string().nullable(),
   /** El cobro automático de su membresía: el vigente o, si no hay, el último que se canceló. */
   cobroAutomatico: esquemaCobroAutomaticoSocio.nullable().default(null),
+  /**
+   * Se le puede mandar la invitación al cobro automático: la opción está disponible para él (la
+   * misma regla de su página de pago) y tiene correo con consentimiento.
+   */
+  puedeInvitarCobroAutomatico: z.boolean().default(false),
   membresia: z
     .object({
       id: z.string(),
@@ -373,6 +383,12 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
       congelamiento: z.object({ desde: z.string(), motivo: z.string() }).nullable(),
     })
     .nullable(),
+});
+
+/** La respuesta del alta: el socio y, si se pidió invitarlo al cobro automático, cómo resultó. */
+export const esquemaRespuestaAltaSocio = z.object({
+  socio: esquemaSocioDetalle,
+  invitacionCobroAutomatico: esquemaResultadoInvitacion.optional(),
 });
 
 /** Precio acordado con un socio, en vez del precio del plan. */

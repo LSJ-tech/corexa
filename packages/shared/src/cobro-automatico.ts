@@ -35,6 +35,11 @@ export const MOTIVOS_CANCELACION_COBRO = [
 ] as const;
 export type MotivoCancelacionCobro = (typeof MOTIVOS_CANCELACION_COBRO)[number];
 
+/** "cada mes" o "cada N meses": lo que dura el periodo de un cobro automático. */
+export function cadaPeriodo(meses: number): string {
+  return meses === 1 ? 'cada mes' : `cada ${String(meses)} meses`;
+}
+
 /** Días de aviso que lleva una subida de monto antes de regir. Una baja rige de inmediato. */
 export const DIAS_AVISO_SUBIDA = 7;
 

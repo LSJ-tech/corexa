@@ -1,12 +1,12 @@
-import { formatearFecha, formatearPesos, type FechaISO } from '@corexa/shared';
+import { cadaPeriodo, formatearFecha, formatearPesos, type FechaISO } from '@corexa/shared';
 import type { CorreoSimple } from '../mensajeria/canal.js';
-import { boton, paginaCorreo, parrafo } from '../mensajeria/diseno.js';
+import { boton, nota, paginaCorreo, parrafo } from '../mensajeria/diseno.js';
 
 /**
  * Los correos del cobro automático al socio, con el diseño de los demás correos al socio. El aviso de
  * subida va al correo del pagador (el que dio al inscribirse) y la invitación a volver a inscribirse,
- * al correo del propio socio si aceptó recibirlos. Llevan solo su nombre de pila, el gimnasio, los montos y un enlace a
- * su página de pago: nunca RUT ni teléfono.
+ * al correo del propio socio si aceptó recibirlos. Lo mismo la invitación que manda recepción. Llevan solo su
+ * nombre de pila, el gimnasio, los montos y un enlace a su página de pago: nunca RUT ni teléfono.
  */
 
 interface Base {
@@ -67,4 +67,34 @@ export function correoReinscripcion(p: Base & { porCongelar: boolean }): CorreoS
     frase,
     etiquetaBoton: 'Activar mi cobro automático',
   });
+}
+
+const AVISO_SI_NO_LO_PEDIO = 'Si no lo pediste, ignora este correo.';
+
+/**
+ * La invitación que recepción manda para que el socio se inscriba al cobro automático. El botón va
+ * a su página de pago (no directo a Mercado Pago): ahí vuelve a revisarse que la opción siga
+ * disponible, así que el enlace no vence.
+ */
+export function correoInvitacion(
+  p: Base & { monto: number; periodoMeses: number; desde: FechaISO },
+): CorreoSimple {
+  const frase =
+    `Hola ${p.nombre}, en ${p.gimnasio} puedes pagar tu plan de forma automática: se cobrará ` +
+    `${formatearPesos(p.monto)} ${cadaPeriodo(p.periodoMeses)} en tu tarjeta, desde el ` +
+    `${formatearFecha(p.desde)}. Para activarlo, entra aquí:`;
+  return {
+    destino: p.destino,
+    asunto: `Activa el pago automático de tu plan en ${p.gimnasio}`,
+    texto: `${frase} ${p.enlace}\n\n${AVISO_SI_NO_LO_PEDIO}`,
+    html: paginaCorreo(
+      {
+        gimnasio: p.gimnasio,
+        titular: 'Paga tu plan de forma automática',
+        bajada: `${formatearPesos(p.monto)} ${cadaPeriodo(p.periodoMeses)}, desde el ${formatearFecha(p.desde)}.`,
+      },
+      [parrafo(frase), boton('Activar el pago automático', p.enlace), nota(AVISO_SI_NO_LO_PEDIO)],
+    ),
+    claveIdempotencia: p.claveIdempotencia,
+  };
 }

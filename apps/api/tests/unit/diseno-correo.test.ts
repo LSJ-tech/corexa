@@ -8,6 +8,7 @@ import {
   paginaCorreo,
 } from '../../src/modules/mensajeria/diseno.js';
 import {
+  correoInvitacion,
   correoReinscripcion,
   correoSubidaDeMonto,
 } from '../../src/modules/cobro-automatico/correos.js';
@@ -128,6 +129,33 @@ describe('correos del cobro automático', () => {
     }
   });
 
+  it('la invitación dice monto, periodo y desde cuándo, con el enlace en texto y botón, sin datos personales', () => {
+    const uno = correoInvitacion({
+      ...base,
+      monto: 25_000,
+      periodoMeses: 1,
+      desde: parsearFechaISO('2027-01-05') as FechaISO,
+    });
+    const tres = correoInvitacion({
+      ...base,
+      monto: 60_000,
+      periodoMeses: 3,
+      desde: parsearFechaISO('2027-01-05') as FechaISO,
+    });
+
+    expect(uno.texto).toBe(
+      'Hola Camila, en Gimnasio Cosmos puedes pagar tu plan de forma automática: se cobrará ' +
+        '$25.000 cada mes en tu tarjeta, desde el 05-01-2027. Para activarlo, entra aquí: ' +
+        'https://panel.example.com/pagar/abc\n\nSi no lo pediste, ignora este correo.',
+    );
+    expect(tres.texto).toContain('se cobrará $60.000 cada 3 meses en tu tarjeta');
+    expect(uno.html).toContain('href="https://panel.example.com/pagar/abc"');
+    expect(uno.html).toContain('Si no lo pediste, ignora este correo.');
+    expect(uno.asunto).toBe('Activa el pago automático de tu plan en Gimnasio Cosmos');
+    expect(uno.destino).toBe('pagador@example.com');
+    expect(uno.claveIdempotencia).toBe('clave');
+  });
+
   it('escapan el nombre y el gimnasio en el HTML', () => {
     const correo = correoReinscripcion({
       ...base,
@@ -135,8 +163,18 @@ describe('correos del cobro automático', () => {
       gimnasio: MALICIOSO,
       porCongelar: false,
     });
+    const invitacion = correoInvitacion({
+      ...base,
+      nombre: MALICIOSO,
+      gimnasio: MALICIOSO,
+      monto: 25_000,
+      periodoMeses: 1,
+      desde: parsearFechaISO('2027-01-05') as FechaISO,
+    });
 
-    expect(correo.html).not.toContain('<script>');
-    expect(correo.html).toContain('&lt;script&gt;');
+    for (const { html } of [correo, invitacion]) {
+      expect(html).not.toContain('<script>');
+      expect(html).toContain('&lt;script&gt;');
+    }
   });
 });

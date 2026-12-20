@@ -313,6 +313,122 @@ test('el superadmin vende el plan y el administrador enciende el cobro automáti
   await admin.context().close();
 });
 
+/** Los datos de un socio con correo, para probar la invitación (nunca marca "paga ahora" por su cuenta). */
+async function abrirAltaConCorreo(page: Page, nombre: string, correo: string): Promise<string> {
+  const apellido = `Invita${sufijo}`;
+  await page.goto('/socios/nuevo');
+  await page.getByRole('textbox', { name: 'RUT' }).fill(rutUnico());
+  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Nombre', { exact: true }).fill(nombre);
+  await page.getByLabel('Apellido').fill(apellido);
+  await page.getByLabel('Correo (opcional)').fill(correo);
+  await page.getByLabel('Acepta avisos por correo').check();
+  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  return `${nombre} ${apellido}`;
+}
+
+test('recepción invita al cobro automático desde "Nuevo socio" y desde la ficha', async ({
+  page,
+}) => {
+  test.slow();
+  await entrarAlGimnasio(page);
+  const invitar = page.getByLabel('Enviar invitación al cobro automático');
+  const botonInvitar = page.getByRole('button', { name: 'Enviar invitación al cobro automático' });
+  const diario = `Diario ${sufijo}`;
+
+  // Un plan por días: no tiene "periodo" que cobrar, así que no se ofrece invitar.
+  await irAlMenu(page, 'Planes');
+  await page.getByRole('button', { name: 'Nuevo plan' }).click();
+  const dialogoPlan = page.getByRole('dialog');
+  await dialogoPlan.getByLabel('Nombre').fill(diario);
+  await dialogoPlan.getByLabel('Precio').fill('10000');
+  await dialogoPlan.getByLabel('Se mide en').selectOption('dias');
+  await dialogoPlan.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: diario })).toBeVisible();
+
+  // Sin correo la casilla se ve, deshabilitada y con el motivo.
+  await page.goto('/socios/nuevo');
+  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await expect(invitar).toBeDisabled();
+  await expect(
+    page.getByText('Para enviarla, el socio necesita un correo y aceptar avisos por correo.'),
+  ).toBeVisible();
+  const valorDiario = await page
+    .getByLabel('Plan')
+    .locator('option')
+    .filter({ hasText: diario })
+    .getAttribute('value');
+  await page.getByLabel('Plan').selectOption(valorDiario ?? '');
+  await expect(invitar).toHaveCount(0);
+
+  // Un plan por meses con correo y consentimiento: la casilla se marca y el alta manda la invitación.
+  const nombreUno = await abrirAltaConCorreo(page, 'Irene', 'irene.invitada@example.com');
+  await expect(invitar).toBeEnabled();
+  await expect(invitar).not.toBeChecked();
+  await sinDesborde(page);
+  await capturar(page, 'nuevo-socio-invitar');
+  await invitar.check();
+  // Sin "paga ahora" y con el periodo pagado desde hoy, el vencimiento también queda a futuro.
+  await page.getByRole('button', { name: 'Registrar socio' }).click();
+  await expect(page.getByRole('heading', { name: nombreUno })).toBeVisible();
+  await expect(
+    page.getByText('Le enviamos la invitación al cobro automático por correo.'),
+  ).toBeVisible();
+
+  // En su ficha el botón sigue disponible, pero el día ya se usó: lo dice con claridad.
+  await expect(page.getByRole('heading', { name: 'Invitación al cobro automático' })).toBeVisible();
+  await botonInvitar.click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Ya le enviaste la invitación hoy.' }),
+  ).toBeVisible();
+
+  // Otro socio, dado de alta sin la casilla: la invita desde la ficha.
+  const nombreDos = await abrirAltaConCorreo(page, 'Julia', 'julia.invitada@example.com');
+  await page.getByRole('button', { name: 'Registrar socio' }).click();
+  await expect(page.getByRole('heading', { name: nombreDos })).toBeVisible();
+  await expect(page.getByText('Le enviamos la invitación')).toHaveCount(0);
+  await sinDesborde(page);
+  await capturar(page, 'ficha-invitar');
+  await botonInvitar.click();
+  await expect(page.getByText('Invitación enviada hoy a Julia.')).toBeVisible();
+  await expect(botonInvitar).toHaveCount(0);
+  // Al volver a abrir la ficha, mandarla de nuevo el mismo día no se deja.
+  await page.reload();
+  await botonInvitar.click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Ya le enviaste la invitación hoy.' }),
+  ).toBeVisible();
+
+  // En un celular angosto nada se sale de la pantalla.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.reload();
+  await expect(botonInvitar).toBeVisible();
+  await sinDesborde(page);
+  await page.goto('/socios/nuevo');
+  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page.getByLabel('Correo (opcional)').fill('angosto@example.com');
+  await page.getByLabel('Acepta avisos por correo').check();
+  await expect(invitar).toBeEnabled();
+  await sinDesborde(page);
+
+  // Con el interruptor apagado la casilla desaparece; al encenderlo vuelve.
+  await irAlMenu(page, 'Configuración');
+  const automatico = page.getByRole('switch', { name: /Cobro automático/ });
+  await automatico.click();
+  await page
+    .getByRole('dialog', { name: '¿Apagar el cobro automático?' })
+    .getByRole('button', { name: 'Sí, apagar y cancelar' })
+    .click();
+  await expect(page.getByText(/El cobro automático quedó apagado/)).toBeVisible();
+  await page.goto('/socios/nuevo');
+  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await expect(page.getByLabel('Acepta avisos por correo')).toBeVisible();
+  await expect(invitar).toHaveCount(0);
+  await irAlMenu(page, 'Configuración');
+  await page.getByRole('switch', { name: /Cobro automático/ }).click();
+  await expect(page.getByText('El cobro automático quedó encendido.')).toBeVisible();
+});
+
 test('el socio inscribe su tarjeta desde su enlace y la ficha muestra el cobro automático activo', async ({
   browser,
   page,
