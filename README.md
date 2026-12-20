@@ -357,6 +357,128 @@ La lista muestra los últimos 30 días: si estuvo apagado más tiempo, compara a
 
 **Desconectar** (o cambiar de cuenta) no se puede mientras haya pagos en curso, porque sin esa conexión no se podrían confirmar. Corexa avisa: "Hay pagos en curso. Apaga el cobro y vuelve a intentarlo en unas horas." Un cobro deja de contar 2 horas después de vencer (vence a la hora de creado).
 
+## Cobro automático
+
+Diseño: [2026-12-15-cobro-automatico-design.md](docs/superpowers/specs/2026-12-15-cobro-automatico-design.md) (la §12 dice dónde lo construido se aparta del diseño). Plan: [2026-12-15-cobro-automatico.md](docs/superpowers/plans/2026-12-15-cobro-automatico.md). Migraciones `20261220000000` (suscripciones de cobro, interruptor por gimnasio y la función `cobro_automatico`) y `20261220000100` (marcas del aviso de subida de monto).
+
+El socio inscribe su tarjeta **una vez**, en la página de Mercado Pago, y Mercado Pago le cobra su mensualidad en cada vencimiento. Cada cargo aprobado se aplica solo, con las reglas de siempre: paga **un periodo** y se suma al vencimiento actual. La tarjeta nunca pasa por Corexa; el dinero llega directo a la cuenta de Mercado Pago del gimnasio, como en el [cobro en línea](#cobro-en-línea), y la comisión la absorbe el gimnasio.
+
+**Estado:** construido y probado con el proveedor simulado (`PAGOS_MODO=fake`), **sin publicar** (rama `cobro-automatico`, 2026-12-20). **Nunca se ha hecho un cargo real**: el formato de los cargos es provisional hasta la [prueba real pequeña](#antes-de-abrirlo-a-un-gimnasio-real).
+
+### Cómo se enciende
+
+1. **Superadmin:** en **Planes comerciales**, marca **Cobro automático (plan Pro)** en el plan. Exige tener marcado **Cobro en línea (plan Pro)**: sin él, la API responde 400. Asigna ese plan al gimnasio.
+2. **Administrador del gimnasio:** el cobro en línea tiene que estar conectado y encendido ([Cómo se usa](#cómo-se-usa)). Luego, en **Configuración → Cobro en línea**, enciende el interruptor **Cobro automático**. Nace apagado y el usuario de soporte no puede cambiarlo.
+3. **Quién puede inscribirse:** solo socios con un plan **por meses** (el periodo de la suscripción es la duración del plan), activos, al día o por vencer, con vencimiento **desde mañana** (el mismo día del vencimiento solo ven el pago normal; Mercado Pago toma una fecha de inicio futura). Un socio vencido o moroso ve "Ponte al día para activar el cobro automático."
+4. **Monto mínimo: $950 por periodo** (lo que exige Mercado Pago, con el precio especial incluido). Con menos, la opción no aparece y, si el precio de un socio ya inscrito baja de $950, su cobro automático se cancela.
+
+Planes por días, socios congelados, inactivos o sin plan quedan como hoy, sin la opción.
+
+### Qué ve cada uno
+
+**El socio**, en su página de pago (`/pagar/<código>`):
+
+| Su situación                                        | Qué ve                                                                                                                                                                                                                                             |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Al día o por vencer, plan por meses, función activa | Además de "Pagar", la opción **Pagar automático cada periodo**: escribe su correo, ve "Se cobrará $X cada N mes(es) en tu tarjeta, a partir del dd-mm-aaaa, hasta que lo canceles" y va a Mercado Pago a inscribir la tarjeta                      |
+| Al volver de Mercado Pago                           | `/pagar/<código>/automatico` dice **Cobro automático activado**, "Estamos confirmando tu inscripción" (consulta cada 5 segundos hasta un minuto) o **No se pudo activar**. Corexa pregunta a Mercado Pago; no le cree a lo que traiga la dirección |
+| Vencido o moroso                                    | Solo "Pagar" y "Ponte al día para activar el cobro automático."                                                                                                                                                                                    |
+| Ya inscrito                                         | "Cobro automático activo: próximo cargo $X el dd-mm-aaaa" y **Cancelar cobro automático** (pide confirmar). Si un cargo falló y quedó vencido o moroso, también ve "Pagar" para ponerse al día con el enlace normal                                |
+| Inscrito, pero el gimnasio ya no ofrece la función  | **Solo cancelar**: "Por ahora no puedes pagar desde este enlace. Acércate a recepción." y el botón para cancelar. El socio siempre puede cancelar, aunque no haya conexión con Mercado Pago                                                        |
+
+Si Mercado Pago no alcanza a recibir la cancelación, el socio ve que quedó guardada y que Mercado Pago **puede seguir cobrando** hasta que la reciba; puede cancelarla también dentro de su cuenta de Mercado Pago. Cancelar desde Mercado Pago también vale: Corexa se entera por la tarea.
+
+**Administrador y staff** (el **entrenador** solo mira):
+
+- En la **ficha**, la tarjeta **Cobro automático**: estado (activo, pausado o cancelado), monto, próximo cargo, una subida de monto pendiente con la fecha desde la que rige, un aviso si la suscripción está "desalineada" (hay un cambio que todavía no llegó a Mercado Pago; la tarea lo reintenta) y el botón **Cancelar cobro automático**. Cancelar pide el permiso de anular pagos: el entrenador recibe 403.
+- En **Socios**, el filtro **Con cobro automático** (aparece solo si hay alguno).
+- Al **registrar un pago a mano** a un socio con cobro automático activo, la ventana avisa: "Este socio tiene cobro automático; si pagas aquí, el próximo cargo igual se hará." Ese cargo llegará y quedará **Por revisar**; hay que devolverlo en Mercado Pago.
+- En **Cobros en línea**, los cargos automáticos llevan la etiqueta **Automático** y los que no se pudieron aplicar quedan **Por revisar** ([motivos](#qué-hacer-con-cada-cargo-por-revisar)).
+
+**Invitación desde recepción.** El gimnasio no puede inscribir la tarjeta por el socio (la pone y la autoriza él en Mercado Pago), pero sí invitarlo por correo:
+
+- En **Nuevo socio**, la casilla **Enviar invitación al cobro automático**, desmarcada. Aparece solo si el gimnasio tiene la función y el interruptor encendidos, el plan es por meses y el vencimiento con que queda el alta es desde mañana. Se puede marcar solo si el socio tiene correo y **acepta correo**; si no, se ve deshabilitada con el motivo.
+- En la **ficha**, la tarjeta **Invitación al cobro automático** con su botón, para socios que ya existen (misma regla de la página de pago, con correo y consentimiento). Lo usan administrador, staff y **entrenador**: es solo un correo.
+- **Un correo por socio por día**; el segundo intento dice "Ya le enviaste la invitación hoy." Si el correo no sale, no gasta el día. Un correo que falla no bloquea el alta.
+- El correo lleva un botón a `/pagar/<código>` (no directo a Mercado Pago), así que no vence. No lleva RUT ni teléfono. Se audita (`cobro_automatico.invitar`) sin el correo.
+- **La casilla no es el consentimiento**: solo dice que el socio pidió la invitación. Consiente él al autorizar en Mercado Pago, después de leer el monto y la fecha. La importación desde Excel nunca manda invitaciones.
+
+**El superadmin:**
+
+- Al **editar la suscripción** de un gimnasio y elegir un plan que no trae la función, ve **"Se cancelarán N cobros automáticos"** (o "Se cancelará 1 cobro automático"), y lo mismo al anular un pago de suscripción que devuelve a un plan sin la función. Al confirmar, se cancelan todos.
+- **Quitar la función a un plan comercial** (o quitarle el cobro en línea) con cobros vivos en algún gimnasio responde **409**: "Hay N cobros automáticos activos en M gimnasios con este plan. Cambia de plan a esos gimnasios antes de quitarle la función." No cancela nada en masa: primero hay que mover a esos gimnasios a otro plan.
+
+### Qué hacer con cada cargo "Por revisar"
+
+Un cargo **nunca se anula solo**. Si no se puede aplicar, el dinero ya llegó y el cobro queda en **Cobros en línea → Por revisar** con su motivo, sin mover el vencimiento. El administrador decide: **devolver el dinero en Mercado Pago**, o **registrar el pago a mano** si el socio sí debía eso, y marcar como **resuelto**. Devolver un cargo **no cancela la suscripción**: el mes siguiente llegará otro. Si el socio ya no quiere pagar así, cancélala desde la ficha.
+
+| Motivo (lo que se lee en la lista)                              | Qué pasó                                                                                                                                                                                        | Qué hacer                                                                                                                  |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Cobro automático cancelado (`suscripcionCancelada`)             | Llegó un cargo de una suscripción ya cancelada en Corexa (la cancelación llegó tarde a Mercado Pago), o el gimnasio ya no ofrece la función                                                     | Devolver el dinero. Confirmar en Mercado Pago que la suscripción quedó cancelada                                           |
+| Monto que no corresponde (`montoNoCorresponde`)                 | El monto no es lo que hoy se debe cobrar: por ejemplo un moroso con precio especial (debe el precio del plan), o una subida sin su aviso de 7 días                                              | Devolver y, si corresponde, cobrar lo correcto por el enlace normal                                                        |
+| Cargo fuera de fecha (`fueraDeFecha`)                           | El cargo cayó **más de 3 días antes** del vencimiento (por ejemplo, un cobro duplicado de un periodo que ya se pagó)                                                                            | Devolver, salvo que el socio quisiera pagar por adelantado: ahí registrarlo a mano                                         |
+| Ya cambió el vencimiento (`cambio`)                             | Alguien pagó ese periodo en recepción o por el enlace, cambió el plan o la membresía no está activa                                                                                             | Devolver el cargo (el periodo ya estaba pagado) o registrarlo a mano si el plan cambió y corresponde                       |
+| Debe más de un periodo (`debeVarios`)                           | El socio debe más de un periodo: un solo cargo no lo deja al día                                                                                                                                | Cobrar la deuda por el enlace normal o en recepción, que cobra los meses atrasados en orden, y devolver el cargo o sumarlo |
+| Mercado Pago cobró dos veces el mismo periodo (`cargoRepetido`) | El primer cargo ya quedó registrado y el vencimiento no se movió de nuevo. El número que se ve es el del cargo repetido                                                                         | Devolver ese cargo en Mercado Pago                                                                                         |
+| Se devolvió el dinero en Mercado Pago (`devuelto`)              | Un cargo ya aplicado se devolvió                                                                                                                                                                | Anular el pago desde la ficha (admin) si corresponde, y marcar resuelto: Corexa no lo anula solo                           |
+| El socio desconoció el pago ante su banco (`contracargo`)       | Un cargo ya aplicado fue desconocido por el socio; Mercado Pago puede retener el dinero                                                                                                         | Igual que la devolución                                                                                                    |
+| Monto distinto, moneda distinta, otra cuenta, pago repetido     | Los motivos del cobro en línea normal (el cargo trae otro monto que el de la suscripción, no está en pesos chilenos, llegó a otra cuenta de Mercado Pago, o es un segundo pago del mismo cobro) | Los mismos pasos que en el [cobro en línea](#cobro-en-línea)                                                               |
+
+Un cargo **rechazado** no deja nada en Corexa: Mercado Pago reintenta, y mientras tanto el socio pasa a vencido y a moroso como siempre, con los avisos de siempre. Si Mercado Pago da la suscripción por cancelada tras los reintentos, la ficha lo dice. A un socio con cobro automático activo no se le manda el aviso preventivo ("tu plan vence…"); el de vencido y el de moroso salen igual.
+
+### Cambios de precio
+
+- **Una baja rige de inmediato**: la suscripción baja a lo que Corexa cobraría hoy.
+- **Una subida rige solo en los cargos que caen al menos 7 días después del correo de aviso**, contados desde el día en que el correo **realmente salió** (no desde que se anotó el cambio). Si el próximo cargo cae antes, ese cargo se hace con el monto anterior y se aplica normal; la subida rige desde el siguiente. El correo va al correo que el socio escribió al inscribirse, con el monto nuevo y la fecha desde la que rige; si no salió o el socio no dejó correo, **la subida no rige nunca**.
+- **Un moroso pierde su precio especial** (debe el precio del plan), igual que en recepción. Mientras sea moroso, un cargo al precio especial queda **Por revisar** (monto que no corresponde). Al ponerse al día con el enlace normal pierde el especial, y eso cuenta como una subida con su aviso de 7 días.
+- Cambiar el precio de un plan o el precio especial de un socio alinea sus suscripciones; el cambio llega a Mercado Pago desde la tarea si la llamada falla.
+
+### Qué cancela el cobro automático (y qué no)
+
+Mercado Pago **no deja mover la fecha** de un cobro ya creado, así que ciertos cambios cancelan la suscripción y el socio tiene que inscribirse de nuevo. Cancelan:
+
+- **Congelar** la membresía. Al reactivarla, el socio recibe un correo para inscribirse de nuevo (solo si aceptó correo).
+- **Cambiar el vencimiento**: anular un pago, cambiar el día de pago o cambiar la duración del plan. También manda el correo para reinscribirse.
+- **Cambiar de plan** al socio, o editar el plan a uno sin meses o con otra duración.
+- **Desactivar** al socio o **eliminar sus datos** (esto además borra el correo de la suscripción).
+- Un precio menor a $950.
+- El gimnasio **apaga** el interruptor Cobro automático (cancela el de todos los socios, también las inscripciones sin terminar) o apaga el cobro en línea. Con suscripciones activas, apagar el cobro en línea o **desconectar** la cuenta de Mercado Pago responde 409 ("Primero apaga el cobro automático…"): primero se apaga el automático.
+- El gimnasio **pasa a un plan sin la función** (por ejemplo, el superadmin lo baja a Básico o anula el pago de su paso a Pro).
+- Cancelarla a mano: el socio, el administrador o staff, o el socio desde Mercado Pago.
+
+**No cancelan** y hay que saberlo:
+
+- Un **pago en recepción** o por el enlace: el cargo igual llegará y quedará Por revisar.
+- **Suspender o cancelar la suscripción de COREXA de un gimnasio** (Plataforma comercial). Es una **brecha conocida**: cierra el acceso del gimnasio, pero sus socios siguen cobrándose y los cargos se siguen aplicando mientras la tarea corra. No se cancelan solos porque suspender y reactivar se puede revertir y cancelar la tarjeta de un socio no. Qué hacer: **antes de suspender o cancelar**, entra a **Editar suscripción** del gimnasio y pásalo a un plan sin la función (el diálogo muestra cuántos cobros se cancelan). Si ya está **cancelado**, primero reactívalo (una suscripción cancelada no se puede editar), pásalo a Básico y vuelve a cancelarlo. Una suspendida sí se puede editar.
+- **Restaurar a un socio** desde la papelera devuelve su correo, pero **no** su suscripción: tiene que inscribirse de nuevo.
+
+### Operación
+
+- **La tarea de recordatorios es la fuente de verdad.** En cada corrida (de 11:00 a 15:00 UTC; solo corre con `CORREO_MODO=real`, [Encender los avisos](#encender-los-avisos-en-render)), por cada gimnasio: consulta el estado de las inscripciones sin terminar y de las suscripciones vivas, busca sus cargos de los **últimos 10 días** (también los de las canceladas hace menos de 10 días o cuya cancelación aún no llegó a Mercado Pago) y los aplica, y reintenta los cambios y cancelaciones que quedaron "desalineados". Los correos al socio salen solo dentro de la ventana de 09:00 a 20:59 de Chile.
+- **Los avisos (webhooks) son opcionales**: solo adelantan lo que la tarea haría igual. Si se quieren, en el panel de desarrolladores de Mercado Pago, en la aplicación, marca **solo el tema "Planes y suscripciones"** (suscripciones y sus pagos recurrentes), **después** de publicar esta versión. Corexa nunca le cree al aviso: vuelve a consultar todo con el token del gimnasio. Ojo: la dirección de avisos de Corexa lleva el código de cada gimnasio y Corexa no la manda al crear las suscripciones (Mercado Pago no confirmó que la acepte), así que un aviso de la aplicación no se puede ligar a un gimnasio; por ahora la tarea lo cubre todo.
+- **Publicar la API y el panel juntos.** La página del socio tiene un estado nuevo (`solo_cancelar`) que un panel viejo no conoce, y las migraciones `20261220000000` y `20261220000100` se aplican con la API. Una vez que haya suscripciones activas **no se puede volver a una API anterior**: Mercado Pago seguiría cobrando y Corexa no registraría los cargos.
+- **Con el token de un gimnasio muerto** (Mercado Pago rechazó la renovación o la cuenta se desconectó), las cancelaciones quedan guardadas en Corexa y **esperan hasta que el gimnasio reconecte**; hasta entonces Mercado Pago puede seguir cobrando. La ficha y la página del socio lo dicen. Desconectar la cuenta responde 409 mientras haya inscripciones sin terminar o cancelaciones por enviar con un token que sirve; con el token inservible deja desconectar, y en Configuración aparece **Cancelar todos los cobros automáticos** si el interruptor ya no está a la vista.
+- **Un plan comercial** al que se le quita la función mientras hay cobros vivos responde 409 (arriba): primero se cambia de plan a esos gimnasios.
+
+### Antes de abrirlo a un gimnasio real
+
+La función `cobro_automatico` **no se agrega al plan Pro de producción** hasta cerrar esto. El formato real de los cargos de Mercado Pago (el id del cargo, `transaction_amount` como texto, cómo se reintenta un rechazo) se escribió **desde su documentación, no desde un cargo real**, y es provisional: vive en `leerCargo` y `pagoDelCargo` (`apps/api/src/modules/cobro-en-linea/mercado-pago.ts`). La cuenta de prueba de la primera prueba ya no se puede abrir, así que **la prueba real pequeña** es la forma de confirmarlo:
+
+1. Crea un plan comercial aparte (por ejemplo, "Pro prueba") con **Cobro en línea** y **Cobro automático**, y asígnalo **solo al gimnasio de prueba**.
+2. En el gimnasio de prueba, con la conexión de Mercado Pago y el cobro en línea encendidos, enciende el interruptor **Cobro automático**. Crea un plan **mensual de $950** y un socio con tu correo, con vencimiento desde mañana.
+3. Abre el enlace del socio e **inscribe tu propia tarjeta**. Comprueba **Cobro automático activado** y el próximo cargo en la ficha.
+4. Deja pasar **dos cargos** (el plan es mensual: hay un mes entre uno y otro). En cada uno comprueba que el vencimiento avanzó **un** periodo, que el historial dice **Pago en línea · Mercado Pago** y que el próximo cargo avanzó.
+5. **Devuelve uno en Mercado Pago** y comprueba que queda en **Por revisar** (devolución).
+6. **Cancela** al final desde la página del socio y confirma en Mercado Pago que la suscripción quedó cancelada.
+
+Anota lo que se vea y compáralo con lo supuesto: el id del cargo y el pago que lo respalda, el monto como texto, el tema del aviso, si un reintento reutiliza el cargo, cuántos reintentos hay, la comisión y si a quien paga le llega un correo de Mercado Pago cuando sube el monto. Los resultados van a la §8 del diseño. Si el formato real difiere, **el cargo queda Por revisar** (nunca se aplica mal) y el arreglo es chico: `leerCargo` o `pagoDelCargo`.
+
+### Pendiente, en manos del usuario
+
+- **Crear la aplicación de Mercado Pago a nombre de la SpA** ([Crear la aplicación](#crear-la-aplicación-en-mercado-pago)) y revisar en la documentación si el producto debe incluir **"Suscripciones"**. Hoy la aplicación está registrada como "Checkout Pro" y la suscripción sin plan funcionó con ella; **no la cambies** mientras tanto, porque el cobro en línea en producción depende de ella.
+- **Revisión legal** del texto propuesto para los términos y el aviso de privacidad (§13 del diseño): sin aplicar. Si se aprueba, se copia a `apps/admin/src/legal/`, se sube `VERSION_TERMINOS` y todos los administradores vuelven a aceptar.
+- **Decidir qué hacer con la brecha de suspender o cancelar a un gimnasio** (arriba) y, si se quiere, si un gimnasio que baja a Básico conserva los cobros que ya tiene (propuesta hecha el 2026-12-15, sin aprobar).
+
 ## WhatsApp manual
 
 Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
