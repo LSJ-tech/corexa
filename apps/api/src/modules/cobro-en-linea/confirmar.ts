@@ -11,7 +11,7 @@ import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../
 import { buscarCuentaPorCodigoAviso } from '../../lib/db/sin-contexto.js';
 import { ErrorApp } from '../../lib/errores.js';
 import { enSerie } from '../../lib/serie.js';
-import { confirmarCargo } from '../cobro-automatico/cargos.js';
+import { confirmarCargo, revisarPagoDeCargo } from '../cobro-automatico/cargos.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { MS_ESPERA_SIN_PAGO } from './cobros.js';
@@ -373,7 +373,18 @@ export async function confirmarPorAviso(
     return;
   }
   const cobroId = pago?.referencia;
-  if (cobroId === null || cobroId === undefined || !ID_DE_COBRO.test(cobroId)) return;
+  if (cobroId === null || cobroId === undefined || !ID_DE_COBRO.test(cobroId)) {
+    // Un pago que no es de un cobro de Corexa puede ser el de un cargo automático ya aplicado, que
+    // se devolvió o se desconoció: esos avisos llegan por el tema `payment`, sin el cargo.
+    if (pago !== null && p.cargo !== true) {
+      await revisarPagoDeCargo(deps, {
+        gimnasioId: cuenta.gimnasioId,
+        pago,
+        vendedorId: credencial.vendedorId,
+      });
+    }
+    return;
+  }
   await enContexto(deps.prisma, contexto, (tx) =>
     resolver(tx, { cobroId, pago, vendedorId: credencial.vendedorId, ahora: deps.ahora }),
   );

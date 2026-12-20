@@ -141,7 +141,7 @@ export class ProveedorPagosFake implements ProveedorPagos {
   /** Mercado Pago cobra un periodo de la suscripción. Devuelve el pago del cargo. */
   simularCargo(
     suscripcionId: string,
-    cargo: { estado: EstadoPagoProveedor; monto?: number; fecha?: FechaISO },
+    cargo: { estado: EstadoPagoProveedor; monto?: number; fecha?: FechaISO; cargoId?: string },
   ): PagoProveedor {
     const suscripcion = this.suscripciones.get(suscripcionId);
     if (!suscripcion) throw new Error(`No existe la suscripción ${suscripcionId}`);
@@ -153,6 +153,8 @@ export class ProveedorPagosFake implements ProveedorPagos {
       referencia: suscripcion.referencia,
       vendedorId: this.vendedorId,
       suscripcionId,
+      // Cada cargo simulado es un cargo nuevo, salvo que se diga de qué cargo es (un reintento).
+      cargoId: cargo.cargoId ?? `cargo-${String(900_000 + this.pagos.size + 1)}`,
     };
     this.pagos.set(pago.id, pago);
     this.fechasDeCargo.set(pago.id, cargo.fecha ?? hoyEnChile());

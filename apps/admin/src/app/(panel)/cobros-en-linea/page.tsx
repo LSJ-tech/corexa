@@ -91,6 +91,13 @@ const MOTIVOS: Record<MotivoCobro, { titulo: string; ayuda: string }> = {
     titulo: 'El socio debe más de un periodo',
     ayuda: `El cargo no se registró. ${QUE_HACER}`,
   },
+  [MOTIVOS_COBRO.cargoRepetido]: {
+    titulo: 'Mercado Pago cobró dos veces el mismo periodo',
+    ayuda:
+      'El primer cargo de este periodo ya quedó registrado y el vencimiento no se movió de nuevo. ' +
+      'El número de operación que se muestra es el del cargo repetido, que no se registró: ' +
+      'devuélvelo en Mercado Pago y marca como resuelto.',
+  },
 };
 
 const esMotivoFijo = (motivo: string): motivo is MotivoCobro => Object.hasOwn(MOTIVOS, motivo);

@@ -27,6 +27,11 @@ export interface PagoProveedor {
   vendedorId: string;
   /** La suscripción que originó este cargo, o `null` si fue un pago suelto. */
   suscripcionId: string | null;
+  /**
+   * El cargo (authorized payment) que respalda este pago. Un reintento puede dar más de un pago
+   * para el mismo cargo. Solo viene cuando el pago se leyó por su cargo.
+   */
+  cargoId?: string | null;
 }
 
 export interface DatosPreferencia {

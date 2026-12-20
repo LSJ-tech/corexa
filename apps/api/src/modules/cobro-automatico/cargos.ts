@@ -34,6 +34,12 @@ import { refrescarConLectura, type DependenciasSincronizacion } from './sincroni
  *
  * Mercado Pago se consulta siempre fuera de toda transacción (quien llama trae el pago ya leído).
  * Al aviso no se le cree: el pago se vuelve a pedir con el token del gimnasio.
+ *
+ * Importaciones circulares: `cobro-en-linea/confirmar.ts` importa este archivo y este importa
+ * `confirmar.ts`; `alinear.ts` también lo importa y este importa `alinear.ts`. Solo funciona porque
+ * lo que cruza el ciclo son funciones, que se usan al ejecutarse y no al cargar el módulo. Aquí no
+ * se puede dejar nada que use algo importado de esos archivos al nivel superior (constantes,
+ * valores calculados, llamadas): en el ciclo todavía no existiría.
  */
 
 /** La tarea mira los cargos de las suscripciones vivas de los últimos días, por si un aviso no llegó. */
@@ -78,6 +84,40 @@ async function revisarAnotado(
   return 'sin_cambios';
 }
 
+/**
+ * Un pago de un cargo ya aplicado que cambió de estado mucho después (una devolución o un
+ * contracargo llega por el tema `payment`, sin el cargo ni la suscripción). Si el pago está
+ * anotado en un cobro de una suscripción y ese cobro está aplicado, queda por revisar; el pago de
+ * Corexa no se anula solo. `pago` ya se volvió a leer con el token del gimnasio: del aviso no se
+ * toma nada. Con otro pago no hace nada.
+ */
+export async function revisarPagoDeCargo(
+  deps: DependenciasConfirmacion,
+  p: { gimnasioId: string; pago: PagoProveedor; vendedorId: string },
+): Promise<ResultadoConfirmacion> {
+  const { pago } = p;
+  if (pago.vendedorId !== p.vendedorId) return 'sin_cambios';
+  if (pago.estado !== 'devuelto' && pago.estado !== 'contracargo') return 'sin_cambios';
+  return enContexto(deps.prisma, contextoDeSistema(p.gimnasioId), async (tx) => {
+    const visto = await tx.cobroEnLinea.findFirst({
+      where: { proveedorPagoId: pago.id, suscripcionId: { not: null } },
+      select: { id: true },
+    });
+    if (visto === null) return 'sin_cambios';
+    // Con el cobro bloqueado se vuelve a mirar su estado: otra revisión pudo adelantarse.
+    await tx.$queryRaw`SELECT 1 FROM cobros_en_linea WHERE id = ${visto.id}::uuid FOR UPDATE`;
+    const cobro = await tx.cobroEnLinea.findUniqueOrThrow({ where: { id: visto.id } });
+    return revisarAnotado(tx, cobro, pago);
+  });
+}
+
+/**
+ * El número del cargo de Mercado Pago, guardado en `preferencia_id` (que en un cobro automático no
+ * guarda otra cosa) para reconocer un segundo pago del mismo cargo. `null` si el pago no lo trae.
+ */
+const numeroDeCargo = (pago: PagoProveedor): string | null =>
+  pago.cargoId === undefined || pago.cargoId === null ? null : pago.cargoId.slice(0, 80);
+
 /** Un monto que la base acepta guardar: entero y mayor que cero. Solo sirve para dejar el cargo a la vista. */
 const montoGuardable = (monto: number): number => Math.max(1, Math.round(monto));
 
@@ -96,6 +136,17 @@ async function motivoDelCargo(
   },
 ): Promise<string | null> {
   const { s, pago, membresia, hoy } = c;
+  // Otro pago aprobado del mismo cargo: el primero ya movió el vencimiento un periodo. No se puede
+  // reconocer por la fecha (con un primer pago muy atrasado, el vencimiento nuevo ya cae dentro de
+  // la holgura), así que cada cobro guarda el número de su cargo.
+  const cargoId = numeroDeCargo(pago);
+  if (cargoId !== null) {
+    const repetido = await tx.cobroEnLinea.findFirst({
+      where: { suscripcionId: s.id, preferenciaId: cargoId, estado: 'aplicado' },
+      select: { id: true },
+    });
+    if (repetido !== null) return MOTIVOS.cargoRepetido;
+  }
   // El socio o el gimnasio ya no lo querían, o el gimnasio dejó de ofrecerlo.
   if (s.estado === 'cancelada' || !(await gimnasioPuedeCobrarAutomatico(tx, s.gimnasioId))) {
     return MOTIVOS.suscripcionCancelada;
@@ -127,12 +178,13 @@ async function motivoDelCargo(
     return esperado !== null && vencimiento > esperado ? MOTIVOS.cambio : MOTIVOS.fueraDeFecha;
   }
 
-  // Un aumento anotado solo rige desde su fecha: antes, el monto anterior es el que corresponde.
-  const montoAnteriorVale =
+  // Un aumento anotado todavía no rige si falta para su fecha o si al socio no se le avisó (un
+  // aumento sin aviso no empieza nunca): el monto anterior es el que corresponde. Un moroso no
+  // tiene precio especial: debe el precio del plan, y el monto anterior (el especial) nunca vale.
+  const aumentoNoRige =
     s.montoNuevo !== null &&
-    s.rigeDesde !== null &&
-    hoy < dateAFecha(s.rigeDesde) &&
-    pago.monto === s.monto;
+    (s.avisoSubidaEn === null || (s.rigeDesde !== null && hoy < dateAFecha(s.rigeDesde)));
+  const montoAnteriorVale = aumentoNoRige && fila.estado !== 'moroso' && pago.monto === s.monto;
   if (pago.monto !== deuda.precioPorPeriodo && !montoAnteriorVale) {
     return MOTIVOS.montoNoCorresponde;
   }
@@ -207,6 +259,7 @@ export async function confirmarCargo(
         planId: membresia.planId,
         estado: 'creado',
         suscripcionId: s.id,
+        preferenciaId: numeroDeCargo(pago),
         expiraEn: ahora,
       },
     });
@@ -229,7 +282,8 @@ export async function confirmarCargo(
 /**
  * Los cargos de los últimos días de las suscripciones activas y pausadas de un gimnasio, por si un
  * aviso no llegó, y también de las que se cancelaron en esos días (la cancelación pudo no llegar a
- * Mercado Pago a tiempo, y ese cargo tiene que quedar a la vista). Antes de cada una trae lo que
+ * Mercado Pago a tiempo, y ese cargo tiene que quedar a la vista) y de las canceladas cuya
+ * cancelación sigue sin llegar a Mercado Pago (`desalineada`), sin importar cuándo. Antes de cada una trae lo que
  * Mercado Pago dice de la suscripción (si la cancelaron allá), y después confirma cada cargo. Mercado Pago se llama fuera de toda
  * transacción. Lo que falle se informa en `alFallar` y no detiene a las demás. Devuelve cuántos
  * cargos aplicó.
@@ -248,6 +302,8 @@ export async function revisarCargos(
         OR: [
           { estado: { in: ['activa', 'pausada'] } },
           { estado: 'cancelada', canceladaEn: { gte: canceladasDesde } },
+          // La cancelación no llegó a Mercado Pago: puede seguir cobrando, sin límite de días.
+          { estado: 'cancelada', desalineada: true },
         ],
       },
       select: { id: true, proveedorSuscripcionId: true },

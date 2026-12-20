@@ -3,6 +3,7 @@ import {
   ACCIONES_AUDITORIA,
   dateAFecha,
   diaDe,
+  diferenciaEnDias,
   fechaADate,
   hoyEnChile,
   MOTIVOS_COBRO,
@@ -295,7 +296,7 @@ describe('aplicar un cargo aprobado', () => {
     expect(await cobrosDe(s)).toMatchObject([{ estado: 'aplicado', proveedorPagoId: pago.id }]);
   });
 
-  it('al aviso del tema payment de un cargo no se le cree: el cargo se aplica por su propio aviso', async () => {
+  it('el aviso del tema payment de un cargo que aún no se aplicó no aplica nada: solo el aviso del cargo lo aplica', async () => {
     const g = await gimnasio();
     const s = await socioConSuscripcion(g);
     const pago = cargo(s);
@@ -303,6 +304,12 @@ describe('aplicar un cargo aprobado', () => {
     expect((await avisarCargo(g, pago.id, 'payment')).statusCode).toBe(200);
     await sinAplicar(s);
     expect(await cobrosDe(s)).toHaveLength(0);
+
+    expect((await avisarCargo(g, pago.id)).statusCode).toBe(200);
+    expect(await vencimientoDe(s)).toBe(siguiente(s.dia));
+    // Un aviso payment de un cargo ya aplicado y sin devolver tampoco cambia nada.
+    expect((await avisarCargo(g, pago.id, 'payment')).statusCode).toBe(200);
+    expect(await cobrosDe(s)).toMatchObject([{ estado: 'aplicado', motivo: null }]);
   });
 
   it('el aviso de un cargo con otro código de gimnasio no aplica nada', async () => {
@@ -363,6 +370,50 @@ describe('aplicar un cargo aprobado', () => {
       pagoId: null,
       proveedorPagoId: repetido.id,
     });
+  });
+});
+
+describe('el mismo cargo pagado dos veces', () => {
+  /** Un día de Chile cuyo periodo siguiente termina en `faltan` días desde hoy. */
+  function vencimientoQueTerminaEn(faltan: number): number {
+    for (let atras = 25; atras <= 35; atras += 1) {
+      const dia = sumarDias(hoy(), -atras);
+      if (diferenciaEnDias(siguiente(dia), hoy()) === faltan) return -atras;
+    }
+    throw new Error('No hay un vencimiento así en esa ventana.');
+  }
+
+  it('con el primer pago atrasado casi un periodo, el segundo pago aprobado del mismo cargo no se aplica al periodo siguiente', async () => {
+    const g = await gimnasio();
+    // El primer pago llega casi un mes tarde: el vencimiento nuevo cae dentro de la holgura del cargo.
+    const atras = vencimientoQueTerminaEn(2);
+    const s = await socioConSuscripcion(g, { vencimientoEnDias: atras });
+    const primero = prueba.pagos.simularCargo(s.proveedorId, {
+      estado: 'aprobado',
+      cargoId: 'cargo-A',
+    });
+    expect(await confirmar(g, primero)).toBe('aplicado');
+    expect(await vencimientoDe(s)).toBe(siguiente(s.dia));
+
+    // Mercado Pago aprueba otro pago del MISMO cargo (otro número de pago).
+    const segundo = prueba.pagos.simularCargo(s.proveedorId, {
+      estado: 'aprobado',
+      cargoId: 'cargo-A',
+    });
+    expect(segundo.id).not.toBe(primero.id);
+    expect(await confirmar(g, segundo)).toBe('por_revisar');
+
+    expect(await pagosDe(s)).toHaveLength(1);
+    expect(await vencimientoDe(s)).toBe(siguiente(s.dia));
+    const cobros = await cobrosDe(s);
+    expect(cobros.map((c) => c.estado)).toEqual(['aplicado', 'por_revisar']);
+    expect(cobros[1]).toMatchObject({
+      motivo: MOTIVOS_COBRO.cargoRepetido,
+      pagoId: null,
+      proveedorPagoId: segundo.id,
+    });
+    // El cobro aplicado conserva el número del primer pago.
+    expect(cobros[0]).toMatchObject({ proveedorPagoId: primero.id });
   });
 });
 
@@ -472,6 +523,15 @@ describe('cargos que no se aplican solos', () => {
 
     expect(await confirmar(g, cargo(s))).toBe('aplicado');
     expect(await vencimientoDe(s)).toBe(siguiente(s.dia));
+  });
+
+  it('un cargo 4 días antes del vencimiento (un día más que la holgura) queda fuera de fecha', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { vencimientoEnDias: 4 });
+    const pago = cargo(s);
+
+    expect(await confirmar(g, pago)).toBe('por_revisar');
+    await esperarPorRevisar(s, MOTIVOS_COBRO.fueraDeFecha, pago);
   });
 
   it('un cargo con el monto viejo (la suscripción ya cambió de monto) queda por revisar', async () => {
@@ -630,6 +690,83 @@ describe('subida de monto con el cargo ya en camino', () => {
     expect(await confirmar(g, cargo(s))).toBe('aplicado');
     expect(await pagosDe(s)).toMatchObject([{ monto: PRECIO }]);
     expect(await vencimientoDe(s)).toBe(siguiente(s.dia));
+    // El monto nuevo rige desde el periodo siguiente: ya no hay una subida pendiente y Mercado Pago
+    // recibe el monto más alto antes de ese cargo.
+    expect(await fila(s.id)).toMatchObject({
+      monto: 30_000,
+      montoNuevo: null,
+      rigeDesde: null,
+      desalineada: true,
+    });
+    expect(await sincronizarPendientes(dependencias(), g.gimnasio.id)).toBe(1);
+    expect(prueba.pagos.suscripciones.get(s.proveedorId)?.monto).toBe(30_000);
+  });
+
+  it('un moroso con precio especial y una subida anotada: el cargo al precio especial no se aplica, aunque aún no llegue rige_desde', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { vencimientoEnDias: -10, precioEspecial: 20_000 });
+    expect(await estadoDeCobranza(s)).toBe('moroso');
+    // Para un moroso la subida sube a lo que ya es el precio del plan.
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: {
+        montoNuevo: PRECIO,
+        rigeDesde: fechaADate(sumarDias(hoy(), 20)),
+        avisoSubidaReservadoEn: new Date(),
+        avisoSubidaEn: new Date(),
+        desalineada: true,
+      },
+    });
+    const pago = cargo(s);
+    expect(pago.monto).toBe(20_000);
+
+    expect(await confirmar(g, pago)).toBe('por_revisar');
+
+    await sinAplicar(s);
+    expect(await cobrosDe(s)).toMatchObject([
+      { estado: 'por_revisar', motivo: MOTIVOS_COBRO.montoNoCorresponde, proveedorPagoId: pago.id },
+    ]);
+    expect(await fila(s.id)).toMatchObject({ monto: 20_000, montoNuevo: PRECIO });
+  });
+
+  it('una subida cuyo aviso nunca salió todavía no rige: el cargo al monto anterior se aplica aunque ya pasó rige_desde', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await migrador.prisma.plan.update({ where: { id: g.plan.id }, data: { precio: 30_000 } });
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { montoNuevo: 30_000, rigeDesde: fechaADate(s.dia), desalineada: true },
+    });
+
+    expect(await confirmar(g, cargo(s))).toBe('aplicado');
+
+    expect(await pagosDe(s)).toMatchObject([{ monto: PRECIO }]);
+    expect(await vencimientoDe(s)).toBe(siguiente(s.dia));
+    // Sin aviso el monto más alto no se promueve: sigue pendiente.
+    expect(await fila(s.id)).toMatchObject({ monto: PRECIO, montoNuevo: 30_000 });
+  });
+
+  it('una subida ya avisada y vigente: el cargo al monto anterior no se aplica', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await migrador.prisma.plan.update({ where: { id: g.plan.id }, data: { precio: 30_000 } });
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: {
+        montoNuevo: 30_000,
+        rigeDesde: fechaADate(s.dia),
+        avisoSubidaReservadoEn: new Date(),
+        avisoSubidaEn: new Date(),
+        desalineada: true,
+      },
+    });
+    const pago = cargo(s);
+
+    expect(await confirmar(g, pago)).toBe('por_revisar');
+    await sinAplicar(s);
+    expect(await cobrosDe(s)).toMatchObject([
+      { estado: 'por_revisar', motivo: MOTIVOS_COBRO.montoNoCorresponde },
+    ]);
   });
 
   it('un cargo al monto nuevo antes de que llegue su fecha no se aplica', async () => {
@@ -641,6 +778,9 @@ describe('subida de monto con el cargo ya en camino', () => {
 
     expect(await confirmar(g, pago)).toBe('por_revisar');
     await sinAplicar(s);
+    expect(await cobrosDe(s)).toMatchObject([
+      { estado: 'por_revisar', motivo: MOTIVOS_COBRO.monto, proveedorPagoId: pago.id },
+    ]);
   });
 });
 
@@ -669,6 +809,9 @@ describe('Mercado Pago caído', () => {
     // Un cargo que cae mientras tanto no se aplica a una membresía congelada.
     expect(await confirmar(g, cargo(s))).toBe('por_revisar');
     expect(await pagosDe(s)).toHaveLength(0);
+    expect(await cobrosDe(s)).toMatchObject([
+      { estado: 'por_revisar', motivo: MOTIVOS_COBRO.suscripcionCancelada },
+    ]);
 
     const alineadas = await revisarSuscripciones(dependencias(), g.gimnasio.id);
     expect(alineadas.alineadas).toBe(1);
@@ -717,6 +860,50 @@ describe('la tarea revisa los cargos', () => {
     expect(await cobrosDe(s)).toMatchObject([
       { estado: 'por_revisar', motivo: MOTIVOS_COBRO.suscripcionCancelada },
     ]);
+  });
+
+  it('una suscripción cancelada en Corexa hace más de 10 días cuya cancelación nunca llegó a Mercado Pago se sigue revisando', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      alinearMembresia(tx, s.membresia.id, 'cancelar', new Date(), 'socio'),
+    );
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { canceladaEn: new Date(Date.now() - 20 * 24 * 3_600_000) },
+    });
+    expect(await fila(s.id)).toMatchObject({ estado: 'cancelada', desalineada: true });
+    // Mercado Pago la sigue cobrando.
+    const pago = cargo(s);
+
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+
+    await sinAplicar(s);
+    expect(await cobrosDe(s)).toMatchObject([
+      {
+        estado: 'por_revisar',
+        motivo: MOTIVOS_COBRO.suscripcionCancelada,
+        proveedorPagoId: pago.id,
+      },
+    ]);
+  });
+
+  it('una suscripción cancelada hace más de 10 días y ya alineada con Mercado Pago no se revisa', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      alinearMembresia(tx, s.membresia.id, 'cancelar', new Date(), 'socio'),
+    );
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { canceladaEn: new Date(Date.now() - 20 * 24 * 3_600_000), desalineada: false },
+    });
+    cargo(s);
+
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+
+    await sinAplicar(s);
+    expect(await cobrosDe(s)).toHaveLength(0);
   });
 
   it('un pago devuelto de un cargo ya aplicado lo deja por revisar, sin anular el pago', async () => {
@@ -801,5 +988,81 @@ describe('la tarea revisa los cargos', () => {
       alineadas: 0,
       cargos: 0,
     });
+  });
+});
+
+describe('devoluciones y contracargos de un cargo ya aplicado, mucho después', () => {
+  /** Un cargo aplicado hace 20 días: la tarea ya no lo mira (solo ve los últimos 10). */
+  async function cargoAplicadoHace20Dias(g: Gimnasio, s: Socio) {
+    const pago = prueba.pagos.simularCargo(s.proveedorId, {
+      estado: 'aprobado',
+      fecha: sumarDias(hoy(), -20),
+    });
+    expect(await confirmar(g, pago)).toBe('aplicado');
+    const hace20 = new Date(Date.now() - 20 * 24 * 3_600_000);
+    await migrador.prisma.cobroEnLinea.updateMany({
+      where: { suscripcionId: s.id },
+      data: { creadoEn: hace20 },
+    });
+    return pago;
+  }
+
+  it('el aviso de una devolución a los 20 días deja el cobro por revisar y no anula el pago', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const pago = await cargoAplicadoHace20Dias(g, s);
+    prueba.pagos.devolver(pago.id);
+
+    // La tarea ya no ve ese cargo.
+    expect((await revisarSuscripciones(dependencias(), g.gimnasio.id)).cargos).toBe(0);
+    expect(await cobrosDe(s)).toMatchObject([{ estado: 'aplicado' }]);
+
+    // El aviso del tema payment sí: el pago se vuelve a consultar con el token del gimnasio.
+    expect((await avisarCargo(g, pago.id, 'payment')).statusCode).toBe(200);
+
+    expect(await cobrosDe(s)).toMatchObject([
+      { estado: 'por_revisar', motivo: MOTIVOS_COBRO.devuelto, proveedorPagoId: pago.id },
+    ]);
+    expect(await pagosDe(s)).toMatchObject([{ anulado: false }]);
+    expect(await vencimientoDe(s)).toBe(siguiente(s.dia));
+    // Otro aviso igual no repite nada.
+    expect((await avisarCargo(g, pago.id, 'payment')).statusCode).toBe(200);
+    expect(await cobrosDe(s)).toHaveLength(1);
+  });
+
+  it('el aviso de un contracargo a los 20 días deja el cobro por revisar con su motivo', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const pago = await cargoAplicadoHace20Dias(g, s);
+    prueba.pagos.contracargar(pago.id);
+
+    expect((await avisarCargo(g, pago.id, 'payment')).statusCode).toBe(200);
+
+    expect(await cobrosDe(s)).toMatchObject([
+      { estado: 'por_revisar', motivo: MOTIVOS_COBRO.contracargo },
+    ]);
+    expect(await pagosDe(s)).toMatchObject([{ anulado: false }]);
+  });
+
+  it('el aviso con el código de otro gimnasio no toca el cobro', async () => {
+    const g = await gimnasio();
+    const otro = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const pago = await cargoAplicadoHace20Dias(g, s);
+    prueba.pagos.devolver(pago.id);
+
+    expect((await avisarCargo(otro, pago.id, 'payment')).statusCode).toBe(200);
+
+    expect(await cobrosDe(s)).toMatchObject([{ estado: 'aplicado' }]);
+  });
+
+  it('el aviso de un pago que no es de ningún cargo no cambia nada', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await cargoAplicadoHace20Dias(g, s);
+
+    expect((await avisarCargo(g, '123456789', 'payment')).statusCode).toBe(200);
+
+    expect(await cobrosDe(s)).toMatchObject([{ estado: 'aplicado' }]);
   });
 });

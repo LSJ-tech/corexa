@@ -107,14 +107,23 @@ describe('ProveedorPagosFake: cargos', () => {
       referencia: 'susc-1',
       vendedorId: '111',
       suscripcionId,
+      cargoId: cargo.cargoId,
     });
     expect(await pagos.consultarCargo(TOKEN, cargo.id)).toEqual(cargo);
-    expect(await pagos.buscarCargos(TOKEN, suscripcionId)).toEqual([cargo]);
+    expect(await pagos.buscarCargos(TOKEN, suscripcionId)).toContainEqual(cargo);
     // Como el real: consultar el pago a secas no dice de qué suscripción viene.
     expect(await pagos.consultarPago(TOKEN, cargo.id)).toEqual({ ...cargo, suscripcionId: null });
     expect(await pagos.buscarPorReferencia(TOKEN, 'susc-1')).toEqual([
       { ...cargo, suscripcionId: null },
     ]);
+    // Cada cargo simulado es un cargo nuevo; con `cargoId` un pago reintenta el mismo cargo.
+    expect(cargo.cargoId).toBeTruthy();
+    expect(pagos.simularCargo(suscripcionId, { estado: 'aprobado' }).cargoId).not.toBe(
+      cargo.cargoId,
+    );
+    expect(pagos.simularCargo(suscripcionId, { estado: 'aprobado', cargoId: 'c-1' }).cargoId).toBe(
+      'c-1',
+    );
   });
 
   it('simularCargo admite otro monto y estado, y recuerda la fecha', async () => {

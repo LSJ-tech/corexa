@@ -642,6 +642,8 @@ describe('cargos de una suscripción', () => {
         referencia: 'cobro-1',
         vendedorId: '555001',
         suscripcionId: 'preap-1',
+        // El número del cargo sirve para reconocer un segundo pago del mismo cargo.
+        cargoId: '77',
       });
       expect(llamadaN(falso, 0)).toMatchObject({
         url: `${MP}/authorized_payments/77`,
@@ -742,9 +744,9 @@ describe('cargos de una suscripción', () => {
 
       const pagos = await proveedor(falso).buscarCargos(TOKEN, 'preap-1');
 
-      expect(pagos.map((p) => [p.id, p.estado, p.suscripcionId])).toEqual([
-        ['11', 'aprobado', 'preap-1'],
-        ['13', 'rechazado', 'preap-1'],
+      expect(pagos.map((p) => [p.id, p.estado, p.suscripcionId, p.cargoId])).toEqual([
+        ['11', 'aprobado', 'preap-1', '1'],
+        ['13', 'rechazado', 'preap-1', '3'],
       ]);
       expect(llamadaN(falso, 0)).toMatchObject({
         url: `${MP}/authorized_payments/search?preapproval_id=preap-1`,

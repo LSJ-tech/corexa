@@ -216,6 +216,8 @@ export const MOTIVOS_COBRO = {
   fueraDeFecha: 'cargo fuera de fecha',
   /** Cargo automático de un socio que debe más de un periodo. */
   debeVarios: 'debe más de un periodo',
+  /** Segundo pago aprobado del mismo cargo automático: el primero ya movió el vencimiento. */
+  cargoRepetido: 'cargo repetido del periodo',
 } as const;
 export type MotivoCobro = (typeof MOTIVOS_COBRO)[keyof typeof MOTIVOS_COBRO];
 

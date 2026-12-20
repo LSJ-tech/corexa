@@ -167,6 +167,8 @@ function diaDeChile(valor: unknown): FechaISO | null {
 }
 
 interface CargoLeido {
+  /** El id del cargo mismo (authorized payment); `null` si no lo dice. */
+  id: string | null;
   suscripcionId: string | null;
   pagoId: string;
   /** El último día en que el cargo se tocó (para no pedir el pago de cargos viejos); `null` si no dice. */
@@ -188,6 +190,7 @@ function leerCargo(datos: unknown): CargoLeido | null {
     .map((campo) => diaDeChile(propiedad(datos, campo)))
     .filter((dia): dia is FechaISO => dia !== null);
   return {
+    id: texto(propiedad(datos, 'id')) ?? null,
     suscripcionId: texto(propiedad(datos, 'preapproval_id')) ?? null,
     pagoId,
     fecha: fechas.length === 0 ? null : fechas.reduce((a, b) => (a > b ? a : b)),
@@ -347,7 +350,7 @@ export class MercadoPago implements ProveedorPagos {
     const cargo = leerCargo(exigirExito(respuesta));
     // Sin suscripción no se puede ligar a nada de Corexa.
     if (!cargo?.suscripcionId) return null;
-    return this.pagoDelCargo(token, cargo.pagoId, cargo.suscripcionId);
+    return this.pagoDelCargo(token, cargo, cargo.suscripcionId);
   }
 
   async buscarCargos(
@@ -387,11 +390,7 @@ export class MercadoPago implements ProveedorPagos {
     if (!completo) throw new ErrorProveedorPagos(true);
     const pagos: PagoProveedor[] = [];
     for (const cargo of cargos) {
-      const pago = await this.pagoDelCargo(
-        token,
-        cargo.pagoId,
-        cargo.suscripcionId ?? suscripcionId,
-      );
+      const pago = await this.pagoDelCargo(token, cargo, cargo.suscripcionId ?? suscripcionId);
       if (pago) pagos.push(pago);
     }
     return pagos;
@@ -404,11 +403,11 @@ export class MercadoPago implements ProveedorPagos {
    */
   private async pagoDelCargo(
     token: string,
-    pagoId: string,
+    cargo: CargoLeido,
     suscripcionId: string | null,
   ): Promise<PagoProveedor | null> {
-    const pago = await this.consultarPago(token, pagoId);
-    return pago && { ...pago, suscripcionId };
+    const pago = await this.consultarPago(token, cargo.pagoId);
+    return pago && { ...pago, suscripcionId, cargoId: cargo.id };
   }
 
   private async pedirTokens(cuerpo: Record<string, string>): Promise<TokensCuenta> {
