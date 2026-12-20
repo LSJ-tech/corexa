@@ -10,6 +10,7 @@ import {
   esquemaRevisarPago,
   esquemaUrlInscripcion,
   esquemaUrlPago,
+  type AutomaticoActivo,
   type AutomaticoPagina,
   type EstadoInscripcion,
   type EstadoPagina,
@@ -31,6 +32,7 @@ import { tipoDeError } from '../../lib/segundo-plano.js';
 import { verificarOrigen } from '../auth/sesion-http.js';
 import {
   cancelarDesdeSocio,
+  cobroVigenteDelSocio,
   inscribir,
   opcionAutomatica,
 } from '../cobro-automatico/inscripcion.js';
@@ -97,6 +99,22 @@ function sinGuardar(respuesta: FastifyReply): void {
   void respuesta.header('cache-control', 'no-store');
 }
 
+/** Lo que la página leyó del socio: el estado normal, o solo el cobro automático que puede cancelar. */
+type LecturaPagina =
+  | {
+      tipo: 'solo_cancelar';
+      nombre: string;
+      automatico: AutomaticoActivo;
+      pendienteId?: undefined;
+    }
+  | {
+      tipo: 'normal';
+      nombre: string;
+      situacion: Situacion;
+      automatico: AutomaticoPagina | null;
+      pendienteId?: string | undefined;
+    };
+
 /**
  * Rutas públicas de la página de pago del socio (`/pagar/<código>`). No hay sesión: el gimnasio
  * y el socio salen del código del enlace. Un código inexistente, uno revocado, un gimnasio sin la
@@ -129,12 +147,18 @@ export function rutasPagarPublicas(
     return tx.cuentaCobro.findFirst({ select: { codigoAviso: true } });
   }
 
-  /** El cobro automático que ve el socio: solo si el gimnasio lo ofrece y puede pagar en línea. */
+  /**
+   * El cobro automático que ve el socio. Uno en curso se ve siempre, aunque el gimnasio ya no lo
+   * ofrezca: el socio tiene que poder cancelarlo. Inscribirse o ponerse al día, en cambio, solo si
+   * el gimnasio lo ofrece y puede pagar en línea.
+   */
   async function automaticoDe(
     tx: ClienteTx,
     enlace: Enlace,
     situacion: Situacion,
   ): Promise<AutomaticoPagina | null> {
+    const vigente = await cobroVigenteDelSocio(tx, enlace.socioId);
+    if (vigente !== null) return vigente;
     if (situacion.tipo === 'recepcion') return null;
     if (!(await gimnasioPuedeCobrarAutomatico(tx, enlace.gimnasioId))) return null;
     return opcionAutomatica(tx, enlace.socioId);
@@ -183,10 +207,19 @@ export function rutasPagarPublicas(
         if (enlace === null) return { tipo: 'no_disponible' };
         const contexto = contextoDeSistema(enlace.gimnasioId);
         const leer = () =>
-          enContexto(prisma, contexto, async (tx) => {
-            if ((await cuentaParaCobrar(tx, enlace.gimnasioId)) === null) return null;
+          enContexto(prisma, contexto, async (tx): Promise<LecturaPagina | null> => {
             const actual = await situacionDelSocio(tx, enlace.socioId);
             if (actual === null) return null;
+            const puedeCobrar = (await cuentaParaCobrar(tx, enlace.gimnasioId)) !== null;
+            // Sin pago en línea (o pasando por recepción) no se ofrece nada, pero un cobro automático
+            // en curso se puede cancelar: el socio no depende de lo que el gimnasio ofrezca.
+            if (!puedeCobrar || actual.situacion.tipo === 'recepcion') {
+              const vigente = await cobroVigenteDelSocio(tx, enlace.socioId);
+              if (vigente !== null) {
+                return { tipo: 'solo_cancelar', nombre: actual.nombre, automatico: vigente };
+              }
+              return puedeCobrar ? { tipo: 'normal', ...actual, automatico: null } : null;
+            }
             const automatico = await automaticoDe(tx, enlace, actual.situacion);
             // Una inscripción que el socio pudo terminar en Mercado Pago sin que haya llegado el aviso.
             const pendiente =
@@ -200,7 +233,7 @@ export function rutasPagarPublicas(
                     },
                     select: { id: true },
                   });
-            return { ...actual, automatico, pendienteId: pendiente?.id };
+            return { tipo: 'normal', ...actual, automatico, pendienteId: pendiente?.id };
           });
         let estado = await leer();
         const deps = sincronizacion(request);
@@ -218,6 +251,14 @@ export function rutasPagarPublicas(
           }
         }
         if (estado === null) return { tipo: 'no_disponible' };
+        if (estado.tipo === 'solo_cancelar') {
+          return {
+            tipo: 'solo_cancelar',
+            nombre: estado.nombre,
+            gimnasio: enlace.gimnasio,
+            automatico: estado.automatico,
+          };
+        }
 
         const { nombre, situacion, automatico } = estado;
         switch (situacion.tipo) {

@@ -21,7 +21,7 @@ interface PropsContenido {
   pagina: EstadoPagina;
   codigo: string;
   alCambiar: () => void;
-  alCancelar: () => void;
+  alCancelar: (llegaAMercadoPago: boolean) => void;
 }
 
 function Contenido({ pagina, codigo, alCambiar, alCancelar }: Readonly<PropsContenido>) {
@@ -49,6 +49,20 @@ function Contenido({ pagina, codigo, alCambiar, alCancelar }: Readonly<PropsCont
         <>
           <p>Hola, {pagina.nombre}.</p>
           <Mensaje>{`Estás al día hasta el ${formatearFecha(pagina.vencimiento)}.`}</Mensaje>
+          <CobroAutomaticoSocio
+            codigo={codigo}
+            automatico={pagina.automatico}
+            alCambiar={alCambiar}
+            alCancelar={alCancelar}
+          />
+        </>
+      );
+    case 'solo_cancelar':
+      // No se ofrece pagar ni inscribirse: solo cancelar el cobro automático que ya tiene.
+      return (
+        <>
+          <p>Hola, {pagina.nombre}.</p>
+          <Mensaje>Por ahora no puedes pagar desde este enlace. Acércate a recepción.</Mensaje>
           <CobroAutomaticoSocio
             codigo={codigo}
             automatico={pagina.automatico}
@@ -105,8 +119,12 @@ export default function PaginaPagar() {
           alCambiar={() => {
             setIntento((n) => n + 1);
           }}
-          alCancelar={() => {
-            setAviso('Cancelamos tu cobro automático. Ya no se te cobrará solo.');
+          alCancelar={(llegaAMercadoPago) => {
+            setAviso(
+              llegaAMercadoPago
+                ? 'Cancelamos tu cobro automático. Ya no se te cobrará solo.'
+                : 'Guardamos la cancelación de tu cobro automático, pero Mercado Pago todavía no la recibe y puede seguir cobrándote. Para detenerlo ya, cancélalo también dentro de tu cuenta de Mercado Pago.',
+            );
             setIntento((n) => n + 1);
           }}
         />

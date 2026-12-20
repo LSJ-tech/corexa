@@ -20,6 +20,8 @@ export const esquemaCobroAutomaticoSocio = z.object({
   proximoCargo: esquemaFecha.nullable(),
   /** Corexa tiene un cambio que Mercado Pago todavía no recibió. */
   desalineada: z.boolean(),
+  /** Una cancelación de hoy llegaría a Mercado Pago (ver `esquemaEstadoCobroAutomatico`). */
+  llegaAMercadoPago: z.boolean().default(true),
   periodoMeses: z.number().int().min(1),
 });
 export type CobroAutomaticoSocio = z.infer<typeof esquemaCobroAutomaticoSocio>;
@@ -47,6 +49,17 @@ export const esquemaEstadoCobroAutomatico = z.object({
    * esto permite ofrecerle cancelarlos. El valor por defecto deja desplegar el panel antes que la API.
    */
   vivos: z.number().int().min(0).default(0),
+  /**
+   * Inscripciones sin terminar que ya existen en Mercado Pago. No cobran todavía, pero impiden
+   * desconectar la cuenta: sin ellas a la vista el administrador no tendría cómo seguir.
+   */
+  sinTerminar: z.number().int().min(0).default(0),
+  /**
+   * Corexa puede hablar hoy con Mercado Pago en nombre del gimnasio (la cuenta sigue conectada y
+   * su token sirve). Si no, una cancelación queda guardada en Corexa pero no llega a Mercado Pago
+   * hasta que el gimnasio reconecte su cuenta, y allá pueden seguir cobrando.
+   */
+  llegaAMercadoPago: z.boolean().default(true),
 });
 export type EstadoCobroAutomatico = z.infer<typeof esquemaEstadoCobroAutomatico>;
 

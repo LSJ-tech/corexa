@@ -3,7 +3,7 @@ import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
 import { buscarCuentaPorCodigoAviso } from '../../lib/db/sin-contexto.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { tokenVigente } from '../cobro-en-linea/cuenta.js';
+import { gimnasioPuedeCobrarAutomatico, tokenVigente } from '../cobro-en-linea/cuenta.js';
 import {
   ErrorProveedorPagos,
   type CambioSuscripcion,
@@ -12,6 +12,7 @@ import {
 } from '../cobro-en-linea/proveedor.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
+import { cancelar } from './cancelacion.js';
 import { MOTIVOS_CANCELACION, MS_VIGENCIA_INSCRIPCION } from './inscripcion.js';
 import { alinearPrecio } from './precio.js';
 
@@ -419,6 +420,19 @@ export async function refrescarConLectura(
     const resultado = await enContexto(deps.prisma, contexto, async (tx) => {
       // El mismo bloqueo que toma `inscribir`: una inscripción nueva no se cruza con esta activación.
       await tx.$queryRaw`SELECT id FROM membresias WHERE id = ${antes.membresiaId}::uuid FOR UPDATE`;
+      // Una inscripción sin terminar no se activa en un gimnasio que ya no ofrece el cobro
+      // automático (el plan perdió la función, o el cobro en línea o el interruptor están apagados).
+      // Apagarlos ya cancela las inscripciones sin terminar; esta es una que llegó después, o que
+      // se les escapó (la renovación rechazada apaga sin cancelar). Se cancela igual que ellos:
+      // motivo `gimnasio` y `desalineada`, para que Mercado Pago deje de cobrarle al socio.
+      if (!(await gimnasioPuedeCobrarAutomatico(tx, gimnasioId))) {
+        const pendiente = await tx.suscripcionCobro.findFirst({
+          where: { id: antes.id, estado: 'pendiente' },
+        });
+        if (pendiente === null) return 'sin_cambios' as const;
+        await cancelar(tx, pendiente, MOTIVOS_CANCELACION.gimnasio, deps.ahora);
+        return 'cancelada_aqui' as const;
+      }
       const { count } = await tx.suscripcionCobro.updateMany({
         where: { id: antes.id, estado: 'pendiente' },
         data: {
@@ -442,6 +456,11 @@ export async function refrescarConLectura(
       });
       return 'activada' as const;
     });
+    if (resultado === 'cancelada_aqui') {
+      // Ya confirmado, y fuera de toda transacción: se cancela también en Mercado Pago.
+      await sincronizarSuscripcion(deps, gimnasioId, antes.id);
+      return conLectura('cancelada');
+    }
     // Una subida de precio mientras estaba sin autorizar ya no llega de golpe: pasa por el aviso de
     // 7 días. Una baja rige de inmediato. En su propia transacción corta, con la membresía bloqueada.
     // Siempre: el precio pudo cambiar entre la lectura y la activación aunque el monto coincida, y

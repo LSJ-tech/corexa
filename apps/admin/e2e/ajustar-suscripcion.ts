@@ -77,3 +77,22 @@ export async function quitarCobroAutomatico(nombrePlan: string): Promise<void> {
     );
   });
 }
+
+/**
+ * Enciende o apaga el cobro en línea y el cobro automático de la cuenta de un gimnasio, sin pasar
+ * por la API. Deja el estado en que queda una cuenta cuando Mercado Pago rechaza la renovación de
+ * su token (todo apagado, con los cobros automáticos todavía en curso).
+ */
+export async function fijarCobroEnLinea(
+  nombreGimnasio: string,
+  estado: { encendido: boolean; automaticoEncendido: boolean },
+): Promise<void> {
+  await conBaseDeTests(async (cliente) => {
+    await cliente.query(
+      `UPDATE cuentas_cobro
+          SET encendido = $2, automatico_encendido = $3
+        WHERE gimnasio_id = (SELECT id FROM gimnasios WHERE nombre = $1)`,
+      [nombreGimnasio, estado.encendido, estado.automaticoEncendido],
+    );
+  });
+}

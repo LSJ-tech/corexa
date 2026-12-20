@@ -230,6 +230,8 @@ describe('el detalle del socio trae su cobro automático', () => {
       rigeDesde: sumarDias(e.dia, 30),
       proximoCargo: e.dia,
       desalineada: true,
+      // La cuenta del gimnasio está conectada y con el token al día: una cancelación llega.
+      llegaAMercadoPago: true,
       periodoMeses: 1,
     });
   });
@@ -657,6 +659,149 @@ describe('GET /v1/cobro-en-linea/estado trae el estado del cobro automático', (
       expect((await apagar(e.staff.token)).statusCode).toBe(403);
       expect((await filas(e.membresia.id))[0]?.estado).toBe('activa');
     });
+  });
+});
+
+/** Estados de la cuenta de Mercado Pago del gimnasio, desde el punto de vista de poder cancelar allá. */
+const CUENTA_SIN_TOKEN = {
+  vendedorId: null,
+  accessTokenCifrado: null,
+  refreshTokenCifrado: null,
+  tokenExpiraEn: null,
+} as const;
+const EN_UN_DIA = () => new Date(Date.now() + 24 * 3_600_000);
+
+describe('si una cancelación llega a Mercado Pago (llegaAMercadoPago)', () => {
+  const estado = (token: string) =>
+    prueba.app.inject({
+      method: 'GET',
+      url: '/v1/cobro-en-linea/estado',
+      headers: conToken(token),
+    });
+
+  const llegaEnEstado = async (e: Escenario) =>
+    (await estado(e.admin.token)).json<{ automatico: { llegaAMercadoPago: boolean } }>().automatico
+      .llegaAMercadoPago;
+  const llegaEnFicha = async (e: Escenario) =>
+    (await detalle(e.admin.token, e.socio.id)).socio.cobroAutomatico?.llegaAMercadoPago;
+
+  async function cuenta(
+    e: Escenario,
+    datos: Parameters<typeof migrador.prisma.cuentaCobro.update>[0]['data'],
+  ) {
+    await migrador.prisma.cuentaCobro.update({ where: { id: e.cuenta.id }, data: datos });
+  }
+
+  it('con la cuenta conectada y encendida, o apagada pero con el token al día, llega', async () => {
+    const e = await escenario();
+    await viva(e);
+    expect(await llegaEnEstado(e)).toBe(true);
+    expect(await llegaEnFicha(e)).toBe(true);
+    // Apagar el cobro no impide cancelar: el token se sigue usando.
+    await cuenta(e, { encendido: false, automaticoEncendido: false });
+    expect(await llegaEnEstado(e)).toBe(true);
+    expect(await llegaEnFicha(e)).toBe(true);
+  });
+
+  it('con la renovación rechazada (apagada y con el token por vencer) no llega', async () => {
+    const e = await escenario();
+    await viva(e);
+    await cuenta(e, {
+      encendido: false,
+      automaticoEncendido: false,
+      tokenExpiraEn: EN_UN_DIA(),
+    });
+    expect(await llegaEnEstado(e)).toBe(false);
+    expect(await llegaEnFicha(e)).toBe(false);
+  });
+
+  it('con la cuenta desconectada no llega', async () => {
+    const e = await escenario();
+    await viva(e);
+    await cuenta(e, { encendido: false, automaticoEncendido: false, ...CUENTA_SIN_TOKEN });
+    expect(await llegaEnEstado(e)).toBe(false);
+    expect(await llegaEnFicha(e)).toBe(false);
+  });
+
+  it('una cancelada que Mercado Pago ya recibió no lleva la advertencia, y una pendiente de llevar sí', async () => {
+    const e = await escenario();
+    const s = await viva(e, 'cancelada');
+    await activada(e, s.id);
+    await cuenta(e, { encendido: false, automaticoEncendido: false, ...CUENTA_SIN_TOKEN });
+    expect(await llegaEnFicha(e)).toBe(true);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { desalineada: true },
+    });
+    expect(await llegaEnFicha(e)).toBe(false);
+  });
+});
+
+describe('lo que impide desconectar la cuenta se ve en el estado (sinTerminar)', () => {
+  const estado = (token: string) =>
+    prueba.app.inject({
+      method: 'GET',
+      url: '/v1/cobro-en-linea/estado',
+      headers: conToken(token),
+    });
+  const automatico = async (e: Escenario) =>
+    (await estado(e.admin.token)).json<{
+      automatico: { vivos: number; sinTerminar: number };
+    }>().automatico;
+  const desconectar = (token: string) =>
+    prueba.app.inject({
+      method: 'DELETE',
+      url: '/v1/cobro-en-linea/conexion',
+      headers: conToken(token),
+    });
+
+  it('cuenta las inscripciones sin terminar que ya existen en Mercado Pago, y no las que no han salido de Corexa', async () => {
+    const e = await escenario();
+    expect(await automatico(e)).toMatchObject({ vivos: 0, sinTerminar: 0 });
+    const conMp = await viva(e, 'pendiente');
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: conMp.id },
+      data: { proveedorSuscripcionId: 'susc-sin-terminar' },
+    });
+    const otro = await otroSocio(e);
+    await crearSuscripcionCobro(migrador.prisma, {
+      gimnasioId: e.gimnasio.id,
+      membresiaId: otro.membresia.id,
+      enlaceId: otro.enlace.id,
+      estado: 'pendiente',
+    });
+    expect(await automatico(e)).toMatchObject({ vivos: 0, sinTerminar: 1 });
+  });
+
+  it('con la renovación rechazada y solo una inscripción sin terminar: desconectar da 409 y el estado dice por qué, y apagar lo despeja', async () => {
+    const e = await escenario();
+    const pendiente = await viva(e, 'pendiente');
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: pendiente.id },
+      data: { proveedorSuscripcionId: 'susc-sin-terminar' },
+    });
+    await migrador.prisma.cuentaCobro.update({
+      where: { id: e.cuenta.id },
+      data: { encendido: false, automaticoEncendido: false, tokenExpiraEn: EN_UN_DIA() },
+    });
+    // Sin `vivos` el administrador no veía nada que hacer; `sinTerminar` le muestra el botón.
+    expect(await automatico(e)).toMatchObject({ vivos: 0, sinTerminar: 1 });
+    const bloqueado = await desconectar(e.admin.token);
+    expect(bloqueado.statusCode).toBe(409);
+
+    const apagar = await prueba.app.inject({
+      method: 'PUT',
+      url: '/v1/cobro-en-linea/automatico',
+      headers: conToken(e.admin.token),
+      payload: { encendido: false },
+    });
+    expect(apagar.statusCode, apagar.body).toBe(200);
+    expect(apagar.json()).toMatchObject({ vivos: 0, sinTerminar: 0 });
+    expect((await filas(e.membresia.id))[0]).toMatchObject({
+      estado: 'cancelada',
+      motivoCancelacion: 'gimnasio',
+    });
+    expect((await desconectar(e.admin.token)).statusCode).toBe(204);
   });
 });
 

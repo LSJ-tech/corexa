@@ -163,6 +163,16 @@ export function contarCobrosAutomaticosVivos(tx: ClienteTx): Promise<number> {
 }
 
 /**
+ * Cuántas inscripciones sin terminar existen ya en Mercado Pago (`pendiente` con su suscripción
+ * creada allá). No cobran, pero hay que cancelarlas allá antes de soltar la cuenta.
+ */
+export function contarInscripcionesSinTerminar(tx: ClienteTx): Promise<number> {
+  return tx.suscripcionCobro.count({
+    where: { estado: 'pendiente', proveedorSuscripcionId: { not: null } },
+  });
+}
+
+/**
  * Cuántos cobros automáticos vivos (activos o pausados) hay en los gimnasios que tienen un plan
  * comercial, y en cuántos gimnasios. Lo usa el superadmin al quitarle la función al plan: la
  * seguridad por filas deja ver los cobros de un gimnasio a la vez, así que la transacción cambia de

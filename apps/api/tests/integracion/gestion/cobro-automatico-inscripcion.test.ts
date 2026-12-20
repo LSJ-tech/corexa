@@ -11,9 +11,10 @@ import {
   type RespuestaSesion,
   type UrlInscripcion,
 } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cifrar } from '../../../src/lib/cifrado.js';
 import { enContexto } from '../../../src/lib/db/index.js';
+import { ErrorProveedorPagos } from '../../../src/modules/cobro-en-linea/proveedor.js';
 import { inscribir } from '../../../src/modules/cobro-automatico/inscripcion.js';
 import {
   sincronizarSuscripcion,
@@ -619,7 +620,12 @@ describe('el aviso de suscripción de Mercado Pago', () => {
       proximoCargo: e.vencimiento,
       desalineada: false,
     });
-    expect(await automaticoDe(e)).toEqual({ tipo: 'activo', monto: PRECIO, proximoCargo: e.dia });
+    expect(await automaticoDe(e)).toEqual({
+      tipo: 'activo',
+      monto: PRECIO,
+      proximoCargo: e.dia,
+      llegaAMercadoPago: true,
+    });
     // La página pública nunca devuelve el correo del pagador.
     expect((await ver(e.enlace.codigo)).body).not.toContain(CORREO);
     const acciones = (await auditoriaDe(e.gimnasio.id)).map((a) => a.accion);
@@ -941,6 +947,276 @@ describe('POST /v1/pagar/:codigo/automatico/cancelar', () => {
   });
 });
 
+describe('el socio con un cobro en curso siempre puede cancelar', () => {
+  const revisarHttp = (codigo: string) =>
+    prueba.app.inject({
+      method: 'POST',
+      url: `/v1/pagar/${codigo}/automatico/revisar`,
+      headers: { origin: origen },
+      remoteAddress: otraIp(),
+      payload: {},
+    });
+
+  const quitarFuncion = (e: Escenario) =>
+    migrador.prisma.planComercial.updateMany({
+      where: { suscripciones: { some: { gimnasioId: e.gimnasio.id } } },
+      data: { funciones: ['cobro_en_linea'] },
+    });
+
+  /** Lo que la página dice del cobro en curso: tiene que poder verse y cancelarse. */
+  const ACTIVO = { tipo: 'activo', monto: PRECIO, llegaAMercadoPago: true };
+
+  it('sin la función en el plan: sigue viendo el cobro activo (sin ofrecer inscribirse) y cancela', async () => {
+    const e = await escenario();
+    const { proveedorId } = await inscribirYAutorizar(e);
+    await quitarFuncion(e);
+
+    const estado = (await ver(e.enlace.codigo)).json<EstadoPagina>();
+    expect(estado).toMatchObject({
+      tipo: 'al_dia',
+      automatico: { ...ACTIVO, proximoCargo: e.dia },
+    });
+
+    expect((await cancelarHttp(e.enlace.codigo)).statusCode).toBe(200);
+    expect((await suscripcionesDe(e.membresia.id))[0]).toMatchObject({
+      estado: 'cancelada',
+      motivoCancelacion: 'socio',
+      desalineada: false,
+    });
+    expect(prueba.pagos.suscripciones.get(proveedorId)?.estado).toBe('cancelada');
+    // Ya cancelado, el gimnasio no lo ofrece: no hay nada más que mostrar.
+    expect(await automaticoDe(e)).toBeNull();
+  });
+
+  it('con el cobro en línea apagado: la página solo deja cancelar, sin pagar ni inscribirse', async () => {
+    const e = await escenario();
+    const { proveedorId } = await inscribirYAutorizar(e);
+    await migrador.prisma.cuentaCobro.update({
+      where: { id: e.cuenta.id },
+      data: { encendido: false, automaticoEncendido: false },
+    });
+
+    const respuesta = await ver(e.enlace.codigo);
+    expect(respuesta.json<EstadoPagina>()).toEqual({
+      tipo: 'solo_cancelar',
+      nombre: 'Camila',
+      gimnasio: e.gimnasio.nombre,
+      automatico: { ...ACTIVO, proximoCargo: e.dia },
+    });
+    // Nada más del socio que lo que la página ya mostraba.
+    expect(respuesta.body).not.toContain(e.socio.rut);
+    expect(respuesta.body).not.toContain(CORREO);
+    // Pagar o inscribirse no se puede en este estado.
+    expect((await inscribirHttp(e.enlace.codigo)).statusCode).toBe(404);
+
+    expect((await cancelarHttp(e.enlace.codigo)).statusCode).toBe(200);
+    expect((await suscripcionesDe(e.membresia.id))[0]?.estado).toBe('cancelada');
+    expect(prueba.pagos.suscripciones.get(proveedorId)?.estado).toBe('cancelada');
+    // Sin cobro en curso y sin pago en línea, la página vuelve a verse como cualquier otra no disponible.
+    expect((await ver(e.enlace.codigo)).json<EstadoPagina>()).toEqual({ tipo: 'no_disponible' });
+  });
+
+  it('con el plan sin cobro en línea: solo cancelar, y la cancelación llega a Mercado Pago', async () => {
+    const e = await escenario();
+    const { proveedorId } = await inscribirYAutorizar(e);
+    await migrador.prisma.planComercial.updateMany({
+      where: { suscripciones: { some: { gimnasioId: e.gimnasio.id } } },
+      data: { funciones: [] },
+    });
+
+    expect((await ver(e.enlace.codigo)).json<EstadoPagina>()).toMatchObject({
+      tipo: 'solo_cancelar',
+      automatico: { tipo: 'activo' },
+    });
+    expect((await cancelarHttp(e.enlace.codigo)).statusCode).toBe(200);
+    expect(prueba.pagos.suscripciones.get(proveedorId)?.estado).toBe('cancelada');
+  });
+
+  it('con el token rechazado: lo ve y cancela en Corexa, avisándole que Mercado Pago no lo recibe todavía', async () => {
+    const e = await escenario();
+    const { id, proveedorId } = await inscribirYAutorizar(e);
+    // La renovación del token ya la rechazó Mercado Pago: el cobro quedó apagado y el token vence pronto.
+    await migrador.prisma.cuentaCobro.update({
+      where: { id: e.cuenta.id },
+      data: {
+        encendido: false,
+        automaticoEncendido: false,
+        tokenExpiraEn: new Date(Date.now() + 24 * 3_600_000),
+      },
+    });
+    const renovar = vi
+      .spyOn(prueba.pagos, 'renovar')
+      .mockRejectedValue(new ErrorProveedorPagos(false));
+    try {
+      expect((await ver(e.enlace.codigo)).json<EstadoPagina>()).toMatchObject({
+        tipo: 'solo_cancelar',
+        automatico: { tipo: 'activo', llegaAMercadoPago: false },
+      });
+
+      const respuesta = await cancelarHttp(e.enlace.codigo);
+      expect(respuesta.statusCode, respuesta.body).toBe(200);
+      // Queda cancelada en Corexa y pendiente de llevarla a Mercado Pago, que todavía la cobra.
+      expect((await suscripcionesDe(e.membresia.id))[0]).toMatchObject({
+        id,
+        estado: 'cancelada',
+        desalineada: true,
+      });
+      expect(prueba.pagos.suscripciones.get(proveedorId)?.estado).toBe('activa');
+      expect((await ver(e.enlace.codigo)).json<EstadoPagina>()).toEqual({ tipo: 'no_disponible' });
+    } finally {
+      renovar.mockRestore();
+    }
+  });
+
+  it('con la cuenta desconectada también ve el cobro y cancela, avisando que Mercado Pago no lo recibe', async () => {
+    const e = await escenario();
+    await inscribirYAutorizar(e);
+    await migrador.prisma.cuentaCobro.update({
+      where: { id: e.cuenta.id },
+      data: {
+        encendido: false,
+        automaticoEncendido: false,
+        vendedorId: null,
+        accessTokenCifrado: null,
+        refreshTokenCifrado: null,
+        tokenExpiraEn: null,
+      },
+    });
+    expect((await ver(e.enlace.codigo)).json<EstadoPagina>()).toMatchObject({
+      tipo: 'solo_cancelar',
+      automatico: { tipo: 'activo', llegaAMercadoPago: false },
+    });
+    expect((await cancelarHttp(e.enlace.codigo)).statusCode).toBe(200);
+    expect((await suscripcionesDe(e.membresia.id))[0]).toMatchObject({
+      estado: 'cancelada',
+      desalineada: true,
+    });
+  });
+
+  it('un socio que pasa por recepción (congelado) y tiene un cobro en curso lo ve y lo cancela', async () => {
+    const e = await escenario();
+    await inscribirYAutorizar(e);
+    await migrador.prisma.membresia.update({
+      where: { id: e.membresia.id },
+      data: { estado: 'congelada' },
+    });
+    expect((await ver(e.enlace.codigo)).json<EstadoPagina>()).toMatchObject({
+      tipo: 'solo_cancelar',
+      automatico: { tipo: 'activo' },
+    });
+    expect((await cancelarHttp(e.enlace.codigo)).statusCode).toBe(200);
+    expect((await ver(e.enlace.codigo)).json<EstadoPagina>().tipo).toBe('recepcion');
+  });
+
+  it('sin cobro en curso, el estado sin pago en línea sigue siendo no_disponible, igual que un enlace inexistente', async () => {
+    const e = await escenario();
+    await migrador.prisma.cuentaCobro.update({
+      where: { id: e.cuenta.id },
+      data: { encendido: false, automaticoEncendido: false },
+    });
+    expect((await ver(e.enlace.codigo)).json<EstadoPagina>()).toEqual({ tipo: 'no_disponible' });
+  });
+
+  describe('una inscripción sin terminar no se activa en un gimnasio que ya no ofrece el cobro automático', () => {
+    /** El socio autoriza en Mercado Pago, pero antes de que Corexa se entere el gimnasio cambia. */
+    async function autorizadaSinAviso(e: Escenario) {
+      expect((await inscribirHttp(e.enlace.codigo)).statusCode).toBe(200);
+      const [fila] = await suscripcionesDe(e.membresia.id);
+      const proveedorId = fila?.proveedorSuscripcionId ?? '';
+      prueba.pagos.autorizar(proveedorId);
+      return { id: fila?.id ?? '', proveedorId };
+    }
+
+    it('sin la función en el plan: se cancela (motivo gimnasio) en Corexa y en Mercado Pago, y el socio ve "no se pudo activar"', async () => {
+      const e = await escenario();
+      const { id, proveedorId } = await autorizadaSinAviso(e);
+      await quitarFuncion(e);
+
+      expect((await avisar(e.cuenta.codigoAviso, proveedorId)).statusCode).toBe(200);
+      expect((await suscripcionesDe(e.membresia.id))[0]).toMatchObject({
+        id,
+        estado: 'cancelada',
+        motivoCancelacion: 'gimnasio',
+        canceladaPorId: null,
+        desalineada: false,
+      });
+      expect(prueba.pagos.suscripciones.get(proveedorId)?.estado).toBe('cancelada');
+
+      const acciones = await auditoriaDe(e.gimnasio.id);
+      expect(acciones.map((a) => a.accion)).not.toContain(
+        ACCIONES_AUDITORIA.COBRO_AUTOMATICO_ACTIVAR,
+      );
+      const cancelacion = acciones.find(
+        (a) => a.accion === ACCIONES_AUDITORIA.COBRO_AUTOMATICO_CANCELAR,
+      );
+      expect(cancelacion).toMatchObject({ entidadId: id, datos: { motivo: 'gimnasio' } });
+
+      const resultado = await revisarHttp(e.enlace.codigo);
+      expect(resultado.json()).toEqual({ estado: 'no_activado' });
+    });
+
+    it('al volver a la página, antes del aviso: tampoco se activa', async () => {
+      const e = await escenario();
+      const { id, proveedorId } = await autorizadaSinAviso(e);
+      await quitarFuncion(e);
+
+      // Sin la función el gimnasio no ofrece nada: la página no revisa la inscripción, pero el aviso sí.
+      await ver(e.enlace.codigo);
+      expect((await avisar(e.cuenta.codigoAviso, proveedorId)).statusCode).toBe(200);
+      expect((await suscripcionesDe(e.membresia.id))[0]?.id).toBe(id);
+      expect((await suscripcionesDe(e.membresia.id))[0]?.estado).toBe('cancelada');
+    });
+
+    it('con el interruptor del gimnasio apagado se trata igual que un apagado: se cancela', async () => {
+      // Apagar el interruptor ya cancela las inscripciones sin terminar; una que se les escapó (por
+      // ejemplo la renovación rechazada apaga sin cancelar) recibe el mismo trato al llegar la activación.
+      const e = await escenario();
+      const { id, proveedorId } = await autorizadaSinAviso(e);
+      await migrador.prisma.cuentaCobro.update({
+        where: { id: e.cuenta.id },
+        data: { automaticoEncendido: false },
+      });
+
+      expect((await avisar(e.cuenta.codigoAviso, proveedorId)).statusCode).toBe(200);
+      expect((await suscripcionesDe(e.membresia.id))[0]).toMatchObject({
+        id,
+        estado: 'cancelada',
+        motivoCancelacion: 'gimnasio',
+        desalineada: false,
+      });
+      expect(prueba.pagos.suscripciones.get(proveedorId)?.estado).toBe('cancelada');
+    });
+
+    it('si Mercado Pago no responde al cancelar, queda cancelada y desalineada para que la tarea la termine', async () => {
+      const e = await escenario();
+      const { proveedorId } = await autorizadaSinAviso(e);
+      await quitarFuncion(e);
+      const fallar = vi
+        .spyOn(prueba.pagos, 'actualizarSuscripcion')
+        .mockRejectedValueOnce(new ErrorProveedorPagos(true));
+      try {
+        expect((await avisar(e.cuenta.codigoAviso, proveedorId)).statusCode).toBe(200);
+        expect((await suscripcionesDe(e.membresia.id))[0]).toMatchObject({
+          estado: 'cancelada',
+          motivoCancelacion: 'gimnasio',
+          desalineada: true,
+        });
+        expect(prueba.pagos.suscripciones.get(proveedorId)?.estado).not.toBe('cancelada');
+      } finally {
+        fallar.mockRestore();
+      }
+    });
+
+    it('con la función puesta, la activación sigue funcionando igual', async () => {
+      const e = await escenario();
+      const { proveedorId } = await autorizadaSinAviso(e);
+      expect((await avisar(e.cuenta.codigoAviso, proveedorId)).statusCode).toBe(200);
+      expect((await suscripcionesDe(e.membresia.id))[0]?.estado).toBe('activa');
+      expect((await revisarHttp(e.enlace.codigo)).json()).toEqual({ estado: 'activado' });
+    });
+  });
+});
+
 describe('PUT /v1/cobro-en-linea/automatico', () => {
   async function conSesion(gimnasioId: string, rol: 'admin' | 'staff' | 'entrenador') {
     const usuario = await crearUsuario(migrador.prisma, { gimnasioId, rol });
@@ -983,6 +1259,8 @@ describe('PUT /v1/cobro-en-linea/automatico', () => {
       incluida: true,
       encendido: true,
       vivos: 0,
+      sinTerminar: 0,
+      llegaAMercadoPago: true,
     });
     expect(await interruptorDe(g.gimnasio.id)).toBe(true);
     // Repetir no anota nada nuevo.
@@ -993,6 +1271,8 @@ describe('PUT /v1/cobro-en-linea/automatico', () => {
       incluida: true,
       encendido: false,
       vivos: 0,
+      sinTerminar: 0,
+      llegaAMercadoPago: true,
     });
     expect(await interruptorDe(g.gimnasio.id)).toBe(false);
 

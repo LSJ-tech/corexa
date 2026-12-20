@@ -102,7 +102,11 @@ function Activo({
   codigo,
   opcion,
   alCancelar,
-}: Readonly<{ codigo: string; opcion: Opcion<'activo'>; alCancelar: () => void }>) {
+}: Readonly<{
+  codigo: string;
+  opcion: Opcion<'activo'>;
+  alCancelar: (llegaAMercadoPago: boolean) => void;
+}>) {
   const [confirmando, setConfirmando] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +117,7 @@ function Activo({
     try {
       await cancelarAutomatico(codigo);
       setConfirmando(false);
-      alCancelar();
+      alCancelar(opcion.llegaAMercadoPago);
     } catch (error_) {
       setError(error_ instanceof PagoRechazado ? error_.message : TEXTO_SIN_CONEXION);
     } finally {
@@ -147,10 +151,19 @@ function Activo({
           setConfirmando(false);
         }}
       >
-        <p className="mb-4 text-text-strong">
-          Dejaremos de cobrarte en tu tarjeta. Tu vencimiento no cambia: tendrás que pagar a mano o
-          activar el cobro automático de nuevo.
-        </p>
+        {opcion.llegaAMercadoPago ? (
+          <p className="mb-4 text-text-strong">
+            Dejaremos de cobrarte en tu tarjeta. Tu vencimiento no cambia: tendrás que pagar a mano
+            o activar el cobro automático de nuevo.
+          </p>
+        ) : (
+          <p className="mb-4 text-text-strong">
+            Guardaremos tu cancelación, pero hoy no podemos avisarle a Mercado Pago: tu gimnasio
+            tiene que volver a conectar su cuenta. Hasta entonces Mercado Pago puede seguir
+            cobrándote. Para detenerlo ya, cancela también el pago automático dentro de tu cuenta de
+            Mercado Pago. Tu vencimiento no cambia.
+          </p>
+        )}
         <AlertaFormulario mensaje={error} />
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Boton
@@ -185,8 +198,8 @@ export function CobroAutomaticoSocio({
   automatico: AutomaticoPagina | null;
   /** La página vuelve a leer su estado (algo cambió fuera de ella). */
   alCambiar: () => void;
-  /** El socio canceló: la página vuelve a leer su estado y lo avisa. */
-  alCancelar: () => void;
+  /** El socio canceló: la página vuelve a leer su estado y lo avisa (si llegó a Mercado Pago o no). */
+  alCancelar: (llegaAMercadoPago: boolean) => void;
 }>) {
   if (automatico === null) return null;
   switch (automatico.tipo) {

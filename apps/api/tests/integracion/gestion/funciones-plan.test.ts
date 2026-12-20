@@ -363,18 +363,66 @@ describe('quitarle cobro_automatico a un plan con cobros en curso', () => {
     expect((await editar(plan, { precioMensual: 41_000, funciones: [] })).statusCode).toBe(200);
   });
 
-  it('no deja a la transacción con otro gimnasio en el contexto: el plan se actualiza y se audita', async () => {
+  it('tras contar los cobros de varios gimnasios, la misma transacción edita el plan y lo audita', async () => {
+    // Contar cambia el gimnasio del contexto en cada uno de ellos: si no volviera al del superadmin,
+    // la edición o la auditoría (que no es de ningún gimnasio) fallarían o quedarían a medias.
     const plan = await planConAutomatico();
     await gimnasioConCobro(plan.id, 'pendiente');
-    const respuesta = await editar(plan, {
-      precioMensual: 50_000,
-      funciones: EN_LINEA_Y_AUTOMATICO,
-    });
+    await gimnasioConCobro(plan.id, 'pendiente');
+    await gimnasioConCobro(plan.id, 'pendiente');
+    const respuesta = await editar(plan, { precioMensual: 50_000, funciones: [] });
     expect(respuesta.statusCode, respuesta.body).toBe(200);
+    const guardado = await migrador.prisma.planComercial.findUniqueOrThrow({
+      where: { id: plan.id },
+    });
+    expect(guardado.precioMensual).toBe(50_000);
+    expect(guardado.funciones).toEqual([]);
     expect(
-      (await migrador.prisma.planComercial.findUniqueOrThrow({ where: { id: plan.id } }))
-        .precioMensual,
-    ).toBe(50_000);
+      await migrador.prisma.auditoria.count({
+        where: { accion: ACCIONES_AUDITORIA.PLAN_COMERCIAL_EDITAR, entidadId: plan.id },
+      }),
+    ).toBe(1);
+  });
+
+  describe('el cobro automático necesita el cobro en línea', () => {
+    const MENSAJE =
+      'El cobro automático necesita el cobro en línea: incluye también el cobro en línea.';
+
+    it('crear un plan con cobro automático y sin cobro en línea responde 400', async () => {
+      const respuesta = await pedir('POST', '/v1/plataforma/planes', {
+        nombre: nombreUnico(),
+        precioMensual: 40_000,
+        topeSocios: null,
+        funciones: ['cobro_automatico'],
+      });
+      expect(respuesta.statusCode).toBe(400);
+      expect(respuesta.body).toContain(MENSAJE);
+    });
+
+    it('editar un plan para dejarle solo el cobro automático responde 400 y no cambia nada', async () => {
+      const plan = await planConAutomatico();
+      await gimnasioConCobro(plan.id, 'activa');
+      // Sin la validación, esto quitaba el cobro en línea y se saltaba el 409 de los cobros en curso.
+      const respuesta = await editar(plan, { funciones: ['cobro_automatico'] });
+      expect(respuesta.statusCode).toBe(400);
+      expect(respuesta.body).toContain(MENSAJE);
+      expect(await funcionesGuardadas(plan)).toEqual(EN_LINEA_Y_AUTOMATICO);
+    });
+
+    it('quitar el cobro en línea con cobros en curso sigue siendo un 409', async () => {
+      const plan = await planConAutomatico();
+      await gimnasioConCobro(plan.id, 'activa');
+      const respuesta = await editar(plan, { funciones: [] });
+      expect(respuesta.statusCode).toBe(409);
+      expect(await funcionesGuardadas(plan)).toEqual(EN_LINEA_Y_AUTOMATICO);
+    });
+
+    it('los planes que traen las dos funciones, o solo el cobro en línea, siguen valiendo', async () => {
+      const ambas = await planConAutomatico();
+      expect((await editar(ambas, { funciones: EN_LINEA_Y_AUTOMATICO })).statusCode).toBe(200);
+      expect((await editar(ambas, { funciones: ['cobro_en_linea'] })).statusCode).toBe(200);
+      expect((await editar(ambas, { funciones: [] })).statusCode).toBe(200);
+    });
   });
 });
 

@@ -8,6 +8,7 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
 import { activadasAlgunaVez } from '../cobro-automatico/cancelacion.js';
+import { cuentaAlcanzaMercadoPago } from '../cobro-en-linea/cuenta.js';
 import { deudaDeFila } from '../pagos/deuda.js';
 import { resumenDeSocio } from './consultas.js';
 
@@ -46,6 +47,9 @@ async function cobroAutomaticoDe(
     rigeDesde: s.rigeDesde === null ? null : dateAFecha(s.rigeDesde),
     proximoCargo: s.proximoCargo === null ? null : dateAFecha(s.proximoCargo),
     desalineada: s.desalineada,
+    // Importa si hay algo que llevar a Mercado Pago (vigente, o cancelada que allá todavía no lo sabe).
+    llegaAMercadoPago:
+      s.estado === 'cancelada' && !s.desalineada ? true : await cuentaAlcanzaMercadoPago(tx),
     periodoMeses: s.periodoMeses,
   };
 }

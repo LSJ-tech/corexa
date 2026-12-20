@@ -191,25 +191,62 @@ function CuerpoCobro({
   );
 }
 
-/** Cancelar todos los cobros automáticos cuando el interruptor ya no se ve (apagado por la cuenta o el plan). */
+/**
+ * Cancelar todos los cobros automáticos cuando el interruptor no sirve para hacerlo: ya no se ve
+ * (renovación rechazada, el plan perdió la función, cobro apagado) o se ve pero está apagado. Cuenta
+ * también las inscripciones sin terminar: sin cancelarlas no se puede desconectar la cuenta.
+ */
 function CancelarTodos({
   vivos,
+  sinTerminar,
+  interruptorALaVista,
   ocupado,
   alPedir,
-}: Readonly<{ vivos: number; ocupado: boolean; alPedir: () => void }>) {
+}: Readonly<{
+  vivos: number;
+  sinTerminar: number;
+  /** El interruptor se ve (apagado): no se dice que ya no está disponible. */
+  interruptorALaVista: boolean;
+  ocupado: boolean;
+  alPedir: () => void;
+}>) {
+  const partes = [
+    vivos === 0
+      ? null
+      : vivos === 1
+        ? '1 socio con cobro automático activo'
+        : `${String(vivos)} socios con cobro automático activo`,
+    sinTerminar === 0
+      ? null
+      : sinTerminar === 1
+        ? '1 inscripción al cobro automático sin terminar'
+        : `${String(sinTerminar)} inscripciones al cobro automático sin terminar`,
+  ].filter((parte) => parte !== null);
+  const motivo = interruptorALaVista
+    ? 'y el interruptor del cobro automático está apagado'
+    : 'y el interruptor ya no está disponible';
   return (
     <div className="flex flex-col gap-2 rounded-control border border-borde bg-white p-3">
       <p className="text-sm text-text-strong">
-        {vivos === 1
-          ? 'Hay 1 socio con cobro automático activo, y el interruptor ya no está disponible.'
-          : `Hay ${String(vivos)} socios con cobro automático activo, y el interruptor ya no está disponible.`}{' '}
-        Puedes cancelarlos todos desde aquí.
+        {`Hay ${partes.join(' y ')}, ${motivo}.`}{' '}
+        {vivos + sinTerminar === 1
+          ? 'Puedes cancelarlo desde aquí.'
+          : 'Puedes cancelarlos todos desde aquí.'}
+        {sinTerminar > 0 && ' Mientras existan, no se puede desconectar la cuenta de Mercado Pago.'}
       </p>
       <Boton variante="secundario" disabled={ocupado} onClick={alPedir} className="sm:self-start">
         Cancelar todos los cobros automáticos
       </Boton>
     </div>
   );
+}
+
+/** El aviso al cambiar el interruptor: no dice que se dejó de cobrar si Mercado Pago aún no lo sabe. */
+function textoAvisoAutomatico(encendido: boolean, llegaAMercadoPago: boolean): string {
+  if (encendido) return 'El cobro automático quedó encendido.';
+  return llegaAMercadoPago
+    ? 'El cobro automático quedó apagado y cancelamos el de tus socios.'
+    : 'El cobro automático quedó apagado y cancelado en Corexa. Mercado Pago lo recibirá cuando reconectes tu cuenta; hasta entonces puede seguir cobrando.';
 }
 
 function Contenido({
@@ -228,11 +265,7 @@ function Contenido({
         cuerpo: { encendido },
         esquema: esquemaEstadoCobroAutomatico,
       });
-      avisar(
-        encendido
-          ? 'El cobro automático quedó encendido.'
-          : 'El cobro automático quedó apagado y cancelamos el de tus socios.',
-      );
+      avisar(textoAvisoAutomatico(encendido, estado.automatico.llegaAMercadoPago));
     } catch (error) {
       // Los mensajes de la API ya vienen escritos para leerse (por ejemplo, el plan no lo incluye).
       avisar(erroresDeApi(error).general ?? 'No se pudo cambiar el cobro automático.', 'error');
@@ -249,8 +282,9 @@ function Contenido({
 
   // Con cobros en curso y sin interruptor a la vista (la renovación con Mercado Pago falló, el plan
   // perdió la función o se apagó el cobro), el administrador igual tiene que poder cancelarlos.
-  const sinInterruptor =
-    estado.automatico.vivos > 0 && !(interruptorVisible(estado) && estado.automatico.encendido);
+  // Las inscripciones sin terminar también cuentan: impiden desconectar la cuenta.
+  const hayCobros = estado.automatico.vivos + estado.automatico.sinTerminar > 0;
+  const sinInterruptor = hayCobros && !(interruptorVisible(estado) && estado.automatico.encendido);
 
   return (
     <div className="flex flex-col gap-4">
@@ -264,6 +298,8 @@ function Contenido({
       {sinInterruptor && (
         <CancelarTodos
           vivos={estado.automatico.vivos}
+          sinTerminar={estado.automatico.sinTerminar}
+          interruptorALaVista={interruptorVisible(estado)}
           ocupado={ocupado}
           alPedir={() => {
             setApagandoAutomatico(true);
@@ -278,11 +314,21 @@ function Contenido({
           setApagandoAutomatico(false);
         }}
       >
-        <p className="mb-6 text-text-strong">
-          Se cancelará el cobro automático de todos tus socios: dejaremos de cobrarles en su tarjeta
-          y tendrán que pagar a mano o inscribirse de nuevo cuando lo vuelvas a encender. Sus
-          vencimientos no cambian.
-        </p>
+        {estado.automatico.llegaAMercadoPago ? (
+          <p className="mb-6 text-text-strong">
+            Se cancelará el cobro automático de todos tus socios: dejaremos de cobrarles en su
+            tarjeta y tendrán que pagar a mano o inscribirse de nuevo cuando lo vuelvas a encender.
+            Sus vencimientos no cambian.
+          </p>
+        ) : (
+          <p className="mb-6 text-text-strong">
+            Se cancelará el cobro automático de todos tus socios en Corexa, y sus vencimientos no
+            cambian. Pero hoy Corexa no puede avisarle a Mercado Pago: tu cuenta está desconectada o
+            su renovación fue rechazada. Mercado Pago recibirá la cancelación cuando reconectes tu
+            cuenta, y hasta entonces puede seguir cobrándoles. Tus socios también pueden cancelarlo
+            dentro de su cuenta de Mercado Pago.
+          </p>
+        )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Boton
             variante="secundario"

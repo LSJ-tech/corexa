@@ -13,6 +13,7 @@ import { registrarAuditoria } from '../auditoria/registrar.js';
 import {
   cancelarTodasDelGimnasio,
   contarCobrosAutomaticosVivos,
+  contarInscripcionesSinTerminar,
   hayCobroAutomaticoEnCurso,
 } from '../cobro-automatico/cancelacion.js';
 import { funcionesDelGimnasio } from '../plataforma/funciones.js';
@@ -470,9 +471,28 @@ export async function gimnasioPuedeCobrarAutomatico(
 }
 
 /**
+ * ¿Corexa puede hablar hoy con Mercado Pago en nombre del gimnasio del contexto? Sin llamar a
+ * Mercado Pago: la cuenta tiene que seguir conectada y su token servir. Con el cobro en línea
+ * apagado el token se usa igual (cancelar no depende del interruptor), salvo que ya esté por
+ * vencer: entonces hay que renovarlo, y apagado puede ser justo porque Mercado Pago rechazó la
+ * renovación. Es una estimación para decirle la verdad a quien cancela: si falla, la cancelación
+ * queda guardada y se reintenta.
+ */
+export async function cuentaAlcanzaMercadoPago(
+  tx: ClienteTx,
+  ahora: Date = new Date(),
+): Promise<boolean> {
+  const cuenta = await tx.cuentaCobro.findFirst();
+  if (!estaConectada(cuenta)) return false;
+  if (cuenta.encendido) return true;
+  return cuenta.tokenExpiraEn.getTime() >= ahora.getTime() + DIAS_ANTES_DE_RENOVAR * MS_POR_DIA;
+}
+
+/**
  * El interruptor del cobro automático como lo ve el administrador: si el plan lo incluye y si está
  * encendido (un interruptor que quedó encendido sin la función en el plan no cuenta), y cuántos
- * cobros automáticos siguen en curso aunque el interruptor esté apagado o no se vea.
+ * cobros automáticos siguen en curso aunque el interruptor esté apagado o no se vea, y qué impide
+ * desconectar la cuenta (`sinTerminar`).
  */
 export async function leerEstadoAutomatico(
   tx: ClienteTx,
@@ -487,6 +507,8 @@ export async function leerEstadoAutomatico(
     incluida,
     encendido: incluida && cuenta?.automaticoEncendido === true,
     vivos: await contarCobrosAutomaticosVivos(tx),
+    sinTerminar: await contarInscripcionesSinTerminar(tx),
+    llegaAMercadoPago: await cuentaAlcanzaMercadoPago(tx),
   };
 }
 

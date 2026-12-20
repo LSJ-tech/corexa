@@ -156,7 +156,14 @@ describe('plan y permisos', () => {
       conectada: false,
       encendido: false,
       conectadaEn: null,
-      automatico: { incluida: false, encendido: false, vivos: 0 },
+      automatico: {
+        incluida: false,
+        encendido: false,
+        vivos: 0,
+        sinTerminar: 0,
+        // Sin cuenta conectada no hay cómo hablar con Mercado Pago.
+        llegaAMercadoPago: false,
+      },
     });
 
     const rutas = [

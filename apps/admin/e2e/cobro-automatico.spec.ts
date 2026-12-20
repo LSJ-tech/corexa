@@ -1,7 +1,7 @@
 import { formatearFecha, hoyEnChile, sumarDias, type FechaISO } from '@corexa/shared';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { URL_API, URL_PANEL } from '../playwright.config';
-import { quitarCobroAutomatico } from './ajustar-suscripcion';
+import { fijarCobroEnLinea, quitarCobroAutomatico } from './ajustar-suscripcion';
 import { atrasarMembresia } from './atrasar-membresia';
 import { abrirCobro, entrar, irAlMenu, rutUnico } from './datos';
 import { entrenadorConSesion } from './entrenador';
@@ -66,7 +66,6 @@ async function sinDesborde(page: Page): Promise<void> {
   expect(ancho.contenido).toBeLessThanOrEqual(ancho.pantalla);
 }
 
-/** El valor que la ficha muestra bajo una etiqueta. */
 /**
  * El botón "Editar" del plan comercial de la prueba. Se busca por el texto de su fila: la lista de
  * planes de una base de tests usada muchas veces es larga, y buscar por rol en toda ella es lento.
@@ -77,6 +76,7 @@ const editarPlan = (page: Page) =>
     .filter({ hasText: planComercial })
     .getByRole('button', { name: /^Editar/ });
 
+/** El valor que la ficha muestra bajo una etiqueta. */
 const dato = (donde: Page | ReturnType<Page['locator']>, etiqueta: string) =>
   donde
     .locator('dt')
@@ -448,6 +448,114 @@ test('quien debe más de un periodo solo ve "Pagar" y se le pide ponerse al día
   await sesion.context().close();
 });
 
+/**
+ * Responde la lectura de la página con un cambio: sirve para ver los textos del estado en que
+ * Corexa no puede avisarle a Mercado Pago (cuenta desconectada o renovación rechazada), que con el
+ * proveedor simulado no se puede provocar de verdad. El estado real lo cubren los tests de la API.
+ */
+async function conLecturaCambiada(
+  donde: Page,
+  patron: string,
+  cambiar: (cuerpo: Record<string, unknown>) => void,
+): Promise<void> {
+  await donde.route(patron, async (ruta) => {
+    if (ruta.request().method() !== 'GET') {
+      await ruta.continue();
+      return;
+    }
+    const respuesta = await ruta.fetch();
+    const cuerpo = (await respuesta.json()) as Record<string, unknown>;
+    cambiar(cuerpo);
+    await ruta.fulfill({ response: respuesta, json: cuerpo });
+  });
+}
+
+test('con el cobro en línea apagado el socio igual ve su cobro automático y puede cancelarlo', async ({
+  browser,
+  page,
+}) => {
+  await entrarAlGimnasio(page);
+  const elisa = await crearSocio(page, 'Elisa');
+  const sesion = await pestanaNueva(browser);
+  await sesion.setViewportSize({ width: 360, height: 800 });
+  await inscribirTarjeta(sesion, elisa);
+
+  // Si Corexa no puede avisarle a Mercado Pago, la ficha no promete que dejarán de cobrar.
+  await conLecturaCambiada(page, '**/v1/socios/*', (cuerpo) => {
+    const socio = cuerpo.socio as { cobroAutomatico: { llegaAMercadoPago: boolean } | null };
+    if (socio.cobroAutomatico !== null) socio.cobroAutomatico.llegaAMercadoPago = false;
+  });
+  await page.goto(elisa.ficha);
+  await tarjetaCobro(page).getByRole('button', { name: 'Cancelar cobro automático' }).click();
+  const dialogoFicha = page.getByRole('dialog', { name: '¿Cancelar el cobro automático?' });
+  await expect(
+    dialogoFicha.getByText(/hoy no llega a Mercado Pago.*puede seguir cobrándole a Elisa/),
+  ).toBeVisible();
+  await expect(dialogoFicha.getByText(/Dejará de cobrarse/)).toHaveCount(0);
+  await capturar(page, 'ficha-cancelar-sin-mercado-pago');
+  await dialogoFicha.getByRole('button', { name: 'Volver' }).click();
+  await page.unroute('**/v1/socios/*');
+
+  // Mercado Pago rechazó la renovación del token: el cobro quedó apagado con el cobro de Elisa en curso.
+  await fijarCobroEnLinea(gimnasio, { encendido: false, automaticoEncendido: false });
+  await sesion.goto(elisa.enlace);
+  await expect(sesion.getByText('Hola, Elisa.')).toBeVisible();
+  await expect(
+    sesion.getByText('Por ahora no puedes pagar desde este enlace. Acércate a recepción.'),
+  ).toBeVisible();
+  await expect(
+    sesion.getByText(
+      `Cobro automático activo: próximo cargo $25.000 el ${formatearFecha(elisa.vencimiento)}`,
+    ),
+  ).toBeVisible();
+  // Ni pagar ni inscribirse: solo cancelar.
+  await expect(sesion.getByRole('button', { name: 'Pagar con Mercado Pago' })).toHaveCount(0);
+  await expect(sesion.getByRole('button', { name: 'Pagar automático cada periodo' })).toHaveCount(
+    0,
+  );
+  await sinDesborde(sesion);
+  await capturar(sesion, 'pagar-solo-cancelar');
+
+  // Si Mercado Pago no recibe la cancelación, se le dice al socio que también cancele allá.
+  await conLecturaCambiada(sesion, '**/v1/pagar/*', (cuerpo) => {
+    const automatico = cuerpo.automatico as { llegaAMercadoPago: boolean };
+    automatico.llegaAMercadoPago = false;
+  });
+  await sesion.reload();
+  await sesion.getByRole('button', { name: 'Cancelar cobro automático' }).click();
+  const dialogoSocio = sesion.getByRole('dialog', { name: '¿Cancelar el cobro automático?' });
+  await expect(
+    dialogoSocio.getByText(
+      /Mercado Pago puede seguir cobrándote.*dentro de tu cuenta de Mercado Pago/,
+    ),
+  ).toBeVisible();
+  await sinDesborde(sesion);
+  await capturar(sesion, 'pagar-cancelar-sin-mercado-pago');
+  await dialogoSocio.getByRole('button', { name: 'Volver' }).click();
+  await sesion.unroute('**/v1/pagar/*');
+
+  // Con el estado real (la cuenta sirve) cancela sin pedir permiso a nadie.
+  await sesion.reload();
+  await sesion.getByRole('button', { name: 'Cancelar cobro automático' }).click();
+  await sesion
+    .getByRole('dialog', { name: '¿Cancelar el cobro automático?' })
+    .getByRole('button', { name: 'Sí, cancelar' })
+    .click();
+  await expect(
+    sesion.getByText('Cancelamos tu cobro automático. Ya no se te cobrará solo.'),
+  ).toBeVisible();
+  await expect(sesion.getByText('El pago en línea no está disponible.')).toBeVisible();
+  await expect(sesion.getByRole('button', { name: 'Cancelar cobro automático' })).toHaveCount(0);
+  await sesion.context().close();
+
+  // La ficha del administrador lo ve cancelado.
+  await page.goto(elisa.ficha);
+  await expect(tarjetaCobro(page).getByText('Cancelado', { exact: true })).toBeVisible();
+
+  // Lo deja como estaba para la prueba siguiente.
+  await fijarCobroEnLinea(gimnasio, { encendido: true, automaticoEncendido: true });
+});
+
 test('quitar la función o cambiar de plan avisa de los cobros vivos, y el administrador puede cancelarlos todos', async ({
   browser,
   page,
@@ -506,6 +614,22 @@ test('quitar la función o cambiar de plan avisa de los cobros vivos, y el admin
   await admin.setViewportSize({ width: 360, height: 800 });
   await entrar(admin, correoAdmin, CLAVE_ADMIN);
   await expect(admin.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  // Si Corexa no puede avisarle a Mercado Pago, el diálogo no promete que dejarán de cobrar.
+  await conLecturaCambiada(admin, '**/v1/cobro-en-linea/estado', (cuerpo) => {
+    (cuerpo.automatico as { llegaAMercadoPago: boolean }).llegaAMercadoPago = false;
+  });
+  await admin.goto('/configuracion');
+  await admin.getByRole('button', { name: 'Cancelar todos los cobros automáticos' }).click();
+  const sinMercadoPago = admin.getByRole('dialog', { name: '¿Apagar el cobro automático?' });
+  await expect(
+    sinMercadoPago.getByText(
+      /hoy Corexa no puede avisarle a Mercado Pago.*puede seguir cobrándoles/,
+    ),
+  ).toBeVisible();
+  await sinDesborde(admin);
+  await capturar(admin, 'configuracion-apagar-sin-mercado-pago');
+  await sinMercadoPago.getByRole('button', { name: 'Volver' }).click();
+  await admin.unroute('**/v1/cobro-en-linea/estado');
   await admin.goto('/configuracion');
   await expect(admin.getByRole('switch', { name: /Cobro en línea/ })).toBeVisible();
   await expect(admin.getByRole('switch', { name: /Cobro automático/ })).toHaveCount(0);

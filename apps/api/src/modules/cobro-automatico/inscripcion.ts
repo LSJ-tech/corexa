@@ -5,6 +5,7 @@ import {
   formatearPesos,
   hoyEnChile,
   MONTO_MINIMO_SUSCRIPCION,
+  type AutomaticoActivo,
   type AutomaticoPagina,
   type EstadoCobranza,
   type FechaISO,
@@ -14,6 +15,7 @@ import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { pagoNoDisponible } from '../cobro-en-linea/cobros.js';
+import { cuentaAlcanzaMercadoPago } from '../cobro-en-linea/cuenta.js';
 import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 
 /**
@@ -62,6 +64,29 @@ interface Evaluacion {
 }
 
 /**
+ * El cobro automático en curso del socio (activo o pausado), sin mirar si el gimnasio todavía lo
+ * ofrece, si el socio sigue activo ni si pasa por recepción: mientras Mercado Pago pueda cobrarle,
+ * el socio tiene que poder verlo y cancelarlo. `null` si no tiene ninguno.
+ */
+export async function cobroVigenteDelSocio(
+  tx: ClienteTx,
+  socioId: string,
+): Promise<AutomaticoActivo | null> {
+  const vigente = await tx.suscripcionCobro.findFirst({
+    where: { estado: { in: ['activa', 'pausada'] }, membresia: { socioId } },
+    select: { monto: true, proximoCargo: true },
+    orderBy: { id: 'asc' },
+  });
+  if (vigente === null) return null;
+  return {
+    tipo: 'activo',
+    monto: vigente.monto,
+    proximoCargo: vigente.proximoCargo === null ? null : dateAFecha(vigente.proximoCargo),
+    llegaAMercadoPago: await cuentaAlcanzaMercadoPago(tx),
+  };
+}
+
+/**
  * Qué puede hacer hoy el socio con el cobro automático. Mira el mismo estado que la página de
  * pago (vista `v_estado_socios`) y la misma cuenta de lo que debe que usa recepción.
  */
@@ -83,14 +108,8 @@ async function evaluar(tx: ClienteTx, socioId: string, ahora: Date): Promise<Eva
     WHERE v.socio_id = ${socioId}::uuid`;
   if (fila === undefined || fila.estado === 'congelado') return { opcion: null };
 
-  const vigente = await tx.suscripcionCobro.findFirst({
-    where: { membresiaId: fila.membresiaId, estado: { in: ['activa', 'pausada'] } },
-    select: { monto: true, proximoCargo: true },
-  });
-  if (vigente !== null) {
-    const proximoCargo = vigente.proximoCargo === null ? null : dateAFecha(vigente.proximoCargo);
-    return { opcion: { tipo: 'activo', monto: vigente.monto, proximoCargo } };
-  }
+  const vigente = await cobroVigenteDelSocio(tx, socioId);
+  if (vigente !== null) return { opcion: vigente };
 
   // Solo planes por meses: un plan por días no tiene "periodo" que cobrar cada mes.
   if (fila.duracionMeses === null) return { opcion: null };

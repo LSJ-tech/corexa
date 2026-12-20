@@ -88,6 +88,7 @@ export function TarjetaCobroAutomatico({
   if (cobro === null) return null;
   const estado = ESTADOS[cobro.estado];
   const vigente = cobro.estado === 'activa' || cobro.estado === 'pausada';
+  const { llegaAMercadoPago } = cobro;
 
   async function cancelar() {
     setCancelando(true);
@@ -99,7 +100,11 @@ export function TarjetaCobroAutomatico({
         esquema: respuesta,
       });
       setConfirmando(false);
-      avisar('Cobro automático cancelado.');
+      avisar(
+        llegaAMercadoPago
+          ? 'Cobro automático cancelado.'
+          : 'Cancelación guardada en Corexa. Mercado Pago la recibirá cuando reconectes tu cuenta.',
+      );
       alCancelar(alDia);
     } catch (error_) {
       setError(erroresDeApi(error_).general ?? 'No se pudo cancelar el cobro automático.');
@@ -122,7 +127,9 @@ export function TarjetaCobroAutomatico({
       <Datos cobro={cobro} />
       {cobro.desalineada && (
         <p className="mt-3 rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer">
-          Hay un cambio que Mercado Pago todavía no recibe. Se reintenta solo.
+          {llegaAMercadoPago
+            ? 'Hay un cambio que Mercado Pago todavía no recibe. Se reintenta solo.'
+            : 'Hay un cambio que Mercado Pago no recibirá hasta que reconectes tu cuenta de Mercado Pago (Configuración, Cobro en línea).'}
         </p>
       )}
       {vigente && puedeCancelar && (
@@ -145,10 +152,20 @@ export function TarjetaCobroAutomatico({
           setConfirmando(false);
         }}
       >
-        <p className="mb-4 text-text-strong">
-          Dejará de cobrarse en la tarjeta de {socio.nombre}. Su vencimiento no cambia. Para volver
-          a activarlo, el socio tiene que inscribirse de nuevo desde su enlace de pago.
-        </p>
+        {llegaAMercadoPago ? (
+          <p className="mb-4 text-text-strong">
+            Dejará de cobrarse en la tarjeta de {socio.nombre}. Su vencimiento no cambia. Para
+            volver a activarlo, el socio tiene que inscribirse de nuevo desde su enlace de pago.
+          </p>
+        ) : (
+          <p className="mb-4 text-text-strong">
+            La cancelación quedará guardada en Corexa, pero hoy no llega a Mercado Pago: tu cuenta
+            de Mercado Pago está desconectada o su renovación fue rechazada. Mercado Pago la
+            recibirá cuando la reconectes (Configuración, Cobro en línea), y hasta entonces puede
+            seguir cobrándole a {socio.nombre}. El socio también puede cancelarlo dentro de su
+            cuenta de Mercado Pago. Su vencimiento no cambia.
+          </p>
+        )}
         <AlertaFormulario mensaje={error} />
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Boton

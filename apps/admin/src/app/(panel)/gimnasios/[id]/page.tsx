@@ -112,6 +112,16 @@ export default function PaginaDetalleGimnasio() {
     `plataforma-${id}-cobros-automaticos-${String(anulaCobroAutomatico)}`,
   );
   const vivosAlAnular = cobrosVivos.datos?.vivos ?? 0;
+  // Mientras se cuenta, o si no se pudo contar, el diálogo igual avisa que se cancelan (sin el número).
+  const sinCuentaDeCobros = cobrosVivos.cargando || cobrosVivos.error !== null;
+  let avisoCobros = '';
+  if (planAlAnular !== null && anulaCobroAutomatico) {
+    if (sinCuentaDeCobros) {
+      avisoCobros = ` El gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático: se cancelará el de sus socios.`;
+    } else if (vivosAlAnular > 0) {
+      avisoCobros = ` ${textoCancelacion(vivosAlAnular)}: el gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático.`;
+    }
+  }
 
   const fila = detalle.datos?.fila;
   useEffect(() => {
@@ -527,11 +537,7 @@ export default function PaginaDetalleGimnasio() {
       <DialogoMotivo
         abierto={abierto === 'anular'}
         titulo="¿Anular este pago?"
-        descripcion={`El pago queda marcado como anulado, no se borra, y la suscripción vuelve a su vencimiento anterior. Solo se puede anular el último pago.${
-          planAlAnular !== null && anulaCobroAutomatico && vivosAlAnular > 0
-            ? ` ${textoCancelacion(vivosAlAnular)}: el gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático.`
-            : ''
-        }`}
+        descripcion={`El pago queda marcado como anulado, no se borra, y la suscripción vuelve a su vencimiento anterior. Solo se puede anular el último pago.${avisoCobros}`}
         textoBoton="Anular pago"
         alCerrar={cerrar}
         alConfirmar={async (motivo) => {

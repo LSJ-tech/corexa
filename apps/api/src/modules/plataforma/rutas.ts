@@ -219,12 +219,14 @@ export function rutasPlataforma(prisma: ClienteBD) {
             await tx.$queryRaw`SELECT id FROM planes_comerciales WHERE id = ${id}::uuid FOR UPDATE`;
             const antes = await tx.planComercial.findUnique({ where: { id } });
             if (antes === null) throw noEncontrado('No encontramos ese plan.');
-            // Quitar `cobro_automatico` con cobros en curso los dejaría cobrando sin que el plan lo
-            // incluya: primero hay que cambiar de plan a esos gimnasios (eso sí los cancela).
+            // Quitar `cobro_automatico` (o el `cobro_en_linea` del que depende) con cobros en curso los
+            // dejaría cobrando sin que el plan lo incluya: primero hay que cambiar de plan a esos
+            // gimnasios (eso sí los cancela).
+            const nuevas = request.body.funciones;
             const pierde =
               antes.funciones.includes('cobro_automatico') &&
-              request.body.funciones !== undefined &&
-              !request.body.funciones.includes('cobro_automatico');
+              nuevas !== undefined &&
+              (!nuevas.includes('cobro_automatico') || !nuevas.includes('cobro_en_linea'));
             if (pierde) {
               const { cobros, gimnasios } = await contarCobrosAutomaticosDelPlan(tx, id);
               if (cobros > 0) throw conflicto(mensajePlanConCobros(cobros, gimnasios));
