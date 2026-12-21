@@ -193,8 +193,21 @@ function leerCargo(datos: unknown): CargoLeido | null {
     id: texto(propiedad(datos, 'id')) ?? null,
     suscripcionId: texto(propiedad(datos, 'preapproval_id')) ?? null,
     pagoId,
-    fecha: fechas.length === 0 ? null : fechas.reduce((a, b) => (a > b ? a : b)),
+    // La más nueva (son AAAA-MM-DD: se comparan como texto).
+    fecha: fechas.reduce<FechaISO | null>(
+      (ultima, dia) => (ultima === null || dia > ultima ? dia : ultima),
+      null,
+    ),
   };
+}
+
+/** El cargo de un resultado de la búsqueda, salvo que no se entienda o sea anterior a `desde`. */
+function cargoDesde(resultado: unknown, desde: FechaISO | undefined): CargoLeido[] {
+  const cargo = leerCargo(resultado);
+  if (!cargo) return [];
+  // Un cargo que no dice cuándo fue se revisa igual: peor es dejar uno sin aplicar.
+  const viejo = desde !== undefined && cargo.fecha !== null && cargo.fecha < desde;
+  return viejo ? [] : [cargo];
 }
 
 export class MercadoPago implements ProveedorPagos {
@@ -359,36 +372,7 @@ export class MercadoPago implements ProveedorPagos {
     desde?: FechaISO,
     omitir?: ReadonlySet<string>,
   ): Promise<PagoProveedor[]> {
-    const cargos: CargoLeido[] = [];
-    let leidos = 0;
-    let completo = false;
-    for (let pagina = 0; pagina < MAX_PAGINAS_CARGOS; pagina += 1) {
-      const parametros = new URLSearchParams({ preapproval_id: suscripcionId });
-      if (leidos > 0) parametros.set('offset', String(leidos));
-      const respuesta = await this.llamar(
-        'GET',
-        `/authorized_payments/search?${parametros.toString()}`,
-        { token },
-      );
-      const cuerpo = exigirExito(respuesta);
-      const resultados = propiedad(cuerpo, 'results');
-      if (!Array.isArray(resultados)) throw new ErrorProveedorPagos(false);
-      for (const resultado of resultados) {
-        const cargo = leerCargo(resultado);
-        // Un cargo que no dice cuándo fue se revisa igual: peor es dejar uno sin aplicar.
-        if (!cargo) continue;
-        const viejo = desde !== undefined && cargo.fecha !== null && cargo.fecha < desde;
-        if (!viejo) cargos.push(cargo);
-      }
-      leidos += resultados.length;
-      const total = numero(propiedad(propiedad(cuerpo, 'paging'), 'total')) ?? leidos;
-      if (resultados.length === 0 || leidos >= total) {
-        completo = true;
-        break;
-      }
-    }
-    // Una lista parcial pasaría por completa: mejor fallar y reintentar.
-    if (!completo) throw new ErrorProveedorPagos(true);
+    const cargos = await this.listarCargos(token, suscripcionId, desde);
     const pagos: PagoProveedor[] = [];
     for (const cargo of cargos) {
       // Un pago ya anotado que no necesita otra lectura no se vuelve a pedir.
@@ -397,6 +381,42 @@ export class MercadoPago implements ProveedorPagos {
       if (pago) pagos.push(pago);
     }
     return pagos;
+  }
+
+  /** Todos los cargos de una suscripción (desde una fecha, si se da), página por página. */
+  private async listarCargos(
+    token: string,
+    suscripcionId: string,
+    desde: FechaISO | undefined,
+  ): Promise<CargoLeido[]> {
+    const cargos: CargoLeido[] = [];
+    let leidos = 0;
+    for (let pagina = 0; pagina < MAX_PAGINAS_CARGOS; pagina += 1) {
+      const { resultados, total } = await this.paginaDeCargos(token, suscripcionId, leidos);
+      cargos.push(...resultados.flatMap((resultado) => cargoDesde(resultado, desde)));
+      leidos += resultados.length;
+      if (resultados.length === 0 || leidos >= (total ?? leidos)) return cargos;
+    }
+    // Una lista parcial pasaría por completa: mejor fallar y reintentar.
+    throw new ErrorProveedorPagos(true);
+  }
+
+  private async paginaDeCargos(
+    token: string,
+    suscripcionId: string,
+    leidos: number,
+  ): Promise<{ resultados: unknown[]; total: number | undefined }> {
+    const parametros = new URLSearchParams({ preapproval_id: suscripcionId });
+    if (leidos > 0) parametros.set('offset', String(leidos));
+    const respuesta = await this.llamar(
+      'GET',
+      `/authorized_payments/search?${parametros.toString()}`,
+      { token },
+    );
+    const cuerpo = exigirExito(respuesta);
+    const resultados = propiedad(cuerpo, 'results');
+    if (!Array.isArray(resultados)) throw new ErrorProveedorPagos(false);
+    return { resultados, total: numero(propiedad(propiedad(cuerpo, 'paging'), 'total')) };
   }
 
   /**

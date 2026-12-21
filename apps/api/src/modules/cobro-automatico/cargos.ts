@@ -7,7 +7,7 @@ import {
   type FechaISO,
 } from '@corexa/shared';
 import { enContexto, type ClienteTx } from '../../lib/db/index.js';
-import { enSerie } from '../../lib/serie.js';
+import { cadaUnoEnSerie } from '../../lib/serie.js';
 import { gimnasioPuedeCobrarAutomatico } from '../cobro-en-linea/cuenta.js';
 import {
   aplicar,
@@ -122,6 +122,52 @@ const numeroDeCargo = (pago: PagoProveedor): string | null =>
 const montoGuardable = (monto: number): number => Math.max(1, Math.round(monto));
 
 /**
+ * ¿Ya hay un cobro aplicado de este mismo cargo? No se puede reconocer por la fecha (con un primer
+ * pago muy atrasado, el vencimiento nuevo ya cae dentro de la holgura), así que cada cobro guarda
+ * el número de su cargo.
+ */
+async function esCargoRepetido(
+  tx: ClienteTx,
+  suscripcionId: string,
+  pago: PagoProveedor,
+): Promise<boolean> {
+  const cargoId = numeroDeCargo(pago);
+  if (cargoId === null) return false;
+  const repetido = await tx.cobroEnLinea.findFirst({
+    where: { suscripcionId, preferenciaId: cargoId, estado: 'aplicado' },
+    select: { id: true },
+  });
+  return repetido !== null;
+}
+
+/**
+ * El motivo de un cargo que cae antes de la holgura. Si el vencimiento ya se pasó del que esperaba
+ * la suscripción, alguien pagó ese periodo por otro lado (recepción o el enlace): es un cambio. Si
+ * no, el cargo cayó antes de tiempo. Un segundo pago aprobado del mismo periodo cae aquí: el primero
+ * ya movió el vencimiento un periodo y `proximo_cargo`, y este cargo no cae en el nuevo.
+ */
+function motivoAntesDeTiempo(s: SuscripcionCobro, vencimiento: FechaISO): string {
+  const esperado = s.proximoCargo === null ? null : dateAFecha(s.proximoCargo);
+  return esperado !== null && vencimiento > esperado ? MOTIVOS.cambio : MOTIVOS.fueraDeFecha;
+}
+
+/**
+ * ¿Vale todavía el monto anterior? Un aumento anotado todavía no rige si falta para su fecha o si al
+ * socio no se le avisó (un aumento sin aviso no empieza nunca): el monto anterior es el que
+ * corresponde. Un moroso no tiene precio especial: debe el precio del plan, y el monto anterior (el
+ * especial) nunca vale.
+ */
+function valeMontoAnterior(
+  s: SuscripcionCobro,
+  c: { estado: string; monto: number; hoy: FechaISO },
+): boolean {
+  const aumentoNoRige =
+    s.montoNuevo !== null &&
+    (s.avisoSubidaEn === null || (s.rigeDesde !== null && c.hoy < dateAFecha(s.rigeDesde)));
+  return aumentoNoRige && c.estado !== 'moroso' && c.monto === s.monto;
+}
+
+/**
  * Por qué este cargo no se puede aplicar, o `null` si se puede. El orden importa: gana el primer
  * motivo (ver la lista del plan, tarea 5).
  */
@@ -136,17 +182,8 @@ async function motivoDelCargo(
   },
 ): Promise<string | null> {
   const { s, pago, membresia, hoy } = c;
-  // Otro pago aprobado del mismo cargo: el primero ya movió el vencimiento un periodo. No se puede
-  // reconocer por la fecha (con un primer pago muy atrasado, el vencimiento nuevo ya cae dentro de
-  // la holgura), así que cada cobro guarda el número de su cargo.
-  const cargoId = numeroDeCargo(pago);
-  if (cargoId !== null) {
-    const repetido = await tx.cobroEnLinea.findFirst({
-      where: { suscripcionId: s.id, preferenciaId: cargoId, estado: 'aplicado' },
-      select: { id: true },
-    });
-    if (repetido !== null) return MOTIVOS.cargoRepetido;
-  }
+  // Otro pago aprobado del mismo cargo: el primero ya movió el vencimiento un periodo.
+  if (await esCargoRepetido(tx, s.id, pago)) return MOTIVOS.cargoRepetido;
   // El socio o el gimnasio ya no lo querían, o el gimnasio dejó de ofrecerlo.
   if (s.estado === 'cancelada' || !(await gimnasioPuedeCobrarAutomatico(tx, s.gimnasioId))) {
     return MOTIVOS.suscripcionCancelada;
@@ -170,22 +207,13 @@ async function motivoDelCargo(
 
   const vencimiento = dateAFecha(membresia.vencimiento);
   if (hoy < sumarDias(vencimiento, -DIAS_HOLGURA_CARGO)) {
-    // Si el vencimiento ya se pasó del que esperaba la suscripción, alguien pagó ese periodo por
-    // otro lado (recepción o el enlace): es un cambio. Si no, el cargo cayó antes de tiempo. Un
-    // segundo pago aprobado del mismo periodo cae aquí: el primero ya movió el vencimiento un
-    // periodo y `proximo_cargo`, y este cargo no cae en el nuevo.
-    const esperado = s.proximoCargo === null ? null : dateAFecha(s.proximoCargo);
-    return esperado !== null && vencimiento > esperado ? MOTIVOS.cambio : MOTIVOS.fueraDeFecha;
+    return motivoAntesDeTiempo(s, vencimiento);
   }
 
-  // Un aumento anotado todavía no rige si falta para su fecha o si al socio no se le avisó (un
-  // aumento sin aviso no empieza nunca): el monto anterior es el que corresponde. Un moroso no
-  // tiene precio especial: debe el precio del plan, y el monto anterior (el especial) nunca vale.
-  const aumentoNoRige =
-    s.montoNuevo !== null &&
-    (s.avisoSubidaEn === null || (s.rigeDesde !== null && hoy < dateAFecha(s.rigeDesde)));
-  const montoAnteriorVale = aumentoNoRige && fila.estado !== 'moroso' && pago.monto === s.monto;
-  if (pago.monto !== deuda.precioPorPeriodo && !montoAnteriorVale) {
+  if (
+    pago.monto !== deuda.precioPorPeriodo &&
+    !valeMontoAnterior(s, { estado: fila.estado, monto: pago.monto, hoy })
+  ) {
     return MOTIVOS.montoNoCorresponde;
   }
   return null;
@@ -336,8 +364,8 @@ export async function revisarCargos(
   if (credencial === null) return 0;
 
   let aplicados = 0;
-  await enSerie(filas, async ({ id, proveedorSuscripcionId, estado, canceladaEn }) => {
-    if (proveedorSuscripcionId === null) return true;
+  await cadaUnoEnSerie(filas, async ({ id, proveedorSuscripcionId, estado, canceladaEn }) => {
+    if (proveedorSuscripcionId === null) return;
     // Una cancelada que sigue sin llegar a Mercado Pago puede haber cobrado desde que se canceló, hace
     // mucho: se mira desde ese día (o desde 10 días atrás, lo que sea más antiguo).
     const desde =
@@ -357,7 +385,7 @@ export async function revisarCargos(
         desde,
         yaAnotados,
       );
-      await enSerie(pagos, async (pago) => {
+      await cadaUnoEnSerie(pagos, async (pago) => {
         try {
           const resultado = await confirmarCargo(deps, {
             gimnasioId,
@@ -369,12 +397,10 @@ export async function revisarCargos(
           // Un cargo con problemas no detiene a los demás: la próxima vuelta lo reintenta.
           deps.alFallar?.(error);
         }
-        return true;
       });
     } catch (error) {
       deps.alFallar?.(error);
     }
-    return true;
   });
   return aplicados;
 }

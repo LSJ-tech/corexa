@@ -72,7 +72,9 @@ export function rigeDesdeSubida(p: {
   }
   const minimo = sumarDias(p.aviso, DIAS_AVISO_SUBIDA);
   let cargo = p.proximoCargo;
-  for (let pasos = 1; cargo < minimo; pasos++) {
+  let pasos = 0;
+  while (cargo < minimo) {
+    pasos += 1;
     cargo = sumarMesesConDia(p.proximoCargo, pasos * p.periodoMeses, p.diaPago);
   }
   return cargo;

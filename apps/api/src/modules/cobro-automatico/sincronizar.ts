@@ -244,6 +244,23 @@ async function crearEnProveedor(
   return { urlInscripcion: creada.urlInscripcion, alineada: true };
 }
 
+/**
+ * El socio pudo autorizar una inscripción sin que llegara el aviso: antes de llevarle un monto, se
+ * trae lo que dice Mercado Pago. Si ya está autorizada se activa con el monto que él aceptó, y un
+ * aumento sigue el camino de siempre (aviso de 7 días) en vez de llegar de golpe. Devuelve la fila
+ * como quedó, o `null` si desapareció.
+ */
+async function traerAutorizacion(
+  deps: DependenciasSincronizacion,
+  s: Suscripcion,
+): Promise<Suscripcion | null> {
+  const { resultado } = await refrescarConLectura(deps, s.gimnasioId, s.id);
+  if (resultado === 'sin_cambios') return s;
+  return enContexto(deps.prisma, contextoDeSistema(s.gimnasioId), (tx) =>
+    tx.suscripcionCobro.findUnique({ where: { id: s.id } }),
+  );
+}
+
 /** La suscripción ya existe en Mercado Pago: se compara y se cambia lo que difiera. */
 async function igualarEnProveedor(
   deps: DependenciasSincronizacion,
@@ -251,20 +268,10 @@ async function igualarEnProveedor(
   suscripcion: Suscripcion,
   proveedorId: string,
 ): Promise<ResultadoSincronizacion> {
-  let s = suscripcion;
-  if (s.estado === 'pendiente') {
-    // El socio pudo autorizarla sin que llegara el aviso: antes de llevarle un monto, se trae lo
-    // que dice Mercado Pago. Si ya está autorizada se activa con el monto que él aceptó, y un
-    // aumento sigue el camino de siempre (aviso de 7 días) en vez de llegar de golpe.
-    const { resultado } = await refrescarConLectura(deps, s.gimnasioId, s.id);
-    if (resultado !== 'sin_cambios') {
-      const fresca = await enContexto(deps.prisma, contextoDeSistema(s.gimnasioId), (tx) =>
-        tx.suscripcionCobro.findUnique({ where: { id: s.id } }),
-      );
-      if (fresca === null) return { urlInscripcion: null, alineada: true };
-      s = fresca;
-    }
-  }
+  const leida =
+    suscripcion.estado === 'pendiente' ? await traerAutorizacion(deps, suscripcion) : suscripcion;
+  if (leida === null) return { urlInscripcion: null, alineada: true };
+  let s = leida;
   const remota = await deps.proveedor.consultarSuscripcion(credencial.token, proveedorId);
   // Una cancelada que Mercado Pago no conoce no necesita nada; una viva que no conoce, sí un humano.
   if (remota === null) return finalizar(deps, s, proveedorId, s.estado === 'cancelada');
@@ -367,6 +374,12 @@ async function finalizar(
 
 export type ResultadoRefresco = 'activada' | 'cancelada' | 'sin_cambios';
 
+/** Lo que necesita leer una suscripción en Mercado Pago. */
+type DependenciasRefresco = Pick<
+  DependenciasSincronizacion,
+  'prisma' | 'proveedor' | 'config' | 'ahora'
+>;
+
 /**
  * Trae a Corexa lo que Mercado Pago dice de una suscripción de cobro, sin depender de que llegue un
  * aviso: la consulta con el token del gimnasio (fuera de transacción) y, solo si es de esta cuenta y
@@ -377,7 +390,7 @@ export type ResultadoRefresco = 'activada' | 'cancelada' | 'sin_cambios';
  * Lo demás no cambia. Si el proveedor falla lanza `ErrorProveedorPagos` y la fila queda como estaba.
  */
 export async function refrescarDesdeProveedor(
-  deps: Pick<DependenciasSincronizacion, 'prisma' | 'proveedor' | 'config' | 'ahora'>,
+  deps: DependenciasRefresco,
   gimnasioId: string,
   suscripcionId: string,
 ): Promise<ResultadoRefresco> {
@@ -389,7 +402,7 @@ export async function refrescarDesdeProveedor(
  * comprobado (misma cuenta y misma referencia); `null` si no la conoce o no es de esta fila.
  */
 export async function refrescarConLectura(
-  deps: Pick<DependenciasSincronizacion, 'prisma' | 'proveedor' | 'config' | 'ahora'>,
+  deps: DependenciasRefresco,
   gimnasioId: string,
   suscripcionId: string,
 ): Promise<{ resultado: ResultadoRefresco; remota: SuscripcionProveedor | null }> {
@@ -532,7 +545,7 @@ export async function refrescarConLectura(
  * el id de la suscripción, cuál es su fila. Un id desconocido o de otra cuenta no cambia nada.
  */
 export async function refrescarPorAviso(
-  deps: Pick<DependenciasSincronizacion, 'prisma' | 'proveedor' | 'config' | 'ahora'>,
+  deps: DependenciasRefresco,
   p: { codigoAviso: string; proveedorSuscripcionId: string },
 ): Promise<ResultadoRefresco> {
   const cuenta = await buscarCuentaPorCodigoAviso(deps.prisma, p.codigoAviso);

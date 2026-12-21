@@ -69,6 +69,35 @@ const COLOR_ALERTA: Record<string, string> = {
   baja: 'bg-surface text-text-strong',
 };
 
+/**
+ * Anular un pago que trajo un cambio de plan devuelve el plan de antes: si ese no tiene cobro
+ * automático, se cancelan los de los socios. Solo se pregunta cuántos con el diálogo abierto (con él
+ * cerrado, `planAlAnular` es `null`). Devuelve lo que hay que agregar a la descripción del diálogo.
+ */
+function useAvisoCobrosAlAnular(
+  id: string,
+  planAlAnular: PagoSuscripcion['devuelvePlan'] | null,
+): string {
+  const anulaCobroAutomatico = planAlAnular?.cobroAutomatico === false;
+  const cobrosVivos = useConsulta(
+    () =>
+      anulaCobroAutomatico
+        ? pedir(`/v1/plataforma/gimnasios/${id}/cobros-automaticos`, {
+            esquema: esquemaCobrosAutomaticosVivos,
+          })
+        : Promise.resolve(null),
+    `plataforma-${id}-cobros-automaticos-${String(anulaCobroAutomatico)}`,
+  );
+  if (!planAlAnular || !anulaCobroAutomatico) return '';
+  // Mientras se cuenta, o si no se pudo contar, el diálogo igual avisa que se cancelan (sin el número).
+  if (cobrosVivos.cargando || cobrosVivos.error !== null) {
+    return ` El gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático: se cancelará el de sus socios.`;
+  }
+  const vivos = cobrosVivos.datos?.vivos ?? 0;
+  if (vivos === 0) return '';
+  return ` ${textoCancelacion(vivos)}: el gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático.`;
+}
+
 export default function PaginaDetalleGimnasio() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -98,30 +127,10 @@ export default function PaginaDetalleGimnasio() {
     'plataforma-gimnasios',
   );
 
-  // Anular un pago que trajo un cambio de plan devuelve el plan de antes: si ese no tiene cobro
-  // automático, se cancelan los de los socios. Solo se pregunta cuántos con el diálogo abierto.
-  const planAlAnular = abierto === 'anular' ? (pagoAnulado?.devuelvePlan ?? null) : null;
-  const anulaCobroAutomatico = planAlAnular?.cobroAutomatico === false;
-  const cobrosVivos = useConsulta(
-    () =>
-      anulaCobroAutomatico
-        ? pedir(`/v1/plataforma/gimnasios/${id}/cobros-automaticos`, {
-            esquema: esquemaCobrosAutomaticosVivos,
-          })
-        : Promise.resolve(null),
-    `plataforma-${id}-cobros-automaticos-${String(anulaCobroAutomatico)}`,
+  const avisoCobros = useAvisoCobrosAlAnular(
+    id,
+    abierto === 'anular' ? (pagoAnulado?.devuelvePlan ?? null) : null,
   );
-  const vivosAlAnular = cobrosVivos.datos?.vivos ?? 0;
-  // Mientras se cuenta, o si no se pudo contar, el diálogo igual avisa que se cancelan (sin el número).
-  const sinCuentaDeCobros = cobrosVivos.cargando || cobrosVivos.error !== null;
-  let avisoCobros = '';
-  if (planAlAnular !== null && anulaCobroAutomatico) {
-    if (sinCuentaDeCobros) {
-      avisoCobros = ` El gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático: se cancelará el de sus socios.`;
-    } else if (vivosAlAnular > 0) {
-      avisoCobros = ` ${textoCancelacion(vivosAlAnular)}: el gimnasio vuelve al plan ${planAlAnular.nombre}, que no incluye el cobro automático.`;
-    }
-  }
 
   const fila = detalle.datos?.fila;
   useEffect(() => {

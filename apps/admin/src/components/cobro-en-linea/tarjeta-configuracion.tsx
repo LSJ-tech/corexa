@@ -32,14 +32,17 @@ function CuerpoCobro({
   recargar,
   ocupado,
   setOcupado,
-  alCambiarAutomatico,
+  alEncenderAutomatico,
+  alApagarAutomatico,
 }: Readonly<{
   estado: EstadoConfiguracionCobro;
   recargar: () => void;
   ocupado: boolean;
   setOcupado: (ocupado: boolean) => void;
-  /** Encender va directo; apagar pide confirmar antes (cancela el de todos los socios). */
-  alCambiarAutomatico: (encendido: boolean) => void;
+  /** Encender va directo. */
+  alEncenderAutomatico: () => void;
+  /** Apagar pide confirmar antes (cancela el de todos los socios). */
+  alApagarAutomatico: () => void;
 }>) {
   const { avisar } = useAvisos();
   const [desconectando, setDesconectando] = useState(false);
@@ -146,7 +149,8 @@ function CuerpoCobro({
           disabled={ocupado}
           onChange={(e) => {
             // Apagarlo cancela el de todos los socios: antes se pide confirmar.
-            alCambiarAutomatico(e.target.checked);
+            if (e.target.checked) alEncenderAutomatico();
+            else alApagarAutomatico();
           }}
         />
       )}
@@ -191,6 +195,12 @@ function CuerpoCobro({
   );
 }
 
+/** "1 socio…" o "N socios…"; `null` si no hay ninguno. */
+function parteDe(cantidad: number, uno: string, varios: string): string | null {
+  if (cantidad === 0) return null;
+  return cantidad === 1 ? `1 ${uno}` : `${String(cantidad)} ${varios}`;
+}
+
 /**
  * Cancelar todos los cobros automáticos cuando el interruptor no sirve para hacerlo: ya no se ve
  * (renovación rechazada, el plan perdió la función, cobro apagado) o se ve pero está apagado. Cuenta
@@ -211,16 +221,12 @@ function CancelarTodos({
   alPedir: () => void;
 }>) {
   const partes = [
-    vivos === 0
-      ? null
-      : vivos === 1
-        ? '1 socio con cobro automático activo'
-        : `${String(vivos)} socios con cobro automático activo`,
-    sinTerminar === 0
-      ? null
-      : sinTerminar === 1
-        ? '1 inscripción al cobro automático sin terminar'
-        : `${String(sinTerminar)} inscripciones al cobro automático sin terminar`,
+    parteDe(vivos, 'socio con cobro automático activo', 'socios con cobro automático activo'),
+    parteDe(
+      sinTerminar,
+      'inscripción al cobro automático sin terminar',
+      'inscripciones al cobro automático sin terminar',
+    ),
   ].filter((parte) => parte !== null);
   const motivo = interruptorALaVista
     ? 'y el interruptor del cobro automático está apagado'
@@ -275,11 +281,6 @@ function Contenido({
     setOcupado(false);
   }
 
-  function cambiarSwitch(encendido: boolean) {
-    if (encendido) void cambiarAutomatico(true);
-    else setApagandoAutomatico(true);
-  }
-
   // Con cobros en curso y sin interruptor a la vista (la renovación con Mercado Pago falló, el plan
   // perdió la función o se apagó el cobro), el administrador igual tiene que poder cancelarlos.
   // Las inscripciones sin terminar también cuentan: impiden desconectar la cuenta.
@@ -293,7 +294,10 @@ function Contenido({
         recargar={recargar}
         ocupado={ocupado}
         setOcupado={setOcupado}
-        alCambiarAutomatico={cambiarSwitch}
+        alEncenderAutomatico={() => void cambiarAutomatico(true)}
+        alApagarAutomatico={() => {
+          setApagandoAutomatico(true);
+        }}
       />
       {sinInterruptor && (
         <CancelarTodos

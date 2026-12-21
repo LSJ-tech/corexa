@@ -74,6 +74,38 @@ async function suscripcionAReinscribir(tx: ClienteTx, membresiaId: string): Prom
   return pide ? ultima.id : null;
 }
 
+/** El cambio `reactivar` de `alinearMembresia`. */
+async function alinearReactivada(
+  tx: ClienteTx,
+  membresiaId: string,
+  vigente: SuscripcionCobro | null,
+  ahora: Date,
+): Promise<ResultadoAlineacion> {
+  // Con una vigente (no debería), el vencimiento ya cambió: tampoco sirve.
+  if (vigente !== null) await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
+  const aReinscribir = await suscripcionAReinscribir(tx, membresiaId);
+  if (aReinscribir !== null) registrarTocada(tx, aReinscribir);
+  return { reinscribir: aReinscribir !== null, subida: null };
+}
+
+/** El cambio `anulacion` de `alinearMembresia`, con una suscripción vigente. */
+async function alinearAnulada(
+  tx: ClienteTx,
+  membresiaId: string,
+  vigente: SuscripcionCobro,
+  ahora: Date,
+): Promise<ResultadoAlineacion> {
+  const { vencimiento } = await tx.membresia.findUniqueOrThrow({
+    where: { id: membresiaId },
+    select: { vencimiento: true },
+  });
+  const sigueValiendo =
+    vigente.proximoCargo !== null && dateAFecha(vigente.proximoCargo) === dateAFecha(vencimiento);
+  if (sigueValiendo) return alinearPrecio(tx, vigente, ahora);
+  await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
+  return SIN_AVISOS;
+}
+
 /**
  * Escribe en la suscripción no cancelada de la membresía lo que ahora corresponde, marcándola
  * `desalineada`. Quien llama ya bloqueó la membresía y ya guardó el cambio, así que se lee la
@@ -100,32 +132,16 @@ export async function alinearMembresia(
 ): Promise<ResultadoAlineacion> {
   const vigente = await vigenteDe(tx, membresiaId);
   switch (cambio) {
-    case 'reactivar': {
-      // Con una vigente (no debería), el vencimiento ya cambió: tampoco sirve.
-      if (vigente !== null) await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
-      const aReinscribir = await suscripcionAReinscribir(tx, membresiaId);
-      if (aReinscribir !== null) registrarTocada(tx, aReinscribir);
-      return { reinscribir: aReinscribir !== null, subida: null };
-    }
+    case 'reactivar':
+      return alinearReactivada(tx, membresiaId, vigente, ahora);
     case 'congelar':
       if (vigente !== null) await cancelarPorFechas(tx, vigente, 'congelar', ahora);
       return SIN_AVISOS;
     case 'vencimiento':
       if (vigente !== null) await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
       return SIN_AVISOS;
-    case 'anulacion': {
-      if (vigente === null) return SIN_AVISOS;
-      const { vencimiento } = await tx.membresia.findUniqueOrThrow({
-        where: { id: membresiaId },
-        select: { vencimiento: true },
-      });
-      const sigueValiendo =
-        vigente.proximoCargo !== null &&
-        dateAFecha(vigente.proximoCargo) === dateAFecha(vencimiento);
-      if (sigueValiendo) return alinearPrecio(tx, vigente, ahora);
-      await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
-      return SIN_AVISOS;
-    }
+    case 'anulacion':
+      return vigente === null ? SIN_AVISOS : alinearAnulada(tx, membresiaId, vigente, ahora);
     case 'precio':
       return vigente === null ? SIN_AVISOS : alinearPrecio(tx, vigente, ahora);
     case 'cancelar':

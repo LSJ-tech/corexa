@@ -12,44 +12,50 @@ import type { FechaISO } from './fechas.js';
 const f = (texto: string) => texto as FechaISO;
 
 describe('rigeDesdeSubida', () => {
-  it('con aviso a menos de 7 días del cargo, rige en el cargo siguiente', () => {
-    const rige = rigeDesdeSubida({
-      aviso: f('2027-03-08'),
-      proximoCargo: f('2027-03-10'),
-      periodoMeses: 1,
+  it.each([
+    {
+      caso: 'con aviso a menos de 7 días del cargo, rige en el cargo siguiente',
+      aviso: '2027-03-08',
+      proximoCargo: '2027-03-10',
       diaPago: 10,
-    });
-    expect(rige).toBe('2027-04-10');
-  });
-
-  it('con aviso a más de 7 días del cargo, rige en ese cargo', () => {
-    const rige = rigeDesdeSubida({
-      aviso: f('2027-03-01'),
-      proximoCargo: f('2027-03-10'),
-      periodoMeses: 1,
+      esperado: '2027-04-10',
+    },
+    {
+      caso: 'con aviso a más de 7 días del cargo, rige en ese cargo',
+      aviso: '2027-03-01',
+      proximoCargo: '2027-03-10',
       diaPago: 10,
-    });
-    expect(rige).toBe('2027-03-10');
-  });
-
-  it('con aviso justo 7 días antes, rige en ese cargo', () => {
-    const rige = rigeDesdeSubida({
-      aviso: f('2027-03-03'),
-      proximoCargo: f('2027-03-10'),
-      periodoMeses: 1,
+      esperado: '2027-03-10',
+    },
+    {
+      caso: 'con aviso justo 7 días antes, rige en ese cargo',
+      aviso: '2027-03-03',
+      proximoCargo: '2027-03-10',
       diaPago: 10,
-    });
-    expect(rige).toBe('2027-03-10');
-  });
-
-  it('con día de pago 31 cae el último día del mes más corto', () => {
-    const rige = rigeDesdeSubida({
-      aviso: f('2027-01-28'),
-      proximoCargo: f('2027-01-31'),
-      periodoMeses: 1,
+      esperado: '2027-03-10',
+    },
+    {
+      caso: 'con día de pago 31 cae el último día del mes más corto',
+      aviso: '2027-01-28',
+      proximoCargo: '2027-01-31',
       diaPago: 31,
+      esperado: '2027-02-28',
+    },
+    {
+      caso: 'con aviso anterior al próximo cargo por más de 7 días, no se adelanta',
+      aviso: '2027-01-01',
+      proximoCargo: '2027-03-10',
+      diaPago: 10,
+      esperado: '2027-03-10',
+    },
+  ])('$caso', ({ aviso, proximoCargo, diaPago, esperado }) => {
+    const rige = rigeDesdeSubida({
+      aviso: f(aviso),
+      proximoCargo: f(proximoCargo),
+      periodoMeses: 1,
+      diaPago,
     });
-    expect(rige).toBe('2027-02-28');
+    expect(rige).toBe(esperado);
   });
 
   it('salta de a periodoMeses meses', () => {
@@ -67,16 +73,6 @@ describe('rigeDesdeSubida', () => {
       diaPago: 10,
     });
     expect(mas).toBe('2027-09-10');
-  });
-
-  it('con aviso anterior al próximo cargo por más de 7 días, no se adelanta', () => {
-    const rige = rigeDesdeSubida({
-      aviso: f('2027-01-01'),
-      proximoCargo: f('2027-03-10'),
-      periodoMeses: 1,
-      diaPago: 10,
-    });
-    expect(rige).toBe('2027-03-10');
   });
 
   it.each([0, -1, 1.5, Number.NaN])('rechaza un periodo de %s meses', (periodoMeses) => {

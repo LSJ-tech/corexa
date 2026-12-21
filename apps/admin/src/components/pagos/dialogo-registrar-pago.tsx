@@ -143,12 +143,9 @@ export function ElegirMedio({
 /** Registrar un pago a mano no frena el cargo automático: el próximo igual se hará. */
 function AvisoCobroAutomatico() {
   return (
-    <p
-      role="status"
-      className="rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer"
-    >
+    <output className="block rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer">
       Este socio tiene cobro automático; si pagas aquí, el próximo cargo igual se hará.
-    </p>
+    </output>
   );
 }
 

@@ -49,6 +49,8 @@ const ESPERA_MS = 20_000;
 /** Mercado Pago exige una back_url https. Se puede cambiar con MP_PRUEBA_BACK_URL. */
 const BACK_URL_POR_DEFECTO = 'https://app.corexa.cl';
 const DIA_MS = 86_400_000;
+/** Ids de suscripción y de pago, y referencias: solo letras, números, guion y guion bajo. */
+const FORMATO_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 type Metodo = 'GET' | 'POST' | 'PUT';
 type Respuesta = { estado: number; datos: unknown } | { fallo: 'sin_tiempo' | 'sin_conexion' };
@@ -102,7 +104,8 @@ async function llamar(
 ): Promise<Respuesta> {
   const senal = AbortSignal.timeout(ESPERA_MS);
   try {
-    const respuesta = await fetch(`${API}${ruta}`, {
+    // La ruta se resuelve siempre contra el host fijo de Mercado Pago.
+    const respuesta = await fetch(new URL(ruta, API), {
       method: metodo,
       headers: {
         accept: 'application/json',
@@ -208,9 +211,19 @@ function imprimirError(datos: unknown): void {
   }
 }
 
+function esLista(valor: unknown): valor is unknown[] {
+  return Array.isArray(valor);
+}
+
+/** La lista de una respuesta: la respuesta misma o su `results`; `undefined` si no hay lista. */
+function listaDe(datos: unknown): unknown[] | undefined {
+  const lista = esObjeto(datos) ? datos['results'] : datos;
+  return esLista(lista) ? lista : undefined;
+}
+
 function imprimirDatos(datos: unknown): void {
-  const lista = Array.isArray(datos) ? datos : esObjeto(datos) ? datos['results'] : undefined;
-  if (Array.isArray(lista)) {
+  const lista = listaDe(datos);
+  if (lista !== undefined) {
     if (esObjeto(datos)) {
       salida(`  claves de primer nivel: ${Object.keys(datos).join(', ')}`);
       const paginacion = datos['paging'];
@@ -281,6 +294,13 @@ function requerir(valor: string | undefined, nombre: string): string {
   return valor;
 }
 
+/** Un valor de la línea de comandos que va a una dirección: se rechaza si no tiene el formato. */
+function identificador(valor: string | undefined, nombre: string): string {
+  const texto = requerir(valor, nombre);
+  if (!FORMATO_ID.test(texto)) return fallar(`${nombre} tiene un formato inválido.`);
+  return texto;
+}
+
 function entero(valor: string | undefined, nombre: string): number {
   const numero = Number(requerir(valor, nombre));
   if (!Number.isInteger(numero) || numero <= 0) {
@@ -338,8 +358,8 @@ async function modificar(
 
 /** Ids de pago que cuelgan de cada pago autorizado (`payment.id` o `payment_id`). */
 function idsDePagos(datos: unknown): string[] {
-  const lista = Array.isArray(datos) ? datos : esObjeto(datos) ? datos['results'] : undefined;
-  if (!Array.isArray(lista)) return [];
+  const lista = listaDe(datos);
+  if (lista === undefined) return [];
   const ids = new Set<string>();
   for (const elemento of lista) {
     if (!esObjeto(elemento)) continue;
@@ -409,25 +429,27 @@ async function main(): Promise<void> {
     case 'crear':
       return crear(token, values);
     case 'ver':
-      await ejecutar(token, 'Suscripción', 'GET', ruta(requerir(primero, 'el id')));
+      await ejecutar(token, 'Suscripción', 'GET', ruta(identificador(primero, 'el id')));
       return;
     case 'buscar': {
       const parametros = new URLSearchParams({
-        external_reference: requerir(primero, 'el external_reference'),
+        external_reference: identificador(primero, 'el external_reference'),
       });
       await ejecutar(token, 'Búsqueda', 'GET', `/preapproval/search?${parametros.toString()}`);
       return;
     }
     case 'monto':
-      return modificar(token, 'Cambiar monto', requerir(primero, 'el id'), {
+      return modificar(token, 'Cambiar monto', identificador(primero, 'el id'), {
         auto_recurring: { transaction_amount: entero(segundo, 'el nuevo monto') },
       });
     case 'pausar':
-      return modificar(token, 'Pausar', requerir(primero, 'el id'), { status: 'paused' });
+      return modificar(token, 'Pausar', identificador(primero, 'el id'), { status: 'paused' });
     case 'reanudar':
-      return modificar(token, 'Reanudar', requerir(primero, 'el id'), { status: 'authorized' });
+      return modificar(token, 'Reanudar', identificador(primero, 'el id'), {
+        status: 'authorized',
+      });
     case 'cancelar':
-      return modificar(token, 'Cancelar', requerir(primero, 'el id'), { status: 'cancelled' });
+      return modificar(token, 'Cancelar', identificador(primero, 'el id'), { status: 'cancelled' });
     case 'fecha': {
       const campo = values.campo ?? 'start_date';
       if (campo !== 'start_date' && campo !== 'next_payment_date') {
@@ -441,18 +463,18 @@ async function main(): Promise<void> {
       return modificar(
         token,
         `Mover fecha del próximo cargo (${campo})`,
-        requerir(primero, 'el id'),
+        identificador(primero, 'el id'),
         cuerpo,
       );
     }
     case 'cargos':
-      return cargos(token, requerir(primero, 'el id'));
+      return cargos(token, identificador(primero, 'el id'));
     case 'pago':
       await ejecutar(
         token,
         'Pago',
         'GET',
-        `/v1/payments/${encodeURIComponent(requerir(primero, 'el paymentId'))}`,
+        `/v1/payments/${encodeURIComponent(identificador(primero, 'el paymentId'))}`,
       );
       return;
     default:

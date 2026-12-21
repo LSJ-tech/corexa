@@ -115,9 +115,7 @@ export default function PaginaPagar() {
     <PaginaPublica titulo={gimnasio ?? 'Pagar mi mensualidad'}>
       {estado.tipo === 'cargando' && <p aria-busy="true">Cargando…</p>}
       {aviso !== null && (
-        <p role="status" className="rounded-control bg-surface px-3 py-2 font-medium">
-          {aviso}
-        </p>
+        <output className="block rounded-control bg-surface px-3 py-2 font-medium">{aviso}</output>
       )}
       {estado.tipo === 'listo' && (
         <Contenido

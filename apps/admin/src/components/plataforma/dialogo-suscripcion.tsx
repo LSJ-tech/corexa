@@ -177,14 +177,11 @@ function Formulario({
         ))}
       </Selector>
       {pierdeCobroAutomatico && (cobrosVivos.error !== null || vivos > 0) && (
-        <p
-          role="status"
-          className="rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer"
-        >
+        <output className="block rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer">
           {cobrosVivos.error === null
             ? `${textoCancelacion(vivos)}: este plan no incluye el cobro automático y los socios tendrán que pagar a mano.`
             : 'Este plan no incluye el cobro automático: se cancelará el de los socios del gimnasio.'}
-        </p>
+        </output>
       )}
       <Entrada
         etiqueta="Precio mensual de este gimnasio (opcional)"

@@ -152,6 +152,27 @@ function busquedaInicial(deLaDireccion: string | null): string {
   return busquedaPendiente() || (deLaDireccion ?? '');
 }
 
+/** Los filtros de la lista como los pide la API (`/v1/socios?...`). */
+function consultaDeSocios(f: {
+  q: string;
+  estado: string;
+  planId: string;
+  sinRut: boolean;
+  conCobro: boolean;
+  activo: string;
+  pagina: number;
+}): string {
+  const filtros = new URLSearchParams();
+  if (f.q !== '') filtros.set('q', f.q);
+  if (f.estado !== '') filtros.set('estado', f.estado);
+  if (f.planId !== '') filtros.set('planId', f.planId);
+  if (f.sinRut) filtros.set('rutPendiente', 'si');
+  if (f.conCobro) filtros.set('cobroAutomatico', 'si');
+  filtros.set('activo', f.activo);
+  if (f.pagina > 1) filtros.set('pagina', String(f.pagina));
+  return filtros.toString();
+}
+
 function ListaSocios() {
   const router = useRouter();
   const parametros = useSearchParams();
@@ -192,15 +213,15 @@ function ListaSocios() {
     };
   }, [busqueda]);
 
-  const filtros = new URLSearchParams();
-  if (q !== '') filtros.set('q', q);
-  if (estado !== '') filtros.set('estado', estado);
-  if (planId !== '') filtros.set('planId', planId);
-  if (sinRut) filtros.set('rutPendiente', 'si');
-  if (conCobro) filtros.set('cobroAutomatico', 'si');
-  filtros.set('activo', activo);
-  if (pagina > 1) filtros.set('pagina', String(pagina));
-  const consulta = filtros.toString();
+  const consulta = consultaDeSocios({
+    q,
+    estado,
+    planId,
+    sinRut,
+    conCobro,
+    activo,
+    pagina,
+  });
 
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir(`/v1/socios?${consulta}`, { esquema: esquemaListaSocios }),
