@@ -532,6 +532,8 @@ test('con el cobro activo y el socio vencido ve también "Pagar", y el entrenado
   await atrasarMembresia(dora.rut, sumarDias(hoyEnChile(), -5));
   await sesion.goto(dora.enlace);
   await expect(sesion.getByText(/^Cobro automático activo: próximo cargo/)).toBeVisible();
+  // El botón sigue (puede ponerse al día), pero la página le dice que no lo necesita para el cargo.
+  await expect(sesion.getByText('Tienes cobro automático: no necesitas pagar aquí.')).toBeVisible();
   await expect(sesion.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeVisible();
   await expect(sesion.getByRole('button', { name: 'Pagar automático cada periodo' })).toHaveCount(
     0,

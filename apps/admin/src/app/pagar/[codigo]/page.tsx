@@ -12,6 +12,7 @@ import { Boton } from '@/components/ui/boton';
 type Estado = { tipo: 'cargando' } | { tipo: 'error' } | { tipo: 'listo'; pagina: EstadoPagina };
 
 const TEXTO_NO_DISPONIBLE = 'El pago en línea no está disponible.';
+const TEXTO_YA_TIENE_AUTOMATICO = 'Tienes cobro automático: no necesitas pagar aquí.';
 
 function Mensaje({ children }: Readonly<{ children: string }>) {
   return <p className="text-lg font-semibold text-text-titulo">{children}</p>;
@@ -30,6 +31,12 @@ function Contenido({ pagina, codigo, alCambiar, alCancelar }: Readonly<PropsCont
       return (
         <>
           <p>Hola, {pagina.nombre}.</p>
+          {pagina.automatico?.tipo === 'activo' && (
+            // Con el cobro automático en curso, pagar aquí a mano duplicaría el cargo que viene.
+            <p className="rounded-control bg-surface px-3 py-2 font-medium">
+              {TEXTO_YA_TIENE_AUTOMATICO}
+            </p>
+          )}
           <ResumenDeuda
             codigo={codigo}
             periodosMaximo={pagina.periodosMaximo}

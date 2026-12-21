@@ -109,8 +109,15 @@ export interface ProveedorPagos {
   /**
    * Los cargos de una suscripción como pagos. Con `desde` solo los tocados ese día o después
    * (un cargo sin fecha se incluye siempre): no hace falta pedir el pago de cargos de hace meses.
+   * `omitir`: números de pago que Corexa ya tiene anotados y no necesitan otra lectura; no se piden
+   * (cada pago es una llamada aparte a Mercado Pago).
    */
-  buscarCargos(token: string, suscripcionId: string, desde?: FechaISO): Promise<PagoProveedor[]>;
+  buscarCargos(
+    token: string,
+    suscripcionId: string,
+    desde?: FechaISO,
+    omitir?: ReadonlySet<string>,
+  ): Promise<PagoProveedor[]>;
 }
 
 /**

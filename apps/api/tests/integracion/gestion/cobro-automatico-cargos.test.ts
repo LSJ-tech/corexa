@@ -11,7 +11,7 @@ import {
   sumarMesesConDia,
   type FechaISO,
 } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cifrar } from '../../../src/lib/cifrado.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import {
@@ -784,6 +784,56 @@ describe('subida de monto con el cargo ya en camino', () => {
   });
 });
 
+describe('el próximo cargo lo dice Mercado Pago', () => {
+  it('un próximo cargo viejo (el cargo quedó por revisar) se actualiza con la lectura y deja regir el aumento anotado', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    // Una subida a $30.000, ya avisada, rige desde el cargo del mes siguiente.
+    await migrador.prisma.plan.update({ where: { id: g.plan.id }, data: { precio: 30_000 } });
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: {
+        montoNuevo: 30_000,
+        rigeDesde: fechaADate(siguiente(s.dia)),
+        avisoSubidaReservadoEn: new Date(),
+        avisoSubidaEn: new Date(),
+      },
+    });
+    // Mercado Pago cobró y ya apunta al mes siguiente; Corexa se quedó con la fecha de antes
+    // (el cargo llegó pero quedó por revisar, y nada movió `proximo_cargo`).
+    const enMercadoPago = prueba.pagos.suscripciones.get(s.proveedorId);
+    if (enMercadoPago === undefined) throw new Error('No existe la suscripción en el proveedor.');
+    enMercadoPago.proximoCargo = siguiente(s.dia);
+    expect((await fila(s.id)).proximoCargo).toEqual(fechaADate(s.dia));
+
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+
+    expect(await fila(s.id)).toMatchObject({
+      proximoCargo: fechaADate(siguiente(s.dia)),
+      monto: 30_000,
+      montoNuevo: null,
+      rigeDesde: null,
+    });
+    expect(prueba.pagos.suscripciones.get(s.proveedorId)?.monto).toBe(30_000);
+  });
+
+  it('una suscripción cancelada o pausada no cambia su próximo cargo con la lectura', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { estado: 'pausada' },
+    });
+    const enMercadoPago = prueba.pagos.suscripciones.get(s.proveedorId);
+    if (enMercadoPago === undefined) throw new Error('No existe la suscripción en el proveedor.');
+    enMercadoPago.proximoCargo = siguiente(s.dia);
+
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+
+    expect((await fila(s.id)).proximoCargo).toEqual(fechaADate(s.dia));
+  });
+});
+
 describe('Mercado Pago caído', () => {
   it('al congelar, la membresía se congela igual, la suscripción queda desalineada y la tarea la cancela después', async () => {
     const g = await gimnasio();
@@ -885,6 +935,62 @@ describe('la tarea revisa los cargos', () => {
         motivo: MOTIVOS_COBRO.suscripcionCancelada,
         proveedorPagoId: pago.id,
       },
+    ]);
+  });
+
+  it('una cancelada que sigue sin llegar a Mercado Pago se revisa desde el día en que se canceló, aunque sea hace más de 10 días', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await enContexto(app.prisma, contextoDe(g.admin.id, g.gimnasio.id), (tx) =>
+      alinearMembresia(tx, s.membresia.id, 'cancelar', new Date(), 'socio'),
+    );
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { canceladaEn: new Date(Date.now() - 20 * 24 * 3_600_000) },
+    });
+    // Cobró 15 días atrás (después de cancelarla): antes quedaba fuera de la ventana de 10 días.
+    const pago = prueba.pagos.simularCargo(s.proveedorId, {
+      estado: 'aprobado',
+      fecha: sumarDias(hoy(), -15),
+    });
+
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+
+    await sinAplicar(s);
+    expect(await cobrosDe(s)).toMatchObject([
+      {
+        estado: 'por_revisar',
+        motivo: MOTIVOS_COBRO.suscripcionCancelada,
+        proveedorPagoId: pago.id,
+      },
+    ]);
+  });
+
+  it('un cargo ya anotado como por revisar no se vuelve a pedir a Mercado Pago, pero uno aplicado sí (por si lo devuelven)', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const aplicado = cargo(s);
+    expect(await confirmar(g, aplicado)).toBe('aplicado');
+    const repetido = cargo(s, { monto: 99_000 });
+    expect(await confirmar(g, repetido)).toBe('por_revisar');
+
+    const buscar = vi.spyOn(prueba.pagos, 'buscarCargos');
+    try {
+      await revisarSuscripciones(dependencias(), g.gimnasio.id);
+      const omitidos = buscar.mock.calls[0]?.[3];
+      expect(omitidos).toBeInstanceOf(Set);
+      expect(omitidos?.has(repetido.id)).toBe(true);
+      expect(omitidos?.has(aplicado.id)).toBe(false);
+    } finally {
+      buscar.mockRestore();
+    }
+
+    // Una devolución tardía del cargo aplicado se sigue detectando con la tarea.
+    prueba.pagos.devolver(aplicado.id);
+    await revisarSuscripciones(dependencias(), g.gimnasio.id);
+    expect(await cobrosDe(s)).toMatchObject([
+      { estado: 'por_revisar', motivo: MOTIVOS_COBRO.devuelto },
+      { estado: 'por_revisar' },
     ]);
   });
 

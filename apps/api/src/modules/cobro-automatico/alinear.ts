@@ -29,7 +29,8 @@ export type { ResultadoAlineacion } from './precio.js';
  * `debeReinscribir`).
  */
 
-export type CambioMembresia = 'congelar' | 'reactivar' | 'precio' | 'vencimiento' | 'cancelar';
+export type CambioMembresia =
+  'congelar' | 'reactivar' | 'precio' | 'vencimiento' | 'anulacion' | 'cancelar';
 
 /** Las suscripciones no canceladas de una membresía (a lo más una). */
 function vigenteDe(tx: ClienteTx, membresiaId: string): Promise<SuscripcionCobro | null> {
@@ -84,6 +85,9 @@ async function suscripcionAReinscribir(tx: ClienteTx, membresiaId: string): Prom
  *   vuelva a inscribirse, y deja esa suscripción cancelada entre las tocadas: la ruta la lleva a la
  *   etapa de avisos, que le manda el correo de reinscripción una sola vez.
  * - `vencimiento`: cancelada, motivo `reinscribir` (cambió el vencimiento, el día de pago o la duración).
+ * - `anulacion`: se anuló un pago y el vencimiento volvió atrás. Si el vencimiento que vuelve es el
+ *   `proximo_cargo` que Mercado Pago tiene (por ejemplo, el pago de recepción chocó con un cargo y
+ *   se anula), la suscripción sigue valiendo y solo se revisa el precio; si no, como `vencimiento`.
  * - `precio`: el monto baja de inmediato o sube con aviso (ver `alinearPrecio`).
  * - `cancelar`: cancelada con el `motivo` dado.
  */
@@ -109,6 +113,19 @@ export async function alinearMembresia(
     case 'vencimiento':
       if (vigente !== null) await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
       return SIN_AVISOS;
+    case 'anulacion': {
+      if (vigente === null) return SIN_AVISOS;
+      const { vencimiento } = await tx.membresia.findUniqueOrThrow({
+        where: { id: membresiaId },
+        select: { vencimiento: true },
+      });
+      const sigueValiendo =
+        vigente.proximoCargo !== null &&
+        dateAFecha(vigente.proximoCargo) === dateAFecha(vencimiento);
+      if (sigueValiendo) return alinearPrecio(tx, vigente, ahora);
+      await cancelarPorFechas(tx, vigente, 'reinscribir', ahora);
+      return SIN_AVISOS;
+    }
     case 'precio':
       return vigente === null ? SIN_AVISOS : alinearPrecio(tx, vigente, ahora);
     case 'cancelar':

@@ -44,8 +44,10 @@ export function cadaPeriodo(meses: number): string {
 export const DIAS_AVISO_SUBIDA = 7;
 
 /**
- * Días después del vencimiento en que todavía se acepta un cargo como el periodo que vencía
- * (Mercado Pago reintenta un cargo rechazado en los días siguientes).
+ * Cuántos días **antes** del vencimiento todavía se acepta un cargo como el periodo que vence: un
+ * cargo desde `vencimiento - DIAS_HOLGURA_CARGO` en adelante se aplica, y uno más temprano queda
+ * "fuera de fecha". (Los cargos tardíos, por un reintento de Mercado Pago, se aceptan por otra
+ * regla: mientras el socio deba a lo más un periodo.)
  */
 export const DIAS_HOLGURA_CARGO = 3;
 

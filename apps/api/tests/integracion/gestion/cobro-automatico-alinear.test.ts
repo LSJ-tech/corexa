@@ -199,7 +199,7 @@ type Socio = Awaited<ReturnType<typeof socioConSuscripcion>>;
 
 /** La solicitud y, ya respondida, la sincronización en segundo plano que dejó lanzada. */
 const pedir = async (
-  metodo: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   token: string,
   payload?: object,
@@ -344,6 +344,37 @@ describe('pagos', () => {
       desalineada: false,
     });
     expect(enElFake(s)?.estado).toBe('cancelada');
+  });
+
+  it('anular un pago cuyo vencimiento anterior es el próximo cargo no cancela la suscripción', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    // Un pago de recepción chocó con un cargo: el vencimiento que vuelve es el que Mercado Pago cobra.
+    const despues = sumarMesesConDia(s.dia, 1, diaDe(s.dia));
+    await migrador.prisma.membresia.update({
+      where: { id: s.membresia.id },
+      data: { vencimiento: fechaADate(despues) },
+    });
+    const pago = await migrador.prisma.pago.create({
+      data: {
+        gimnasioId: g.gimnasio.id,
+        membresiaId: s.membresia.id,
+        monto: PRECIO,
+        medio: 'efectivo',
+        fechaPago: fechaADate(hoy()),
+        registradoPorId: g.admin.id,
+        vencimientoAnterior: fechaADate(s.dia),
+        vencimientoNuevo: fechaADate(despues),
+      },
+    });
+
+    const respuesta = await pedir('POST', `/v1/pagos/${pago.id}/anular`, g.token, {
+      motivo: 'Se cobró dos veces',
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+
+    expect(await fila(s.id)).toMatchObject({ estado: 'activa', desalineada: false });
+    expect(enElFake(s)?.estado).toBe('activa');
   });
 
   it('un pago normal en recepción no toca la suscripción', async () => {
@@ -973,6 +1004,164 @@ describe('soltar la cuenta de Mercado Pago', () => {
     } finally {
       renovar.mockRestore();
     }
+  });
+});
+
+describe('reconectar otra cuenta de Mercado Pago', () => {
+  /** El flujo OAuth completo contra el proveedor simulado, que devuelve `prueba.pagos.vendedorId`. */
+  async function conectarCuenta(g: Gimnasio) {
+    const inicio = await pedir('POST', '/v1/cobro-en-linea/conexion', g.token);
+    expect(inicio.statusCode, inicio.body).toBe(200);
+    const state = new URL(inicio.json<{ url: string }>().url).searchParams.get('state');
+    if (state === null) throw new Error('La URL no trae state.');
+    return pedir('POST', '/v1/cobro-en-linea/conexion/vuelta', g.token, {
+      code: 'codigo-de-prueba',
+      state,
+    });
+  }
+
+  /** Conecta mientras Mercado Pago responde con otra cuenta de vendedor. */
+  async function conectarConOtraCuenta(g: Gimnasio, vendedorId: string) {
+    const original = prueba.pagos.vendedorId;
+    prueba.pagos.vendedorId = vendedorId;
+    try {
+      return await conectarCuenta(g);
+    } finally {
+      prueba.pagos.vendedorId = original;
+    }
+  }
+
+  it('con un cobro automático vivo, otra cuenta da 409 y deja la conexión como estaba; la misma cuenta se puede reconectar', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+
+    const otra = await conectarConOtraCuenta(g, '999');
+    expect(otra.statusCode, otra.body).toBe(409);
+    expect(otra.json<{ error: { mensaje: string } }>().error.mensaje).toContain('otra cuenta');
+    expect(
+      await migrador.prisma.cuentaCobro.findUniqueOrThrow({ where: { gimnasioId: g.gimnasio.id } }),
+    ).toMatchObject({
+      vendedorId: prueba.pagos.vendedorId,
+      encendido: true,
+      automaticoEncendido: true,
+    });
+    expect((await fila(s.id)).estado).toBe('activa');
+
+    const misma = await conectarCuenta(g);
+    expect(misma.statusCode, misma.body).toBe(200);
+    expect(
+      await migrador.prisma.cuentaCobro.findUniqueOrThrow({ where: { gimnasioId: g.gimnasio.id } }),
+    ).toMatchObject({ encendido: true, automaticoEncendido: true });
+  });
+
+  it('con una cancelación que todavía no llegó a Mercado Pago, otra cuenta también da 409', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { estado: 'cancelada', motivoCancelacion: 'gimnasio', desalineada: true },
+    });
+    const otra = await conectarConOtraCuenta(g, '999');
+    expect(otra.statusCode, otra.body).toBe(409);
+  });
+
+  it('sin cobros automáticos pendientes, otra cuenta se conecta (y apaga el cobro)', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { estado: 'cancelada', motivoCancelacion: 'gimnasio', desalineada: false },
+    });
+    const otra = await conectarConOtraCuenta(g, '999');
+    expect(otra.statusCode, otra.body).toBe(200);
+    expect(
+      await migrador.prisma.cuentaCobro.findUniqueOrThrow({ where: { gimnasioId: g.gimnasio.id } }),
+    ).toMatchObject({ vendedorId: '999', encendido: false, automaticoEncendido: false });
+  });
+});
+
+describe('suspender o cancelar un gimnasio con cobros automáticos', () => {
+  const basePlataforma = (g: Gimnasio) => `/v1/plataforma/gimnasios/${g.gimnasio.id}/suscripcion`;
+  const activoDe = async (g: Gimnasio) =>
+    (await migrador.prisma.gimnasio.findUniqueOrThrow({ where: { id: g.gimnasio.id } })).activo;
+  const mensajeDe = (r: { json: () => unknown }) =>
+    (r.json() as { error: { mensaje: string } }).error.mensaje;
+
+  it('con un cobro automático activo, suspender y cancelar dan 409 y el gimnasio sigue activo', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    for (const accion of ['suspender', 'cancelar']) {
+      const respuesta = await pedir('POST', `${basePlataforma(g)}/${accion}`, tokenSuperadmin, {
+        motivo: 'Falta de pago',
+      });
+      expect(respuesta.statusCode, respuesta.body).toBe(409);
+      expect(mensajeDe(respuesta)).toContain('plan sin cobro automático');
+    }
+    // Tampoco se puede desactivar por la ruta de estado: lo mismo deja los cobros sin quien los revise.
+    const estado = await pedir('PATCH', `/v1/gimnasios/${g.gimnasio.id}/estado`, tokenSuperadmin, {
+      activo: false,
+    });
+    expect(estado.statusCode, estado.body).toBe(409);
+    expect(await activoDe(g)).toBe(true);
+    expect((await fila(s.id)).estado).toBe('activa');
+    const suscripcion = await migrador.prisma.suscripcion.findUniqueOrThrow({
+      where: { gimnasioId: g.gimnasio.id },
+    });
+    expect(suscripcion).toMatchObject({ suspendidaEn: null, canceladaEn: null });
+  });
+
+  it('con una cancelación que todavía no llegó a Mercado Pago también da 409', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: s.id },
+      data: { estado: 'cancelada', motivoCancelacion: 'gimnasio', desalineada: true },
+    });
+    const respuesta = await pedir('POST', `${basePlataforma(g)}/suspender`, tokenSuperadmin, {
+      motivo: 'Falta de pago',
+    });
+    expect(respuesta.statusCode, respuesta.body).toBe(409);
+    expect(mensajeDe(respuesta)).toContain('Mercado Pago');
+    expect(await activoDe(g)).toBe(true);
+  });
+
+  it('sin cobros automáticos se suspende y se cancela como siempre', async () => {
+    const sin = await gimnasio();
+    const suspender = await pedir('POST', `${basePlataforma(sin)}/suspender`, tokenSuperadmin, {
+      motivo: 'Falta de pago',
+    });
+    expect(suspender.statusCode, suspender.body).toBe(200);
+    expect(await activoDe(sin)).toBe(false);
+
+    const otro = await gimnasio();
+    const cancelar = await pedir('POST', `${basePlataforma(otro)}/cancelar`, tokenSuperadmin, {
+      motivo: 'Se fue',
+    });
+    expect(cancelar.statusCode, cancelar.body).toBe(200);
+    expect(await activoDe(otro)).toBe(false);
+  });
+
+  it('después de pasarlo a un plan sin la función y de que las cancelaciones lleguen a Mercado Pago, se puede suspender', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g);
+    const basico = await migrador.prisma.planComercial.create({
+      data: { nombre: `Básico ${randomUUID().slice(0, 8)}`, precioMensual: 15_000, funciones: [] },
+    });
+    const cambio = await pedir('PUT', basePlataforma(g), tokenSuperadmin, {
+      planId: basico.id,
+      precioMensual: null,
+      motivoPrecio: null,
+      pruebaHasta: null,
+      referidoPorId: null,
+      notas: null,
+    });
+    expect(cambio.statusCode, cambio.body).toBe(200);
+    expect(enElFake(s)?.estado).toBe('cancelada');
+    const suspender = await pedir('POST', `${basePlataforma(g)}/suspender`, tokenSuperadmin, {
+      motivo: 'Falta de pago',
+    });
+    expect(suspender.statusCode, suspender.body).toBe(200);
+    expect(await activoDe(g)).toBe(false);
   });
 });
 

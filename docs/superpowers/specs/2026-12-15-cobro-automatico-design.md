@@ -119,7 +119,7 @@ El gimnasio no puede inscribir la tarjeta por el socio: Mercado Pago exige que l
    | Pasa en Corexa | Le pasa a la suscripción |
    | --- | --- |
    | Cambia el precio del plan o el precio especial | Se cambia el monto según la regla de aviso de la §9.2 |
-   | Congelar | Se pausa |
+   | Congelar | Se cancela (ver §12: Mercado Pago no mueve la fecha del próximo cargo, así que pausar y reanudar cobraría en un día equivocado) |
    | Reactivar | Se reanuda, con el próximo cargo en el nuevo vencimiento |
    | Se mueve el vencimiento por otra vía: se anula un pago, cambia el día de pago o cambia la duración del plan | Se mueve el próximo cargo al nuevo vencimiento |
    | Cambio de plan, membresía terminada, socio desactivado o datos eliminados | Se cancela |
@@ -249,7 +249,7 @@ El detalle de lo que quedó en el código, donde se aparta de lo escrito arriba 
 >
 > Cada cargo paga un periodo del plan del socio y, cuando Mercado Pago lo confirma, COREXA mueve su vencimiento. Si el socio paga además en recepción o por el enlace, el cargo igual se hará: lo que COREXA no pueda registrar solo queda señalado para que el gimnasio lo revise, y es el gimnasio quien decide si devuelve el dinero. Si el monto sube, el gimnasio informa al socio con al menos 7 días de anticipación al cargo; una baja rige de inmediato.
 >
-> El socio puede cancelar cuando quiera desde su enlace de pago, sin pedir permiso a nadie, o desde su cuenta de Mercado Pago. El gimnasio también puede cancelarlo desde la ficha del socio. Los cobros automáticos se cancelan solos si el socio se congela, cambia de plan o de vencimiento, o si el gimnasio deja de ofrecerlos. COREXA no recibe el dinero ni lo retiene, no cobra comisión por él, y no ve ni guarda los datos de la tarjeta, que el socio entrega directamente a Mercado Pago.
+> El socio puede cancelar cuando quiera desde el enlace de su página de pago, sin pedir permiso a nadie, y también desde Mercado Pago si tiene una cuenta allí. El gimnasio también puede cancelarlo desde la ficha del socio. Los cobros automáticos se cancelan solos si el socio se congela, cambia de plan o de vencimiento, o si el gimnasio deja de ofrecerlos. COREXA no recibe el dinero ni lo retiene, no cobra comisión por él, y no ve ni guarda los datos de la tarjeta, que el socio entrega directamente a Mercado Pago.
 
 **Términos de uso: "7. Proveedores y datos fuera de Chile"**: la mención a Mercado Pago ya agregada para el cobro en línea cubre este caso; no hace falta texto nuevo.
 
@@ -268,5 +268,5 @@ El detalle de lo que quedó en el código, donde se aparta de lo escrito arriba 
 - Si el aviso de 7 días de una subida de monto cumple lo que se espera del consumidor (Ley 19.496) y si hace falta pedir aceptación.
 - La **invitación desde recepción** manda un correo al socio solo si aceptó correo (una vez al día por socio) y la casilla del alta no es el consentimiento: solo dice que el socio pidió la invitación.
 - La retención del correo del pagador en las suscripciones canceladas (hoy se conserva hasta que se eliminan los datos del socio).
-- Un gimnasio suspendido o cancelado por COREXA sigue cobrando a sus socios mientras no se cancele a mano (§12).
+- Un gimnasio con cobros automáticos no se puede suspender, cancelar ni desactivar (409) hasta que se pase a un plan sin la función y las cancelaciones lleguen a Mercado Pago.
 

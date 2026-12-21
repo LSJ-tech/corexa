@@ -54,6 +54,7 @@ import {
   contarCobrosAutomaticosVivos,
   tocadasEn,
 } from '../cobro-automatico/cancelacion.js';
+import { exigirSinCobrosAutomaticosParaCerrar } from '../cobro-automatico/bloqueos.js';
 import { guardarSuscripcion } from './guardar-suscripcion.js';
 import { registrarPagoSuscripcion } from './pagos.js';
 import { confirmarSolicitudPlan, rechazarSolicitudPlan } from './solicitudes-plan.js';
@@ -815,6 +816,8 @@ export function rutasPlataforma(prisma: ClienteBD) {
             const actual = await exigirSuscripcion(tx, id);
             if (actual.canceladaEn !== null) throw conflicto('La suscripción está cancelada.');
             if (actual.suspendidaEn !== null) throw conflicto('La suscripción ya está suspendida.');
+            // Un gimnasio inactivo deja sin registrar los cargos de sus socios (ver el archivo).
+            await exigirSinCobrosAutomaticosParaCerrar(tx);
             await tx.suscripcion.update({
               where: { gimnasioId: id },
               data: { suspendidaEn: new Date(), motivoSuspension: request.body.motivo },
@@ -855,6 +858,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
           async (tx) => {
             const actual = await exigirSuscripcion(tx, id);
             if (actual.canceladaEn !== null) throw conflicto('La suscripción ya está cancelada.');
+            await exigirSinCobrosAutomaticosParaCerrar(tx);
             await tx.suscripcion.update({
               where: { gimnasioId: id },
               data: { canceladaEn: new Date(), motivoCancelacion: request.body.motivo },

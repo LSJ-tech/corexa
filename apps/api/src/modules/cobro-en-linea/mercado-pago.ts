@@ -357,6 +357,7 @@ export class MercadoPago implements ProveedorPagos {
     token: string,
     suscripcionId: string,
     desde?: FechaISO,
+    omitir?: ReadonlySet<string>,
   ): Promise<PagoProveedor[]> {
     const cargos: CargoLeido[] = [];
     let leidos = 0;
@@ -390,6 +391,8 @@ export class MercadoPago implements ProveedorPagos {
     if (!completo) throw new ErrorProveedorPagos(true);
     const pagos: PagoProveedor[] = [];
     for (const cargo of cargos) {
+      // Un pago ya anotado que no necesita otra lectura no se vuelve a pedir.
+      if (omitir?.has(cargo.pagoId) === true) continue;
       const pago = await this.pagoDelCargo(token, cargo, cargo.suscripcionId ?? suscripcionId);
       if (pago) pagos.push(pago);
     }

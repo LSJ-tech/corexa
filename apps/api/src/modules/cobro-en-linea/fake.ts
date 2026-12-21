@@ -128,10 +128,16 @@ export class ProveedorPagosFake implements ProveedorPagos {
     });
   }
 
-  buscarCargos(_token: string, suscripcionId: string, desde?: FechaISO): Promise<PagoProveedor[]> {
+  buscarCargos(
+    _token: string,
+    suscripcionId: string,
+    desde?: FechaISO,
+    omitir?: ReadonlySet<string>,
+  ): Promise<PagoProveedor[]> {
     return this.conFalla(() =>
       [...this.pagos.values()].filter((pago) => {
         if (pago.suscripcionId !== suscripcionId) return false;
+        if (omitir?.has(pago.id) === true) return false;
         const dia = this.fechasDeCargo.get(pago.id);
         return desde === undefined || dia === undefined || dia >= desde;
       }),

@@ -293,10 +293,10 @@ export async function revisarCargos(
   gimnasioId: string,
 ): Promise<number> {
   const contexto = contextoDeSistema(gimnasioId);
-  const desde = sumarDias(hoyEnChile(deps.ahora), -DIAS_REVISION_CARGOS);
+  const hace10Dias = sumarDias(hoyEnChile(deps.ahora), -DIAS_REVISION_CARGOS);
   const canceladasDesde = new Date(deps.ahora.getTime() - DIAS_REVISION_CARGOS * MS_POR_DIA);
-  const filas = await enContexto(deps.prisma, contexto, (tx) =>
-    tx.suscripcionCobro.findMany({
+  const { filas, yaAnotados } = await enContexto(deps.prisma, contexto, async (tx) => {
+    const vivas = await tx.suscripcionCobro.findMany({
       where: {
         proveedorSuscripcionId: { not: null },
         OR: [
@@ -306,17 +306,44 @@ export async function revisarCargos(
           { estado: 'cancelada', desalineada: true },
         ],
       },
-      select: { id: true, proveedorSuscripcionId: true },
+      select: { id: true, proveedorSuscripcionId: true, estado: true, canceladaEn: true },
       orderBy: { id: 'asc' },
-    }),
-  );
+    });
+    // Un pago ya anotado en un cobro que no está aplicado (por revisar, resuelto) no cambia con otra
+    // lectura: `revisarAnotado` solo mira los aplicados, por si se devolvieron. Esos no se vuelven a
+    // pedir a Mercado Pago (una llamada por pago, cada hora, durante los 10 días). Los aplicados
+    // siguen leyéndose para no perder una devolución cuyo aviso no llegó.
+    const anotados =
+      vivas.length === 0
+        ? []
+        : await tx.cobroEnLinea.findMany({
+            where: {
+              suscripcionId: { in: vivas.map((v) => v.id) },
+              estado: { not: 'aplicado' },
+              proveedorPagoId: { not: null },
+            },
+            select: { proveedorPagoId: true },
+          });
+    return {
+      filas: vivas,
+      yaAnotados: new Set(
+        anotados.flatMap((c) => (c.proveedorPagoId === null ? [] : [c.proveedorPagoId])),
+      ),
+    };
+  });
   if (filas.length === 0) return 0;
   const credencial = await credencialDe(deps, contexto);
   if (credencial === null) return 0;
 
   let aplicados = 0;
-  await enSerie(filas, async ({ id, proveedorSuscripcionId }) => {
+  await enSerie(filas, async ({ id, proveedorSuscripcionId, estado, canceladaEn }) => {
     if (proveedorSuscripcionId === null) return true;
+    // Una cancelada que sigue sin llegar a Mercado Pago puede haber cobrado desde que se canceló, hace
+    // mucho: se mira desde ese día (o desde 10 días atrás, lo que sea más antiguo).
+    const desde =
+      estado === 'cancelada' && canceladaEn !== null && hoyEnChile(canceladaEn) < hace10Dias
+        ? hoyEnChile(canceladaEn)
+        : hace10Dias;
     try {
       // Si la cancelaron en Mercado Pago, aquí queda cancelada: sus cargos siguientes van a revisar.
       await refrescarConLectura(deps, gimnasioId, id);
@@ -328,6 +355,7 @@ export async function revisarCargos(
         credencial.token,
         proveedorSuscripcionId,
         desde,
+        yaAnotados,
       );
       await enSerie(pagos, async (pago) => {
         try {

@@ -372,7 +372,8 @@ export type ResultadoRefresco = 'activada' | 'cancelada' | 'sin_cambios';
  * aviso: la consulta con el token del gimnasio (fuera de transacción) y, solo si es de esta cuenta y
  * la referencia es de esta fila:
  * - autorizada y la fila `pendiente`: pasa a `activa` (el socio inscribió su tarjeta);
- * - cancelada allá y viva aquí: pasa a `cancelada` con motivo `mercado_pago`.
+ * - cancelada allá y viva aquí: pasa a `cancelada` con motivo `mercado_pago`;
+ * - activa en las dos: `proximo_cargo` queda con la fecha que dice Mercado Pago.
  * Lo demás no cambia. Si el proveedor falla lanza `ErrorProveedorPagos` y la fila queda como estaba.
  */
 export async function refrescarDesdeProveedor(
@@ -503,6 +504,25 @@ export async function refrescarConLectura(
       return 'cancelada' as const;
     });
     return conLectura(resultado);
+  }
+  // Mercado Pago es quien sabe cuándo cobra: un cargo que no se aplicó (quedó por revisar) o un pago
+  // de recepción no mueven `proximo_cargo`, y con una fecha vieja un aumento anotado nunca llegaría
+  // a regir (`aumentoVencido`). Cada vez que se lee una activa se deja la fecha que dice allá.
+  const proximoRemoto = remota.proximoCargo;
+  if (
+    antes.estado === 'activa' &&
+    remota.estado === 'activa' &&
+    proximoRemoto !== null &&
+    (antes.proximoCargo === null || dateAFecha(antes.proximoCargo) !== proximoRemoto)
+  ) {
+    await enContexto(deps.prisma, contexto, (tx) =>
+      tx.suscripcionCobro.updateMany({
+        // Si la fila cambió mientras se hablaba con Mercado Pago (la cancelaron, la avanzó un cargo),
+        // esa escritura más nueva gana.
+        where: { id: antes.id, estado: 'activa', proximoCargo: antes.proximoCargo },
+        data: { proximoCargo: fechaADate(proximoRemoto) },
+      }),
+    );
   }
   return conLectura('sin_cambios');
 }

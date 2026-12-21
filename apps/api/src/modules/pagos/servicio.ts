@@ -371,8 +371,9 @@ export async function anularPago(
     where: { id: membresia.id },
     data: { vencimiento: pago.vencimientoAnterior, diaPago },
   });
-  // El vencimiento volvió atrás y Mercado Pago no mueve su fecha: hay que volver a inscribirse.
-  await alinearMembresia(tx, membresia.id, 'vencimiento', new Date());
+  // El vencimiento volvió atrás y Mercado Pago no mueve su fecha: hay que volver a inscribirse,
+  // salvo que el vencimiento que vuelve sea justo el próximo cargo que Mercado Pago ya tiene.
+  await alinearMembresia(tx, membresia.id, 'anulacion', new Date());
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,

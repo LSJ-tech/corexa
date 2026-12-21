@@ -102,6 +102,13 @@ function vencimientoDelAlta(plan: Plan, inicio: string, pagaAhora: boolean): str
   });
 }
 
+/** ¿Se ofrece la casilla? Con un plan por meses y un vencimiento desde mañana (ahí empieza el cobro). */
+function seOfreceLaInvitacion(plan: Plan | undefined, inicio: string, pagaAhora: boolean): boolean {
+  if (plan === undefined || !plan.duracionMeses) return false;
+  const vence = vencimientoDelAlta(plan, inicio, pagaAhora);
+  return vence !== null && vence > hoyEnChile();
+}
+
 /**
  * La casilla de invitar al cobro automático. Solo se ofrece con un plan por meses y un vencimiento
  * desde mañana (el cobro de Mercado Pago empieza ese día). Se puede marcar si el socio tiene correo
@@ -123,9 +130,7 @@ function InvitarAlCobroAutomatico({
   marcada: boolean;
   alCambiar: (marcada: boolean) => void;
 }>) {
-  if (plan === undefined || !plan.duracionMeses) return null;
-  const vence = vencimientoDelAlta(plan, inicio, pagaAhora);
-  if (vence === null || vence <= hoyEnChile()) return null;
+  if (!seOfreceLaInvitacion(plan, inicio, pagaAhora)) return null;
   return (
     <Casilla
       etiqueta="Enviar invitación al cobro automático"
@@ -197,7 +202,11 @@ export function FormularioSocio({
 
   const planElegido = planesActivos.find((p) => p.id === datos.planId);
   const puedeEscribirle = datos.aceptaCorreo && datos.email.trim() !== '';
-  const invitaA = datos.invitar && puedeEscribirle;
+  // Si la casilla se esconde (otro plan, otro inicio), lo que quedó marcado no se manda.
+  const invitaA =
+    datos.invitar &&
+    puedeEscribirle &&
+    seOfreceLaInvitacion(planElegido, datos.inicio, datos.pagaAhora);
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();

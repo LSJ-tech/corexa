@@ -12,6 +12,7 @@ import { conflicto, ErrorApp, prohibido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import {
   cancelarTodasDelGimnasio,
+  contarCancelacionesSinAvisar,
   contarCobrosAutomaticosVivos,
   contarInscripcionesSinTerminar,
   hayCobroAutomaticoEnCurso,
@@ -211,6 +212,22 @@ async function exigirSinPagosEnCurso(tx: ClienteTx, gimnasioId: string, ahora: D
   }
 }
 
+/**
+ * Otra cuenta de Mercado Pago no puede reemplazar a la actual mientras haya cobros automáticos que
+ * dependen de ella (vivos, o ya cancelados en Corexa pero sin confirmar allá): solo la cuenta que
+ * los creó puede leerlos, cobrarlos y cancelarlos, y con otra quedarían cobrando sin que nadie los
+ * pueda detener.
+ */
+async function exigirSinCobrosAutomaticosParaCambiarDeCuenta(tx: ClienteTx): Promise<void> {
+  const pendientes =
+    (await contarCobrosAutomaticosVivos(tx)) + (await contarCancelacionesSinAvisar(tx));
+  if (pendientes > 0) {
+    throw conflicto(
+      'Hay cobros automáticos que dependen de la cuenta de Mercado Pago conectada, así que no se puede conectar otra cuenta. Apaga el cobro automático en Configuración y espera a que las cancelaciones lleguen a Mercado Pago, o vuelve a conectar la misma cuenta.',
+    );
+  }
+}
+
 /** Deja anotado el `state` de una conexión en curso (reemplaza al anterior). */
 export async function iniciarConexion(
   tx: ClienteTx,
@@ -250,7 +267,8 @@ export async function consumirState(
 
 /**
  * Guarda los tokens cifrados. Si cambió la cuenta de Mercado Pago, el cobro queda apagado; con
- * pagos en curso no se cambia (se revisa de nuevo aquí: pudo aparecer uno desde que se inició).
+ * pagos en curso o cobros automáticos que dependen de la cuenta anterior no se cambia (se revisa
+ * de nuevo aquí: pudo aparecer uno desde que se inició).
  */
 export async function guardarConexion(
   tx: ClienteTx,
@@ -266,6 +284,7 @@ export async function guardarConexion(
   const mismaCuenta = estaConectada(anterior) && anterior.vendedorId === tokens.vendedorId;
   if (estaConectada(anterior) && !mismaCuenta) {
     await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
+    await exigirSinCobrosAutomaticosParaCambiarDeCuenta(tx);
   }
   await tx.cuentaCobro.update({
     where: { id: anterior.id },

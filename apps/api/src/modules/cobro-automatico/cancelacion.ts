@@ -163,6 +163,16 @@ export function contarCobrosAutomaticosVivos(tx: ClienteTx): Promise<number> {
 }
 
 /**
+ * Cuántas cancelaciones ya decididas en Corexa todavía no llegan a Mercado Pago (`cancelada` y
+ * `desalineada`, con su suscripción creada allá): mientras tanto Mercado Pago puede seguir cobrando.
+ */
+export function contarCancelacionesSinAvisar(tx: ClienteTx): Promise<number> {
+  return tx.suscripcionCobro.count({
+    where: { estado: 'cancelada', desalineada: true, proveedorSuscripcionId: { not: null } },
+  });
+}
+
+/**
  * Cuántas inscripciones sin terminar existen ya en Mercado Pago (`pendiente` con su suscripción
  * creada allá). No cobran, pero hay que cancelarlas allá antes de soltar la cuenta.
  */

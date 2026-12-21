@@ -178,8 +178,9 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
     }
     // Las suscripciones de cobro automático: las inscripciones sin terminar y lo que quedó
     // desalineado (cancelaciones, montos). Una falla de un gimnasio no detiene a los demás.
+    const inicio = performance.now();
     try {
-      const { alineadas, cargos } = await revisarSuscripciones(
+      const { pendientes, alineadas, cargos } = await revisarSuscripciones(
         {
           prisma,
           ...pagos,
@@ -194,6 +195,15 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
       );
       resumen.suscripcionesAlineadas += alineadas;
       resumen.cargosAplicados += cargos;
+      // Cuánto tarda cada gimnasio: con muchas suscripciones la revisión es lo que más demora.
+      registrar?.({
+        evento: 'suscripciones_revisadas',
+        gimnasioId: id,
+        duracionMs: Math.round(performance.now() - inicio),
+        pendientes,
+        alineadas,
+        cargos,
+      });
     } catch (error) {
       anotar('error_suscripciones_gimnasio', error);
     }
