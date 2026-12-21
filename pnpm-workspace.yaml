@@ -27,6 +27,10 @@ catalog:
 
 # Correcciones de seguridad de dependencias de terceros (pnpm audit). Solo se sube a la versión
 # parcheada de la misma línea mayor; se quitan cuando la librería que las trae ya las incluya.
+# Excepción: plist (GHSA-rwwr-mcmf-whxp) no tiene arreglo en la línea 3, así que se sube a la 5.
+# Lo trae solo la app de socios (expo > @expo/config-plugins > xcode > simple-plist) al preparar el
+# proyecto iOS; simple-plist lo carga con require() y funciona con Node 22 y 24.
 overrides:
   'cross-spawn@<7.1.1': '>=7.1.1 <8'
   'effect@<3.22.1': '>=3.22.1 <4'
+  'plist@<5.0.1': '>=5.0.1 <6'
