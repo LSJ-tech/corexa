@@ -64,6 +64,34 @@ export function calcularEstadoSuscripcion(datos: DatosEstadoSuscripcion): Estado
   return 'sin_pago';
 }
 
+/**
+ * Días antes del vencimiento en que sale el correo "por vencer". No es `DIAS_AVISO_SUSCRIPCION`,
+ * que solo cambia el estado que se muestra.
+ */
+export const DIAS_CORREO_POR_VENCER = 5;
+export const TIPOS_AVISO_COREXA = ['por_vencer', 'vencimiento', 'prueba'] as const;
+export type TipoAvisoCorexa = (typeof TIPOS_AVISO_COREXA)[number];
+
+/**
+ * Qué correo de COREXA le corresponde hoy a un gimnasio (diseño 2026-12-24), o `null` si ninguno.
+ * `fecha`: el vencimiento o el fin de la prueba al que se refiere.
+ */
+export function avisoDeSuscripcion(
+  datos: DatosEstadoSuscripcion,
+): { tipo: TipoAvisoCorexa; fecha: FechaISO } | null {
+  const { vigenteHasta, pruebaHasta, hoy } = datos;
+  if (datos.cancelada || datos.suspendida) return null;
+  if (vigenteHasta !== null) {
+    const dias = diferenciaEnDias(vigenteHasta, hoy);
+    if (dias > DIAS_CORREO_POR_VENCER || dias < -DIAS_GRACIA_SUSCRIPCION) return null;
+    return { tipo: dias > 0 ? 'por_vencer' : 'vencimiento', fecha: vigenteHasta };
+  }
+  if (pruebaHasta === null) return null;
+  const dias = diferenciaEnDias(pruebaHasta, hoy);
+  if (dias < 0 || dias > DIAS_AVISO_PRUEBA) return null;
+  return { tipo: 'prueba', fecha: pruebaHasta };
+}
+
 /** Días de atraso de una suscripción vencida (0 si no lo está). */
 export function diasDeAtraso(
   vigenteHasta: FechaISO | null,

@@ -111,6 +111,7 @@ model Gimnasio {
   carteles              CartelAsistencia[]
   solicitudesAprobacion SolicitudAprobacion[]
   suscripcionesPush     SuscripcionPush[]
+  avisosCorexa          AvisoCorexa[]
   asistencias           Asistencia[]
 
   suscripcion          Suscripcion?           @relation("SuscripcionDelGimnasio")
@@ -171,6 +172,7 @@ model Usuario {
   solicitudesPedidas           SolicitudAprobacion[]   @relation("SolicitudPedidaPor")
   solicitudesResueltas         SolicitudAprobacion[]   @relation("SolicitudResueltaPor")
   suscripcionesPush            SuscripcionPush[]
+  avisosCorexa                 AvisoCorexa[]
   aceptacionesTerminos         AceptacionTerminos[]
   ajustesEditados              AjustePlataforma[]
   cuentasCobroConectadas       CuentaCobro[]           @relation("CuentaConectadaPor")
@@ -969,4 +971,31 @@ model CobroCorexa {
 
   @@index([gimnasioId, id])
   @@map("cobros_corexa")
+}
+
+/// Un correo de COREXA a un administrador de un gimnasio: uno por usuario, tipo y fecha.
+model AvisoCorexa {
+  id                 String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId         String    @map("gimnasio_id") @db.Uuid
+  usuarioId          String    @map("usuario_id") @db.Uuid
+  tipo               String    @db.VarChar(12)
+  /// El vencimiento o el fin de la prueba al que se refiere.
+  fecha              DateTime  @db.Date
+  estado             String    @default("pendiente") @db.VarChar(10)
+  intentos           Int       @default(0) @db.SmallInt
+  reintentable       Boolean   @default(false)
+  /// El día de Chile del último intento.
+  intentadoEl        DateTime? @map("intentado_el") @db.Date
+  error              String?   @db.VarChar(300)
+  proveedorMensajeId String?   @map("proveedor_mensaje_id") @db.VarChar(200)
+  enviadoEn          DateTime? @map("enviado_en") @db.Timestamptz(6)
+  creadoEn           DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn      DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([usuarioId, tipo, fecha])
+  @@index([gimnasioId, id])
+  @@map("avisos_corexa")
 }
