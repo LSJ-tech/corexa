@@ -163,6 +163,34 @@ export function fechaGrande(p: {
   return tabla(`<tr>${izquierda}${derecha}</tr>`, 'margin:0 0 20px');
 }
 
+/** Filas de rótulo y valor. */
+function filasDeDatos(filas: [rotulo: string, valor: string][]): string {
+  const rotuloDe = `padding:6px 0;font-size:14px;color:${COLOR.tenue}`;
+  const valorDe = `padding:6px 0;font-size:15px;font-weight:700;color:${COLOR.navy}`;
+  const detalle = filas.map(([rotulo, valor]) => {
+    const celdas =
+      celda(escapar(rotulo), rotuloDe) + celda(escapar(valor), valorDe, 'align="right"');
+    return `<tr>${celdas}</tr>`;
+  });
+  return tabla(detalle.join(''));
+}
+
+const CAJA_DE_DATOS = 'padding:12px 22px 14px;background:#ffffff';
+
+/** Las filas de `comprobante`, sin "Pago confirmado". */
+export function datos(filas: [rotulo: string, valor: string][]): string {
+  return tabla(
+    filaCon(filasDeDatos(filas), CAJA_DE_DATOS),
+    `border:1px solid ${COLOR.borde};border-radius:12px;margin:0 0 20px`,
+  );
+}
+
+/** Un título con sus líneas debajo. */
+export function lista(titulo: string, lineas: string[]): string {
+  const encabezado = `<h2 style="margin:0 0 8px;font-size:16px;color:${COLOR.navy}">${escapar(titulo)}</h2>`;
+  return encabezado + lineas.map(parrafo).join('');
+}
+
 /** Comprobante de un pago. */
 export function comprobante(monto: string, filas: [rotulo: string, valor: string][]): string {
   const total =
@@ -171,18 +199,11 @@ export function comprobante(monto: string, filas: [rotulo: string, valor: string
       escapar(monto),
       `font-size:44px;font-weight:800;letter-spacing:-1px;color:${COLOR.navy};line-height:1.2`,
     );
-  const rotuloDe = `padding:6px 0;font-size:14px;color:${COLOR.tenue}`;
-  const valorDe = `padding:6px 0;font-size:15px;font-weight:700;color:${COLOR.navy}`;
-  const detalle = filas.map(([rotulo, valor]) => {
-    const celdas =
-      celda(escapar(rotulo), rotuloDe) + celda(escapar(valor), valorDe, 'align="right"');
-    return `<tr>${celdas}</tr>`;
-  });
   return tabla(
     filaCon(
       total,
       'background:#effcf3;padding:20px 22px;text-align:center;border-radius:12px 12px 0 0;border-bottom:2px dashed #b7e4c4',
-    ) + filaCon(tabla(detalle.join('')), 'padding:12px 22px 14px;background:#ffffff'),
+    ) + filaCon(filasDeDatos(filas), CAJA_DE_DATOS),
     'border:1px solid #cfeeda;border-radius:12px;margin:0 0 20px',
   );
 }

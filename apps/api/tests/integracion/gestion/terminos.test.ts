@@ -123,6 +123,8 @@ describe('ajustes del superadmin', () => {
       datosTransferencia: 'Banco de Prueba 123',
       datosProveedor: PROVEEDOR,
       diaCobro: 25,
+      avisosVencimiento: false,
+      correoAlertas: null,
     });
     const filas = await migrador.prisma.auditoria.findMany({
       where: { accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR },

@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
   CLAVE_DATOS_PROVEEDOR,
+  CODIGOS_ERROR,
   dateAFecha,
   esquemaAjustesPlataforma,
   esquemaCrearPlanComercial,
@@ -21,23 +23,36 @@ import {
   esFuncionPlan,
   fechaOpcional,
   hoyEnChile,
+  type AjustesPlataforma,
   type PlanComercial,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { Config } from '../../config/env.js';
 import {
   enContexto,
   esViolacionDeUnicidad,
   type ClienteBD,
   type ClienteTx,
 } from '../../lib/db/index.js';
-import { conflicto, noEncontrado } from '../../lib/errores.js';
+import { conflicto, ErrorApp, noEncontrado } from '../../lib/errores.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { enSerie } from '../../lib/serie.js';
-import { registrarAuditoria } from '../auditoria/registrar.js';
+import { registrarAuditoria, type EventoAuditoria } from '../auditoria/registrar.js';
+import {
+  ajusteDeAvisos,
+  ajusteDeCorreo,
+  avisosDeAjuste,
+  CLAVE_AVISOS_VENCIMIENTO,
+  CLAVE_CORREO_ALERTAS,
+  correoDeAjuste,
+  leerAjustesAvisos,
+} from '../avisos-corexa/ajustes.js';
+import { correosDeMuestra } from '../avisos-corexa/textos.js';
 import { aGimnasio, contextoSuperadmin } from '../gimnasios/rutas.js';
+import type { Canales } from '../mensajeria/fabrica.js';
 import { aSolicitudPlan } from '../suscripcion/oferta-pro.js';
 import {
   bloquear,
@@ -134,7 +149,46 @@ function mensajePlanConCobros(cobros: number, gimnasios: number): string {
   return `${cuantos} ${donde}. Cambia de plan ${aEsos} antes de quitarle la función.`;
 }
 
-export function rutasPlataforma(prisma: ClienteBD) {
+function aAjustes(filas: { clave: string; valor: string }[]): AjustesPlataforma {
+  const valorDe = (clave: string) => filas.find((f) => f.clave === clave)?.valor ?? null;
+  return {
+    datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
+    datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
+    diaCobro: diaCobroDeAjuste(valorDe(CLAVE_DIA_COBRO)),
+    avisosVencimiento: avisosDeAjuste(valorDe(CLAVE_AVISOS_VENCIMIENTO)),
+    correoAlertas: correoDeAjuste(valorDe(CLAVE_CORREO_ALERTAS)),
+  };
+}
+
+/**
+ * Lo que la auditoría anota al cambiar un ajuste. El día de cobro y el interruptor no son
+ * sensibles: se deja el valor. De los textos (datos bancarios o personales) solo queda
+ * constancia del cambio, y del correo para alertas ni su largo.
+ */
+function datosDeAuditoria(
+  clave: string,
+  anterior: string | undefined,
+  valor: string,
+): NonNullable<EventoAuditoria['datos']> {
+  switch (clave) {
+    case CLAVE_DIA_COBRO:
+      return {
+        clave,
+        diaCobro: { antes: diaCobroDeAjuste(anterior), despues: diaCobroDeAjuste(valor) },
+      };
+    case CLAVE_AVISOS_VENCIMIENTO:
+      return { clave, antes: avisosDeAjuste(anterior), despues: avisosDeAjuste(valor) };
+    case CLAVE_CORREO_ALERTAS:
+      return { clave, definido: correoDeAjuste(valor) !== null };
+    default:
+      return { clave, largo: valor.length };
+  }
+}
+
+export function rutasPlataforma(
+  prisma: ClienteBD,
+  { canales, config }: { canales: Canales; config: Pick<Config, 'APP_URL'> },
+) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const soloSuperadmin = requierePermiso('plataforma.gestionar');
@@ -714,7 +768,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
       },
     );
 
-    // --- Datos para transferir --------------------------------------------------------
+    // --- Datos para transferir y avisos ----------------------------------------------
 
     app.get(
       '/ajustes',
@@ -725,12 +779,7 @@ export function rutasPlataforma(prisma: ClienteBD) {
           contextoSuperadmin(identidadDe(request), null),
           (tx) => tx.ajustePlataforma.findMany(),
         );
-        const valorDe = (clave: string) => ajustes.find((a) => a.clave === clave)?.valor ?? null;
-        return {
-          datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
-          datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
-          diaCobro: diaCobroDeAjuste(valorDe(CLAVE_DIA_COBRO)),
-        };
+        return aAjustes(ajustes);
       },
     );
 
@@ -742,57 +791,83 @@ export function rutasPlataforma(prisma: ClienteBD) {
       },
       async (request) => {
         const identidad = identidadDe(request);
+        const { avisosVencimiento, correoAlertas } = request.body;
         const cambios = [
           { clave: CLAVE_DATOS_TRANSFERENCIA, valor: request.body.datosTransferencia },
           { clave: CLAVE_DATOS_PROVEEDOR, valor: request.body.datosProveedor },
           { clave: CLAVE_DIA_COBRO, valor: request.body.diaCobro?.toString() },
+          {
+            clave: CLAVE_AVISOS_VENCIMIENTO,
+            valor: avisosVencimiento === undefined ? undefined : ajusteDeAvisos(avisosVencimiento),
+          },
+          {
+            clave: CLAVE_CORREO_ALERTAS,
+            valor: correoAlertas === undefined ? undefined : ajusteDeCorreo(correoAlertas),
+          },
         ].filter((c): c is { clave: string; valor: string } => c.valor !== undefined);
         const ajustes = await enContexto(
           prisma,
           contextoSuperadmin(identidad, null),
           async (tx) => {
             await enSerie(cambios, async ({ clave, valor }) => {
-              const anterior =
-                clave === CLAVE_DIA_COBRO
-                  ? await tx.ajustePlataforma.findUnique({ where: { clave } })
-                  : null;
+              const anterior = await tx.ajustePlataforma.findUnique({ where: { clave } });
               await tx.ajustePlataforma.upsert({
                 where: { clave },
                 create: { clave, valor, actualizadoPorId: identidad.usuarioId },
                 update: { valor, actualizadoEn: new Date(), actualizadoPorId: identidad.usuarioId },
               });
-              // Sin el texto: son datos bancarios o personales; la auditoría solo deja
-              // constancia del cambio. El día de cobro no es sensible: se deja el valor.
               await registrarAuditoria(tx, {
                 gimnasioId: null,
                 usuarioId: identidad.usuarioId,
                 accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR,
                 entidad: 'ajuste_plataforma',
                 entidadId: null,
-                datos:
-                  clave === CLAVE_DIA_COBRO
-                    ? {
-                        clave,
-                        diaCobro: {
-                          antes: diaCobroDeAjuste(anterior?.valor),
-                          despues: diaCobroDeAjuste(valor),
-                        },
-                      }
-                    : { clave, largo: valor.length },
+                datos: datosDeAuditoria(clave, anterior?.valor, valor),
               });
               return true;
             });
             return tx.ajustePlataforma.findMany();
           },
         );
-        const valorDe = (clave: string) => ajustes.find((a) => a.clave === clave)?.valor ?? null;
-        return {
-          datosTransferencia: valorDe(CLAVE_DATOS_TRANSFERENCIA),
-          datosProveedor: valorDe(CLAVE_DATOS_PROVEEDOR),
-          diaCobro: diaCobroDeAjuste(valorDe(CLAVE_DIA_COBRO)),
-        };
+        return aAjustes(ajustes);
       },
     );
+
+    app.post('/avisos/muestra', { preHandler: soloSuperadmin }, async (request, reply) => {
+      const identidad = identidadDe(request);
+      const { correoAlertas } = await leerAjustesAvisos(prisma);
+      if (correoAlertas === null || !canales.correoPermitido(correoAlertas)) {
+        throw conflicto('Guarda primero el correo para alertas.');
+      }
+      await enContexto(prisma, contextoSuperadmin(identidad, null), (tx) =>
+        registrarAuditoria(tx, {
+          gimnasioId: null,
+          usuarioId: identidad.usuarioId,
+          accion: ACCIONES_AUDITORIA.AVISOS_COREXA_MUESTRA,
+          entidad: 'ajuste_plataforma',
+          entidadId: null,
+        }),
+      );
+      const muestras = correosDeMuestra(hoyEnChile(), config.APP_URL);
+      let enviados = 0;
+      await enSerie(muestras, async (correo) => {
+        const resultado = await canales.correo.enviarCorreo({
+          ...correo,
+          destino: correoAlertas,
+          claveIdempotencia: `muestra-corexa-${randomUUID()}`,
+        });
+        if (resultado.ok) enviados += 1;
+        return resultado.ok;
+      });
+      if (enviados < muestras.length) {
+        throw new ErrorApp(
+          503,
+          CODIGOS_ERROR.ERROR_INTERNO,
+          'No pudimos enviar la muestra. Revisa el correo e intenta de nuevo.',
+        );
+      }
+      return reply.status(204).send();
+    });
 
     // --- Suspender, cancelar y reactivar --------------------------------------------
 

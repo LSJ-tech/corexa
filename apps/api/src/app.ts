@@ -146,7 +146,9 @@ export async function construirApp({
   await app.register(rutasUsuariosDeGimnasio(prisma, canales, opciones.config), {
     prefix: '/v1/gimnasios',
   });
-  await app.register(rutasPlataforma(prisma), { prefix: '/v1/plataforma' });
+  await app.register(rutasPlataforma(prisma, { canales, config: opciones.config }), {
+    prefix: '/v1/plataforma',
+  });
   await app.register(rutasPagoCorexaPlataforma(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/plataforma/pago-corexa',
   });
