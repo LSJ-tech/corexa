@@ -49,7 +49,7 @@ Correo para Mercado Pago: [______________]
 | Al día o por vencer | La tarjeta de arriba. Al aceptar va a Mercado Pago a inscribir la tarjeta, que nunca pasa por COREXA |
 | En prueba, sin pagos o vencido | "Haz tu primer pago (o ponte al día) por transferencia para activar el pago automático." |
 | Activo | "Próximo cargo: $39.990 el 25-01-2027" y **Cancelar pago automático**, que pide confirmar |
-| Falló un cargo | "No pudimos cobrar tu mensualidad." Mercado Pago reintenta; también puede transferir |
+| Falló un cargo | "No pudimos cobrar tu mensualidad." Mercado Pago puede reintentar. También puede transferir: eso cancela el pago automático, para que un reintento no le cobre dos veces, y después puede activarlo de nuevo |
 | Suspendido o cancelado | Nada |
 
 **Cambio respecto de lo conversado:** se había hablado de permitir la inscripción en periodo de prueba. El primer pago después de la prueba es proporcional hasta el día de cobro, y una suscripción de Mercado Pago cobra siempre el mismo monto. Por eso el primer pago va por transferencia y desde el segundo puede ser automático.
