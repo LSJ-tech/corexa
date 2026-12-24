@@ -81,7 +81,10 @@ const urlDe = (respuesta: Awaited<ReturnType<typeof pagarEnLinea>>) =>
   respuesta.json<{ urlPago: string }>().urlPago;
 
 async function esperarQueNoSePuedaPagar(e: Escenario) {
-  expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual({ puede: false });
+  expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual({
+    puede: false,
+    enRevision: false,
+  });
   const respuesta = await pagarEnLinea(prueba, e.admin.token);
   expect(respuesta.statusCode, respuesta.body).toBe(409);
   expect(await cobrosDe(e)).toHaveLength(0);
@@ -96,7 +99,10 @@ describe('crear el cobro', () => {
       vendedorId: '999999',
     });
     const cuenta = await migrador.prisma.cuentaCorexa.findUniqueOrThrow({ where: { id: 1 } });
-    expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual({ puede: true });
+    expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual({
+      puede: true,
+      enRevision: false,
+    });
 
     const respuesta = await pagarEnLinea(prueba, e.admin.token);
 
@@ -134,7 +140,7 @@ describe('crear el cobro', () => {
   ])('%s cobra lo que muestra el próximo pago', async (_caso, datos) => {
     const e = await escenario(datos);
     const { suscripcion, pagoEnLinea } = await miSuscripcion(e.admin.token);
-    expect(pagoEnLinea).toEqual({ puede: true });
+    expect(pagoEnLinea).toEqual({ puede: true, enRevision: false });
 
     const cobro = await abrirCobro(prueba, migrador.prisma, e);
 
@@ -305,6 +311,60 @@ describe('cuándo no se puede pagar', () => {
   });
 });
 
+describe('con un pago por revisar', () => {
+  it('no se puede pagar otra vez hasta que se resuelve, y todos ven que está en revisión', async () => {
+    const e = await escenario();
+    const otro = await escenario();
+    const cobro = await abrirCobro(prueba, migrador.prisma, e);
+    const motivo = 'Ya cambió el vencimiento';
+    await migrador.prisma.cobroCorexa.update({
+      where: { id: cobro.id },
+      data: { estado: 'por_revisar', motivo },
+    });
+    const enRevision = { puede: false, enRevision: true };
+
+    expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual(enRevision);
+    const respuesta = await pagarEnLinea(prueba, e.admin.token);
+    expect(respuesta.statusCode, respuesta.body).toBe(409);
+    expect(respuesta.json<{ error: { mensaje: string } }>().error.mensaje).toBe(
+      'Recibimos tu pago y lo estamos revisando. No pagues de nuevo.',
+    );
+    expect(await cobrosDe(e)).toHaveLength(1);
+    // El de otro gimnasio no lo afecta.
+    expect((await miSuscripcion(otro.admin.token)).pagoEnLinea).toEqual({
+      puede: true,
+      enRevision: false,
+    });
+
+    const entrada = await prueba.app.inject({
+      method: 'POST',
+      url: `/v1/auth/soporte/${e.gimnasio.id}`,
+      headers: conToken(superadmin.token),
+    });
+    const soporte = entrada.json<{ accessToken: string }>().accessToken;
+    expect((await miSuscripcion(soporte)).pagoEnLinea).toEqual(enRevision);
+
+    // Se avisa aunque los pagos estén apagados.
+    await migrador.prisma.cuentaCorexa.update({ where: { id: 1 }, data: { encendido: false } });
+    expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual(enRevision);
+    await migrador.prisma.cuentaCorexa.update({ where: { id: 1 }, data: { encendido: true } });
+
+    const resuelto = await prueba.app.inject({
+      method: 'POST',
+      url: `/v1/plataforma/pago-corexa/cobros/${cobro.id}/resolver`,
+      remoteAddress: ipNueva(),
+      headers: conToken(superadmin.token),
+      payload: { nota: 'Lo devolví', motivo },
+    });
+    expect(resuelto.statusCode, resuelto.body).toBe(204);
+    expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual({
+      puede: true,
+      enRevision: false,
+    });
+    expect((await pagarEnLinea(prueba, e.admin.token)).statusCode).toBe(200);
+  });
+});
+
 describe('quién puede pagar', () => {
   it('staff, entrenador y soporte reciben 403; soporte no ve el botón', async () => {
     const e = await escenario();
@@ -326,6 +386,6 @@ describe('quién puede pagar', () => {
       expect(respuestas.map((respuesta) => respuesta.statusCode)).toEqual([403, 403]);
     }
     expect(await cobrosDe(e)).toHaveLength(0);
-    expect((await miSuscripcion(soporte)).pagoEnLinea).toEqual({ puede: false });
+    expect((await miSuscripcion(soporte)).pagoEnLinea).toEqual({ puede: false, enRevision: false });
   });
 });

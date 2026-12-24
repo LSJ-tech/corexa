@@ -6,6 +6,10 @@ import { z } from 'zod';
  * entrada que el cobro en línea de un gimnasio.
  */
 
+/** Con un pago por revisar no se paga de nuevo: lo dicen Mi suscripción y la API. */
+export const TEXTO_PAGO_EN_REVISION =
+  'Recibimos tu pago y lo estamos revisando. No pagues de nuevo.';
+
 /** La cuenta de la plataforma como la ve el superadmin. Nunca lleva tokens ni el vendedor. */
 export const esquemaEstadoCuentaCorexa = z.object({
   /** El servicio de pagos está configurado en el servidor. */

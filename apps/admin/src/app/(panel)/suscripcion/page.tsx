@@ -55,7 +55,8 @@ function MiSuscripcion() {
     suscripcion?.estado === 'por_vencer' ||
     suscripcion?.estado === 'sin_pago';
   // Mientras no se sepa en qué quedó su pago, no se le invita a pagar otra vez.
-  const esperaPago = vuelta === 'confirmando' || vuelta === 'en_revision';
+  const enRevision = vuelta === 'en_revision' || datos?.pagoEnLinea.enRevision === true;
+  const esperaPago = vuelta === 'confirmando' || enRevision;
   const conBoton = datos?.pagoEnLinea.puede === true && !esperaPago;
   const puedeAvisar = pendiente === undefined && suscripcion?.estado !== 'cancelada';
 
@@ -75,8 +76,12 @@ function MiSuscripcion() {
       )}
       {datos !== null && !cargando && suscripcion !== null && hoy !== undefined && (
         <div className="flex flex-col gap-4">
-          {vuelta !== null && (
+          {/* Con un pago en revisión se dice solo eso, salvo que el de ahora se haya pagado. */}
+          {vuelta !== null && (!enRevision || vuelta === 'pagado') && (
             <ResultadoPago estado={vuelta} vigenteHasta={suscripcion.vigenteHasta} />
+          )}
+          {enRevision && (
+            <ResultadoPago estado="en_revision" vigenteHasta={suscripcion.vigenteHasta} />
           )}
           {pendiente !== undefined && (
             <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
@@ -154,7 +159,9 @@ function MiSuscripcion() {
               )}
               {(conBoton || puedeAvisar) && (
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {conBoton && <BotonPagarEnLinea />}
+                  {conBoton && (
+                    <BotonPagarEnLinea variante={debePagar ? 'primario' : 'secundario'} />
+                  )}
                   {puedeAvisar && (
                     <Boton
                       variante={debePagar && !conBoton ? 'primario' : 'secundario'}

@@ -1,5 +1,12 @@
-import { dateAFecha, fechaADate, hoyEnChile, type FechaISO } from '@corexa/shared';
+import {
+  dateAFecha,
+  fechaADate,
+  hoyEnChile,
+  TEXTO_PAGO_EN_REVISION,
+  type FechaISO,
+} from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
+import { conflicto } from '../../lib/errores.js';
 import { MS_VIGENCIA_COBRO } from '../cobro-en-linea/cobros.js';
 import { servicioNoDisponible } from '../cobro-en-linea/cuenta.js';
 import { diaCobroDeLaPlataforma, exigirSuscripcion, leerSuscripcion } from '../plataforma/comun.js';
@@ -16,10 +23,19 @@ import { bloquearCuentaParaCobrar, pagoCorexaEncendido } from './cuenta.js';
 export const referenciaCorexa = (cobroId: string): string => `corexa-${cobroId}`;
 export const REFERENCIA_COREXA = /^corexa-([0-9a-f-]{36})$/;
 
+/** El gimnasio tiene un pago que todavía tiene que mirar COREXA. */
+export async function hayPagoEnRevision(tx: ClienteTx, gimnasioId: string): Promise<boolean> {
+  const cobro = await tx.cobroCorexa.findFirst({
+    where: { gimnasioId, estado: 'por_revisar' },
+    select: { id: true },
+  });
+  return cobro !== null;
+}
+
 /**
  * El botón de pagar: la cuenta de COREXA está encendida, la suscripción no está suspendida ni
- * cancelada, hay algo que cobrar y no hay una transferencia avisada ni un pedido de Pro sin
- * resolver (para no pagar dos veces).
+ * cancelada, hay algo que cobrar y no hay un pago por revisar, una transferencia avisada ni un
+ * pedido de Pro sin resolver (para no pagar dos veces).
  */
 export async function puedePagarEnLinea(
   tx: ClienteTx,
@@ -30,6 +46,7 @@ export async function puedePagarEnLinea(
   const suscripcion = await leerSuscripcion(tx, gimnasioId);
   if (suscripcion === null) return false;
   if (suscripcion.suspendidaEn !== null || suscripcion.canceladaEn !== null) return false;
+  if (await hayPagoEnRevision(tx, gimnasioId)) return false;
   const pendiente = { where: { gimnasioId, estado: 'pendiente' }, select: { id: true } };
   if ((await tx.avisoPagoSuscripcion.findFirst(pendiente)) !== null) return false;
   if ((await tx.solicitudPlan.findFirst(pendiente)) !== null) return false;
@@ -64,6 +81,7 @@ export async function crearCobroCorexa(
   const hoy = hoyEnChile(ahora);
   if (!(await bloquearCuentaParaCobrar(tx))) throw servicioNoDisponible();
   const suscripcion = await exigirSuscripcion(tx, gimnasioId);
+  if (await hayPagoEnRevision(tx, gimnasioId)) throw conflicto(TEXTO_PAGO_EN_REVISION);
   if (!(await puedePagarEnLinea(tx, { gimnasioId, hoy }))) throw servicioNoDisponible();
 
   const dia = await diaCobroDeLaPlataforma(tx);

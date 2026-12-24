@@ -15,6 +15,8 @@ test.describe.configure({ mode: 'serial' });
 
 const CLAVE_ADMIN = 'una-clave-nueva-y-larga-para-e2e';
 
+const EN_REVISION = 'Recibimos tu pago y lo estamos revisando. No pagues de nuevo.';
+
 let sufijo = '';
 let gimnasio = '';
 let correoAdmin = '';
@@ -196,6 +198,8 @@ test('el superadmin conecta y enciende; el administrador paga y la vigencia se m
   const cubreHasta = /\d{2}-\d{2}-\d{4}/.exec(proximo)?.[0] ?? '';
   expect(cubreHasta).not.toBe('');
   await revisarDiseno(admin, 'suscripcion-con-boton');
+  // Debe pagar: es el botón principal.
+  await expect(botonPagar(admin)).toHaveClass(/bg-brand-primary/);
 
   // Si la API falla se muestra su mensaje y se puede volver a intentar.
   await admin.route(`${URL_API}/v1/suscripcion/pago-en-linea`, (ruta) =>
@@ -223,6 +227,8 @@ test('el superadmin conecta y enciende; el administrador paga y la vigencia se m
   await expect(admin).toHaveURL(`${URL_PANEL}/suscripcion`);
   await expect(admin.getByText(/^Pagado en línea · Mercado Pago · pagado hasta el/)).toBeVisible();
   await expect(admin.getByText(/^Transferido el/)).toHaveCount(0);
+  // Ya está al día: el botón no invita a pagar otra vez.
+  await expect(botonPagar(admin)).not.toHaveClass(/bg-brand-primary/);
   await revisarDiseno(admin, 'suscripcion-pagado');
 
   await page.reload();
@@ -284,12 +290,15 @@ test('si cambia el precio mientras paga, queda por revisar y el superadmin lo re
   await expect(superadmin.getByText('La suscripción se guardó.')).toBeVisible();
 
   await aprobarYVolver(page, preferenciaId);
-  await expect(
-    page.getByText('Recibimos tu pago y lo estamos revisando. No pagues de nuevo.'),
-  ).toBeVisible();
+  await expect(page.getByText(EN_REVISION)).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Tu plan' })).toBeVisible();
   await expect(botonPagar(page)).toHaveCount(0);
   await revisarDiseno(page, 'suscripcion-en-revision');
+  // Al recargar (la dirección ya no trae el cobro) sigue avisando y sin el botón.
+  await page.reload();
+  await expect(page.getByText(EN_REVISION)).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Ya transferí' })).toBeVisible();
+  await expect(botonPagar(page)).toHaveCount(0);
 
   await irAlMenu(superadmin, 'Planes comerciales');
   const fila = tarjetaCorexa(superadmin).getByRole('listitem').filter({ hasText: gimnasio });
@@ -335,6 +344,10 @@ test('si cambia el precio mientras paga, queda por revisar y el superadmin lo re
   await expect(superadmin.getByText('Pago marcado como resuelto.')).toBeVisible();
   await expect(fila).toHaveCount(0);
   await superadmin.context().close();
+
+  await page.reload();
+  await expect(botonPagar(page)).toBeVisible();
+  await expect(page.getByText(EN_REVISION)).toHaveCount(0);
 });
 
 test('al volver consulta hasta 5 veces cada 3 segundos, sin repetir ni cortar la consulta', async ({
@@ -384,6 +397,25 @@ test('al volver consulta hasta 5 veces cada 3 segundos, sin repetir ni cortar la
   await expect(botonPagar(page)).toBeVisible();
   await page.clock.runFor(30_000);
   expect(enviados).toEqual([{}]);
+
+  // Canceló (vuelve sin número de pago): mientras consulta no hay botón, y después sí.
+  estado = 'confirmando';
+  enviados.length = 0;
+  await page.goto(`${vuelta}&status=null&payment_id=null`);
+  await expect(confirmando).toBeVisible();
+  await expect(botonPagar(page)).toHaveCount(0);
+  await expect(async () => {
+    await page.clock.runFor(3_000);
+    expect(enviados).toHaveLength(5);
+  }).toPass({ timeout: 20_000 });
+  await expect(
+    page.getByText(
+      'No vimos un pago todavía. Si pagaste, lo registraremos igual; si no, puedes intentarlo de nuevo.',
+    ),
+  ).toBeVisible();
+  await expect(confirmando).toHaveCount(0);
+  await expect(botonPagar(page)).toBeVisible();
+  await revisarDiseno(page, 'suscripcion-sin-pago');
 
   // A quien Mercado Pago le dijo que se aprobó no se le invita a pagar de nuevo.
   await page.goto(`${vuelta}&status=approved&payment_id=222`);

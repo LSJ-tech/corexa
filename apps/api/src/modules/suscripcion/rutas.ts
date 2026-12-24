@@ -22,7 +22,7 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { rechazarSoporte } from '../cobro-en-linea/cuenta.js';
-import { puedePagarEnLinea } from '../pago-corexa/cobros.js';
+import { hayPagoEnRevision, puedePagarEnLinea } from '../pago-corexa/cobros.js';
 import { contextoDeCorexa } from '../pago-corexa/contexto.js';
 import { diaCobroDeLaPlataforma } from '../plataforma/comun.js';
 import { aSuscripcion, INCLUIR_SUSCRIPCION, type FilaSuscripcion } from '../plataforma/mapeo.js';
@@ -144,12 +144,14 @@ export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible:
         const suscripcion =
           datos.suscripcion === null ? null : aSuscripcion(datos.suscripcion, hoy);
         // La cuenta de COREXA no se lee con la identidad del gimnasio (RLS): va aparte.
-        const puedePagar =
-          opciones.cobroDisponible &&
-          !datos.esSoporte &&
-          (await enContexto(prisma, contextoDeCorexa(gimnasioId), (tx) =>
-            puedePagarEnLinea(tx, { gimnasioId, hoy }),
-          ));
+        // El pago por revisar se avisa siempre: también al soporte y con los pagos apagados.
+        const pagoEnLinea = await enContexto(prisma, contextoDeCorexa(gimnasioId), async (tx) => ({
+          puede:
+            opciones.cobroDisponible &&
+            !datos.esSoporte &&
+            (await puedePagarEnLinea(tx, { gimnasioId, hoy })),
+          enRevision: await hayPagoEnRevision(tx, gimnasioId),
+        }));
         return {
           hoy,
           suscripcion:
@@ -183,7 +185,7 @@ export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible:
             vigenteHasta: dateAFecha(pago.vigenteHasta),
             enLinea: pago.enLinea,
           })),
-          pagoEnLinea: { puede: puedePagar },
+          pagoEnLinea,
           ofertaPro: datos.ofertaPro,
           solicitudPlan:
             datos.solicitud === null

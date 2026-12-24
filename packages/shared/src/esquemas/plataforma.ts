@@ -438,7 +438,11 @@ export const esquemaMiSuscripcion = z.object({
     }),
   ),
   /** El botón "Pagar con Mercado Pago": si hoy se puede pagar en línea. */
-  pagoEnLinea: z.object({ puede: z.boolean() }),
+  pagoEnLinea: z.object({
+    puede: z.boolean(),
+    /** Hay un pago por revisar: no se puede pagar de nuevo hasta que se resuelva. */
+    enRevision: z.boolean(),
+  }),
   /** El Pro que puede pedir. Nulo si no corresponde ofrecerlo (ya está en Pro, sin pagos en línea, etc.). */
   ofertaPro: esquemaOfertaPro.nullable(),
   /** La última solicitud de plan que hizo, en cualquier estado. */

@@ -4,6 +4,7 @@ import {
   esquemaRevisionPagoCorexa,
   esquemaUrlPago,
   formatearFecha,
+  TEXTO_PAGO_EN_REVISION,
   type FechaISO,
   type RevisionPagoCorexa,
 } from '@corexa/shared';
@@ -20,9 +21,10 @@ import { erroresDeApi } from '@/lib/formularios';
 const MS_ENTRE_CONSULTAS = 3_000;
 const CONSULTAS_MAXIMAS = 5;
 
-type EstadoPago = RevisionPagoCorexa['estado'];
+/** `sin_pago`: volvió sin número de pago (canceló) y no se vio ninguno tras consultar. */
+type EstadoPago = RevisionPagoCorexa['estado'] | 'sin_pago';
 
-export function BotonPagarEnLinea() {
+export function BotonPagarEnLinea({ variante }: Readonly<{ variante: 'primario' | 'secundario' }>) {
   const { avisar } = useAvisos();
   const [abriendo, setAbriendo] = useState(false);
 
@@ -42,7 +44,7 @@ export function BotonPagarEnLinea() {
   }
 
   return (
-    <Boton cargando={abriendo} onClick={() => void pagar()}>
+    <Boton variante={variante} cargando={abriendo} onClick={() => void pagar()}>
       Pagar con Mercado Pago
     </Boton>
   );
@@ -108,7 +110,12 @@ export function usePagoDeVuelta(alPagar: () => void): EstadoPago | null {
       if (!vigente) return;
       setEstado(respuesta);
       if (respuesta === 'pagado') alPagar();
-      if (respuesta !== 'confirmando' || numero >= CONSULTAS_MAXIMAS) return;
+      if (respuesta !== 'confirmando') return;
+      if (numero >= CONSULTAS_MAXIMAS) {
+        // Sin número de pago y sin aprobación no hay nada que esperar: puede intentarlo de nuevo.
+        if (datos.pagoId === null && !datos.dicePagado) setEstado('sin_pago');
+        return;
+      }
       espera = setTimeout(() => void consultar(datos, numero + 1), MS_ENTRE_CONSULTAS);
     }
 
@@ -129,7 +136,9 @@ export function usePagoDeVuelta(alPagar: () => void): EstadoPago | null {
 
 const TEXTOS: Record<Exclude<EstadoPago, 'pagado' | 'rechazado'>, string> = {
   confirmando: 'Estamos confirmando tu pago. Puedes cerrar esta página: lo registraremos igual.',
-  en_revision: 'Recibimos tu pago y lo estamos revisando. No pagues de nuevo.',
+  en_revision: TEXTO_PAGO_EN_REVISION,
+  sin_pago:
+    'No vimos un pago todavía. Si pagaste, lo registraremos igual; si no, puedes intentarlo de nuevo.',
 };
 
 export function ResultadoPago({
