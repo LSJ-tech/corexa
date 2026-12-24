@@ -18,12 +18,12 @@ import { diaCobroDeLaPlataforma, exigirSuscripcion, leerSuscripcion } from './co
  * curso (con el gimnasio de su contexto). Lo usan el registro directo y la confirmación de un
  * aviso de transferencia, así las dos formas aplican exactamente las mismas reglas.
  * Si llega una `claveEnvio` ya usada, devuelve ese pago sin registrar otro.
+ * Un pago en línea (`enLinea`) no lo registra ninguna persona y lleva `usuarioId` nulo.
  */
 export async function registrarPagoSuscripcion(
   tx: ClienteTx,
-  opciones: {
+  opciones: ({ usuarioId: string; enLinea?: false } | { usuarioId: null; enLinea: true }) & {
     gimnasioId: string;
-    usuarioId: string;
     datos: DatosRegistrarPagoSuscripcion;
     /** Información extra para la auditoría (por ejemplo, de qué aviso viene). */
     origen?: string;
@@ -74,6 +74,7 @@ export async function registrarPagoSuscripcion(
       diaCobroAnterior: suscripcion.diaCobro,
       vigenteHasta: fechaADate(cobro.vigenteHasta),
       registradoPorId: usuarioId,
+      enLinea: opciones.enLinea === true,
       claveEnvio: datos.claveEnvio ?? null,
       planAnteriorId: opciones.planAnterior?.planId ?? null,
       precioAnterior: opciones.planAnterior?.precio ?? null,

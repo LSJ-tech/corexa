@@ -82,6 +82,11 @@ export const ACCIONES_AUDITORIA = {
   COBRO_AUTOMATICO_MONTO: 'cobro_automatico.monto',
   COBRO_AUTOMATICO_AVISO: 'cobro_automatico.aviso',
   COBRO_AUTOMATICO_INVITAR: 'cobro_automatico.invitar',
+  PAGO_COREXA_CONECTAR: 'pago_corexa.conectar',
+  PAGO_COREXA_DESCONECTAR: 'pago_corexa.desconectar',
+  PAGO_COREXA_ENCENDER: 'pago_corexa.encender',
+  PAGO_COREXA_APAGAR: 'pago_corexa.apagar',
+  PAGO_COREXA_RESOLVER: 'pago_corexa.resolver',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];
