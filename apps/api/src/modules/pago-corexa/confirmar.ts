@@ -55,9 +55,15 @@ const LARGO_MOTIVO = 200;
 
 const repetido = (pagoId: string): string => `${MOTIVOS.repetido} (operación ${pagoId})`;
 
-/** Agrega un motivo sin perder el que había; si no caben, se recorta el anterior, no el nuevo. */
-const unirMotivos = (anterior: string | null, nuevo: string): string =>
-  anterior === null ? nuevo : `${anterior.slice(0, LARGO_MOTIVO - nuevo.length - 2)}; ${nuevo}`;
+/** Agrega motivos sin perder el que había; si no caben, se recorta el anterior, no el nuevo. */
+function unirMotivos(anterior: string | null, nuevos: string[]): string {
+  let motivo = anterior;
+  for (const nuevo of nuevos) {
+    motivo =
+      motivo === null ? nuevo : `${motivo.slice(0, LARGO_MOTIVO - nuevo.length - 2)}; ${nuevo}`;
+  }
+  return motivo ?? '';
+}
 
 type Cobro = NonNullable<Awaited<ReturnType<ClienteTx['cobroCorexa']['findUnique']>>>;
 
@@ -165,8 +171,8 @@ async function anotarRepetidos(tx: ClienteTx, cobroId: string, pagos: PagoProvee
     where: { id: cobroId },
     select: { motivo: true },
   });
-  const todos = pagos.map((pago) => repetido(pago.id)).reduce(unirMotivos, motivo);
-  return porRevisar(tx, cobroId, todos as string);
+  const repetidos = pagos.map((pago) => repetido(pago.id));
+  return porRevisar(tx, cobroId, unirMotivos(motivo, repetidos));
 }
 
 /**
@@ -189,7 +195,7 @@ async function resolverYaVisto(
     return cobro.motivo?.includes(texto) === true ? [] : [texto];
   });
   if (nuevos.length === 0) return 'sin_cambios';
-  return porRevisar(tx, cobro.id, nuevos.reduce(unirMotivos, cobro.motivo) as string);
+  return porRevisar(tx, cobro.id, unirMotivos(cobro.motivo, nuevos));
 }
 
 /**

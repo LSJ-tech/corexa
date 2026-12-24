@@ -6,6 +6,7 @@ import {
   formatearFecha,
   formatearPesos,
   type FechaISO,
+  type MiSuscripcion as MiSuscripcionDatos,
 } from '@corexa/shared';
 import { Suspense, useEffect, useState } from 'react';
 import { EtiquetaSuscripcion } from '@/components/plataforma/etiqueta-suscripcion';
@@ -25,6 +26,42 @@ import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta, TituloPanel, EncabezadoPagina } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { useConsulta } from '@/lib/usar-consulta';
+
+/** En qué quedó el pedido del plan Pro. */
+function EstadoPedidoPro({
+  solicitud,
+  puedePedirlo,
+  planActual,
+}: Readonly<{
+  solicitud: MiSuscripcionDatos['solicitudPlan'];
+  puedePedirlo: boolean;
+  planActual: string;
+}>) {
+  return (
+    <>
+      {solicitud?.estado === 'pendiente' && (
+        <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
+          Pediste el plan Pro. Estamos confirmando tu pago.
+        </output>
+      )}
+      {solicitud?.estado === 'rechazada' && puedePedirlo && (
+        <p
+          role="alert"
+          className="rounded-control bg-estado-vencido-fondo px-3 py-2 text-sm font-medium text-estado-vencido"
+        >
+          No pudimos confirmar tu pedido del plan Pro
+          {solicitud.motivoRechazo === null ? '' : `: ${solicitud.motivoRechazo}`}. Puedes pedirlo
+          de nuevo.
+        </p>
+      )}
+      {solicitud?.estado === 'confirmada' && solicitud.planNombre === planActual && (
+        <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
+          Ya estás en el plan {solicitud.planNombre}. Confirmamos tu pedido.
+        </output>
+      )}
+    </>
+  );
+}
 
 function MiSuscripcion() {
   const { avisar } = useAvisos();
@@ -100,27 +137,11 @@ function MiSuscripcion() {
               pagaste, avísanos de nuevo con los datos correctos.
             </p>
           )}
-          {solicitudPlan?.estado === 'pendiente' && (
-            <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
-              Pediste el plan Pro. Estamos confirmando tu pago.
-            </output>
-          )}
-          {solicitudPlan?.estado === 'rechazada' && ofertaPro !== null && (
-            <p
-              role="alert"
-              className="rounded-control bg-estado-vencido-fondo px-3 py-2 text-sm font-medium text-estado-vencido"
-            >
-              No pudimos confirmar tu pedido del plan Pro
-              {solicitudPlan.motivoRechazo === null ? '' : `: ${solicitudPlan.motivoRechazo}`}.
-              Puedes pedirlo de nuevo.
-            </p>
-          )}
-          {solicitudPlan?.estado === 'confirmada' &&
-            solicitudPlan.planNombre === suscripcion.plan.nombre && (
-              <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
-                Ya estás en el plan {solicitudPlan.planNombre}. Confirmamos tu pedido.
-              </output>
-            )}
+          <EstadoPedidoPro
+            solicitud={solicitudPlan}
+            puedePedirlo={ofertaPro !== null}
+            planActual={suscripcion.plan.nombre}
+          />
 
           <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
             <Tarjeta>
