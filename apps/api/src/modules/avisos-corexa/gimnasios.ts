@@ -59,7 +59,6 @@ type Paso = DependenciasAvisos & { resultado: ResultadoAvisos };
 interface Tomado {
   id: string;
   intentos: number;
-  hoy: FechaISO;
   correo: CorreoSimple;
 }
 
@@ -127,7 +126,7 @@ async function tomar(
   const limite = new Date(ahora.getTime() - PLAZO_ENVIANDO_MIN * 60_000);
   const [tomada] = await tx.$queryRaw<{ id: string; intentos: number }[]>`
     UPDATE avisos_corexa
-    SET estado = 'enviando', intentos = intentos + 1, reintentable = false,
+    SET estado = 'enviando', intentos = intentos + 1, reintentable = false, error = NULL,
         intentado_el = ${hoy}::date, actualizado_en = ${ahora.toISOString()}::timestamptz
     WHERE usuario_id = ${fila.usuarioId}::uuid
       AND tipo = ${fila.tipo}
@@ -178,17 +177,27 @@ function preparar(paso: Paso, gimnasioId: string, usuarioId: string): Promise<To
     const claveIdempotencia = `aviso-corexa-${tomada.id}-${hoy}`;
     return {
       ...tomada,
-      hoy,
       correo: { destino: usuario.email, asunto, texto, html, claveIdempotencia },
     };
   });
 }
 
-async function llamar(canales: Canales, correo: CorreoSimple): Promise<ResultadoEnvio> {
+function anotarError(paso: Paso, gimnasioId: string, error: unknown): void {
+  paso.resultado.errores += 1;
+  // Solo el tipo: el mensaje podría traer datos del destinatario.
+  paso.registrar?.({ evento: 'error_aviso_corexa', gimnasioId, error: tipoDeError(error) });
+}
+
+async function llamar(
+  paso: Paso,
+  gimnasioId: string,
+  correo: CorreoSimple,
+): Promise<ResultadoEnvio> {
   try {
-    return await canales.correo.enviarCorreo(correo);
-  } catch {
-    // No se sabe hasta dónde llegó. El error original podría traer datos del destinatario.
+    return await paso.canales.correo.enviarCorreo(correo);
+  } catch (error) {
+    // El canal promete no lanzar: es una falla del programa. No se sabe hasta dónde llegó.
+    anotarError(paso, gimnasioId, error);
     return { ok: false, error: 'Error inesperado al enviar', reintentable: false, incierto: true };
   }
 }
@@ -219,7 +228,7 @@ function cierreDe(tomado: Tomado, resultado: ResultadoEnvio, ahora: Date) {
 /** Envía y anota. La anotación solo vale mientras la fila siga siendo de este intento. */
 async function despachar(paso: Paso, gimnasioId: string, tomado: Tomado): Promise<void> {
   const { resultado, registrar } = paso;
-  const respuesta = await llamar(paso.canales, tomado.correo);
+  const respuesta = await llamar(paso, gimnasioId, tomado.correo);
   const sinCupo = !respuesta.ok && respuesta.sinCupo === true;
   // Se marca antes de anotar: aunque la base falle, no se sigue enviando sin cupo.
   if (sinCupo) {
@@ -244,12 +253,6 @@ async function despachar(paso: Paso, gimnasioId: string, tomado: Tomado): Promis
     avisoId: tomado.id,
     resultado: data.estado,
   });
-}
-
-function anotarError(paso: Paso, gimnasioId: string, error: unknown): void {
-  paso.resultado.errores += 1;
-  // Solo el tipo: el mensaje podría traer datos del destinatario.
-  paso.registrar?.({ evento: 'error_aviso_corexa', gimnasioId, error: tipoDeError(error) });
 }
 
 /** Se sigue enviando mientras haya cupo y la hora esté dentro de la ventana. */

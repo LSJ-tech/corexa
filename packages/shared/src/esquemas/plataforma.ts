@@ -340,7 +340,10 @@ export const esquemaDetalleGimnasioPlataforma = z.object({
   /** Gimnasios que este recomendó. */
   referidos: z.array(z.object({ id: z.string(), nombre: z.string() })),
   /** El último correo de vencimiento que salió a sus administradores. */
-  ultimoAviso: z.object({ tipo: z.enum(TIPOS_AVISO_COREXA), enviadoEn: z.string() }).nullable(),
+  ultimoAviso: z
+    .object({ tipo: z.enum(TIPOS_AVISO_COREXA), enviadoEn: z.string() })
+    .nullable()
+    .default(null),
 });
 export type DetalleGimnasioPlataforma = z.infer<typeof esquemaDetalleGimnasioPlataforma>;
 
@@ -353,9 +356,9 @@ export const esquemaAjustesPlataforma = z.object({
   /** Día del mes en que vence la mensualidad de los gimnasios nuevos. */
   diaCobro: z.number(),
   /** Si salen los correos a los gimnasios antes de que venza su mensualidad. */
-  avisosVencimiento: z.boolean(),
+  avisosVencimiento: z.boolean().default(false),
   /** A quién alertar de las fallas; solo lo ve el superadmin. */
-  correoAlertas: z.string().nullable(),
+  correoAlertas: z.string().nullable().default(null),
 });
 
 /** Se edita uno o varios; lo que no viene no cambia. `correoAlertas: null` lo quita. */

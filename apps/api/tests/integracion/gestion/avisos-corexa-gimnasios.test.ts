@@ -482,13 +482,21 @@ describe('fallos y reintentos', () => {
     expect(await filaDe(g.id)).toMatchObject({ estado: 'fallido', reintentable: false });
   });
 
-  it('una excepción del canal no se repite ni copia su mensaje', async () => {
+  it('una excepción del canal queda como falla del programa, sin repetirse ni copiar su mensaje', async () => {
     const g = await gimnasio();
     const espia = espiarCorreo().mockRejectedValueOnce(new Error('dato privado'));
 
-    await ejecutar();
+    const { estado, resumen } = await ejecutar();
     await ejecutar(instante(0, 60));
 
+    expect(estado).toBe('fallida');
+    expect(resumen).toMatchObject({ errores: 1, avisosCorexaFallidos: 1 });
+    expect(eventos).toContainEqual({
+      evento: 'error_aviso_corexa',
+      gimnasioId: g.id,
+      error: 'Error',
+    });
+    expect(JSON.stringify(eventos)).not.toContain('dato privado');
     expect(espia).toHaveBeenCalledTimes(1);
     expect(await filaDe(g.id)).toMatchObject({
       estado: 'fallido',
@@ -540,6 +548,101 @@ describe('fallos y reintentos', () => {
       reintentable: false,
       error: 'resultado incierto',
     });
+  });
+
+  it('con el interruptor apagado, lo que quedó a medias ayer no se toca', async () => {
+    const g = await gimnasio();
+    await filaAMedias(g, { intentadoEl: dia(-1), actualizadoEn: instante(-1) });
+    await apagar();
+
+    await ejecutar();
+
+    expect(await filaDe(g.id)).toMatchObject({ estado: 'enviando', error: null });
+  });
+
+  it('al volver a enviar, la fila no conserva el error anterior', async () => {
+    const g = await gimnasio();
+    canales.correo.programarFallo(SIN_CUPO);
+    await ejecutar();
+    expect(await filaDe(g.id)).toMatchObject({ estado: 'pendiente', error: SIN_CUPO.error });
+    const enviar = canales.correo.enviarCorreo.bind(canales.correo);
+    let durante: unknown;
+    espiarCorreo().mockImplementation(async (correo) => {
+      durante = await filaDe(g.id);
+      return enviar(correo);
+    });
+
+    await ejecutar(instante(1));
+
+    expect(durante).toMatchObject({ estado: 'enviando', error: null });
+  });
+});
+
+describe('mientras envía', () => {
+  const otroAdministrador = (gimnasioId: string) =>
+    crearUsuario(migrador.prisma, { gimnasioId, rol: 'admin' });
+
+  const desactivaciones: [string, (gimnasioId: string, usuarioId: string) => Promise<unknown>][] = [
+    [
+      'desactivan al segundo administrador',
+      (_gimnasioId, id) =>
+        migrador.prisma.usuario.update({ where: { id }, data: { activo: false } }),
+    ],
+    [
+      'desactivan el gimnasio',
+      (id) => migrador.prisma.gimnasio.update({ where: { id }, data: { activo: false } }),
+    ],
+  ];
+
+  it.each(desactivaciones)(
+    'si durante el primer envío %s, sale un solo correo',
+    async (_caso, desactivar) => {
+      const g = await gimnasio();
+      const otro = await otroAdministrador(g.id);
+      const enviar = canales.correo.enviarCorreo.bind(canales.correo);
+      espiarCorreo().mockImplementationOnce(async (correo) => {
+        await desactivar(g.id, otro.id);
+        return enviar(correo);
+      });
+
+      await ejecutar();
+
+      expect(destinos()).toEqual([g.email]);
+      expect(await filas(g.id)).toHaveLength(1);
+    },
+  );
+
+  it('dos ejecuciones a la vez, sin bloqueo, llaman una sola vez por administrador', async () => {
+    const g = await gimnasio();
+    await otroAdministrador(g.id);
+    const espia = espiarCorreo();
+    const sinBloqueo = { bloquear: () => Promise.resolve(() => Promise.resolve()) };
+
+    await Promise.all([ejecutar(instante(), sinBloqueo), ejecutar(instante(), sinBloqueo)]);
+
+    expect(espia).toHaveBeenCalledTimes(2);
+    expect(new Set(clavesDe(espia)).size).toBe(2);
+  });
+
+  it('hace una pausa después de cada envío', async () => {
+    const g = await gimnasio();
+    await otroAdministrador(g.id);
+    const pausar = vi.fn(() => Promise.resolve());
+
+    await ejecutar(instante(), { pausar });
+
+    expect(pausar).toHaveBeenCalledTimes(2);
+  });
+
+  it('sin cupo no hace la pausa', async () => {
+    const g = await gimnasio();
+    await otroAdministrador(g.id);
+    canales.correo.programarFallo(SIN_CUPO);
+    const pausar = vi.fn(() => Promise.resolve());
+
+    await ejecutar(instante(), { pausar });
+
+    expect(pausar).not.toHaveBeenCalled();
   });
 });
 

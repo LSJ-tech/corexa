@@ -4,10 +4,12 @@ import {
   dateAFecha,
   hoyEnChile,
   MOTIVOS_COBRO,
+  sumarDias,
   type FechaISO,
 } from '@corexa/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cifrar } from '../../../src/lib/cifrado.js';
+import { CLAVE_AVISOS_VENCIMIENTO } from '../../../src/modules/avisos-corexa/ajustes.js';
 import { MS_ESPERA_SIN_PAGO } from '../../../src/modules/cobro-en-linea/cobros.js';
 import type { PagoProveedor } from '../../../src/modules/cobro-en-linea/proveedor.js';
 import {
@@ -25,6 +27,7 @@ import {
   crearGimnasioConSuscripcion,
   iniciarSesion,
   PRECIO_COREXA,
+  type DatosSuscripcion,
 } from '../../apoyo/pago-corexa.js';
 
 /**
@@ -64,8 +67,8 @@ afterAll(async () => {
   await migrador.cerrar();
 });
 
-async function escenario() {
-  const e = await crearGimnasioConSuscripcion(prueba, migrador.prisma);
+async function escenario(datos?: DatosSuscripcion) {
+  const e = await crearGimnasioConSuscripcion(prueba, migrador.prisma, datos);
   const cobro = await abrirCobro(prueba, migrador.prisma, e);
   return { ...e, cobro };
 }
@@ -365,6 +368,39 @@ describe('la tarea programada', () => {
     expect(resultado.resumen).toMatchObject({ pagosCorexaRevisados: 1, errores: 0 });
     expect(await cobroDe(e)).toMatchObject({ estado: 'aplicado', proveedorPagoId: pago.id });
     expect(await pagosDe(e)).toHaveLength(1);
+  });
+
+  it('confirma los pagos antes de avisar: a quien ya pagó no le llega el aviso', async () => {
+    const vigenteHasta = sumarDias(hoyEnChile(), 3);
+    const pagado = await escenario({ vigenteHasta });
+    const pendiente = await escenario({ vigenteHasta });
+    aprobar(pagado);
+    const canales = canalesFake();
+    const clave = CLAVE_AVISOS_VENCIMIENTO;
+    const antes = await migrador.prisma.ajustePlataforma.findUnique({ where: { clave } });
+    await migrador.prisma.ajustePlataforma.upsert({
+      where: { clave },
+      create: { clave, valor: 'si' },
+      update: { valor: 'si' },
+    });
+
+    try {
+      await ejecutar(deDia(), { canales, avisosCorexa: { appUrl: prueba.config.APP_URL } });
+    } finally {
+      if (antes === null) await migrador.prisma.ajustePlataforma.delete({ where: { clave } });
+      else {
+        await migrador.prisma.ajustePlataforma.update({
+          where: { clave },
+          data: { valor: antes.valor },
+        });
+      }
+    }
+
+    const { email } = await migrador.prisma.usuario.findUniqueOrThrow({
+      where: { id: pendiente.admin.id },
+    });
+    expect(canales.correo.correos.map((correo) => correo.destino)).toEqual([email]);
+    expect((await cobroDe(pagado)).estado).toBe('aplicado');
   });
 
   it('revisa los creado de cualquier fecha y los demás solo de las últimas 48 horas', async () => {
