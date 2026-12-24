@@ -29,3 +29,28 @@ export const esquemaRevisionPagoCorexa = z.object({
   estado: z.enum(['pagado', 'confirmando', 'rechazado', 'en_revision']),
 });
 export type RevisionPagoCorexa = z.infer<typeof esquemaRevisionPagoCorexa>;
+
+/** Un pago que tiene que mirar el superadmin. `numeroOperacion` es el de Mercado Pago. */
+export const esquemaPagoCorexaPorRevisar = z.object({
+  id: z.string(),
+  gimnasio: z.object({ id: z.string(), nombre: z.string() }),
+  monto: z.number().int(),
+  motivo: z.string().nullable(),
+  numeroOperacion: z.string().nullable(),
+  creadoEn: z.string(),
+});
+export type PagoCorexaPorRevisar = z.infer<typeof esquemaPagoCorexaPorRevisar>;
+
+export const esquemaListaPagosCorexaPorRevisar = z.object({
+  cobros: z.array(esquemaPagoCorexaPorRevisar),
+});
+export type ListaPagosCorexaPorRevisar = z.infer<typeof esquemaListaPagosCorexaPorRevisar>;
+
+export const esquemaResolverPagoCorexa = z.strictObject({
+  nota: z
+    .string({ error: 'Cuenta qué hiciste con este pago.' })
+    .trim()
+    .min(1, { error: 'Cuenta qué hiciste con este pago.' })
+    .max(300, { error: 'La nota es demasiado larga (máximo 300 letras).' }),
+});
+export type ResolverPagoCorexa = z.infer<typeof esquemaResolverPagoCorexa>;

@@ -4,8 +4,10 @@ import {
   fechaOpcional,
   MOTIVOS_COBRO as MOTIVOS,
 } from '@corexa/shared';
+import { z } from 'zod';
 import { enContexto, type ClienteTx } from '../../lib/db/index.js';
 import { ErrorApp } from '../../lib/errores.js';
+import { enSerie } from '../../lib/serie.js';
 import {
   consultarPista,
   elegirPago,
@@ -16,11 +18,11 @@ import {
   type Credencial,
   type ResultadoConfirmacion,
 } from '../cobro-en-linea/confirmar.js';
-import type { PagoProveedor } from '../cobro-en-linea/proveedor.js';
+import { ErrorProveedorPagos, type PagoProveedor } from '../cobro-en-linea/proveedor.js';
 import { diaCobroDeLaPlataforma, exigirSuscripcion } from '../plataforma/comun.js';
 import { registrarPagoSuscripcion } from '../plataforma/pagos.js';
 import { cobroDeUnMes } from '../suscripcion/oferta-pro.js';
-import { referenciaCorexa } from './cobros.js';
+import { REFERENCIA_COREXA, referenciaCorexa } from './cobros.js';
 import { contextoDeCorexa } from './contexto.js';
 import { tokenCorexa, type DependenciasPagoCorexa } from './cuenta.js';
 
@@ -39,6 +41,11 @@ import { tokenCorexa, type DependenciasPagoCorexa } from './cuenta.js';
  *
  * No se exige que los pagos sigan encendidos: la plata ya llegó.
  */
+
+/** La tarea programada vuelve a mirar los cobros creados hasta hace este tiempo. */
+const MS_REVISION_PENDIENTES = 48 * 60 * 60_000;
+
+const CODIGO_DE_AVISO = /^[A-Za-z0-9_-]{22}$/;
 
 /** En los demás estados (los decide una persona) solo se mira un número de pago que llegue. */
 const CONSULTABLES = new Set<string>(ESTADOS_COBRO_CONSULTABLES);
@@ -243,6 +250,26 @@ async function resolver(
     : resolverAbierto(tx, cobro, p.pagos, p.vendedorId, p.ahora);
 }
 
+/**
+ * Todos los pagos de un cobro ya aplicado o por revisar, buscados por su referencia: así se ve un
+ * segundo pago cuyo aviso no llegó. El pago guardado de un aplicado se consulta además por su
+ * número, que dice su estado al día (una devolución) aunque la búsqueda venga atrasada.
+ */
+async function buscarTodos(
+  deps: DependenciasPagoCorexa,
+  token: string,
+  cobro: { id: string; estado: string; proveedorPagoId: string | null },
+): Promise<PagoProveedor[]> {
+  const encontrados = await deps.proveedor.buscarPorReferencia(token, referenciaCorexa(cobro.id));
+  if (cobro.estado !== 'aplicado' || cobro.proveedorPagoId === null) return encontrados;
+  const guardado = await deps.proveedor.consultarPago(token, cobro.proveedorPagoId);
+  if (guardado === null) return encontrados;
+  return [guardado, ...encontrados.filter((pago) => pago.id !== guardado.id)];
+}
+
+/** Un aplicado o por revisar solo se busca si se pide: lo demás ya se busca siempre. */
+const seBusca = (estado: string): boolean => estado === 'aplicado' || estado === 'por_revisar';
+
 /** Los pagos que hay que mirar de un cobro, preguntados al proveedor. */
 async function consultar(
   deps: DependenciasPagoCorexa,
@@ -271,13 +298,14 @@ async function consultar(
 
 /**
  * Consulta el pago de un cobro y deja el cobro como corresponda. `pagoProveedorId` es el número
- * que trae la vuelta del gimnasio o un aviso: solo cuenta si ese pago es de este cobro. Sin
- * cuenta utilizable no cambia nada. Si el proveedor falla, lanza `ErrorProveedorPagos` y el
- * cobro queda como estaba.
+ * que trae la vuelta del gimnasio o un aviso: solo cuenta si ese pago es de este cobro. Con
+ * `buscar`, un aplicado o por revisar se busca además por su referencia (la tarea). Sin cuenta
+ * utilizable no cambia nada. Si el proveedor falla, lanza `ErrorProveedorPagos` y el cobro queda
+ * como estaba.
  */
 export async function confirmarCobroCorexa(
   deps: DependenciasPagoCorexa,
-  p: { gimnasioId: string; cobroId: string; pagoProveedorId?: string },
+  p: { gimnasioId: string; cobroId: string; pagoProveedorId?: string; buscar?: boolean },
 ): Promise<ResultadoConfirmacion> {
   // Un id en mayúsculas encuentra la misma fila, pero no la referencia de sus pagos.
   const cobroId = p.cobroId.toLowerCase();
@@ -289,10 +317,15 @@ export async function confirmarCobroCorexa(
     }),
   );
   if (antes === null) return 'sin_cambios';
-  if (!CONSULTABLES.has(antes.estado) && p.pagoProveedorId === undefined) return 'sin_cambios';
+  const buscar = p.buscar === true && seBusca(antes.estado);
+  if (!CONSULTABLES.has(antes.estado) && p.pagoProveedorId === undefined && !buscar) {
+    return 'sin_cambios';
+  }
   const credencial = await tokenCorexa(deps);
   if (credencial === null) return 'sin_cambios';
-  const pagos = await consultar(deps, credencial, antes, p.pagoProveedorId);
+  const pagos = buscar
+    ? await buscarTodos(deps, credencial.token, antes)
+    : await consultar(deps, credencial, antes, p.pagoProveedorId);
   return enContexto(deps.prisma, contexto, (tx) =>
     resolver(tx, {
       gimnasioId: p.gimnasioId,
@@ -302,4 +335,73 @@ export async function confirmarCobroCorexa(
       ahora: deps.ahora,
     }),
   );
+}
+
+/**
+ * Un aviso de Mercado Pago. El código de la URL solo dice que el aviso es para COREXA: con otro
+ * no se consulta nada. La referencia del pago consultado dice qué cobro es, y el gimnasio sale de
+ * la fila de ese cobro, nunca del aviso.
+ */
+export async function confirmarPorAvisoCorexa(
+  deps: DependenciasPagoCorexa,
+  p: { codigoAviso: string; pagoProveedorId: string },
+): Promise<void> {
+  if (!CODIGO_DE_AVISO.test(p.codigoAviso)) return;
+  const contexto = contextoDeCorexa(null);
+  const cuenta = await enContexto(deps.prisma, contexto, (tx) =>
+    tx.cuentaCorexa.findFirst({ where: { codigoAviso: p.codigoAviso }, select: { id: true } }),
+  );
+  if (cuenta === null) return;
+  const credencial = await tokenCorexa(deps);
+  if (credencial === null) return;
+  const pago = await deps.proveedor.consultarPago(credencial.token, p.pagoProveedorId);
+  const cobroId = REFERENCIA_COREXA.exec(pago?.referencia ?? '')?.[1];
+  if (pago === null || cobroId === undefined || !z.uuid().safeParse(cobroId).success) return;
+  const cobro = await enContexto(deps.prisma, contexto, (tx) =>
+    tx.cobroCorexa.findUnique({ where: { id: cobroId }, select: { gimnasioId: true } }),
+  );
+  if (cobro === null) return;
+  await confirmarCobroCorexa(deps, {
+    gimnasioId: cobro.gimnasioId,
+    cobroId,
+    pagoProveedorId: pago.id,
+  });
+}
+
+/**
+ * La tarea programada: los cobros `creado`, y los `rechazado`, `aplicado` y `por_revisar` de las
+ * últimas 48 horas, de cualquier gimnasio (activo o no), por si un aviso no llegó. Devuelve
+ * cuántos revisó; sin cuenta utilizable, ninguno. Lo que falle se informa en `alFallar`; si
+ * Mercado Pago no responde, el resto queda para la próxima vez.
+ */
+export async function revisarCobrosCorexa(
+  deps: DependenciasPagoCorexa,
+  alFallar?: (error: unknown, cobroId: string, gimnasioId: string) => void,
+): Promise<number> {
+  const desde = new Date(deps.ahora.getTime() - MS_REVISION_PENDIENTES);
+  const cobros = await enContexto(deps.prisma, contextoDeCorexa(null), (tx) =>
+    tx.cobroCorexa.findMany({
+      where: {
+        OR: [
+          { estado: 'creado' },
+          { estado: { in: ['rechazado', 'aplicado', 'por_revisar'] }, creadoEn: { gte: desde } },
+        ],
+      },
+      select: { id: true, gimnasioId: true },
+      orderBy: { id: 'asc' },
+    }),
+  );
+  if (cobros.length === 0 || (await tokenCorexa(deps)) === null) return 0;
+  let revisados = 0;
+  await enSerie(cobros, async ({ id, gimnasioId }) => {
+    try {
+      await confirmarCobroCorexa(deps, { gimnasioId, cobroId: id, buscar: true });
+      revisados += 1;
+      return true;
+    } catch (error) {
+      alFallar?.(error, id, gimnasioId);
+      return !(error instanceof ErrorProveedorPagos && error.transitorio);
+    }
+  });
+  return revisados;
 }

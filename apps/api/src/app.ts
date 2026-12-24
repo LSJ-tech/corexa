@@ -35,6 +35,7 @@ import { rutasCobroAutomaticoSocio } from './modules/cobro-automatico/rutas-fich
 import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasMorosos } from './modules/morosos/rutas.js';
+import { rutasAvisosPagoCorexa } from './modules/pago-corexa/rutas-avisos.js';
 import { rutasPagoCorexaGimnasio } from './modules/pago-corexa/rutas-gimnasio.js';
 import { rutasPagoCorexaPlataforma } from './modules/pago-corexa/rutas-plataforma.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
@@ -148,6 +149,9 @@ export async function construirApp({
   await app.register(rutasPlataforma(prisma), { prefix: '/v1/plataforma' });
   await app.register(rutasPagoCorexaPlataforma(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/plataforma/pago-corexa',
+  });
+  await app.register(rutasAvisosPagoCorexa(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/pago-corexa',
   });
   // La oferta del plan Pro solo existe si el servidor puede cobrar en línea.
   const cobroDisponible = proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined;

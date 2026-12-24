@@ -6,6 +6,7 @@ import { revisarSuscripciones } from '../cobro-automatico/alinear.js';
 import { revisarCobrosPendientes } from '../cobro-en-linea/confirmar.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/proveedor.js';
 import type { Canales } from '../mensajeria/fabrica.js';
+import { revisarCobrosCorexa } from '../pago-corexa/confirmar.js';
 import {
   enviarRecordatorio,
   filasPorEnviar,
@@ -32,6 +33,8 @@ export interface ResumenJob {
   inciertos: number;
   /** Cobros en línea sin confirmar que se consultaron al proveedor de pagos. */
   cobrosRevisados: number;
+  /** Pagos de la mensualidad de COREXA que se consultaron al proveedor de pagos. */
+  pagosCorexaRevisados: number;
   /** Suscripciones de cobro automático que quedaron iguales que en Mercado Pago. */
   suscripcionesAlineadas: number;
   /** Cargos de cobro automático que la tarea encontró sin aplicar y aplicó. */
@@ -212,8 +215,32 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
 }
 
 /**
- * Registra la ejecución, toma el bloqueo, revisa los cobros en línea pendientes y, dentro de la
- * ventana horaria de Chile, recorre los gimnasios activos. Repetirla no duplica envíos.
+ * Los pagos de la mensualidad de COREXA cuyo aviso no llegó, de todos los gimnasios a la vez (no
+ * envía nada, así que corre a cualquier hora). Se registran solo ids y el tipo de error.
+ */
+async function revisarPagosCorexa(contexto: Contexto, resumen: ResumenJob): Promise<void> {
+  const { prisma, reloj, registrar, pagos } = contexto;
+  if (!pagos) return;
+  const anotar = (evento: string, error: unknown, ids: Record<string, string> = {}) => {
+    if (!(error instanceof ErrorProveedorPagos)) resumen.errores += 1;
+    registrar?.({ evento, ...ids, error: tipoDeError(error) });
+  };
+  try {
+    resumen.pagosCorexaRevisados = await revisarCobrosCorexa(
+      { prisma, ...pagos, ahora: reloj() },
+      (error, cobroId, gimnasioId) => {
+        anotar('error_pago_corexa', error, { gimnasioId, cobroId });
+      },
+    );
+  } catch (error) {
+    anotar('error_pagos_corexa', error);
+  }
+}
+
+/**
+ * Registra la ejecución, toma el bloqueo, revisa los cobros en línea y los pagos de COREXA
+ * pendientes y, dentro de la ventana horaria de Chile, recorre los gimnasios
+ * activos. Repetirla no duplica envíos.
  */
 export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<ResultadoJob> {
   const { prisma, ahora, registrar, reloj = relojDesde(ahora) } = opciones;
@@ -225,6 +252,7 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     omitidos: 0,
     inciertos: 0,
     cobrosRevisados: 0,
+    pagosCorexaRevisados: 0,
     suscripcionesAlineadas: 0,
     cargosAplicados: 0,
     errores: 0,
@@ -262,6 +290,7 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
       resumen.errores += 1;
       registrar?.({ evento: 'error_cobros', error: tipoDeError(error) });
     }
+    await revisarPagosCorexa(contexto, resumen);
     if (!enVentanaDeEnvio(reloj())) {
       return await cerrar(resumen.errores === 0 ? 'fuera_de_ventana' : 'fallida');
     }

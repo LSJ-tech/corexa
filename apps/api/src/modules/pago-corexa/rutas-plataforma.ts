@@ -1,15 +1,21 @@
 import {
+  ACCIONES_AUDITORIA,
   esquemaEncenderCobro,
   esquemaEstadoCuentaCorexa,
+  esquemaListaPagosCorexaPorRevisar,
+  esquemaParamId,
+  esquemaResolverPagoCorexa,
   esquemaUrlConexion,
   esquemaVueltaConexion,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
+import { conflicto, noEncontrado } from '../../lib/errores.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { registrarAuditoria } from '../auditoria/registrar.js';
 import {
   errorDeConexion,
   leerState,
@@ -27,9 +33,61 @@ import {
   leerEstadoDeCuentaCorexa,
 } from './cuenta.js';
 
+/** Los pagos por revisar de todos los gimnasios, del más antiguo al más nuevo. */
+async function listarPorRevisar(tx: ClienteTx) {
+  const filas = await tx.cobroCorexa.findMany({
+    where: { estado: 'por_revisar' },
+    orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      gimnasio: { select: { id: true, nombre: true } },
+      monto: true,
+      motivo: true,
+      proveedorPagoId: true,
+      creadoEn: true,
+    },
+  });
+  return filas.map(({ proveedorPagoId, creadoEn, ...fila }) => ({
+    ...fila,
+    numeroOperacion: proveedorPagoId,
+    creadoEn: creadoEn.toISOString(),
+  }));
+}
+
 /**
- * Conectar la cuenta de Mercado Pago de la plataforma, encender o apagar los pagos de COREXA y
- * desconectarla. Solo el superadmin. Ninguna respuesta lleva tokens ni el vendedor.
+ * `por_revisar` → `resuelto`, con la nota de quien lo resolvió. No mueve plata ni la vigencia. El
+ * motivo se conserva: así un aviso repetido no lo vuelve a abrir. Si se reabrió, la nota nueva
+ * reemplaza a la anterior, que queda en la auditoría.
+ */
+async function resolverPago(
+  tx: ClienteTx,
+  p: { gimnasioId: string; usuarioId: string; cobroId: string; nota: string },
+): Promise<void> {
+  // Se turna con una confirmación en curso, que bloquea la misma fila.
+  await tx.$queryRaw`SELECT 1 FROM cobros_corexa WHERE id = ${p.cobroId}::uuid FOR UPDATE`;
+  const cobro = await tx.cobroCorexa.findUniqueOrThrow({
+    where: { id: p.cobroId, gimnasioId: p.gimnasioId },
+    select: { estado: true, motivo: true, monto: true },
+  });
+  if (cobro.estado !== 'por_revisar') throw conflicto('Este pago no está por revisar.');
+  await tx.cobroCorexa.update({
+    where: { id: p.cobroId },
+    data: { estado: 'resuelto', nota: p.nota, resueltoPorId: p.usuarioId, resueltoEn: new Date() },
+  });
+  await registrarAuditoria(tx, {
+    gimnasioId: p.gimnasioId,
+    usuarioId: p.usuarioId,
+    accion: ACCIONES_AUDITORIA.PAGO_COREXA_RESOLVER,
+    entidad: 'cobro_corexa',
+    entidadId: p.cobroId,
+    datos: { nota: p.nota, motivo: cobro.motivo, monto: cobro.monto },
+  });
+}
+
+/**
+ * Conectar la cuenta de Mercado Pago de la plataforma, encender o apagar los pagos de COREXA,
+ * desconectarla y resolver los pagos por revisar. Solo el superadmin. Ninguna respuesta lleva
+ * tokens ni el vendedor.
  */
 export function rutasPagoCorexaPlataforma(
   prisma: ClienteBD,
@@ -134,6 +192,42 @@ export function rutasPagoCorexaPlataforma(
           await cambiarEncendidoCorexa(tx, usuarioId, request.body.encendido);
           return leerEstadoDeCuentaCorexa(tx, disponible, new Date());
         }),
+    );
+
+    app.get(
+      '/por-revisar',
+      {
+        preHandler: soloSuperadmin,
+        schema: { response: { 200: esquemaListaPagosCorexaPorRevisar } },
+      },
+      (request) => comoSuperadmin(request, async (tx) => ({ cobros: await listarPorRevisar(tx) })),
+    );
+
+    app.post(
+      '/cobros/:id/resolver',
+      {
+        preHandler: soloSuperadmin,
+        schema: { params: esquemaParamId, body: esquemaResolverPagoCorexa },
+      },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        const cobroId = request.params.id.toLowerCase();
+        const cobro = await comoSuperadmin(request, (tx) =>
+          tx.cobroCorexa.findUnique({ where: { id: cobroId }, select: { gimnasioId: true } }),
+        );
+        if (cobro === null) throw noEncontrado('No encontramos ese pago.');
+        // La base solo deja cambiar un cobro con el contexto de su gimnasio.
+        const { gimnasioId } = cobro;
+        await enContexto(prisma, contextoSuperadmin(identidad, gimnasioId), (tx) =>
+          resolverPago(tx, {
+            gimnasioId,
+            usuarioId: identidad.usuarioId,
+            cobroId,
+            nota: request.body.nota,
+          }),
+        );
+        return reply.status(204).send();
+      },
     );
 
     app.delete('/conexion', { preHandler: soloSuperadmin }, async (request, reply) => {

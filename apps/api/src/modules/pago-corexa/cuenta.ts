@@ -32,7 +32,7 @@ const ID_CUENTA = 1;
 export interface DependenciasPagoCorexa {
   prisma: ClienteBD;
   proveedor: ProveedorPagos;
-  config: Config;
+  config: Pick<Config, 'MP_CLAVE_CIFRADO'>;
   ahora: Date;
 }
 
