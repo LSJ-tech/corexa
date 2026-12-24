@@ -69,3 +69,12 @@ No depende de la prueba real del cobro automático a socios.
 ## 8. Detalles agregados al escribirlo
 
 Van más allá de lo conversado y se confirman al revisar el plan: ocultar el botón también con un pedido de Pro pendiente (§3) y registrar el pago con la fecha en que se abrió (§4.3).
+
+## 9. Lo que quedó distinto al construirlo
+
+- **En revisión (§3, §5):** con un pago Por revisar que no llegó a registrarse no hay botón, la API responde 409 y Mi suscripción dice que no pague de nuevo. Una devolución, un contracargo o un segundo pago de un cobro ya registrado quedan Por revisar, pero no impiden pagar.
+- **Botón (§3):** es el principal solo si debe pagar; al día es secundario. "Ya transferí" no es principal mientras se confirma o se revisa un pago. Si se vuelve sin número de pago y no se ve ninguno, se avisa y el botón vuelve. Si pagar responde 409, se recarga la suscripción.
+- **Segundo pago (§4.5):** su número de operación va en el motivo, sin columna propia.
+- **Resolver (§5):** exige además el motivo que se estaba viendo; si cambió, 409. Si un cobro se reabre y se resuelve otra vez, la nota nueva reemplaza a la anterior, que queda en la auditoría.
+- **Cambiar o desconectar la cuenta (§5):** los cobros rechazados en plazo también cuentan como en curso. Si no se pudo renovar el acceso, los abiertos dejan de contar 2 horas después de vencer.
+- **Tarea (§3):** además de los abiertos, busca por referencia los rechazados, registrados y por revisar de las últimas 48 horas. Corre en el horario de los recordatorios, no las 24 horas.

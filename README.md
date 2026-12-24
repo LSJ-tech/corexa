@@ -480,6 +480,69 @@ Anota lo que se vea y compáralo con lo supuesto: el id del cargo y el pago que 
 - **Revisión legal** del texto propuesto para los términos y el aviso de privacidad (§13 del diseño): sin aplicar. Si se aprueba, se copia a `apps/admin/src/legal/`, se sube `VERSION_TERMINOS` y todos los administradores vuelven a aceptar.
 - Decidir, si se quiere, si un gimnasio que baja a Básico conserva los cobros que ya tiene (propuesta hecha el 2026-12-15, sin aprobar). Hoy se cancelan todos, y suspender o cancelar al gimnasio exige que ya no queden.
 
+## Pagar COREXA en línea
+
+El administrador de un gimnasio paga **su mensualidad de COREXA** con un botón de Mercado Pago, y el pago queda registrado sin que nadie lo confirme. Diseño: [2026-12-24-boton-pagar-corexa-design.md](docs/superpowers/specs/2026-12-24-boton-pagar-corexa-design.md).
+
+**No confundir con el [cobro en línea](#cobro-en-línea) de los socios.** Allá el socio paga al gimnasio y el dinero llega a la cuenta de Mercado Pago **del gimnasio**. Aquí el gimnasio paga a COREXA y el dinero llega a la cuenta **de la plataforma**. Cada uno tiene su conexión, su interruptor, sus tablas (`cuenta_corexa` y `cobros_corexa`) y su dirección de avisos (`/v1/pago-corexa/avisos/<código>`).
+
+**Está construido pero apagado y sin probar con dinero real.** No se enciende hasta cumplir [los requisitos](#antes-de-encenderlo).
+
+### Cómo se conecta y se enciende
+
+1. **Servidor:** usa las mismas [variables](#variables-en-render) que el cobro en línea (`PAGOS_MODO`, `MP_CLAVE_CIFRADO` y las de la aplicación de Mercado Pago), en la API y en la tarea, y la misma URL de redirección ya registrada (`/configuracion/cobro-en-linea/conectado`). La migración `20261224000000_pago_corexa` la aplica la API al arrancar.
+2. **Superadmin:** en **Planes comerciales**, tarjeta **Pagos en línea de COREXA** → **Conectar con Mercado Pago**.
+3. Encender el interruptor. Nace **apagado**, y conectar una cuenta distinta lo deja apagado otra vez.
+
+Apagarlo quita el botón a todos; los pagos que venían en camino se siguen confirmando. Si Mercado Pago rechaza renovar el acceso, los pagos se apagan solos y la tarjeta pide conectar de nuevo.
+
+### Qué ve el gimnasio
+
+Solo el administrador, en **Mi suscripción** (el acceso de soporte no puede pagar). El botón **Pagar con Mercado Pago** cobra **un mes**: el monto y la fecha hasta la que cubre los calcula la API, con las mismas reglas de la transferencia. El enlace dura 60 minutos. "Ya transferí" sigue disponible.
+
+No aparece si los pagos están apagados, si la suscripción está suspendida o cancelada, si no hay nada que cobrar, si hay una transferencia avisada o un pedido de Pro sin resolver, o si hay un pago **Por revisar que no llegó a registrarse** (ahí se lee "Recibimos tu pago y lo estamos revisando. No pagues de nuevo."). Una devolución, un contracargo o un segundo pago de un cobro ya registrado quedan Por revisar sin impedirle pagar.
+
+### Cómo se confirma un pago
+
+Por tres caminos, y en los tres el pago se **consulta** a Mercado Pago: cuando el administrador vuelve, por el aviso de Mercado Pago y por la [tarea de recordatorios](#tarea-de-recordatorios). La tarea corre según su horario (en Render, cada hora entre las 11:00 y las 15:00 UTC), no las 24 horas. En cada pasada revisa, de todos los gimnasios (también los desactivados):
+
+- todos los cobros abiertos, y marca **vencido** el que sigue sin pago 2 horas después de vencer;
+- los rechazados, registrados y por revisar creados en las últimas 48 horas, para ver un segundo pago o una devolución cuyo aviso no llegó.
+
+Un pago se registra con la **fecha en que se abrió el cobro**, para que cubra lo que se mostró aunque se apruebe otro día. En los historiales dice **Pagado en línea · Mercado Pago**.
+
+### Qué hacer con un pago "Por revisar"
+
+Aparecen en **Planes comerciales**, en la misma tarjeta, con gimnasio, monto, motivo y número de operación. **Nada se devuelve ni se anula solo.** Cuando hayas hecho lo que corresponde, **Marcar como resuelto** con una nota; si el motivo cambió mientras lo mirabas (llegó otro aviso), no se resuelve y la lista se vuelve a leer.
+
+| Motivo                                                           | Qué pasó                                                                                                                                                 | Qué hacer                                                                                                         |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Ya cambió el vencimiento                                         | Entre abrir y confirmar cambió el monto o lo pagado (otro pago, otro precio, otro día de cobro), o la suscripción se suspendió o canceló. No se registró | Devolver el dinero, o [registrarlo a mano](#registrar-a-mano-un-pago-que-debe-contar) si debe contar              |
+| Monto distinto, moneda distinta, otra cuenta                     | El pago no coincide con el cobro. No se registró                                                                                                         | Revisarlo en Mercado Pago; devolver, o registrar a mano lo que de verdad llegó                                    |
+| Pago repetido (operación N)                                      | Un **segundo pago** aprobado del mismo cobro. N es el número del segundo; el "Número de operación" es el del primero                                     | Buscar la operación N en Mercado Pago y devolverla, o registrarla a mano como otro mes si el gimnasio lo prefiere |
+| Devolución en Mercado Pago                                       | Un pago ya registrado se devolvió                                                                                                                        | Si no debe contar, anular el pago en la página del gimnasio (solo se anula el último)                             |
+| Contracargo                                                      | El pago se desconoció ante el banco; Mercado Pago puede retener el dinero                                                                                | Igual que la devolución                                                                                           |
+| Un mensaje, por ejemplo "La fecha del pago no puede ser futura." | El registro del pago rechazó el dato. No se registró                                                                                                     | Corregir la causa y registrarlo a mano, o devolver                                                                |
+
+#### Registrar a mano un pago que debe contar
+
+En la página del gimnasio, **Registrar pago**: 1 mes, el monto que llegó, la fecha del pago y el número de operación de Mercado Pago. Si la suscripción está cancelada, primero hay que reactivarla. Después, **Marcar como resuelto**. En el historial se verá como transferencia, no como pago en línea. Mientras el cobro siga por revisar sin pago registrado por él, el gimnasio no ve el botón: se libera al resolverlo.
+
+### Desconectar o cambiar de cuenta
+
+No se puede con pagos en curso ("Hay pagos en curso. Intenta de nuevo más tarde."), porque un pago solo se puede consultar con la cuenta donde se hizo. Cuentan los cobros abiertos y, por 2 horas después de vencer, los rechazados (su enlace se puede pagar con otra tarjeta). Un cobro abierto deja de contar cuando la tarea lo marca vencido, así que si la tarea no corre, sigue contando. Volver a conectar **la misma** cuenta siempre se puede.
+
+Si Mercado Pago rechazó renovar el acceso, los cobros dejan de contar 2 horas después de vencer. Si el acceso se revoca antes de que toque renovarlo, Corexa todavía no lo sabe: hay que volver a conectar la misma cuenta. Un pago pendiente que se apruebe muy tarde en la cuenta anterior habría que buscarlo allá a mano.
+
+Un gimnasio con cobros de COREXA no se puede eliminar.
+
+### Antes de encenderlo
+
+1. Comprobar que la cuenta de la plataforma se puede conectar. Si esa misma cuenta está conectada a un gimnasio de prueba, comprobar que conectarla aquí no le corta la autorización allá.
+2. Hacer un pago real propio con un gimnasio de prueba, pagado desde **otra** cuenta, y su devolución.
+3. Revisar los requisitos tributarios y los documentos de estos pagos.
+4. Revisar si los términos de uso deben mencionar esta forma de pago.
+
 ## WhatsApp manual
 
 Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.

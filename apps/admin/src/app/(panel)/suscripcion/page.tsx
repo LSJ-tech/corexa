@@ -160,11 +160,14 @@ function MiSuscripcion() {
               {(conBoton || puedeAvisar) && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {conBoton && (
-                    <BotonPagarEnLinea variante={debePagar ? 'primario' : 'secundario'} />
+                    <BotonPagarEnLinea
+                      variante={debePagar ? 'primario' : 'secundario'}
+                      alConflicto={recargar}
+                    />
                   )}
                   {puedeAvisar && (
                     <Boton
-                      variante={debePagar && !conBoton ? 'primario' : 'secundario'}
+                      variante={debePagar && !conBoton && !esperaPago ? 'primario' : 'secundario'}
                       onClick={() => {
                         setAvisando(true);
                       }}

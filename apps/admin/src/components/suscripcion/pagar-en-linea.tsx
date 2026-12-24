@@ -24,7 +24,10 @@ const CONSULTAS_MAXIMAS = 5;
 /** `sin_pago`: volvió sin número de pago (canceló) y no se vio ninguno tras consultar. */
 type EstadoPago = RevisionPagoCorexa['estado'] | 'sin_pago';
 
-export function BotonPagarEnLinea({ variante }: Readonly<{ variante: 'primario' | 'secundario' }>) {
+export function BotonPagarEnLinea({
+  variante,
+  alConflicto,
+}: Readonly<{ variante: 'primario' | 'secundario'; alConflicto: () => void }>) {
   const { avisar } = useAvisos();
   const [abriendo, setAbriendo] = useState(false);
 
@@ -40,6 +43,8 @@ export function BotonPagarEnLinea({ variante }: Readonly<{ variante: 'primario' 
     } catch (error) {
       avisar(erroresDeApi(error).general ?? 'No se pudo abrir Mercado Pago.', 'error');
       setAbriendo(false);
+      // 409: lo que se ve ya no es lo que hay (se apagó, avisó una transferencia, está en revisión).
+      if (error instanceof ErrorApi && error.estado === 409) alConflicto();
     }
   }
 

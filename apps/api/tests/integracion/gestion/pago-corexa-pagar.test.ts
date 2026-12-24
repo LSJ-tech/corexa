@@ -365,6 +365,35 @@ describe('con un pago por revisar', () => {
   });
 });
 
+describe('con un pago ya aplicado que hay que revisar', () => {
+  it.each(['una devolución', 'un contracargo', 'un segundo pago'] as const)(
+    '%s no dice que está en revisión ni impide pagar',
+    async (caso) => {
+      const e = await escenario();
+      const cobro = await abrirCobro(prueba, migrador.prisma, e);
+      const referencia = `corexa-${cobro.id}`;
+      const pago = prueba.pagos.aprobar(referencia);
+      await revisarPago(prueba, e.admin.token, cobro.id, { pagoProveedorId: pago.id });
+      let avisado = pago.id;
+      if (caso === 'una devolución') prueba.pagos.devolver(pago.id);
+      else if (caso === 'un contracargo') prueba.pagos.contracargar(pago.id);
+      else avisado = prueba.pagos.aprobar(referencia).id;
+      await revisarPago(prueba, e.admin.token, cobro.id, { pagoProveedorId: avisado });
+      const [revisado] = await cobrosDe(e);
+      expect(revisado).toMatchObject({ estado: 'por_revisar' });
+      expect(revisado?.pagoId).not.toBeNull();
+
+      expect((await miSuscripcion(e.admin.token)).pagoEnLinea).toEqual({
+        puede: true,
+        enRevision: false,
+      });
+      const respuesta = await pagarEnLinea(prueba, e.admin.token);
+      expect(respuesta.statusCode, respuesta.body).toBe(200);
+      expect(await cobrosDe(e)).toHaveLength(2);
+    },
+  );
+});
+
 describe('quién puede pagar', () => {
   it('staff, entrenador y soporte reciben 403; soporte no ve el botón', async () => {
     const e = await escenario();

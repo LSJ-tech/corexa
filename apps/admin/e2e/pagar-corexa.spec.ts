@@ -219,6 +219,28 @@ test('el superadmin conecta y enciende; el administrador paga y la vigencia se m
   await expect(botonPagar(admin)).toBeEnabled();
   await admin.unroute(`${URL_API}/v1/suscripcion/pago-en-linea`);
 
+  // Con un 409 algo cambió: además del mensaje, se vuelve a leer la suscripción.
+  await admin.route(`${URL_API}/v1/suscripcion/pago-en-linea`, (ruta) =>
+    ruta.request().method() === 'OPTIONS'
+      ? ruta.fallback()
+      : ruta.fulfill({
+          status: 409,
+          headers: {
+            'access-control-allow-origin': URL_PANEL,
+            'access-control-allow-credentials': 'true',
+          },
+          json: { error: { codigo: 'CONFLICTO', mensaje: 'Ya no se puede pagar.' } },
+        }),
+  );
+  const relectura = admin.waitForRequest(
+    (r) => r.url() === `${URL_API}/v1/suscripcion` && r.method() === 'GET',
+  );
+  await botonPagar(admin).click();
+  await expect(admin.getByText('Ya no se puede pagar.')).toBeVisible();
+  await relectura;
+  await expect(botonPagar(admin)).toBeEnabled();
+  await admin.unroute(`${URL_API}/v1/suscripcion/pago-en-linea`);
+
   await aprobarYVolver(admin, await irAPagar(admin));
   await expect(
     admin.getByText(`Recibimos tu pago. Tu plan está pagado hasta el ${cubreHasta}.`),
@@ -422,6 +444,24 @@ test('al volver consulta hasta 5 veces cada 3 segundos, sin repetir ni cortar la
   await expect(confirmando).toBeVisible();
   await expect(rechazado).toHaveCount(0);
   await expect(botonPagar(page)).toHaveCount(0);
+
+  // Debiendo, "Ya transferí" tampoco es el principal mientras se confirma o se revisa un pago.
+  await page.route(`${URL_API}/v1/suscripcion`, async (ruta) => {
+    if (ruta.request().method() !== 'GET') return ruta.fallback();
+    const respuesta = await ruta.fetch();
+    const cuerpo = (await respuesta.json()) as { suscripcion: { estado: string } };
+    cuerpo.suscripcion.estado = 'vencida';
+    return ruta.fulfill({ response: respuesta, json: cuerpo });
+  });
+  const transferi = page.getByRole('button', { name: 'Ya transferí' });
+  await page.goto(`${vuelta}&status=approved&payment_id=222`);
+  await expect(confirmando).toBeVisible();
+  await expect(transferi).not.toHaveClass(/bg-brand-primary/);
+  estado = 'en_revision';
+  await page.goto(`${vuelta}&status=approved&payment_id=222`);
+  await expect(page.getByText(EN_REVISION)).toBeVisible();
+  await expect(transferi).not.toHaveClass(/bg-brand-primary/);
+  await page.unroute(`${URL_API}/v1/suscripcion`);
 
   // Un cobro que no existe (lo responde la API) no rompe la página.
   await page.unroute(`${URL_API}/v1/suscripcion/pago-en-linea/*/revisar`);

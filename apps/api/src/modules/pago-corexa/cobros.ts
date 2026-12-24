@@ -23,10 +23,14 @@ import { bloquearCuentaParaCobrar, pagoCorexaEncendido } from './cuenta.js';
 export const referenciaCorexa = (cobroId: string): string => `corexa-${cobroId}`;
 export const REFERENCIA_COREXA = /^corexa-([0-9a-f-]{36})$/;
 
-/** El gimnasio tiene un pago que todavía tiene que mirar COREXA. */
+/**
+ * El gimnasio pagó y ese pago no se ha registrado: COREXA lo tiene que mirar antes de que pague
+ * de nuevo. Una devolución o un segundo pago de un cobro ya aplicado también quedan por revisar,
+ * pero su mes está anotado: no le impiden pagar.
+ */
 export async function hayPagoEnRevision(tx: ClienteTx, gimnasioId: string): Promise<boolean> {
   const cobro = await tx.cobroCorexa.findFirst({
-    where: { gimnasioId, estado: 'por_revisar' },
+    where: { gimnasioId, estado: 'por_revisar', pagoId: null },
     select: { id: true },
   });
   return cobro !== null;
