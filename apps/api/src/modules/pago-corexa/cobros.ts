@@ -45,6 +45,9 @@ export interface CobroCorexaCreado {
   urlPago: string | null;
 }
 
+/** Con menos tiempo por delante no alcanza para pagar: se abre un cobro nuevo. */
+const MS_MINIMO_PARA_REUTILIZAR = 10 * 60_000;
+
 const CAMPOS_DEL_COBRO = { id: true, monto: true, expiraEn: true, urlPago: true } as const;
 
 /**
@@ -74,7 +77,11 @@ export async function crearCobroCorexa(
   };
 
   const vigente = await tx.cobroCorexa.findFirst({
-    where: { ...mostrado, estado: 'creado', expiraEn: { gt: ahora } },
+    where: {
+      ...mostrado,
+      estado: 'creado',
+      expiraEn: { gte: new Date(ahora.getTime() + MS_MINIMO_PARA_REUTILIZAR) },
+    },
     orderBy: { id: 'desc' },
     select: CAMPOS_DEL_COBRO,
   });

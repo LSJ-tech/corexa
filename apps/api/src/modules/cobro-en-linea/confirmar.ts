@@ -81,6 +81,21 @@ export function elegirPago(pagos: PagoProveedor[], referencia: string): PagoProv
   return de('aprobado') ?? de('pendiente') ?? de('otro') ?? propios[0] ?? null;
 }
 
+/** El pago de un número que pudo escribir cualquiera; `null` si el proveedor no lo acepta. */
+export async function consultarPista(
+  proveedor: ProveedorPagos,
+  credencial: Credencial,
+  pistaId: string,
+): Promise<PagoProveedor | null> {
+  try {
+    return await proveedor.consultarPago(credencial.token, pistaId);
+  } catch (error) {
+    // Un rechazo definitivo es un número que no sirve. Si no respondió, se intenta después.
+    if (!(error instanceof ErrorProveedorPagos) || error.transitorio) throw error;
+    return null;
+  }
+}
+
 /**
  * El pago de un cobro cuando la vuelta del socio trae un número de pago (la búsqueda puede
  * atrasarse). El número sale de una dirección que cualquiera puede escribir: solo cuenta si ese
@@ -93,13 +108,7 @@ export async function pagoConPista(
   referencia: string,
   pistaId: string,
 ): Promise<PagoProveedor | null> {
-  let pista: PagoProveedor | null = null;
-  try {
-    pista = await proveedor.consultarPago(credencial.token, pistaId);
-  } catch (error) {
-    // Un rechazo definitivo es un número que no sirve. Si no respondió, se intenta después.
-    if (!(error instanceof ErrorProveedorPagos) || error.transitorio) throw error;
-  }
+  const pista = await consultarPista(proveedor, credencial, pistaId);
   const propia =
     pista?.referencia === referencia && pista.vendedorId === credencial.vendedorId ? pista : null;
   if (propia?.estado === 'aprobado') return propia;

@@ -172,6 +172,22 @@ describe('crear el cobro', () => {
     expect((await cobrosDe(e)).map((cobro) => cobro.monto)).toEqual([PRECIO_COREXA, 45_000]);
   });
 
+  it.each([
+    [9, 2],
+    [11, 1],
+  ])('a un cobro con %i minutos por delante le siguen %i cobro(s)', async (minutos, cuantos) => {
+    const e = await escenario();
+    const cobro = await abrirCobro(prueba, migrador.prisma, e);
+    await migrador.prisma.cobroCorexa.update({
+      where: { id: cobro.id },
+      data: { expiraEn: new Date(Date.now() + minutos * 60_000) },
+    });
+
+    await abrirCobro(prueba, migrador.prisma, e);
+
+    expect(await cobrosDe(e)).toHaveLength(cuantos);
+  });
+
   it('un cobro que ya venció no se reutiliza', async () => {
     const e = await escenario();
     const cobro = await abrirCobro(prueba, migrador.prisma, e);

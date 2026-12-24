@@ -390,7 +390,11 @@ describe('encender y desconectar', () => {
     expect((await cuenta()).encendido).toBe(true);
   });
 
-  const cobroVencidoHace = async (estadoCobro: EstadoCobro, horas: number) => {
+  const cobroVencidoHace = async (
+    estadoCobro: EstadoCobro,
+    horas: number,
+    urlPago: string | null = 'https://pago.simulado/pref-1',
+  ) => {
     const cobro = await crearCobroCorexa(migrador.prisma, {
       gimnasioId: gimnasio.id,
       creadoPorId: gimnasio.adminId,
@@ -398,7 +402,7 @@ describe('encender y desconectar', () => {
     });
     await migrador.prisma.cobroCorexa.update({
       where: { id: cobro.id },
-      data: { expiraEn: new Date(Date.now() - horas * 3_600_000) },
+      data: { expiraEn: new Date(Date.now() - horas * 3_600_000), urlPago },
     });
   };
 
@@ -422,6 +426,33 @@ describe('encender y desconectar', () => {
     await cobroVencidoHace('creado', 48);
     expect(await estado()).toMatchObject({ enCurso: 1 });
     expect((await pedir('DELETE', '/conexion')).statusCode).toBe(409);
+  });
+
+  it('un cobro vencido que nunca tuvo dirección de pago no lo impide: nadie pudo pagarlo', async () => {
+    await conectar();
+    await cobroVencidoHace('creado', -1, null);
+    expect(await estado()).toMatchObject({ enCurso: 1 });
+    await cobroVencidoHace('creado', 0.1, null);
+    expect(await estado()).toMatchObject({ enCurso: 1 });
+  });
+
+  it('si no se pudo renovar el acceso, un cobro creado deja de contar pasado su plazo', async () => {
+    await conectar();
+    await migrador.prisma.cuentaCorexa.update({
+      where: { id: 1 },
+      data: { encendido: false, renovacionFallidaEn: new Date() },
+    });
+    // Venció hace 1 hora: todavía se espera su aviso.
+    await cobroVencidoHace('creado', 1);
+    await cobroVencidoHace('creado', 2.1);
+    expect(await estado()).toMatchObject({ enCurso: 1 });
+
+    await migrador.prisma.cobroCorexa.updateMany({
+      data: { expiraEn: new Date(Date.now() - 2.1 * 3_600_000) },
+    });
+    expect(await estado()).toMatchObject({ enCurso: 0 });
+    prueba.pagos.vendedorId = '222';
+    await conectar();
   });
 
   it('un rechazado fuera de plazo o un cobro ya terminado no lo impiden', async () => {

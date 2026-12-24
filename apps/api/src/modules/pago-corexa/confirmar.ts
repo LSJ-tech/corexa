@@ -7,6 +7,7 @@ import {
 import { enContexto, type ClienteTx } from '../../lib/db/index.js';
 import { ErrorApp } from '../../lib/errores.js';
 import {
+  consultarPista,
   elegirPago,
   estadoSinAprobar,
   motivoDeDiferencia,
@@ -33,10 +34,23 @@ import { tokenCorexa, type DependenciasPagoCorexa } from './cuenta.js';
  * cobro, se vuelve a mirar su estado, se bloquea la suscripción y se aplica: de dos
  * confirmaciones simultáneas, la segunda ya lo ve aplicado.
  *
+ * Un segundo pago aprobado no se pierde de vista: el cobro queda por revisar con su número de
+ * operación en el motivo, también si ya estaba por revisar o resuelto.
+ *
  * No se exige que los pagos sigan encendidos: la plata ya llegó.
  */
 
+/** En los demás estados (los decide una persona) solo se mira un número de pago que llegue. */
 const CONSULTABLES = new Set<string>(ESTADOS_COBRO_CONSULTABLES);
+
+/** El ancho de la columna `motivo`. */
+const LARGO_MOTIVO = 200;
+
+const repetido = (pagoId: string): string => `${MOTIVOS.repetido} (operación ${pagoId})`;
+
+/** Agrega un motivo sin perder el que había; si no caben, se recorta el anterior, no el nuevo. */
+const unirMotivos = (anterior: string | null, nuevo: string): string =>
+  anterior === null ? nuevo : `${anterior.slice(0, LARGO_MOTIVO - nuevo.length - 2)}; ${nuevo}`;
 
 type Cobro = NonNullable<Awaited<ReturnType<ClienteTx['cobroCorexa']['findUnique']>>>;
 
@@ -128,23 +142,92 @@ async function resolverAprobado(
   // Un pago de otro cobro no dice nada de este.
   if (pago.referencia !== referenciaCorexa(cobro.id)) return 'sin_cambios';
   // Un pago ya anotado en otro cobro (de cualquier gimnasio) no se aplica de nuevo: queda a la
-  // vista, sin su número, que es único.
+  // vista, con su número solo en el motivo, porque en la columna es único.
   const usado = await tx.cobroCorexa.findFirst({
     where: { proveedorPagoId: pago.id, id: { not: cobro.id } },
     select: { id: true },
   });
-  if (usado !== null) return porRevisar(tx, cobro.id, MOTIVOS.repetido);
+  if (usado !== null) return porRevisar(tx, cobro.id, repetido(pago.id));
   const motivo = motivoDeDiferencia(cobro, pago, vendedorId);
   return motivo === null ? aplicar(tx, cobro, pago) : porRevisar(tx, cobro.id, motivo, pago.id);
 }
 
-/** Con lo que respondió el proveedor, decide qué pasa con el cobro. `pago` es `null` si no hay. */
+/** Anota los demás pagos aprobados del cobro, sin tocar el aplicado ni el número guardado. */
+async function anotarRepetidos(tx: ClienteTx, cobroId: string, pagos: PagoProveedor[]) {
+  const { motivo } = await tx.cobroCorexa.findUniqueOrThrow({
+    where: { id: cobroId },
+    select: { motivo: true },
+  });
+  const todos = pagos.map((pago) => repetido(pago.id)).reduce(unirMotivos, motivo);
+  return porRevisar(tx, cobroId, todos as string);
+}
+
+/**
+ * Un cobro aplicado, por revisar o resuelto: interesa otro pago aprobado del mismo cobro o que el
+ * suyo se haya desconocido (o devuelto, si estaba aplicado). El pago de Corexa no se anula solo.
+ * Lo que el motivo ya dice no se agrega de nuevo ni reabre un resuelto: los avisos se repiten.
+ */
+async function resolverYaVisto(
+  tx: ClienteTx,
+  cobro: Cobro,
+  pagos: PagoProveedor[],
+  vendedorId: string,
+): Promise<ResultadoConfirmacion> {
+  const referencia = referenciaCorexa(cobro.id);
+  const nuevos = pagos.flatMap((pago) => {
+    const motivo = motivoSobreAplicado(cobro.proveedorPagoId, pago, referencia, vendedorId);
+    if (motivo === null) return [];
+    if (motivo === MOTIVOS.devuelto && cobro.estado !== 'aplicado') return [];
+    const texto = motivo === MOTIVOS.repetido ? repetido(pago.id) : motivo;
+    return cobro.motivo?.includes(texto) === true ? [] : [texto];
+  });
+  if (nuevos.length === 0) return 'sin_cambios';
+  return porRevisar(tx, cobro.id, nuevos.reduce(unirMotivos, cobro.motivo) as string);
+}
+
+/**
+ * Un cobro que todavía no tiene resultado. Si hay varios pagos aprobados propios se aplica siempre
+ * el mismo (primero el que coincide con el cobro, y entre iguales el de número menor) y los demás
+ * quedan anotados.
+ */
+async function resolverAbierto(
+  tx: ClienteTx,
+  cobro: Cobro,
+  pagos: PagoProveedor[],
+  vendedorId: string,
+  ahora: Date,
+): Promise<ResultadoConfirmacion> {
+  const referencia = referenciaCorexa(cobro.id);
+  const difiere = (pago: PagoProveedor) =>
+    Number(motivoDeDiferencia(cobro, pago, vendedorId) !== null);
+  const [elegido, ...otros] = pagos
+    .filter(
+      (pago) =>
+        pago.estado === 'aprobado' &&
+        pago.referencia === referencia &&
+        pago.vendedorId === vendedorId,
+    )
+    .sort(
+      (a, b) => difiere(a) - difiere(b) || a.id.length - b.id.length || a.id.localeCompare(b.id),
+    );
+  const pago = elegido ?? elegirPago(pagos, referencia) ?? pagos[0] ?? null;
+  if (pago?.estado === 'aprobado') {
+    const resultado = await resolverAprobado(tx, cobro, pago, vendedorId);
+    return otros.length === 0 ? resultado : anotarRepetidos(tx, cobro.id, otros);
+  }
+  const estado = estadoSinAprobar(cobro, pago, referencia, ahora);
+  if (estado === null) return 'sin_cambios';
+  await tx.cobroCorexa.update({ where: { id: cobro.id }, data: { estado } });
+  return estado;
+}
+
+/** Con lo que respondió el proveedor, decide qué pasa con el cobro. */
 async function resolver(
   tx: ClienteTx,
   p: {
     gimnasioId: string;
     cobroId: string;
-    pago: PagoProveedor | null;
+    pagos: PagoProveedor[];
     vendedorId: string;
     ahora: Date;
   },
@@ -154,44 +237,36 @@ async function resolver(
   const cobro = await tx.cobroCorexa.findUnique({
     where: { id: p.cobroId, gimnasioId: p.gimnasioId },
   });
-  if (cobro === null || !CONSULTABLES.has(cobro.estado)) return 'sin_cambios';
-  const { pago } = p;
-  const referencia = referenciaCorexa(cobro.id);
-  if (cobro.estado === 'aplicado') {
-    if (pago === null) return 'sin_cambios';
-    // El pago de Corexa no se anula solo: queda por revisar.
-    const motivo = motivoSobreAplicado(cobro.proveedorPagoId, pago, referencia, p.vendedorId);
-    return motivo === null ? 'sin_cambios' : porRevisar(tx, cobro.id, motivo);
-  }
-  if (pago?.estado === 'aprobado') return resolverAprobado(tx, cobro, pago, p.vendedorId);
-  const estado = estadoSinAprobar(cobro, pago, referencia, p.ahora);
-  if (estado === null) return 'sin_cambios';
-  await tx.cobroCorexa.update({ where: { id: cobro.id }, data: { estado } });
-  return estado;
+  if (cobro === null) return 'sin_cambios';
+  return cobro.estado === 'aplicado' || !CONSULTABLES.has(cobro.estado)
+    ? resolverYaVisto(tx, cobro, p.pagos, p.vendedorId)
+    : resolverAbierto(tx, cobro, p.pagos, p.vendedorId, p.ahora);
 }
 
-/** El pago que hay que mirar de un cobro, preguntado al proveedor. */
+/** Los pagos que hay que mirar de un cobro, preguntados al proveedor. */
 async function consultar(
   deps: DependenciasPagoCorexa,
   credencial: Credencial,
   cobro: { id: string; estado: string; proveedorPagoId: string | null },
   pistaId: string | undefined,
-): Promise<PagoProveedor | null> {
+): Promise<PagoProveedor[]> {
   const referencia = referenciaCorexa(cobro.id);
   const conPista = (pista: string) => pagoConPista(deps.proveedor, credencial, referencia, pista);
+  const solo = (pago: PagoProveedor | null) => (pago === null ? [] : [pago]);
+  if (!CONSULTABLES.has(cobro.estado)) {
+    if (pistaId === undefined) return [];
+    return solo(await consultarPista(deps.proveedor, credencial, pistaId));
+  }
   if (cobro.estado === 'aplicado' && cobro.proveedorPagoId !== null) {
     // Quien vuelve con otro número de pago pudo haber pagado dos veces.
     if (pistaId !== undefined && pistaId !== cobro.proveedorPagoId) {
       const otro = await conPista(pistaId);
-      if (otro?.estado === 'aprobado' && otro.id !== cobro.proveedorPagoId) return otro;
+      if (otro?.estado === 'aprobado' && otro.id !== cobro.proveedorPagoId) return [otro];
     }
-    return deps.proveedor.consultarPago(credencial.token, cobro.proveedorPagoId);
+    return solo(await deps.proveedor.consultarPago(credencial.token, cobro.proveedorPagoId));
   }
-  if (pistaId !== undefined) return conPista(pistaId);
-  return elegirPago(
-    await deps.proveedor.buscarPorReferencia(credencial.token, referencia),
-    referencia,
-  );
+  if (pistaId !== undefined) return solo(await conPista(pistaId));
+  return deps.proveedor.buscarPorReferencia(credencial.token, referencia);
 }
 
 /**
@@ -213,15 +288,16 @@ export async function confirmarCobroCorexa(
       select: { id: true, estado: true, proveedorPagoId: true },
     }),
   );
-  if (antes === null || !CONSULTABLES.has(antes.estado)) return 'sin_cambios';
+  if (antes === null) return 'sin_cambios';
+  if (!CONSULTABLES.has(antes.estado) && p.pagoProveedorId === undefined) return 'sin_cambios';
   const credencial = await tokenCorexa(deps);
   if (credencial === null) return 'sin_cambios';
-  const pago = await consultar(deps, credencial, antes, p.pagoProveedorId);
+  const pagos = await consultar(deps, credencial, antes, p.pagoProveedorId);
   return enContexto(deps.prisma, contexto, (tx) =>
     resolver(tx, {
       gimnasioId: p.gimnasioId,
       cobroId,
-      pago,
+      pagos,
       vendedorId: credencial.vendedorId,
       ahora: deps.ahora,
     }),

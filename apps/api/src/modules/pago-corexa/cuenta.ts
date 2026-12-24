@@ -56,20 +56,29 @@ async function bloquearCuenta(tx: ClienteTx, para: 'UPDATE' | 'SHARE'): Promise<
 
 /**
  * Cobros de cualquier gimnasio que todavía se pueden pagar o esperan resultado: los creados y los
- * rechazados en plazo, porque su enlace se puede pagar con otra tarjeta.
+ * rechazados en plazo, porque su enlace se puede pagar con otra tarjeta. Un creado que venció sin
+ * dirección de pago no cuenta: nadie pudo pagarlo. Si no se pudo renovar el acceso, los creados
+ * tampoco cuentan pasado el plazo: no se pueden consultar, y el superadmin tiene que poder salir
+ * de ese estado.
  */
-const contarCobrosEnCurso = (tx: ClienteTx, ahora: Date) =>
-  tx.cobroCorexa.count({
+async function contarCobrosEnCurso(tx: ClienteTx, ahora: Date): Promise<number> {
+  const enPlazo = { expiraEn: { gt: new Date(ahora.getTime() - MS_ESPERA_SIN_PAGO) } };
+  const sinRenovar = ((await leerCuenta(tx))?.renovacionFallidaEn ?? null) !== null;
+  return tx.cobroCorexa.count({
     where: {
       OR: [
-        { estado: 'creado' },
         {
-          estado: 'rechazado',
-          expiraEn: { gt: new Date(ahora.getTime() - MS_ESPERA_SIN_PAGO) },
+          estado: 'creado',
+          AND: [
+            { OR: [{ urlPago: { not: null } }, { expiraEn: { gt: ahora } }] },
+            ...(sinRenovar ? [enPlazo] : []),
+          ],
         },
+        { estado: 'rechazado', ...enPlazo },
       ],
     },
   });
+}
 
 async function auditar(
   tx: ClienteTx,

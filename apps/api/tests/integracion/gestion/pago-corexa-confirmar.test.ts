@@ -98,6 +98,20 @@ const vigenteDe = async (e: Escenario) => {
 const cambiarSuscripcion = (e: Escenario, data: object) =>
   migrador.prisma.suscripcion.update({ where: { gimnasioId: e.gimnasio.id }, data });
 
+const repetido = (pago: PagoProveedor) => `${MOTIVOS_COBRO.repetido} (operación ${pago.id})`;
+
+/** El superadmin marca como resuelto un cobro por revisar. */
+const resolverCobro = (e: Escenario) =>
+  migrador.prisma.cobroCorexa.update({
+    where: { id: e.cobro.id },
+    data: {
+      estado: 'resuelto',
+      resueltoPorId: e.admin.id,
+      resueltoEn: new Date(),
+      nota: 'Devuelto a mano',
+    },
+  });
+
 async function esperarPorRevisar(e: Escenario, motivo: string, pago: PagoProveedor) {
   const vigente = await vigenteDe(e);
   expect(await confirmar(e)).toBe('por_revisar');
@@ -265,7 +279,7 @@ describe('lo que queda por revisar', () => {
 
     expect(await cobroDe(e)).toMatchObject({
       estado: 'por_revisar',
-      motivo: MOTIVOS_COBRO.repetido,
+      motivo: repetido(segundo),
       proveedorPagoId: primero.id,
     });
     expect(await pagosDe(e)).toHaveLength(1);
@@ -314,7 +328,7 @@ describe('lo que queda por revisar', () => {
     expect(await confirmar(e)).toBe('por_revisar');
 
     expect(await cobroDe(e)).toMatchObject({
-      motivo: MOTIVOS_COBRO.repetido,
+      motivo: repetido(pago),
       proveedorPagoId: null,
     });
     expect(await pagosDe(e)).toHaveLength(0);
@@ -334,6 +348,174 @@ describe('lo que queda por revisar', () => {
       expect(await pagosDe(e)).toHaveLength(0);
     },
   );
+});
+
+describe('un segundo pago aprobado no se pierde de vista', () => {
+  it('dos aprobados antes de confirmar: aplica uno y el cobro queda como repetido', async () => {
+    const e = await escenario();
+    const primero = aprobar(e);
+    const segundo = aprobar(e);
+
+    expect(await confirmar(e)).toBe('por_revisar');
+
+    const [registrado] = await pagosDe(e);
+    expect(await cobroDe(e)).toMatchObject({
+      estado: 'por_revisar',
+      motivo: repetido(segundo),
+      pagoId: registrado?.id,
+      proveedorPagoId: primero.id,
+    });
+    expect(await pagosDe(e)).toHaveLength(1);
+    expect(await vigenteDe(e)).toBe(dateAFecha(e.cobro.cubreHasta));
+  });
+
+  it('entre dos aprobados aplica el que coincide con el cobro', async () => {
+    const e = await escenario();
+    const distinto = aprobar(e, { monto: 1 });
+    const bueno = aprobar(e);
+
+    expect(await confirmar(e)).toBe('por_revisar');
+
+    expect(await cobroDe(e)).toMatchObject({
+      motivo: repetido(distinto),
+      proveedorPagoId: bueno.id,
+    });
+    expect(await pagosDe(e)).toHaveLength(1);
+  });
+
+  it('dos aprobados que no se pueden aplicar: quedan a la vista los dos', async () => {
+    const e = await escenario();
+    await cambiarSuscripcion(e, { precioMensual: 45_000 });
+    const primero = aprobar(e);
+    const segundo = aprobar(e);
+
+    expect(await confirmar(e)).toBe('por_revisar');
+
+    expect(await cobroDe(e)).toMatchObject({
+      motivo: `${MOTIVOS_COBRO.cambio}; ${repetido(segundo)}`,
+      proveedorPagoId: primero.id,
+      pagoId: null,
+    });
+    expect(await pagosDe(e)).toHaveLength(0);
+  });
+
+  it('otro pago sobre un cobro por revisar se agrega al motivo una sola vez', async () => {
+    const e = await escenario();
+    await cambiarSuscripcion(e, { precioMensual: 45_000 });
+    const primero = aprobar(e);
+    await confirmar(e);
+    const segundo = aprobar(e);
+
+    expect(await confirmar(e, segundo.id)).toBe('por_revisar');
+    expect(await confirmar(e, segundo.id)).toBe('sin_cambios');
+    expect(await confirmar(e, primero.id)).toBe('sin_cambios');
+
+    expect(await cobroDe(e)).toMatchObject({
+      motivo: `${MOTIVOS_COBRO.cambio}; ${repetido(segundo)}`,
+      proveedorPagoId: primero.id,
+    });
+  });
+
+  it('un segundo pago vuelve a abrir un cobro resuelto, sin perder la nota; el aviso repetido no', async () => {
+    const e = await escenario();
+    const primero = aprobar(e);
+    await confirmar(e);
+    const segundo = aprobar(e);
+    await confirmar(e, segundo.id);
+    await resolverCobro(e);
+
+    expect(await confirmar(e, segundo.id)).toBe('sin_cambios');
+    expect(await confirmar(e, primero.id)).toBe('sin_cambios');
+    expect((await cobroDe(e)).estado).toBe('resuelto');
+
+    const tercero = aprobar(e);
+    expect(await confirmar(e, tercero.id)).toBe('por_revisar');
+    expect(await cobroDe(e)).toMatchObject({
+      estado: 'por_revisar',
+      motivo: `${repetido(segundo)}; ${repetido(tercero)}`,
+      proveedorPagoId: primero.id,
+      nota: 'Devuelto a mano',
+      resueltoPorId: e.admin.id,
+    });
+    expect(await pagosDe(e)).toHaveLength(1);
+  });
+
+  it('un contracargo del pago guardado reabre una vez; una devolución no cambia nada', async () => {
+    const e = await escenario();
+    await cambiarSuscripcion(e, { precioMensual: 45_000 });
+    const pago = aprobar(e);
+    await confirmar(e);
+    await resolverCobro(e);
+    prueba.pagos.devolver(pago.id);
+    expect(await confirmar(e, pago.id)).toBe('sin_cambios');
+    prueba.pagos.contracargar(pago.id);
+
+    expect(await confirmar(e, pago.id)).toBe('por_revisar');
+    const motivo = `${MOTIVOS_COBRO.cambio}; ${MOTIVOS_COBRO.contracargo}`;
+    expect(await cobroDe(e)).toMatchObject({ estado: 'por_revisar', motivo });
+    expect(await confirmar(e, pago.id)).toBe('sin_cambios');
+    await resolverCobro(e);
+    expect(await confirmar(e, pago.id)).toBe('sin_cambios');
+    expect((await cobroDe(e)).motivo).toBe(motivo);
+  });
+
+  it('el motivo no pasa de 200 caracteres y el número nuevo queda entero', async () => {
+    const e = await escenario();
+    await migrador.prisma.cobroCorexa.update({
+      where: { id: e.cobro.id },
+      data: { estado: 'por_revisar', motivo: 'x'.repeat(200) },
+    });
+    const pago = aprobar(e);
+
+    expect(await confirmar(e, pago.id)).toBe('por_revisar');
+
+    const { motivo } = await cobroDe(e);
+    expect(motivo).toHaveLength(200);
+    expect(motivo?.endsWith(`; ${repetido(pago)}`)).toBe(true);
+  });
+});
+
+describe('a la vez que el superadmin registra una transferencia', () => {
+  it('no se pierde ni se duplica nada', async () => {
+    const superadmin = await iniciarSesion(prueba, migrador.prisma, null, 'superadmin');
+    for (let vuelta = 0; vuelta < 4; vuelta += 1) {
+      const e = await escenario();
+      aprobar(e);
+      const antes = e.cobro.vigenteDesde as Date;
+      const transferencia = () =>
+        prueba.app.inject({
+          method: 'POST',
+          url: `/v1/plataforma/gimnasios/${e.gimnasio.id}/suscripcion/pagos`,
+          remoteAddress: ipNueva(),
+          headers: conToken(superadmin.token),
+          payload: {
+            meses: 1,
+            monto: null,
+            fechaPago: hoyEnChile(),
+            referencia: 'Transferencia de prueba',
+            documento: null,
+          },
+        });
+
+      const [respuesta, resultado] = await Promise.all([transferencia(), confirmar(e)]);
+
+      expect(respuesta.statusCode, respuesta.body).toBeLessThan(300);
+      const pagos = await pagosDe(e);
+      const enLinea = pagos.filter((pago) => pago.enLinea);
+      expect(pagos.length - enLinea.length).toBe(1);
+      const unMes = unMesMas(dateAFecha(antes));
+      if (resultado === 'aplicado') {
+        // El pago en línea entró primero: la transferencia suma otro mes.
+        expect(enLinea).toHaveLength(1);
+        expect(await vigenteDe(e)).toBe(unMesMas(unMes));
+      } else {
+        expect(resultado).toBe('por_revisar');
+        expect(enLinea).toHaveLength(0);
+        expect(await vigenteDe(e)).toBe(unMes);
+        expect(await cobroDe(e)).toMatchObject({ motivo: MOTIVOS_COBRO.cambio, pagoId: null });
+      }
+    }
+  });
 });
 
 describe('sin un pago aprobado', () => {
