@@ -1,5 +1,7 @@
 # Cobro automático de la suscripción de COREXA
 
+> **Postergado el 2026-12-24.** El usuario prefirió un [botón para pagar](2026-12-24-boton-pagar-corexa-design.md). Nada de este documento está construido.
+
 Diseño del 2026-12-24, **aprobado por el usuario el mismo día**. Cada gimnasio puede inscribir una tarjeta y pagar solo su mensualidad de COREXA. El dinero llega a la cuenta de Mercado Pago de DevQuad y el pago queda registrado sin que nadie lo confirme.
 
 No confundir con el [cobro automático a socios](2026-12-15-cobro-automatico-design.md), donde el gimnasio le cobra a sus socios y el dinero va a la cuenta del gimnasio. Aquí se llama **pago automático de COREXA**.
