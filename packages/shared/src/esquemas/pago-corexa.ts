@@ -47,6 +47,8 @@ export const esquemaListaPagosCorexaPorRevisar = z.object({
 export type ListaPagosCorexaPorRevisar = z.infer<typeof esquemaListaPagosCorexaPorRevisar>;
 
 export const esquemaResolverPagoCorexa = z.strictObject({
+  /** El que mostraba la lista: si cambió (llegó otro aviso), no se resuelve a ciegas. */
+  motivo: z.string().max(200).nullable(),
   nota: z
     .string({ error: 'Cuenta qué hiciste con este pago.' })
     .trim()

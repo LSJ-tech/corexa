@@ -58,10 +58,19 @@ async function listarPorRevisar(tx: ClienteTx) {
  * `por_revisar` → `resuelto`, con la nota de quien lo resolvió. No mueve plata ni la vigencia. El
  * motivo se conserva: así un aviso repetido no lo vuelve a abrir. Si se reabrió, la nota nueva
  * reemplaza a la anterior, que queda en la auditoría.
+ *
+ * Solo resuelve lo que se vio: si el motivo ya no es el de la lista (llegó un segundo pago), 409;
+ * resuelto, nada volvería a mostrarlo.
  */
 async function resolverPago(
   tx: ClienteTx,
-  p: { gimnasioId: string; usuarioId: string; cobroId: string; nota: string },
+  p: {
+    gimnasioId: string;
+    usuarioId: string;
+    cobroId: string;
+    nota: string;
+    motivo: string | null;
+  },
 ): Promise<void> {
   // Se turna con una confirmación en curso, que bloquea la misma fila.
   await tx.$queryRaw`SELECT 1 FROM cobros_corexa WHERE id = ${p.cobroId}::uuid FOR UPDATE`;
@@ -70,6 +79,9 @@ async function resolverPago(
     select: { estado: true, motivo: true, monto: true },
   });
   if (cobro.estado !== 'por_revisar') throw conflicto('Este pago no está por revisar.');
+  if (cobro.motivo !== p.motivo) {
+    throw conflicto('Este pago cambió mientras lo mirabas. Revisa la lista de nuevo.');
+  }
   await tx.cobroCorexa.update({
     where: { id: p.cobroId },
     data: { estado: 'resuelto', nota: p.nota, resueltoPorId: p.usuarioId, resueltoEn: new Date() },
@@ -224,6 +236,7 @@ export function rutasPagoCorexaPlataforma(
             usuarioId: identidad.usuarioId,
             cobroId,
             nota: request.body.nota,
+            motivo: request.body.motivo,
           }),
         );
         return reply.status(204).send();

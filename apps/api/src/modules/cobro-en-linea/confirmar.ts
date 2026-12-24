@@ -423,6 +423,29 @@ export async function confirmarPorAviso(
 }
 
 /**
+ * El recorrido de las tareas que revisan cobros: de a uno. Lo que falle se informa en `alFallar`;
+ * si el proveedor no responde, el resto queda para la próxima vez. Devuelve cuántos revisó.
+ */
+export async function revisarCadaCobro<T>(
+  cobros: T[],
+  revisar: (cobro: T) => Promise<unknown>,
+  alFallar: (error: unknown, cobro: T) => void,
+): Promise<number> {
+  let revisados = 0;
+  await enSerie(cobros, async (cobro) => {
+    try {
+      await revisar(cobro);
+      revisados += 1;
+      return true;
+    } catch (error) {
+      alFallar(error, cobro);
+      return !(error instanceof ErrorProveedorPagos && error.transitorio);
+    }
+  });
+  return revisados;
+}
+
+/**
  * Revisa los cobros `creado` y `rechazado` de las últimas 48 horas de un gimnasio, por si un aviso
  * no llegó: después de una tarjeta rechazada el socio puede pagar con otra. Devuelve cuántos revisó. Lo que falle se informa en `alFallar`; si el proveedor no responde,
  * el resto queda para la próxima vez.
@@ -440,16 +463,11 @@ export async function revisarCobrosPendientes(
       orderBy: { id: 'asc' },
     }),
   );
-  let revisados = 0;
-  await enSerie(cobros, async ({ id }) => {
-    try {
-      await confirmarCobro(deps, { gimnasioId, cobroId: id });
-      revisados += 1;
-      return true;
-    } catch (error) {
+  return revisarCadaCobro(
+    cobros,
+    ({ id }) => confirmarCobro(deps, { gimnasioId, cobroId: id }),
+    (error, { id }) => {
       alFallar?.(error, id);
-      return !(error instanceof ErrorProveedorPagos && error.transitorio);
-    }
-  });
-  return revisados;
+    },
+  );
 }

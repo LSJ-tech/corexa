@@ -7,7 +7,6 @@ import {
 import { z } from 'zod';
 import { enContexto, type ClienteTx } from '../../lib/db/index.js';
 import { ErrorApp } from '../../lib/errores.js';
-import { enSerie } from '../../lib/serie.js';
 import {
   consultarPista,
   elegirPago,
@@ -15,10 +14,11 @@ import {
   motivoDeDiferencia,
   motivoSobreAplicado,
   pagoConPista,
+  revisarCadaCobro,
   type Credencial,
   type ResultadoConfirmacion,
 } from '../cobro-en-linea/confirmar.js';
-import { ErrorProveedorPagos, type PagoProveedor } from '../cobro-en-linea/proveedor.js';
+import type { PagoProveedor } from '../cobro-en-linea/proveedor.js';
 import { diaCobroDeLaPlataforma, exigirSuscripcion } from '../plataforma/comun.js';
 import { registrarPagoSuscripcion } from '../plataforma/pagos.js';
 import { cobroDeUnMes } from '../suscripcion/oferta-pro.js';
@@ -392,16 +392,11 @@ export async function revisarCobrosCorexa(
     }),
   );
   if (cobros.length === 0 || (await tokenCorexa(deps)) === null) return 0;
-  let revisados = 0;
-  await enSerie(cobros, async ({ id, gimnasioId }) => {
-    try {
-      await confirmarCobroCorexa(deps, { gimnasioId, cobroId: id, buscar: true });
-      revisados += 1;
-      return true;
-    } catch (error) {
+  return revisarCadaCobro(
+    cobros,
+    ({ id, gimnasioId }) => confirmarCobroCorexa(deps, { gimnasioId, cobroId: id, buscar: true }),
+    (error, { id, gimnasioId }) => {
       alFallar?.(error, id, gimnasioId);
-      return !(error instanceof ErrorProveedorPagos && error.transitorio);
-    }
-  });
-  return revisados;
+    },
+  );
 }

@@ -351,6 +351,24 @@ describe('la tarea programada', () => {
     expect(await pagosDe(distinto)).toHaveLength(0);
   });
 
+  it('no vuelve a consultar un aplicado ni un por revisar de más de 48 horas', async () => {
+    const aplicado = await escenario();
+    await avisar(codigoAviso, aprobar(aplicado).id);
+    const revisar = await escenario();
+    await avisar(codigoAviso, aprobar(revisar, { monto: 1000 }).id);
+    expect((await cobroDe(aplicado)).estado).toBe('aplicado');
+    expect((await cobroDe(revisar)).estado).toBe('por_revisar');
+    await envejecer(aplicado);
+    await envejecer(revisar);
+    const busqueda = vi.spyOn(prueba.pagos, 'buscarPorReferencia');
+    const consulta = vi.spyOn(prueba.pagos, 'consultarPago');
+
+    expect((await ejecutar()).resumen).toMatchObject({ pagosCorexaRevisados: 0, errores: 0 });
+
+    expect(busqueda).not.toHaveBeenCalled();
+    expect(consulta).not.toHaveBeenCalled();
+  });
+
   it('ve la devolución de un aplicado aunque la búsqueda no la traiga', async () => {
     const e = await escenario();
     const pago = aprobar(e);
@@ -490,12 +508,23 @@ describe('por revisar', () => {
   it('resolver exige nota, deja quién y cuándo, y lo audita', async () => {
     const e = await porRevisar(MOTIVOS_COBRO.monto);
 
-    for (const cuerpo of [{}, { nota: '   ' }, { nota: 'a'.repeat(301) }]) {
+    const motivo = MOTIVOS_COBRO.monto;
+    for (const cuerpo of [
+      {},
+      { motivo },
+      { motivo, nota: '   ' },
+      { motivo, nota: 'a'.repeat(301) },
+      { nota: 'Devuelto' },
+      { nota: 'Devuelto', motivo: 'a'.repeat(201) },
+    ]) {
       expect((await resolver(superadmin.token, e.cobro.id, cuerpo)).statusCode).toBe(400);
     }
     expect((await cobroDe(e)).estado).toBe('por_revisar');
 
-    const respuesta = await resolver(superadmin.token, e.cobro.id, { nota: ' Devuelto ' });
+    const respuesta = await resolver(superadmin.token, e.cobro.id, {
+      nota: ' Devuelto ',
+      motivo,
+    });
 
     expect(respuesta.statusCode).toBe(204);
     const cobro = await cobroDe(e);
@@ -522,24 +551,23 @@ describe('por revisar', () => {
   it('solo sirve para uno por revisar (409) y para uno que existe (404)', async () => {
     const e = await escenario();
 
-    expect((await resolver(superadmin.token, e.cobro.id, { nota: 'Listo' })).statusCode).toBe(409);
-    expect((await resolver(superadmin.token, randomUUID(), { nota: 'Listo' })).statusCode).toBe(
-      404,
-    );
+    const cuerpo = { nota: 'Listo', motivo: null };
+    expect((await resolver(superadmin.token, e.cobro.id, cuerpo)).statusCode).toBe(409);
+    expect((await resolver(superadmin.token, randomUUID(), cuerpo)).statusCode).toBe(404);
     expect((await cobroDe(e)).estado).toBe('creado');
   });
 
   it('al resolver uno reabierto, la nota nueva reemplaza y la anterior queda en la auditoría', async () => {
     const e = await porRevisar(MOTIVOS_COBRO.monto);
-    await resolver(superadmin.token, e.cobro.id, { nota: 'Primera' });
+    const motivo = MOTIVOS_COBRO.monto;
+    await resolver(superadmin.token, e.cobro.id, { nota: 'Primera', motivo });
     await migrador.prisma.cobroCorexa.update({
       where: { id: e.cobro.id },
       data: { estado: 'por_revisar' },
     });
 
-    expect((await resolver(superadmin.token, e.cobro.id, { nota: 'Segunda' })).statusCode).toBe(
-      204,
-    );
+    const segunda = await resolver(superadmin.token, e.cobro.id, { nota: 'Segunda', motivo });
+    expect(segunda.statusCode).toBe(204);
 
     expect((await cobroDe(e)).nota).toBe('Segunda');
     const auditorias = await migrador.prisma.auditoria.findMany({
@@ -552,11 +580,50 @@ describe('por revisar', () => {
     ]);
   });
 
+  it('no cierra un pago cuyo motivo cambió desde que se listó', async () => {
+    const e = await escenario();
+    await avisar(codigoAviso, aprobar(e, { monto: 1000 }).id);
+    const motivoListado = async () =>
+      (await listar(superadmin.token)).json<{ cobros: { motivo: string }[] }>().cobros[0]?.motivo;
+    const viejo = await motivoListado();
+    const segundo = aprobar(e);
+    await avisar(codigoAviso, segundo.id);
+
+    const rechazada = await resolver(superadmin.token, e.cobro.id, {
+      nota: 'Devuelto',
+      motivo: viejo,
+    });
+
+    expect(rechazada.statusCode).toBe(409);
+    expect(rechazada.json()).toMatchObject({
+      error: { mensaje: 'Este pago cambió mientras lo mirabas. Revisa la lista de nuevo.' },
+    });
+    expect(await cobroDe(e)).toMatchObject({
+      estado: 'por_revisar',
+      nota: null,
+      resueltoPorId: null,
+    });
+    expect(
+      await migrador.prisma.auditoria.count({
+        where: { entidadId: e.cobro.id, accion: ACCIONES_AUDITORIA.PAGO_COREXA_RESOLVER },
+      }),
+    ).toBe(0);
+
+    const nuevo = await motivoListado();
+    expect(nuevo).toContain(segundo.id);
+    const aceptada = await resolver(superadmin.token, e.cobro.id, {
+      nota: 'Devueltos los dos',
+      motivo: nuevo,
+    });
+    expect(aceptada.statusCode).toBe(204);
+  });
+
   it('el administrador de un gimnasio no puede listar ni resolver', async () => {
     const e = await porRevisar(MOTIVOS_COBRO.monto);
 
     expect((await listar(e.admin.token)).statusCode).toBe(403);
-    expect((await resolver(e.admin.token, e.cobro.id, { nota: 'Listo' })).statusCode).toBe(403);
+    const cuerpo = { nota: 'Listo', motivo: MOTIVOS_COBRO.monto };
+    expect((await resolver(e.admin.token, e.cobro.id, cuerpo)).statusCode).toBe(403);
     expect((await cobroDe(e)).estado).toBe('por_revisar');
   });
 });
