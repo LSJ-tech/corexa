@@ -8,7 +8,7 @@ import {
   type FechaISO,
   type MiSuscripcion as MiSuscripcionDatos,
 } from '@corexa/shared';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useId, useState } from 'react';
 import { EtiquetaSuscripcion } from '@/components/plataforma/etiqueta-suscripcion';
 import { origenDelPago, plural } from '@/components/plataforma/formato';
 import { CompararPlanes, LoQueIncluyeTuPlan } from '@/components/suscripcion/comparar-planes';
@@ -16,6 +16,7 @@ import { DatosTransferencia } from '@/components/suscripcion/datos-transferencia
 import { DialogoAviso } from '@/components/suscripcion/dialogo-aviso';
 import { DialogoPedirPro } from '@/components/suscripcion/dialogo-pedir-pro';
 import {
+  AyudaPagarEnLinea,
   BotonPagarEnLinea,
   ResultadoPago,
   usePagoDeVuelta,
@@ -72,7 +73,8 @@ function MiSuscripcion() {
     'mi-suscripcion',
   );
 
-  const vuelta = usePagoDeVuelta(recargar);
+  const { estado: vuelta, comprobarDeNuevo } = usePagoDeVuelta(recargar);
+  const idAyudaPago = useId();
 
   useEffect(() => {
     document.title = 'Mi suscripción · Corexa Gym';
@@ -93,7 +95,7 @@ function MiSuscripcion() {
     suscripcion?.estado === 'sin_pago';
   // Mientras no se sepa en qué quedó su pago, no se le invita a pagar otra vez.
   const enRevision = vuelta === 'en_revision' || datos?.pagoEnLinea.enRevision === true;
-  const esperaPago = vuelta === 'confirmando' || enRevision;
+  const esperaPago = vuelta === 'confirmando' || vuelta === 'sin_respuesta' || enRevision;
   const conBoton = datos?.pagoEnLinea.puede === true && !esperaPago;
   const puedeAvisar = pendiente === undefined && suscripcion?.estado !== 'cancelada';
 
@@ -115,7 +117,11 @@ function MiSuscripcion() {
         <div className="flex flex-col gap-4">
           {/* Con un pago en revisión se dice solo eso, salvo que el de ahora se haya pagado. */}
           {vuelta !== null && (!enRevision || vuelta === 'pagado') && (
-            <ResultadoPago estado={vuelta} vigenteHasta={suscripcion.vigenteHasta} />
+            <ResultadoPago
+              estado={vuelta}
+              vigenteHasta={suscripcion.vigenteHasta}
+              alComprobar={comprobarDeNuevo}
+            />
           )}
           {enRevision && (
             <ResultadoPago estado="en_revision" vigenteHasta={suscripcion.vigenteHasta} />
@@ -184,6 +190,7 @@ function MiSuscripcion() {
                     <BotonPagarEnLinea
                       variante={debePagar ? 'primario' : 'secundario'}
                       alConflicto={recargar}
+                      idAyuda={idAyudaPago}
                     />
                   )}
                   {puedeAvisar && (
@@ -198,6 +205,7 @@ function MiSuscripcion() {
                   )}
                 </div>
               )}
+              {conBoton && <AyudaPagarEnLinea id={idAyudaPago} />}
             </Tarjeta>
 
             <Tarjeta>

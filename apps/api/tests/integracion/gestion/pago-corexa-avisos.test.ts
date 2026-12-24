@@ -214,6 +214,70 @@ describe('el aviso de Mercado Pago', () => {
     expect((await cobroDe(e)).estado).toBe('aplicado');
   });
 
+  const cambiarCuenta = (data: object) =>
+    migrador.prisma.cuentaCorexa.update({ where: { id: 1 }, data });
+  const sinAutorizacion = () =>
+    cambiarCuenta({ encendido: false, renovacionFallidaEn: new Date() });
+
+  it('sin autorización responde 503, y al reconectar el aviso repetido se aplica', async () => {
+    const e = await escenario();
+    const pago = aprobar(e);
+    await sinAutorizacion();
+
+    expect((await avisar(codigoAviso, pago.id)).statusCode).toBe(503);
+    await esperarSinCambios(e);
+
+    await cambiarCuenta({ renovacionFallidaEn: null });
+    expect((await avisar(codigoAviso, pago.id)).statusCode).toBe(200);
+    expect(await cobroDe(e)).toMatchObject({ estado: 'aplicado', proveedorPagoId: pago.id });
+  });
+
+  it('si la autorización se pierde entre las dos lecturas del token, responde 503', async () => {
+    const e = await escenario();
+    const pago = aprobar(e);
+    const consultar = prueba.pagos.consultarPago.bind(prueba.pagos);
+    vi.spyOn(prueba.pagos, 'consultarPago').mockImplementationOnce(async (token, id) => {
+      await sinAutorizacion();
+      return consultar(token, id);
+    });
+
+    expect((await avisar(codigoAviso, pago.id)).statusCode).toBe(503);
+
+    await esperarSinCambios(e);
+  });
+
+  it('sin la clave de cifrado y con la cuenta conectada responde 503', async () => {
+    const sinClave = await crearAppDePrueba(undefined, { MP_CLAVE_CIFRADO: '' });
+    try {
+      const e = await escenario();
+      const pago = aprobar(e);
+
+      expect((await avisar(codigoAviso, pago.id, { en: sinClave })).statusCode).toBe(503);
+
+      await esperarSinCambios(e);
+    } finally {
+      await sinClave.cerrar();
+    }
+  });
+
+  it('con la cuenta desconectada a propósito responde 200 sin consultar', async () => {
+    const e = await escenario();
+    const pago = aprobar(e);
+    await cambiarCuenta({
+      encendido: false,
+      vendedorId: null,
+      accessTokenCifrado: null,
+      refreshTokenCifrado: null,
+      tokenExpiraEn: null,
+    });
+    const consulta = vi.spyOn(prueba.pagos, 'consultarPago');
+
+    expect((await avisar(codigoAviso, pago.id)).statusCode).toBe(200);
+
+    expect(consulta).not.toHaveBeenCalled();
+    await esperarSinCambios(e);
+  });
+
   it('un pago de COREXA en el aviso de un gimnasio no cambia nada', async () => {
     const e = await escenario();
     const pago = aprobar(e);

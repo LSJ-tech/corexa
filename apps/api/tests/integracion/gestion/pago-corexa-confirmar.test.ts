@@ -554,7 +554,10 @@ describe('volver de Mercado Pago', () => {
     const e = await escenario();
     const pago = aprobar(e);
 
-    expect(await estadoDe(e, { pagoProveedorId: pago.id })).toEqual({ estado: 'pagado' });
+    expect(await estadoDe(e, { pagoProveedorId: pago.id })).toEqual({
+      estado: 'pagado',
+      consultado: true,
+    });
     expect(await pagosDe(e)).toHaveLength(1);
   });
 
@@ -564,37 +567,53 @@ describe('volver de Mercado Pago', () => {
     await confirmar(e);
     const segundo = aprobar(e);
 
-    expect(await estadoDe(e, { pagoProveedorId: segundo.id })).toEqual({ estado: 'en_revision' });
+    expect(await estadoDe(e, { pagoProveedorId: segundo.id })).toEqual({
+      estado: 'en_revision',
+      consultado: true,
+    });
     expect(await pagosDe(e)).toHaveLength(1);
   });
 
   it('rechazado', async () => {
     const e = await escenario();
     aprobar(e, { estado: 'rechazado' });
-    expect(await estadoDe(e)).toEqual({ estado: 'rechazado' });
+    expect(await estadoDe(e)).toEqual({ estado: 'rechazado', consultado: true });
   });
 
   it('sin pago todavía, o vencido, se sigue confirmando', async () => {
     const e = await escenario();
-    expect(await estadoDe(e)).toEqual({ estado: 'confirmando' });
+    expect(await estadoDe(e)).toEqual({ estado: 'confirmando', consultado: true });
     await migrador.prisma.cobroCorexa.update({
       where: { id: e.cobro.id },
       data: { estado: 'vencido' },
     });
-    expect(await estadoDe(e)).toEqual({ estado: 'confirmando' });
+    expect(await estadoDe(e)).toEqual({ estado: 'confirmando', consultado: true });
   });
 
   it('por revisar no dice el motivo', async () => {
     const e = await escenario();
     aprobar(e, { monto: 1 });
-    expect(await estadoDe(e)).toEqual({ estado: 'en_revision' });
+    expect(await estadoDe(e)).toEqual({ estado: 'en_revision', consultado: true });
   });
 
   it('si Mercado Pago no responde, se sigue confirmando', async () => {
     const e = await escenario();
     aprobar(e);
     prueba.pagos.fallarSiguiente(true);
-    expect(await estadoDe(e)).toEqual({ estado: 'confirmando' });
+    expect(await estadoDe(e)).toEqual({ estado: 'confirmando', consultado: false });
+    expect((await cobroDe(e)).estado).toBe('creado');
+  });
+
+  it('sin un token utilizable dice que no consultó', async () => {
+    const e = await escenario();
+    aprobar(e);
+    await migrador.prisma.cuentaCorexa.update({
+      where: { id: 1 },
+      data: { encendido: false, renovacionFallidaEn: new Date() },
+    });
+
+    expect(await estadoDe(e)).toEqual({ estado: 'confirmando', consultado: false });
+
     expect((await cobroDe(e)).estado).toBe('creado');
   });
 

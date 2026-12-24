@@ -177,19 +177,22 @@ export function rutasPagoCorexaGimnasio(
             : {};
         // Uno ya aplicado solo se mira si vuelve con un número: pudo ser un segundo pago. Sin
         // revisar si los pagos siguen encendidos: la plata ya pudo llegar.
+        let consultado = true;
         if (antes.estado !== 'aplicado' || pista.pagoProveedorId !== undefined) {
           try {
-            await confirmarCobroCorexa(
+            const resultado = await confirmarCobroCorexa(
               { prisma, proveedor: proveedorDisponible(), config, ahora: new Date() },
               { gimnasioId, cobroId, ...pista },
             );
+            consultado = resultado !== 'sin_consulta';
           } catch (error) {
             // Si Mercado Pago no responde, se sigue confirmando: el aviso o la tarea lo harán.
             if (!(error instanceof ErrorProveedorPagos)) throw error;
+            consultado = false;
           }
         }
         const despues = await leer();
-        return { estado: estadoDelPago(despues?.estado ?? antes.estado) };
+        return { estado: estadoDelPago(despues?.estado ?? antes.estado), consultado };
       },
     );
 

@@ -19,8 +19,8 @@ import { confirmarPorAvisoCorexa } from './confirmar.js';
  * El aviso de Mercado Pago de que cambió un pago de la mensualidad de COREXA. Como el de los
  * socios: público, sin sesión ni Origin, no se le cree a su contenido (solo da un número de pago
  * que se consulta) y con un código desconocido responde lo mismo sin hacer nada. 200 cuando no
- * hay nada que hacer o el proveedor rechaza la consulta; 5xx si repetir puede servir. No se
- * registra el cuerpo del aviso.
+ * hay nada que hacer o el proveedor rechaza la consulta; 5xx si repetir puede servir (también con
+ * la cuenta conectada pero sin un token utilizable). No se registra el cuerpo del aviso.
  */
 export function rutasAvisosPagoCorexa(
   prisma: ClienteBD,
@@ -51,10 +51,11 @@ export function rutasAvisosPagoCorexa(
         // Apagado no se puede consultar el pago: con un 200 el aviso se perdería.
         if (proveedor === null) throw avisarMasTarde();
         try {
-          await confirmarPorAvisoCorexa(
+          const resultado = await confirmarPorAvisoCorexa(
             { prisma, proveedor, config, ahora: new Date() },
             { codigoAviso: request.params.codigoAviso, pagoProveedorId: id },
           );
+          if (resultado === 'sin_consulta') throw avisarMasTarde();
         } catch (error) {
           // Un error inesperado sigue al manejador central (500): Mercado Pago vuelve a avisar.
           if (!(error instanceof ErrorProveedorPagos)) throw error;

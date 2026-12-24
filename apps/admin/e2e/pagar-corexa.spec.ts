@@ -16,6 +16,17 @@ test.describe.configure({ mode: 'serial' });
 const CLAVE_ADMIN = 'una-clave-nueva-y-larga-para-e2e';
 
 const EN_REVISION = 'Recibimos tu pago y lo estamos revisando. No pagues de nuevo.';
+const AYUDA_BOTON =
+  'Con tarjeta de crédito, débito o prepago de cualquier banco. No necesitas cuenta de Mercado Pago.';
+const CONFIRMANDO =
+  'Estamos confirmando tu pago. Puedes cerrar esta página: lo registraremos igual.';
+const SIN_PAGO =
+  'No vimos un pago todavía. Si pagaste, lo registraremos igual; si no, puedes intentarlo de nuevo.';
+const SIN_RESPUESTA =
+  'No pudimos comprobar tu pago. Si pagaste, no pagues de nuevo: lo registraremos igual.';
+const CLAVE_VUELTA = 'corexa.pago-corexa';
+const RUTA_REVISAR = `${URL_API}/v1/suscripcion/pago-en-linea/*/revisar`;
+const VUELTA = '/suscripcion?cobro=00000000-0000-4000-8000-000000000000';
 
 let sufijo = '';
 let gimnasio = '';
@@ -85,6 +96,50 @@ const interruptorDe = (page: Page) =>
   tarjetaCorexa(page).getByRole('switch', { name: /Pagos en línea/ });
 
 const botonPagar = (page: Page) => page.getByRole('button', { name: 'Pagar con Mercado Pago' });
+
+const vueltaGuardada = (page: Page) =>
+  page.evaluate((clave) => localStorage.getItem(clave), CLAVE_VUELTA);
+
+/** Responde las consultas del pago con lo que diga `responder`. Devuelve lo que se envió. */
+async function simularRevision(
+  page: Page,
+  responder: (numero: number) => { estado: string; consultado?: boolean } | 'sin_red',
+): Promise<unknown[]> {
+  const enviados: unknown[] = [];
+  await page.route(RUTA_REVISAR, (ruta) => {
+    if (ruta.request().method() === 'OPTIONS') return ruta.fallback();
+    enviados.push(ruta.request().postDataJSON());
+    const respuesta = responder(enviados.length);
+    if (respuesta === 'sin_red') return ruta.abort();
+    return ruta.fulfill({
+      headers: {
+        'access-control-allow-origin': URL_PANEL,
+        'access-control-allow-credentials': 'true',
+      },
+      json: respuesta,
+    });
+  });
+  return enviados;
+}
+
+/** Adelanta el reloj simulado hasta que se hayan hecho las 5 consultas. */
+async function agotarConsultas(page: Page, enviados: unknown[]): Promise<void> {
+  await expect(async () => {
+    await page.clock.runFor(3_000);
+    expect(enviados).toHaveLength(5);
+  }).toPass({ timeout: 20_000 });
+}
+
+/** Como si el gimnasio debiera: ahí se ve cuál botón es el principal. */
+async function mostrarVencida(page: Page): Promise<void> {
+  await page.route(`${URL_API}/v1/suscripcion`, async (ruta) => {
+    if (ruta.request().method() !== 'GET') return ruta.fallback();
+    const respuesta = await ruta.fetch();
+    const cuerpo = (await respuesta.json()) as { suscripcion: { estado: string } };
+    cuerpo.suscripcion.estado = 'vencida';
+    return ruta.fulfill({ response: respuesta, json: cuerpo });
+  });
+}
 
 /** El administrador sale a Mercado Pago (de mentira). Devuelve la preferencia. */
 async function irAPagar(admin: Page): Promise<string> {
@@ -193,6 +248,9 @@ test('el superadmin conecta y enciende; el administrador paga y la vigencia se m
   // El botón va con el próximo pago, y "Ya transferí" sigue disponible.
   await expect(botonPagar(admin)).toBeVisible();
   await expect(admin.getByRole('button', { name: 'Ya transferí' })).toBeVisible();
+  await expect(admin.getByText(AYUDA_BOTON)).toBeVisible();
+  await expect(botonPagar(admin)).toHaveAccessibleDescription(AYUDA_BOTON);
+  await expect(admin.getByRole('button', { name: 'Ya transferí' })).toHaveAccessibleDescription('');
   const proximo = await admin.getByText(/^Próximo pago:/).innerText();
   expect(proximo).toContain('$39.990');
   const cubreHasta = /\d{2}-\d{2}-\d{4}/.exec(proximo)?.[0] ?? '';
@@ -288,6 +346,7 @@ test('con una transferencia avisada o los pagos apagados no está el botón', as
   await expect(page.getByText(/^Próximo pago:/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ya transferí' })).toBeVisible();
   await expect(botonPagar(page)).toHaveCount(0);
+  await expect(page.getByText(AYUDA_BOTON)).toHaveCount(0);
 
   await interruptorDe(superadmin).click();
   await expect(superadmin.getByText('Los pagos en línea quedaron encendidos.')).toBeVisible();
@@ -473,6 +532,134 @@ test('al volver consulta hasta 5 veces cada 3 segundos, sin repetir ni cortar la
   await expect(botonPagar(page)).toBeVisible();
   await expect(confirmando).toHaveCount(0);
   await expect(page).toHaveURL(`${URL_PANEL}/suscripcion`);
+});
+
+test('recargar o salir y volver no devuelve el botón mientras se confirma', async ({ page }) => {
+  const errores: string[] = [];
+  page.on('pageerror', (error) => errores.push(error.message));
+  page.on('console', (mensaje) => {
+    if (/hydrat/i.test(mensaje.text())) errores.push(mensaje.text());
+  });
+  await entrarASuscripcion(page);
+  let estado = 'confirmando';
+  const enviados = await simularRevision(page, () => ({ estado }));
+  const confirmando = page.getByText(CONFIRMANDO);
+  const esperarSinBoton = async () => {
+    await expect(confirmando).toBeVisible();
+    await expect.poll(() => enviados.length).toBeGreaterThan(0);
+    expect(enviados[0]).toEqual({ pagoProveedorId: '333' });
+    await expect(botonPagar(page)).toHaveCount(0);
+  };
+
+  await page.goto(`${VUELTA}&status=approved&payment_id=333`);
+  await expect(page).toHaveURL(`${URL_PANEL}/suscripcion`);
+  await esperarSinBoton();
+
+  enviados.length = 0;
+  await page.reload();
+  await esperarSinBoton();
+
+  await irAlMenu(page, 'Socios');
+  await expect(page.getByRole('heading', { name: 'Socios', level: 1 })).toBeVisible();
+  enviados.length = 0;
+  await irAlMenu(page, 'Mi suscripción');
+  await esperarSinBoton();
+
+  // Confirmado: se olvida, y una recarga ya no consulta.
+  estado = 'pagado';
+  await page.reload();
+  await expect(page.getByText(/^Recibimos tu pago\. Tu plan está pagado hasta el/)).toBeVisible();
+  expect(await vueltaGuardada(page)).toBeNull();
+  enviados.length = 0;
+  await page.reload();
+  await expect(botonPagar(page)).toBeVisible();
+  await expect(confirmando).toHaveCount(0);
+  expect(enviados).toEqual([]);
+  expect(errores).toEqual([]);
+});
+
+test('lo guardado que está vencido o mal formado se borra, y sin almacenamiento no se rompe', async ({
+  page,
+}) => {
+  await entrarASuscripcion(page);
+  const enviados = await simularRevision(page, () => ({ estado: 'confirmando' }));
+  const hace25Horas = Date.now() - 25 * 3_600_000;
+  const vencida = JSON.stringify({
+    cobroId: '00000000-0000-4000-8000-000000000000',
+    pagoId: '444',
+    dicePagado: true,
+    guardadaEn: hace25Horas,
+  });
+
+  for (const texto of [vencida, 'esto no es JSON', '{"cobroId":7}']) {
+    await page.evaluate(
+      ([clave, valor]) => {
+        localStorage.setItem(clave, valor);
+      },
+      [CLAVE_VUELTA, texto] as const,
+    );
+    await page.reload();
+    await expect(botonPagar(page)).toBeVisible();
+    await expect.poll(() => vueltaGuardada(page)).toBeNull();
+  }
+  expect(enviados).toEqual([]);
+
+  await page.addInitScript(() => {
+    const falla = () => {
+      throw new Error('Almacenamiento no disponible');
+    };
+    Storage.prototype.getItem = falla;
+    Storage.prototype.setItem = falla;
+    Storage.prototype.removeItem = falla;
+  });
+  await page.goto(`${VUELTA}&status=approved&payment_id=444`);
+  await expect(page.getByText(CONFIRMANDO)).toBeVisible();
+  await expect.poll(() => enviados.length).toBeGreaterThan(0);
+  await expect(botonPagar(page)).toHaveCount(0);
+});
+
+test('si no se pudo comprobar, no dice que no vio el pago ni ofrece pagar', async ({ page }) => {
+  await entrarASuscripcion(page);
+  await mostrarVencida(page);
+  let modo: 'mp_caido' | 'sin_red' | 'bien' = 'mp_caido';
+  // Con Mercado Pago caído solo falla la última: igual no se puede afirmar que no hay pago.
+  const enviados = await simularRevision(page, (numero) => {
+    if (modo === 'sin_red') return 'sin_red';
+    return { estado: 'confirmando', consultado: modo === 'bien' || numero < 5 };
+  });
+  const sinRespuesta = page.getByText(SIN_RESPUESTA);
+  const sinPago = page.getByText(SIN_PAGO);
+  const comprobar = page.getByRole('button', { name: 'Comprobar de nuevo' });
+  const transferi = page.getByRole('button', { name: 'Ya transferí' });
+  const esperarSinRespuesta = async () => {
+    await agotarConsultas(page, enviados);
+    await expect(sinRespuesta).toBeVisible();
+    await expect(sinPago).toHaveCount(0);
+    await expect(botonPagar(page)).toHaveCount(0);
+    await expect(transferi).not.toHaveClass(/bg-brand-primary/);
+  };
+  await page.clock.install();
+
+  await page.goto(`${VUELTA}&status=null&payment_id=null`);
+  await esperarSinRespuesta();
+  expect(await vueltaGuardada(page)).toBeNull();
+  await revisarDiseno(page, 'suscripcion-sin-respuesta');
+
+  modo = 'sin_red';
+  enviados.length = 0;
+  await comprobar.click();
+  await expect(page.getByText(CONFIRMANDO)).toBeVisible();
+  await esperarSinRespuesta();
+
+  modo = 'bien';
+  enviados.length = 0;
+  await comprobar.click();
+  await expect(page.getByText(CONFIRMANDO)).toBeVisible();
+  await expect(comprobar).toHaveCount(0);
+  await agotarConsultas(page, enviados);
+  await expect(sinPago).toBeVisible();
+  await expect(sinRespuesta).toHaveCount(0);
+  await expect(botonPagar(page)).toBeVisible();
 });
 
 test('desconectar pide confirmar y deja a los gimnasios sin el botón', async ({

@@ -121,6 +121,11 @@ export async function leerEstadoDeCuentaCorexa(
   };
 }
 
+/** Hay una cuenta conectada, sirva o no ahora su acceso. Requiere el contexto corexa. */
+export async function cuentaCorexaConectada(tx: ClienteTx): Promise<boolean> {
+  return estaConectada(await leerCuenta(tx));
+}
+
 /** Los gimnasios pueden pagar ahora: cuenta conectada y encendida. Requiere el contexto corexa. */
 export async function pagoCorexaEncendido(tx: ClienteTx): Promise<boolean> {
   const cuenta = await leerCuenta(tx);
