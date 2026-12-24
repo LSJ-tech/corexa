@@ -75,6 +75,20 @@ export function aSuscripcion(fila: FilaSuscripcion, hoy: FechaISO): Suscripcion 
   };
 }
 
+/** El plan al que vuelve el gimnasio al anular el pago, si el pago guardó el plan y el precio de antes. */
+function devuelvePlanDe(fila: {
+  precioAnterior?: number | null;
+  planAnterior?: { nombre: string; funciones: string[] } | null;
+}): PagoSuscripcion['devuelvePlan'] {
+  const { planAnterior, precioAnterior } = fila;
+  if (planAnterior === undefined || planAnterior === null) return null;
+  if (precioAnterior === undefined || precioAnterior === null) return null;
+  return {
+    nombre: planAnterior.nombre,
+    cobroAutomatico: planAnterior.funciones.includes('cobro_automatico'),
+  };
+}
+
 export function aPagoSuscripcion(fila: {
   id: string;
   tipo: string;
@@ -89,6 +103,8 @@ export function aPagoSuscripcion(fila: {
   motivoAnulacion: string | null;
   anuladoEn: Date | null;
   creadoEn: Date;
+  precioAnterior?: number | null;
+  planAnterior?: { nombre: string; funciones: string[] } | null;
 }): PagoSuscripcion {
   return {
     id: fila.id,
@@ -104,6 +120,8 @@ export function aPagoSuscripcion(fila: {
     motivoAnulacion: fila.motivoAnulacion,
     anuladoEn: fila.anuladoEn?.toISOString() ?? null,
     creadoEn: fila.creadoEn.toISOString(),
+    // Igual que al anular: solo vuelve el plan si el pago guardó también el precio de antes.
+    devuelvePlan: devuelvePlanDe(fila),
   };
 }
 

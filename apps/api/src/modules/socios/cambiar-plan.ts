@@ -18,6 +18,8 @@ import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { alinearMembresia } from '../cobro-automatico/alinear.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { membresiaBloqueada } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
@@ -103,6 +105,15 @@ async function cambiarPlan(
       precioEspecial: despues.precioEspecial,
     },
   });
+  // Otro plan: la suscripción era del anterior. El mismo plan con otro inicio o día de pago: el
+  // vencimiento cambió y Mercado Pago no mueve su fecha. Solo cambia el precio especial: el monto.
+  const cambiaElCobro =
+    cambiaDePlan ||
+    prevision.vencimiento !== antes.vencimiento ||
+    prevision.diaPago !== antes.diaPago;
+  if (cambiaDePlan) await alinearMembresia(tx, membresia.id, 'cancelar', new Date(), 'cambio_plan');
+  else if (cambiaElCobro) await alinearMembresia(tx, membresia.id, 'vencimiento', new Date());
+  else await alinearMembresia(tx, membresia.id, 'precio', new Date());
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,
@@ -132,10 +143,14 @@ export function rutasCambiarPlan(prisma: ClienteBD) {
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
         const socioId = request.params.id;
-        return enContexto(prisma, contextoDe(identidad), async (tx) => {
+        let tocadas: string[] = [];
+        const respuesta = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           await cambiarPlan(tx, { socioId, gimnasioId, usuarioId, datos: request.body });
+          tocadas = tocadasEn(tx);
           return { socio: await detalleExistente(tx, socioId) };
         });
+        app.sincronizarSuscripciones(gimnasioId, tocadas);
+        return respuesta;
       },
     );
 

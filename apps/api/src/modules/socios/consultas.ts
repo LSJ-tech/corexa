@@ -114,6 +114,7 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
   const estado = filtros.estado ?? null;
   const planId = filtros.planId ?? null;
   const soloSinRut = filtros.rutPendiente === 'si';
+  const soloConCobro = filtros.cobroAutomatico === 'si';
   const hoy = hoyEnChile();
   const lunes = lunesDe(hoy);
   const desplazamiento = (filtros.pagina - 1) * SOCIOS_POR_PAGINA;
@@ -138,6 +139,9 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
       AND (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
       AND (${planId}::uuid IS NULL OR v.plan_id = ${planId}::uuid)
       AND (NOT ${soloSinRut}::boolean OR s.rut_pendiente)
+      AND (NOT ${soloConCobro}::boolean OR EXISTS (
+            SELECT 1 FROM suscripciones_cobro sc
+             WHERE sc.membresia_id = m.id AND sc.estado IN ('activa', 'pausada')))
       AND (${estado}::text IS NULL
            OR (${estado}::text = 'sin_membresia' AND v.estado_cobranza IS NULL)
            OR v.estado_cobranza = ${estado}::text)
@@ -152,11 +156,17 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
     LIMIT ${SOCIOS_POR_PAGINA} OFFSET ${desplazamiento}`;
 
   const filas = (await condiciones) as (FilaSocio & { total: bigint })[];
+  // La lista solo ofrece el filtro "Con cobro automático" si hay alguien a quien mostrar.
+  const conCobro = await tx.suscripcionCobro.findFirst({
+    where: { estado: { in: ['activa', 'pausada'] } },
+    select: { id: true },
+  });
   return {
     socios: filas.map(aResumen),
     total: Number(filas[0]?.total ?? 0),
     pagina: filtros.pagina,
     porPagina: SOCIOS_POR_PAGINA,
+    hayConCobroAutomatico: conCobro !== null,
   };
 }
 

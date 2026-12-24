@@ -8,9 +8,11 @@ import {
   ESPERA_MERCADO_PAGO_MS,
   MercadoPago,
 } from '../../src/modules/cobro-en-linea/mercado-pago.js';
+import type { FechaISO } from '@corexa/shared';
 import {
   ErrorProveedorPagos,
   type DatosPreferencia,
+  type DatosSuscripcionProveedor,
   type ProveedorPagos,
 } from '../../src/modules/cobro-en-linea/proveedor.js';
 import { CONFIG_MINIMA } from '../apoyo/config.js';
@@ -150,12 +152,43 @@ describe('MercadoPago.consultarPago', () => {
       moneda: 'CLP',
       referencia: 'cobro-1',
       vendedorId: '555001',
+      suscripcionId: null,
     });
     const peticion = llamada(falso);
     expect(peticion.url).toBe('https://api.mercadopago.com/v1/payments/987654321');
     expect(peticion.metodo).toBe('GET');
     expect(peticion.cabeceras.get('authorization')).toBe(`Bearer ${TOKEN}`);
   });
+
+  it.each([
+    ['"25000.00"', '25000.00', 25_000],
+    ['"25000"', '25000', 25_000],
+    ['25000.5 (número con decimales)', 25_000.5, 25_000.5],
+    ['"25000.50" (texto con decimales)', '25000.50', 25_000.5],
+  ])(
+    'acepta el monto como número o como texto (%s); un monto con decimales no se redondea',
+    async (_nombre, crudo, esperado) => {
+      const pago = await proveedor(
+        responde(200, pagoMp('approved', { transaction_amount: crudo })),
+      ).consultarPago(TOKEN, '1');
+
+      expect(pago?.monto).toBe(esperado);
+    },
+  );
+
+  it.each(['', 'abc', '12,5', '1e3', '-5', null, {}])(
+    'un monto que no se entiende (%j) es un error no transitorio',
+    async (crudo) => {
+      const error = await proveedor(
+        responde(200, pagoMp('approved', { transaction_amount: crudo })),
+      )
+        .consultarPago(TOKEN, '1')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(false);
+    },
+  );
 
   it('devuelve null con 404', async () => {
     const pago = await proveedor(responde(404, { message: 'Payment not found' })).consultarPago(
@@ -215,6 +248,652 @@ describe('MercadoPago.buscarPorReferencia', () => {
     expect(await proveedor(responde(200, { results: [] })).buscarPorReferencia(TOKEN, 'x')).toEqual(
       [],
     );
+  });
+});
+
+const fecha = (texto: string) => texto as FechaISO;
+
+const suscripcion: DatosSuscripcionProveedor = {
+  referencia: 'susc-1',
+  titulo: 'Mensualidad Plan Mensual',
+  monto: 25_000,
+  periodoMeses: 1,
+  inicio: fecha('2026-12-17'),
+  correoPagador: 'socio@ejemplo.cl',
+  urlAviso: 'https://api.example.com/webhooks/mercado-pago',
+  urlVuelta: 'https://panel.example.com/suscripcion/abc',
+};
+
+function suscripcionMp(estado: string, extra: Record<string, unknown> = {}) {
+  return {
+    id: 'preap-1',
+    status: estado,
+    external_reference: 'susc-1',
+    collector_id: 555_001,
+    payer_email: '',
+    auto_recurring: { transaction_amount: 25_000, currency_id: 'CLP' },
+    next_payment_date: '2026-12-17T07:33:59.000-04:00',
+    init_point: 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=preap-1',
+    ...extra,
+  };
+}
+
+/** Un fetch falso que contesta, en orden, una respuesta distinta a cada llamada. */
+function respondeEnOrden(...respuestas: [number, unknown][]) {
+  const falso = vi.fn<typeof fetch>();
+  for (const [estado, cuerpo] of respuestas) {
+    falso.mockResolvedValueOnce(new Response(JSON.stringify(cuerpo), { status: estado }));
+  }
+  return falso;
+}
+
+/** Lo que recibió la llamada número `n` (desde 0). */
+function llamadaN(falso: ReturnType<typeof responde>, n: number) {
+  const [url, opciones] = falso.mock.calls[n] ?? [];
+  const cuerpo = typeof opciones?.body === 'string' ? opciones.body : undefined;
+  return {
+    url: typeof url === 'string' ? url : '',
+    metodo: opciones?.method,
+    cuerpo: cuerpo === undefined ? undefined : (JSON.parse(cuerpo) as Record<string, unknown>),
+  };
+}
+
+const MP = 'https://api.mercadopago.com';
+
+describe('MercadoPago.crearSuscripcion', () => {
+  it('manda los campos confirmados, sin plan ni tarjeta, y devuelve el init_point', async () => {
+    const falso = responde(201, {
+      id: 'preap-1',
+      init_point: 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=preap-1',
+    });
+
+    const resultado = await proveedor(falso).crearSuscripcion(TOKEN, suscripcion);
+
+    expect(resultado).toEqual({
+      suscripcionId: 'preap-1',
+      urlInscripcion: 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=preap-1',
+    });
+    const peticion = llamada(falso);
+    expect(peticion.url).toBe(`${MP}/preapproval`);
+    expect(peticion.metodo).toBe('POST');
+    expect(peticion.cabeceras.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(peticion.cuerpo).toEqual({
+      reason: 'Mensualidad Plan Mensual',
+      external_reference: 'susc-1',
+      payer_email: 'socio@ejemplo.cl',
+      back_url: 'https://panel.example.com/suscripcion/abc',
+      status: 'pending',
+      auto_recurring: {
+        frequency: 1,
+        frequency_type: 'months',
+        transaction_amount: 25_000,
+        currency_id: 'CLP',
+        start_date: '2026-12-17T12:00:00.000-03:00',
+      },
+    });
+    expect(peticion.cuerpo).not.toHaveProperty('preapproval_plan_id');
+    expect(peticion.cuerpo).not.toHaveProperty('card_token_id');
+  });
+
+  it('el periodo en meses va como frequency', async () => {
+    const falso = responde(201, { id: 'p', init_point: 'https://x.example.com/p' });
+
+    await proveedor(falso).crearSuscripcion(TOKEN, { ...suscripcion, periodoMeses: 3 });
+
+    expect(llamada(falso).cuerpo).toMatchObject({ auto_recurring: { frequency: 3 } });
+  });
+
+  it.each([
+    ['verano', '2026-12-17', '-03:00'],
+    ['invierno', '2026-07-01', '-04:00'],
+    ['víspera de que empiece el horario de verano', '2026-09-05', '-04:00'],
+    ['día en que empieza el horario de verano', '2026-09-06', '-03:00'],
+    ['víspera de que termine el horario de verano', '2026-04-04', '-03:00'],
+    ['día en que termina el horario de verano', '2026-04-05', '-04:00'],
+  ])('start_date a las 12:00 con el desfase de Chile: %s', async (_caso, inicio, desfase) => {
+    const falso = responde(201, { id: 'p', init_point: 'https://x.example.com/p' });
+
+    await proveedor(falso).crearSuscripcion(TOKEN, { ...suscripcion, inicio: fecha(inicio) });
+
+    expect(llamada(falso).cuerpo).toMatchObject({
+      auto_recurring: { start_date: `${inicio}T12:00:00.000${desfase}` },
+    });
+  });
+
+  it('lanza error no transitorio si la respuesta no trae el id o el enlace', async () => {
+    const error = await proveedor(responde(201, { id: 'preap-1' }))
+      .crearSuscripcion(TOKEN, suscripcion)
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ErrorProveedorPagos);
+    expect((error as ErrorProveedorPagos).transitorio).toBe(false);
+  });
+
+  it.each([
+    [429, true],
+    [500, true],
+    [503, true],
+    [400, false],
+    [401, false],
+  ])('un %i lanza ErrorProveedorPagos (transitorio: %s)', async (estado, transitorio) => {
+    const error = await proveedor(responde(estado, { message: 'x' }))
+      .crearSuscripcion(TOKEN, suscripcion)
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ErrorProveedorPagos);
+    expect((error as ErrorProveedorPagos).transitorio).toBe(transitorio);
+  });
+
+  it('el error no incluye el token ni el correo del socio', async () => {
+    const error = await proveedor(responde(400, `cruda ${TOKEN} socio@ejemplo.cl`))
+      .crearSuscripcion(TOKEN, suscripcion)
+      .catch((e: unknown) => e);
+
+    const texto = JSON.stringify(error, Object.getOwnPropertyNames(error));
+    expect(texto).not.toContain(TOKEN);
+    expect(texto).not.toContain('socio@ejemplo.cl');
+  });
+});
+
+describe('MercadoPago.consultarSuscripcion', () => {
+  it.each([
+    ['pending', 'pendiente'],
+    ['authorized', 'activa'],
+    ['paused', 'pausada'],
+    ['cancelled', 'cancelada'],
+    ['algo_nuevo', 'otro'],
+  ])('traduce %s al estado %s', async (estadoMp, estado) => {
+    const falso = responde(200, suscripcionMp(estadoMp));
+
+    const resultado = await proveedor(falso).consultarSuscripcion(TOKEN, 'preap-1');
+
+    expect(resultado).toEqual({
+      id: 'preap-1',
+      estado,
+      monto: 25_000,
+      referencia: 'susc-1',
+      vendedorId: '555001',
+      proximoCargo: '2026-12-17',
+      urlInscripcion: 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=preap-1',
+    });
+    const peticion = llamada(falso);
+    expect(peticion.url).toBe(`${MP}/preapproval/preap-1`);
+    expect(peticion.metodo).toBe('GET');
+    expect(peticion.cabeceras.get('authorization')).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it.each([
+    ['con el desfase de Chile', '2026-12-17T07:33:59.000-04:00', '2026-12-17'],
+    [
+      'cerca de la medianoche UTC, ya es el día anterior en Chile',
+      '2026-12-18T01:30:00.000Z',
+      '2026-12-17',
+    ],
+    [
+      'tarde en Chile pero ya es el día siguiente en UTC',
+      '2026-12-17T23:30:00.000-03:00',
+      '2026-12-17',
+    ],
+    ['pasada la medianoche en Chile', '2026-12-18T03:30:00.000Z', '2026-12-18'],
+  ])('proximoCargo es el día de Chile: %s', async (_caso, siguiente, esperado) => {
+    const resultado = await proveedor(
+      responde(200, suscripcionMp('authorized', { next_payment_date: siguiente })),
+    ).consultarSuscripcion(TOKEN, 'preap-1');
+
+    expect(resultado?.proximoCargo).toBe(esperado);
+  });
+
+  it('sin fecha del próximo cargo, referencia ni cuenta, quedan en null', async () => {
+    const resultado = await proveedor(
+      responde(
+        200,
+        suscripcionMp('pending', {
+          next_payment_date: undefined,
+          external_reference: '',
+          collector_id: undefined,
+        }),
+      ),
+    ).consultarSuscripcion(TOKEN, 'preap-1');
+
+    expect(resultado).toMatchObject({ proximoCargo: null, referencia: null, vendedorId: null });
+  });
+
+  it('sin init_point, la dirección de inscripción queda en null', async () => {
+    const resultado = await proveedor(
+      responde(200, suscripcionMp('pending', { init_point: undefined })),
+    ).consultarSuscripcion(TOKEN, 'preap-1');
+
+    expect(resultado?.urlInscripcion).toBeNull();
+  });
+
+  it('una fecha ilegible deja proximoCargo en null', async () => {
+    const resultado = await proveedor(
+      responde(200, suscripcionMp('authorized', { next_payment_date: 'mañana' })),
+    ).consultarSuscripcion(TOKEN, 'preap-1');
+
+    expect(resultado?.proximoCargo).toBeNull();
+  });
+
+  it('devuelve null con 404', async () => {
+    expect(
+      await proveedor(responde(404, { message: 'not found' })).consultarSuscripcion(TOKEN, 'x'),
+    ).toBeNull();
+  });
+
+  it('codifica el id en la URL', async () => {
+    const falso = responde(404, {});
+
+    await proveedor(falso).consultarSuscripcion(TOKEN, '../x?y=1');
+
+    expect(llamada(falso).url).toBe(`${MP}/preapproval/..%2Fx%3Fy%3D1`);
+  });
+
+  it.each([
+    [429, true],
+    [502, true],
+    [400, false],
+  ])('un %i lanza ErrorProveedorPagos (transitorio: %s)', async (estado, transitorio) => {
+    const error = await proveedor(responde(estado, {}))
+      .consultarSuscripcion(TOKEN, 'preap-1')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ErrorProveedorPagos);
+    expect((error as ErrorProveedorPagos).transitorio).toBe(transitorio);
+  });
+
+  it('una respuesta sin los campos de una suscripción es un error no transitorio', async () => {
+    const error = await proveedor(responde(200, { id: 'preap-1' }))
+      .consultarSuscripcion(TOKEN, 'preap-1')
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ErrorProveedorPagos);
+    expect((error as ErrorProveedorPagos).transitorio).toBe(false);
+  });
+});
+
+describe('MercadoPago.actualizarSuscripcion', () => {
+  it('cambia el monto con un PUT, lo vuelve a leer y devuelve lo leído', async () => {
+    const falso = respondeEnOrden(
+      [200, suscripcionMp('authorized')],
+      [200, suscripcionMp('authorized', { auto_recurring: { transaction_amount: 30_000 } })],
+    );
+
+    const resultado = await proveedor(falso).actualizarSuscripcion(TOKEN, 'preap-1', {
+      monto: 30_000,
+    });
+
+    expect(resultado).toMatchObject({ id: 'preap-1', estado: 'activa', monto: 30_000 });
+    expect(falso).toHaveBeenCalledTimes(2);
+    expect(llamadaN(falso, 0)).toEqual({
+      url: `${MP}/preapproval/preap-1`,
+      metodo: 'PUT',
+      cuerpo: { auto_recurring: { transaction_amount: 30_000 } },
+    });
+    expect(llamadaN(falso, 1)).toMatchObject({ url: `${MP}/preapproval/preap-1`, metodo: 'GET' });
+  });
+
+  it.each([
+    ['activa', 'authorized'],
+    ['pausada', 'paused'],
+    ['cancelada', 'cancelled'],
+  ] as const)('estado %s se manda como status %s', async (estado, status) => {
+    const falso = respondeEnOrden([200, suscripcionMp(status)], [200, suscripcionMp(status)]);
+
+    const resultado = await proveedor(falso).actualizarSuscripcion(TOKEN, 'preap-1', { estado });
+
+    expect(resultado.estado).toBe(estado);
+    expect(llamadaN(falso, 0).cuerpo).toEqual({ status });
+  });
+
+  it('monto y estado juntos van en un solo PUT', async () => {
+    const leida = suscripcionMp('paused', { auto_recurring: { transaction_amount: 20_000 } });
+    const falso = respondeEnOrden([200, leida], [200, leida]);
+
+    await proveedor(falso).actualizarSuscripcion(TOKEN, 'preap-1', {
+      monto: 20_000,
+      estado: 'pausada',
+    });
+
+    expect(llamadaN(falso, 0).cuerpo).toEqual({
+      auto_recurring: { transaction_amount: 20_000 },
+      status: 'paused',
+    });
+  });
+
+  it('si Mercado Pago responde 200 pero la lectura no muestra el monto, es un error transitorio', async () => {
+    const falso = respondeEnOrden(
+      [200, suscripcionMp('authorized')],
+      [200, suscripcionMp('authorized')],
+    );
+
+    const error = await proveedor(falso)
+      .actualizarSuscripcion(TOKEN, 'preap-1', { monto: 30_000 })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ErrorProveedorPagos);
+    expect((error as ErrorProveedorPagos).transitorio).toBe(true);
+    expect((error as Error).message).toMatch(/Mercado Pago ignoró el cambio/);
+  });
+
+  it('si la lectura no muestra el estado pedido, es un error transitorio', async () => {
+    const falso = respondeEnOrden(
+      [200, suscripcionMp('paused')],
+      [200, suscripcionMp('authorized')],
+    );
+
+    const error = await proveedor(falso)
+      .actualizarSuscripcion(TOKEN, 'preap-1', { estado: 'pausada' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ErrorProveedorPagos);
+    expect((error as ErrorProveedorPagos).transitorio).toBe(true);
+  });
+
+  it('si la suscripción ya no se encuentra al releerla, es un error transitorio', async () => {
+    const falso = respondeEnOrden([200, suscripcionMp('cancelled')], [404, {}]);
+
+    const error = await proveedor(falso)
+      .actualizarSuscripcion(TOKEN, 'preap-1', { estado: 'cancelada' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ErrorProveedorPagos);
+    expect((error as ErrorProveedorPagos).transitorio).toBe(true);
+  });
+
+  it.each([
+    [429, true],
+    [503, true],
+    [400, false],
+  ])(
+    'un %i en el PUT lanza ErrorProveedorPagos (transitorio: %s) y no relee',
+    async (estado, transitorio) => {
+      const falso = respondeEnOrden([estado, { message: 'x' }]);
+
+      const error = await proveedor(falso)
+        .actualizarSuscripcion(TOKEN, 'preap-1', { estado: 'cancelada' })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(transitorio);
+      expect(falso).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
+describe('cargos de una suscripción', () => {
+  const cargoMp = (extra: Record<string, unknown> = {}) => ({
+    id: 77,
+    preapproval_id: 'preap-1',
+    payment: { id: 987_654_321 },
+    ...extra,
+  });
+
+  describe('MercadoPago.consultarCargo', () => {
+    it('lee el cargo, consulta el pago que lo respalda y lo devuelve con la suscripción', async () => {
+      const falso = respondeEnOrden([200, cargoMp()], [200, pagoMp('approved')]);
+
+      const pago = await proveedor(falso).consultarCargo(TOKEN, '77');
+
+      expect(pago).toEqual({
+        id: '987654321',
+        estado: 'aprobado',
+        monto: 25_000,
+        moneda: 'CLP',
+        referencia: 'cobro-1',
+        vendedorId: '555001',
+        suscripcionId: 'preap-1',
+        // El número del cargo sirve para reconocer un segundo pago del mismo cargo.
+        cargoId: '77',
+      });
+      expect(llamadaN(falso, 0)).toMatchObject({
+        url: `${MP}/authorized_payments/77`,
+        metodo: 'GET',
+      });
+      expect(llamadaN(falso, 1)).toMatchObject({
+        url: `${MP}/v1/payments/987654321`,
+        metodo: 'GET',
+      });
+    });
+
+    it('acepta el id del pago en payment_id', async () => {
+      const falso = respondeEnOrden(
+        [200, { id: 77, preapproval_id: 'preap-1', payment_id: 555 }],
+        [200, pagoMp('approved', { id: 555 })],
+      );
+
+      const pago = await proveedor(falso).consultarCargo(TOKEN, '77');
+
+      expect(pago).toMatchObject({ id: '555', suscripcionId: 'preap-1' });
+      expect(llamadaN(falso, 1).url).toBe(`${MP}/v1/payments/555`);
+    });
+
+    it('un cargo sin preapproval_id no se puede ligar a una suscripción: devuelve null', async () => {
+      const falso = respondeEnOrden([200, { id: 77, payment: { id: 987_654_321 } }]);
+
+      expect(await proveedor(falso).consultarCargo(TOKEN, '77')).toBeNull();
+      expect(falso).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin pago todavía devuelve null y no consulta pagos', async () => {
+      const falso = respondeEnOrden([200, { id: 77, preapproval_id: 'preap-1' }]);
+
+      expect(await proveedor(falso).consultarCargo(TOKEN, '77')).toBeNull();
+      expect(falso).toHaveBeenCalledTimes(1);
+    });
+
+    it('devuelve null con 404 del cargo', async () => {
+      expect(await proveedor(responde(404, {})).consultarCargo(TOKEN, '77')).toBeNull();
+    });
+
+    it('devuelve null si el pago ya no existe', async () => {
+      const falso = respondeEnOrden([200, cargoMp()], [404, {}]);
+
+      expect(await proveedor(falso).consultarCargo(TOKEN, '77')).toBeNull();
+    });
+
+    it('codifica el id del cargo en la URL', async () => {
+      const falso = responde(404, {});
+
+      await proveedor(falso).consultarCargo(TOKEN, '../x?y=1');
+
+      expect(llamada(falso).url).toBe(`${MP}/authorized_payments/..%2Fx%3Fy%3D1`);
+    });
+
+    it.each([
+      [429, true],
+      [500, true],
+      [400, false],
+    ])('un %i lanza ErrorProveedorPagos (transitorio: %s)', async (estado, transitorio) => {
+      const error = await proveedor(responde(estado, {}))
+        .consultarCargo(TOKEN, '77')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(transitorio);
+    });
+  });
+
+  describe('MercadoPago.buscarCargos', () => {
+    /** Un fetch falso que contesta según la URL. */
+    function porUrl(rutas: Record<string, [number, unknown]>) {
+      return vi.fn<typeof fetch>((url) => {
+        const [estado, cuerpo] = rutas[(typeof url === 'string' ? url : '').replace(MP, '')] ?? [
+          404,
+          {},
+        ];
+        return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: estado }));
+      });
+    }
+
+    it('busca por la suscripción, omite cargos sin pago y devuelve cada pago con su suscripción', async () => {
+      const falso = porUrl({
+        '/authorized_payments/search?preapproval_id=preap-1': [
+          200,
+          {
+            results: [
+              cargoMp({ id: 1, payment: { id: 11 } }),
+              cargoMp({ id: 2, payment: undefined }),
+              cargoMp({ id: 3, payment: { id: 13 } }),
+            ],
+            paging: { offset: 0, limit: 50, total: 3 },
+          },
+        ],
+        '/v1/payments/11': [200, pagoMp('approved', { id: 11 })],
+        '/v1/payments/13': [200, pagoMp('rejected', { id: 13 })],
+      });
+
+      const pagos = await proveedor(falso).buscarCargos(TOKEN, 'preap-1');
+
+      expect(pagos.map((p) => [p.id, p.estado, p.suscripcionId, p.cargoId])).toEqual([
+        ['11', 'aprobado', 'preap-1', '1'],
+        ['13', 'rechazado', 'preap-1', '3'],
+      ]);
+      expect(llamadaN(falso, 0)).toMatchObject({
+        url: `${MP}/authorized_payments/search?preapproval_id=preap-1`,
+        metodo: 'GET',
+      });
+    });
+
+    it('con desde omite los cargos tocados antes (por su última modificación) y no pide su pago', async () => {
+      const falso = porUrl({
+        '/authorized_payments/search?preapproval_id=preap-1': [
+          200,
+          {
+            results: [
+              // Un cargo de hace un mes que se reintentó ayer sigue contando.
+              cargoMp({
+                id: 1,
+                payment: { id: 11 },
+                date_created: '2026-11-01T12:00:00.000-03:00',
+                last_modified: '2026-12-13T12:00:00.000-03:00',
+              }),
+              cargoMp({
+                id: 2,
+                payment: { id: 12 },
+                date_created: '2026-11-01T12:00:00.000-03:00',
+                last_modified: '2026-11-02T12:00:00.000-03:00',
+              }),
+              // Sin fechas: se revisa igual.
+              cargoMp({ id: 3, payment: { id: 13 } }),
+            ],
+            paging: { offset: 0, limit: 50, total: 3 },
+          },
+        ],
+        '/v1/payments/11': [200, pagoMp('approved', { id: 11 })],
+        '/v1/payments/12': [200, pagoMp('approved', { id: 12 })],
+        '/v1/payments/13': [200, pagoMp('approved', { id: 13 })],
+      });
+
+      const pagos = await proveedor(falso).buscarCargos(TOKEN, 'preap-1', '2026-12-04' as FechaISO);
+
+      expect(pagos.map((p) => p.id)).toEqual(['11', '13']);
+      const pedidas = falso.mock.calls.map(([url]) => (typeof url === 'string' ? url : ''));
+      expect(pedidas).not.toContain(`${MP}/v1/payments/12`);
+      expect(pedidas).toContain(`${MP}/v1/payments/11`);
+    });
+
+    it('un cargo que Mercado Pago da por agendado o en reintento sin pago aprobado no se aplica: se traduce por el estado del pago', async () => {
+      const falso = porUrl({
+        '/authorized_payments/search?preapproval_id=preap-1': [
+          200,
+          {
+            results: [
+              cargoMp({
+                id: 1,
+                status: 'recycling',
+                transaction_amount: '25000.00',
+                payment: { id: 11 },
+              }),
+              cargoMp({
+                id: 2,
+                status: 'scheduled',
+                transaction_amount: '25000.00',
+                payment: undefined,
+              }),
+            ],
+            paging: { offset: 0, limit: 50, total: 2 },
+          },
+        ],
+        '/v1/payments/11': [200, pagoMp('rejected', { id: 11 })],
+      });
+
+      const pagos = await proveedor(falso).buscarCargos(TOKEN, 'preap-1');
+
+      expect(pagos.map((p) => [p.id, p.estado])).toEqual([['11', 'rechazado']]);
+    });
+
+    it('recorre las páginas hasta el total', async () => {
+      const falso = porUrl({
+        '/authorized_payments/search?preapproval_id=preap-1': [
+          200,
+          {
+            results: [cargoMp({ payment: { id: 11 } }), cargoMp({ payment: { id: 12 } })],
+            paging: { offset: 0, limit: 2, total: 3 },
+          },
+        ],
+        '/authorized_payments/search?preapproval_id=preap-1&offset=2': [
+          200,
+          {
+            results: [cargoMp({ payment: { id: 13 } })],
+            paging: { offset: 2, limit: 2, total: 3 },
+          },
+        ],
+        '/v1/payments/11': [200, pagoMp('approved', { id: 11 })],
+        '/v1/payments/12': [200, pagoMp('approved', { id: 12 })],
+        '/v1/payments/13': [200, pagoMp('approved', { id: 13 })],
+      });
+
+      const pagos = await proveedor(falso).buscarCargos(TOKEN, 'preap-1');
+
+      expect(pagos.map((p) => p.id)).toEqual(['11', '12', '13']);
+    });
+
+    it('no pide páginas sin fin: al llegar al máximo con resultados pendientes falla como transitorio', async () => {
+      const falso = vi.fn<typeof fetch>((url) => {
+        const esBusqueda = (typeof url === 'string' ? url : '').includes(
+          '/authorized_payments/search',
+        );
+        const cuerpo = esBusqueda
+          ? { results: [cargoMp({ payment: undefined })], paging: { total: 1_000_000 } }
+          : {};
+        return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: 200 }));
+      });
+
+      const error = await proveedor(falso)
+        .buscarCargos(TOKEN, 'preap-1')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(true);
+      expect(falso).toHaveBeenCalledTimes(20);
+    });
+
+    it('sin resultados devuelve una lista vacía', async () => {
+      expect(
+        await proveedor(responde(200, { results: [], paging: { total: 0 } })).buscarCargos(
+          TOKEN,
+          'preap-1',
+        ),
+      ).toEqual([]);
+    });
+
+    it('una respuesta sin results es un error no transitorio', async () => {
+      const error = await proveedor(responde(200, {}))
+        .buscarCargos(TOKEN, 'preap-1')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(false);
+    });
+
+    it('un 429 lanza ErrorProveedorPagos transitorio', async () => {
+      const error = await proveedor(responde(429, {}))
+        .buscarCargos(TOKEN, 'preap-1')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ErrorProveedorPagos);
+      expect((error as ErrorProveedorPagos).transitorio).toBe(true);
+    });
   });
 });
 
@@ -489,6 +1168,36 @@ describe('ProveedorPagosFake', () => {
     expect(error).toBeInstanceOf(ErrorProveedorPagos);
     expect((error as ErrorProveedorPagos).transitorio).toBe(true);
     expect(await pagos.consultarPago(TOKEN, '1')).toBeNull();
+  });
+
+  it('buscarCargos con desde omite los cargos simulados de antes', async () => {
+    const pagos = fake();
+    await pagos.crearSuscripcion(TOKEN, {
+      referencia: 'corexa-sus-1',
+      titulo: 'Mensualidad',
+      monto: 25_000,
+      periodoMeses: 1,
+      inicio: '2026-12-20' as FechaISO,
+      correoPagador: 'socio@example.com',
+      urlAviso: 'https://api.example.com/avisos',
+      urlVuelta: 'https://panel.example.com/pagar/abc/automatico',
+    });
+    const viejo = pagos.simularCargo('susc-1', {
+      estado: 'aprobado',
+      fecha: '2026-11-01' as FechaISO,
+    });
+    const nuevo = pagos.simularCargo('susc-1', {
+      estado: 'aprobado',
+      fecha: '2026-12-15' as FechaISO,
+    });
+
+    expect((await pagos.buscarCargos(TOKEN, 'susc-1')).map((p) => p.id)).toEqual([
+      viejo.id,
+      nuevo.id,
+    ]);
+    expect(
+      (await pagos.buscarCargos(TOKEN, 'susc-1', '2026-12-01' as FechaISO)).map((p) => p.id),
+    ).toEqual([nuevo.id]);
   });
 
   it('urlAutorizacion lleva el state y el retorno', () => {

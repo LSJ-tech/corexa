@@ -12,3 +12,14 @@ export async function enSerie<T>(
     Promise.resolve(true),
   );
 }
+
+/** Como `enSerie`, para recorridos que no se detienen: el paso no devuelve nada. */
+export async function cadaUnoEnSerie<T>(
+  elementos: Iterable<T>,
+  paso: (elemento: T) => Promise<void>,
+): Promise<void> {
+  await Array.from(elementos).reduce<Promise<void>>(async (anterior, elemento) => {
+    await anterior;
+    await paso(elemento);
+  }, Promise.resolve());
+}

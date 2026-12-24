@@ -26,6 +26,7 @@ import { DialogoAnularPago } from '@/components/pagos/dialogo-anular-pago';
 import {
   DialogoRegistrarPago,
   PanelRegistrarPago,
+  tieneCobroAutomatico,
   type RespuestaPago,
 } from '@/components/pagos/dialogo-registrar-pago';
 import { HistorialDePagos } from '@/components/pagos/historial-pagos';
@@ -34,6 +35,8 @@ import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
 import { CambiarPlan } from '@/components/socios/cambiar-plan';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
+import { TarjetaCobroAutomatico } from '@/components/socios/cobro-automatico';
+import { InvitarCobroAutomatico } from '@/components/socios/invitar-cobro-automatico';
 import { CompletarRut } from '@/components/socios/completar-rut';
 import { Congelamiento } from '@/components/socios/congelamiento';
 import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
@@ -428,6 +431,14 @@ function FichaSocio() {
                       planes.recargar();
                     }}
                   />
+                  <TarjetaCobroAutomatico
+                    socio={socio}
+                    puedeCancelar={puedeAnular}
+                    alCancelar={(alDia) => {
+                      versionFicha.current += 1;
+                      setActualizado(alDia);
+                    }}
+                  />
                   <AsistenciaDelSocio socioId={id} visitasSemana={plan?.visitasSemana ?? null} />
                   {puedeRegistrar && (
                     <HistorialDePagos
@@ -449,6 +460,7 @@ function FichaSocio() {
                       key={`${ronda}-${socio.membresia.id}-${socio.membresia.plan.id}-${socio.precioRenovacion ?? ''}`}
                       socioId={id}
                       membresia={socio.membresia}
+                      conCobroAutomatico={tieneCobroAutomatico(socio)}
                       planes={planes}
                       enfocar={focoDelCobro(recienPagado, pideCobrar)}
                       alRegistrar={(respuesta) => {
@@ -462,6 +474,7 @@ function FichaSocio() {
                   )}
                   <TarjetaDatos socio={socio} />
                   {puedeRegistrar && <EnlaceDePago socioId={id} estado={enlacePago} />}
+                  {puedeRegistrar && <InvitarCobroAutomatico socio={socio} />}
                   <CodigoDeAcceso socioId={id} />
                   <EliminarDatosSocio
                     socio={socio}

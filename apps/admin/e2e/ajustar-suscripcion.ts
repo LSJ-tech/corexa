@@ -61,3 +61,56 @@ export async function dejarSoloEsteProActivo(nombrePlan: string): Promise<void> 
     );
   });
 }
+
+/**
+ * Le quita `cobro_automatico` al plan comercial que se llama así, sin pasar por la API (que no lo
+ * deja con cobros en curso). Deja el estado que sí puede darse (el plan perdió la función con
+ * cobros vivos) para probar que el administrador igual puede cancelarlos.
+ */
+export async function quitarCobroAutomatico(nombrePlan: string): Promise<void> {
+  await conBaseDeTests(async (cliente) => {
+    await cliente.query(
+      `UPDATE planes_comerciales
+          SET funciones = array_remove(funciones, 'cobro_automatico')
+        WHERE nombre = $1`,
+      [nombrePlan],
+    );
+  });
+}
+
+/**
+ * Enciende o apaga el cobro en línea y el cobro automático de la cuenta de un gimnasio, sin pasar
+ * por la API. Deja el estado en que queda una cuenta cuando Mercado Pago rechaza la renovación de
+ * su token (todo apagado, con los cobros automáticos todavía en curso).
+ */
+export async function fijarCobroEnLinea(
+  nombreGimnasio: string,
+  estado: { encendido: boolean; automaticoEncendido: boolean },
+): Promise<void> {
+  await conBaseDeTests(async (cliente) => {
+    await cliente.query(
+      `UPDATE cuentas_cobro
+          SET encendido = $2, automatico_encendido = $3
+        WHERE gimnasio_id = (SELECT id FROM gimnasios WHERE nombre = $1)`,
+      [nombreGimnasio, estado.encendido, estado.automaticoEncendido],
+    );
+  });
+}
+
+/**
+ * El código con que Mercado Pago avisa a la cuenta de un gimnasio (va en la dirección del aviso).
+ * La aplicación no lo entrega por ninguna ruta, así que la prueba lo lee de la base de tests.
+ */
+export async function codigoDeAviso(nombreGimnasio: string): Promise<string> {
+  let codigo = '';
+  await conBaseDeTests(async (cliente) => {
+    const resultado = (await cliente.query(
+      `SELECT codigo_aviso FROM cuentas_cobro
+        WHERE gimnasio_id = (SELECT id FROM gimnasios WHERE nombre = $1)`,
+      [nombreGimnasio],
+    )) as { rows: { codigo_aviso: string }[] };
+    codigo = resultado.rows[0]?.codigo_aviso ?? '';
+  });
+  if (codigo === '') throw new Error('El gimnasio no tiene una cuenta de cobro.');
+  return codigo;
+}

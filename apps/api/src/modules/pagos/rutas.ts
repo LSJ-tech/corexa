@@ -14,6 +14,7 @@ import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import { detalleExistente } from '../socios/detalle.js';
@@ -58,6 +59,7 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
         const socioId = request.params.id;
+        let tocadas: string[] = [];
         const { avisoId, ...resultado } = await enContexto(
           prisma,
           contextoDe(identidad),
@@ -68,6 +70,8 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
               gimnasioId,
               datos: request.body,
             });
+            // Un pago normal no toca ninguna suscripción: solo el moroso que pierde su especial.
+            tocadas = tocadasEn(tx);
             return { ...registrado, socio: await detalleExistente(tx, socioId) };
           },
         ).catch((error: unknown) => {
@@ -75,6 +79,7 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
           if (esViolacionDeUnicidad(error)) throw conflicto(MENSAJE_CLAVE_USADA);
           throw error;
         });
+        app.sincronizarSuscripciones(gimnasioId, tocadas);
         if (avisoId === null) return reply.status(200).send(resultado);
         // Ya confirmado: el envío no demora la respuesta ni puede hacerla fallar.
         segundoPlano.lanzar(
@@ -102,15 +107,19 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
         const identidad = identidadDe(request);
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
-        return enContexto(prisma, contextoDe(identidad), async (tx) => {
+        let tocadas: string[] = [];
+        const respuesta = await enContexto(prisma, contextoDe(identidad), async (tx) => {
           const { pago, socioId } = await anularPago(tx, {
             pagoId: request.params.id,
             usuarioId,
             gimnasioId,
             motivo: request.body.motivo,
           });
+          tocadas = tocadasEn(tx);
           return { pago, socio: await detalleExistente(tx, socioId) };
         });
+        app.sincronizarSuscripciones(gimnasioId, tocadas);
+        return respuesta;
       },
     );
 

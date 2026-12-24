@@ -2,6 +2,7 @@ import { ACCIONES_AUDITORIA, type DatosPlan, type Plan } from '@corexa/shared';
 import { esViolacionDeUnicidad, type ClienteTx } from '../../lib/db/index.js';
 import { conflicto, noEncontrado } from '../../lib/errores.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
+import { alinearPlan } from '../cobro-automatico/alinear.js';
 
 export const MENSAJE_NOMBRE_REPETIDO = 'Ya existe un plan con ese nombre.';
 export const MENSAJE_PLAN_POR_MESES = 'Este plan dura meses. Recarga la página para editarlo.';
@@ -162,6 +163,8 @@ export async function editarPlan(
   if (actual.duracionMeses === null && datos.duracionMeses !== null) {
     await fijarDiaDePago(tx, p.id);
   }
+  // El precio o la duración cambiaron: las suscripciones de cobro de sus socios los siguen.
+  await alinearPlan(tx, p.id, new Date());
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,

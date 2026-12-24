@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enSerie } from '../../src/lib/serie.js';
+import { cadaUnoEnSerie, enSerie } from '../../src/lib/serie.js';
 
 const espera = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
 
@@ -33,5 +33,17 @@ describe('enSerie', () => {
       }),
     ).rejects.toThrow('falla');
     expect(vistos).toEqual([1]);
+  });
+});
+
+describe('cadaUnoEnSerie', () => {
+  it('recorre todos de a uno y en orden', async () => {
+    const pasos: string[] = [];
+    await cadaUnoEnSerie([1, 2], async (n) => {
+      pasos.push(`empieza ${n}`);
+      await Promise.resolve();
+      pasos.push(`termina ${n}`);
+    });
+    expect(pasos).toEqual(['empieza 1', 'termina 1', 'empieza 2', 'termina 2']);
   });
 });

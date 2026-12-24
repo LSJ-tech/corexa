@@ -46,9 +46,22 @@ export const esquemaPlanComercial = z.object({
 });
 export type PlanComercial = z.infer<typeof esquemaPlanComercial>;
 
+/**
+ * El cobro automático cobra por Mercado Pago: sin el cobro en línea no tiene dónde funcionar. Se
+ * exige aquí para que ningún plan quede con una sola de las dos (la base no lo comprueba).
+ */
+export const MENSAJE_AUTOMATICO_SIN_EN_LINEA =
+  'El cobro automático necesita el cobro en línea: incluye también el cobro en línea.';
+
 const esquemaFunciones = z
   .array(z.enum(FUNCIONES_PLAN, { error: 'Función desconocida.' }))
-  .transform((funciones) => [...new Set(funciones)]);
+  .transform((funciones) => [...new Set(funciones)])
+  .refine(
+    (funciones) => !funciones.includes('cobro_automatico') || funciones.includes('cobro_en_linea'),
+    {
+      error: MENSAJE_AUTOMATICO_SIN_EN_LINEA,
+    },
+  );
 
 export const esquemaCrearPlanComercial = z.strictObject({
   nombre: texto(2, 60, 'El nombre'),
@@ -164,6 +177,14 @@ export const esquemaPagoSuscripcion = z.object({
   motivoAnulacion: z.string().nullable(),
   anuladoEn: z.string().nullable(),
   creadoEn: z.string(),
+  /**
+   * El plan al que vuelve el gimnasio si se anula este pago (el que tenía antes de un cambio de
+   * plan), y si ese plan incluye el cobro automático. `null` si anularlo no cambia el plan.
+   */
+  devuelvePlan: z
+    .object({ nombre: z.string(), cobroAutomatico: z.boolean() })
+    .nullable()
+    .default(null),
 });
 export type PagoSuscripcion = z.infer<typeof esquemaPagoSuscripcion>;
 

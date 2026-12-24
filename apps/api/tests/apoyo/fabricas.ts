@@ -122,6 +122,34 @@ export function crearEnlacePago(prisma: ClientePrisma, gimnasioId: string, socio
   return prisma.enlacePago.create({ data: { gimnasioId, socioId } });
 }
 
+/**
+ * La suscripción de cobro automático de una membresía, recién creada (`pendiente`). El correo es
+ * ficticio. `datos` pisa cualquier campo.
+ */
+export function crearSuscripcionCobro(
+  prisma: ClientePrisma,
+  datos: {
+    gimnasioId: string;
+    membresiaId: string;
+    enlaceId: string;
+    estado?: 'pendiente' | 'activa' | 'pausada' | 'cancelada';
+    monto?: number;
+    correoPagador?: string;
+  },
+) {
+  return prisma.suscripcionCobro.create({
+    data: {
+      gimnasioId: datos.gimnasioId,
+      membresiaId: datos.membresiaId,
+      enlaceId: datos.enlaceId,
+      correoPagador: datos.correoPagador ?? `pagador${siguiente()}@example.com`,
+      monto: datos.monto ?? 25_000,
+      periodoMeses: 1,
+      estado: datos.estado ?? 'pendiente',
+    },
+  });
+}
+
 /** Un gimnasio con su admin, un plan, un socio y una membresía activa. */
 export async function crearGimnasioCompleto(prisma: ClientePrisma) {
   const gimnasio = await crearGimnasio(prisma);

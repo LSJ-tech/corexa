@@ -11,11 +11,13 @@ import { prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { cambiarPrecioEspecial } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
 /** Pone (o quita, con null) el precio especial de la membresía vigente y devuelve al socio. */
-function cambiarPrecio(
+async function cambiarPrecio(
+  app: FastifyInstance,
   prisma: ClienteBD,
   identidad: Identidad,
   socioId: string,
@@ -23,10 +25,14 @@ function cambiarPrecio(
 ) {
   const { usuarioId, gimnasioId } = identidad;
   if (gimnasioId === null) throw prohibido();
-  return enContexto(prisma, contextoDe(identidad), async (tx) => {
+  let tocadas: string[] = [];
+  const respuesta = await enContexto(prisma, contextoDe(identidad), async (tx) => {
     await cambiarPrecioEspecial(tx, { socioId, gimnasioId, usuarioId, nuevo });
+    tocadas = tocadasEn(tx);
     return { socio: await detalleExistente(tx, socioId) };
   });
+  app.sincronizarSuscripciones(gimnasioId, tocadas);
+  return respuesta;
 }
 
 /** Precio especial de un socio: solo quien gestiona los precios (admin). */
@@ -47,13 +53,13 @@ export function rutasPrecioEspecial(prisma: ClienteBD) {
         },
       },
       async (request) =>
-        cambiarPrecio(prisma, identidadDe(request), request.params.id, request.body),
+        cambiarPrecio(app, prisma, identidadDe(request), request.params.id, request.body),
     );
 
     app.delete(
       '/:id/precio-especial',
       { preHandler: permiso, schema: { params: esquemaParamId, response: { 200: respuesta } } },
-      async (request) => cambiarPrecio(prisma, identidadDe(request), request.params.id, null),
+      async (request) => cambiarPrecio(app, prisma, identidadDe(request), request.params.id, null),
     );
 
     listo();

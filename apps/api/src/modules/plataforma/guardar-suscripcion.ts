@@ -8,6 +8,7 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { cancelarSiPierdeElCobroAutomatico } from '../cobro-automatico/cancelacion.js';
 import {
   bloquear,
   diaCobroDeLaPlataforma,
@@ -102,6 +103,8 @@ export async function guardarSuscripcion(
       },
     });
   }
+  // Un plan sin `cobro_automatico` deja de cobrarle a los socios.
+  await cancelarSiPierdeElCobroAutomatico(tx);
   const despues = await leerSuscripcion(tx, gimnasioId);
   await registrarAuditoria(tx, {
     gimnasioId,

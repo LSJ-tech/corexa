@@ -2,6 +2,7 @@
 
 import {
   esquemaAjustesPlataforma,
+  esquemaCobrosAutomaticosVivos,
   esquemaDatosSuscripcion,
   esquemaSuscripcion,
   formatearPesos,
@@ -18,7 +19,7 @@ import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
-import { leerPesos } from './formato';
+import { leerPesos, textoCancelacion } from './formato';
 
 interface Props {
   abierto: boolean;
@@ -69,6 +70,8 @@ function diaDeCobro(
   return porDefecto === null ? '' : String(porDefecto);
 }
 
+const CON_COBRO_AUTOMATICO = 'cobro_automatico';
+
 function Formulario({
   gimnasio,
   actual,
@@ -99,6 +102,19 @@ function Formulario({
   const diaPlataforma = ajustes.datos?.diaCobro;
 
   const plan = disponibles.find((p) => p.id === planId);
+
+  // Guardar un plan sin cobro automático cancela el de todos los socios, sea cual sea el plan de
+  // hoy: siempre se pregunta cuántos hay vivos y se avisa si el plan elegido no lo incluye.
+  const pierdeCobroAutomatico =
+    plan !== undefined && !plan.funciones.includes(CON_COBRO_AUTOMATICO);
+  const cobrosVivos = useConsulta(
+    () =>
+      pedir(`/v1/plataforma/gimnasios/${gimnasio.id}/cobros-automaticos`, {
+        esquema: esquemaCobrosAutomaticosVivos,
+      }),
+    `plataforma-cobros-automaticos-${gimnasio.id}`,
+  );
+  const vivos = cobrosVivos.datos?.vivos ?? 0;
   const precioEscrito = precio.trim() !== '';
   const dia = diaDeCobro(diaEscrito, actual, diaPlataforma);
 
@@ -160,6 +176,13 @@ function Formulario({
           </option>
         ))}
       </Selector>
+      {pierdeCobroAutomatico && (cobrosVivos.error !== null || vivos > 0) && (
+        <output className="block rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer">
+          {cobrosVivos.error === null
+            ? `${textoCancelacion(vivos)}: este plan no incluye el cobro automático y los socios tendrán que pagar a mano.`
+            : 'Este plan no incluye el cobro automático: se cancelará el de los socios del gimnasio.'}
+        </output>
+      )}
       <Entrada
         etiqueta="Precio mensual de este gimnasio (opcional)"
         inputMode="numeric"

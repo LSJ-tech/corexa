@@ -6,6 +6,7 @@ import type { ClienteBD } from '../../lib/db/index.js';
 import { ErrorApp, noAutenticado } from '../../lib/errores.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { refrescarPorAviso } from '../cobro-automatico/sincronizar.js';
 import { propiedad } from '../mensajeria/canal.js';
 import { confirmarPorAviso, ID_DE_PAGO } from './confirmar.js';
 import { verificarFirma } from './firma.js';
@@ -41,8 +42,8 @@ function leerAviso(request: FastifyRequest): { tema: string | undefined; id: str
 }
 
 /**
- * El aviso de Mercado Pago de que un pago cambió. Es público y no trae Origin ni sesión. No se
- * le cree a su contenido: solo da un id de pago que se consulta al proveedor. Por eso un aviso
+ * El aviso de Mercado Pago de que un pago, una suscripción o un cargo de suscripción cambió. Es público y no trae Origin ni sesión. No se
+ * le cree a su contenido: solo da un id (de pago, de suscripción o de cargo) que se consulta al proveedor. Por eso un aviso
  * sin firma se procesa igual, y con un código desconocido responde lo mismo sin hacer nada.
  * Responde 200 cuando no hay nada que hacer o el proveedor rechaza la consulta; si algo falló y
  * repetir puede servir, 5xx. Con el cobro apagado en la instalación responde 503 a todo aviso de
@@ -96,14 +97,22 @@ export function rutasAvisosCobro(
         const recibido = { recibido: true } as const;
         const { tema, id } = leerAviso(request);
         exigirFirma(request, id);
-        if (tema !== 'payment' || id === undefined || !ID_DE_PAGO.test(id)) return recibido;
+        const esSuscripcion = tema === 'subscription_preapproval';
+        // Un cargo de una suscripción (cobro automático): el id es el del cargo, no el del pago.
+        const esCargo = tema === 'subscription_authorized_payment';
+        const sirve = tema === 'payment' || esSuscripcion || esCargo;
+        if (!sirve || id === undefined || !ID_DE_PAGO.test(id)) return recibido;
         // Apagado no se puede consultar el pago: con un 200 el aviso se perdería.
         if (proveedor === null) throw masTarde();
         try {
-          await confirmarPorAviso(
-            { prisma, proveedor, config, ahora: new Date() },
-            { codigoAviso: request.params.codigoAviso, pagoProveedorId: id },
-          );
+          const deps = { prisma, proveedor, config, ahora: new Date() };
+          const { codigoAviso } = request.params;
+          if (esSuscripcion) {
+            // Una suscripción cambió de estado: se consulta a Mercado Pago, no se le cree al aviso.
+            await refrescarPorAviso(deps, { codigoAviso, proveedorSuscripcionId: id });
+          } else {
+            await confirmarPorAviso(deps, { codigoAviso, pagoProveedorId: id, cargo: esCargo });
+          }
         } catch (error) {
           // Un error inesperado (base caída, falla al aplicar) sigue al manejador central, que
           // responde 500 sin detalles: Mercado Pago vuelve a avisar y aplicar dos veces no se puede.

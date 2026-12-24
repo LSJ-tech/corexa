@@ -44,6 +44,10 @@ function FormularioPlan({
   const [cobroEnLinea, setCobroEnLinea] = useState(
     plan?.funciones.includes('cobro_en_linea') ?? false,
   );
+  // Lo que ya tiene el plan se conserva al guardar: editar el precio o el nombre no quita nada.
+  const [cobroAutomatico, setCobroAutomatico] = useState(
+    plan?.funciones.includes('cobro_automatico') ?? false,
+  );
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -64,7 +68,11 @@ function FormularioPlan({
       nombre,
       precioMensual: monto,
       topeSocios,
-      funciones: cobroEnLinea ? ['cobro_en_linea'] : [],
+      funciones: [
+        ...(cobroEnLinea ? ['cobro_en_linea'] : []),
+        // El cobro automático necesita el cobro en línea.
+        ...(cobroEnLinea && cobroAutomatico ? ['cobro_automatico'] : []),
+      ],
     };
     const resultado =
       plan === null
@@ -131,6 +139,21 @@ function FormularioPlan({
         checked={cobroEnLinea}
         onChange={(e) => {
           setCobroEnLinea(e.target.checked);
+          // Sin cobro en línea no hay cobro automático: se desmarca.
+          if (!e.target.checked) setCobroAutomatico(false);
+        }}
+      />
+      <Casilla
+        etiqueta={`${ETIQUETA_FUNCION.cobro_automatico} (plan Pro)`}
+        descripcion={
+          cobroEnLinea
+            ? 'Los socios de los gimnasios con este plan podrán pagar solos cada periodo con tarjeta. Si lo quitas y hay cobros activos, no se guardará hasta cambiar de plan a esos gimnasios.'
+            : 'Necesita el cobro en línea: márcalo primero.'
+        }
+        checked={cobroAutomatico}
+        disabled={!cobroEnLinea}
+        onChange={(e) => {
+          setCobroAutomatico(e.target.checked);
         }}
       />
       {plan !== null && (

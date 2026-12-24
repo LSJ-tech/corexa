@@ -1,8 +1,84 @@
-import { dateAFecha, diaDe, type SocioDetalle } from '@corexa/shared';
+import {
+  dateAFecha,
+  diaDe,
+  type CobroAutomaticoSocio,
+  type EstadoSuscripcionCobro,
+  type SocioDetalle,
+} from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
+import { activadasAlgunaVez } from '../cobro-automatico/cancelacion.js';
+import { opcionAutomatica } from '../cobro-automatico/inscripcion.js';
+import {
+  cuentaAlcanzaMercadoPago,
+  gimnasioPuedeCobrarAutomatico,
+} from '../cobro-en-linea/cuenta.js';
 import { deudaDeFila } from '../pagos/deuda.js';
 import { resumenDeSocio } from './consultas.js';
+
+/** La última suscripción cancelada de la membresía que llegó a activarse alguna vez. */
+async function ultimaCanceladaActivada(tx: ClienteTx, membresiaId: string) {
+  const canceladas = await tx.suscripcionCobro.findMany({
+    where: { membresiaId, estado: 'cancelada' },
+    orderBy: [{ canceladaEn: 'desc' }, { id: 'desc' }],
+  });
+  const activadas = await activadasAlgunaVez(
+    tx,
+    canceladas.map((c) => c.id),
+  );
+  return canceladas.find((c) => activadas.has(c.id)) ?? null;
+}
+
+/**
+ * El cobro automático de la membresía del socio, como lo ve el equipo: el vigente (activo o
+ * pausado) o, si no hay, el último que se canceló después de haberse activado. Una inscripción sin
+ * terminar no se muestra, ni una que se canceló o descartó antes de que el socio la autorizara.
+ */
+async function cobroAutomaticoDe(
+  tx: ClienteTx,
+  membresiaId: string,
+): Promise<CobroAutomaticoSocio | null> {
+  const s =
+    (await tx.suscripcionCobro.findFirst({
+      where: { membresiaId, estado: { in: ['activa', 'pausada'] } },
+    })) ?? (await ultimaCanceladaActivada(tx, membresiaId));
+  if (s === null) return null;
+  return {
+    // La base solo admite estos estados (CHECK).
+    estado: s.estado as EstadoSuscripcionCobro,
+    monto: s.monto,
+    montoNuevo: s.montoNuevo,
+    rigeDesde: s.rigeDesde === null ? null : dateAFecha(s.rigeDesde),
+    proximoCargo: s.proximoCargo === null ? null : dateAFecha(s.proximoCargo),
+    desalineada: s.desalineada,
+    // Importa si hay algo que llevar a Mercado Pago (vigente, o cancelada que allá todavía no lo sabe).
+    llegaAMercadoPago:
+      s.estado === 'cancelada' && !s.desalineada ? true : await cuentaAlcanzaMercadoPago(tx),
+    periodoMeses: s.periodoMeses,
+  };
+}
+
+/**
+ * Se le puede mandar la invitación al cobro automático: tiene correo con consentimiento, el gimnasio
+ * lo ofrece y la opción está disponible para él (la misma regla de su página de pago). Lo barato
+ * se mira primero, porque cada respuesta que trae la ficha pasa por aquí.
+ */
+async function puedeInvitar(
+  tx: ClienteTx,
+  socio: {
+    id: string;
+    gimnasioId: string;
+    activo: boolean;
+    email: string | null;
+    aceptaCorreo: boolean;
+  },
+  membresia: { estado: string; plan: { duracionMeses: number | null } } | undefined,
+): Promise<boolean> {
+  if (!socio.activo || !socio.aceptaCorreo || (socio.email ?? '').trim() === '') return false;
+  if (membresia?.estado !== 'activa' || membresia.plan.duracionMeses === null) return false;
+  if (!(await gimnasioPuedeCobrarAutomatico(tx, socio.gimnasioId))) return false;
+  return (await opcionAutomatica(tx, socio.id))?.tipo === 'disponible';
+}
 
 /** Ficha completa de un socio, o null si no está en el gimnasio del contexto. */
 export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
@@ -21,6 +97,8 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
   ]);
   if (socio === null || resumen === null) return null;
   const membresia = socio.membresias[0];
+  const cobroAutomatico =
+    membresia === undefined ? null : await cobroAutomaticoDe(tx, membresia.id);
   return {
     ...resumen,
     sexo: socio.sexo as SocioDetalle['sexo'],
@@ -30,6 +108,8 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     aceptaWhatsappEn: socio.aceptaWhatsappEn?.toISOString() ?? null,
     aceptaCorreo: socio.aceptaCorreo,
     aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
+    cobroAutomatico,
+    puedeInvitarCobroAutomatico: await puedeInvitar(tx, socio, membresia),
     membresia:
       membresia === undefined
         ? null

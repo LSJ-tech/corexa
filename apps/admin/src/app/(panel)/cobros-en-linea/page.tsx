@@ -75,6 +75,29 @@ const MOTIVOS: Record<MotivoCobro, { titulo: string; ayuda: string }> = {
     titulo: 'El socio desconoció el pago ante su banco',
     ayuda: `Mercado Pago puede retener ese dinero. ${ANULAR_A_MANO}`,
   },
+  [MOTIVOS_COBRO.montoNoCorresponde]: {
+    titulo: 'El cobro automático no coincide con lo que correspondía',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
+  [MOTIVOS_COBRO.suscripcionCancelada]: {
+    titulo: 'Llegó un cargo de un cobro automático ya cancelado',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
+  [MOTIVOS_COBRO.fueraDeFecha]: {
+    titulo: 'El cobro automático llegó fuera de fecha',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
+  [MOTIVOS_COBRO.debeVarios]: {
+    titulo: 'El socio debe más de un periodo',
+    ayuda: `El cargo no se registró. ${QUE_HACER}`,
+  },
+  [MOTIVOS_COBRO.cargoRepetido]: {
+    titulo: 'Mercado Pago cobró dos veces el mismo periodo',
+    ayuda:
+      'El primer cargo de este periodo ya quedó registrado y el vencimiento no se movió de nuevo. ' +
+      'El número de operación que se muestra es el del cargo repetido, que no se registró: ' +
+      'devuélvelo en Mercado Pago y marca como resuelto.',
+  },
 };
 
 const esMotivoFijo = (motivo: string): motivo is MotivoCobro => Object.hasOwn(MOTIVOS, motivo);
@@ -123,6 +146,11 @@ function FilaCobro({
           >
             {estado.texto}
           </span>
+          {cobro.automatico && (
+            <span className="rounded-full border border-borde bg-surface px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-text-strong">
+              Automático
+            </span>
+          )}
         </span>
         <span className="cifras text-sm font-medium text-text-strong">
           {formatearPesos(cobro.monto)}

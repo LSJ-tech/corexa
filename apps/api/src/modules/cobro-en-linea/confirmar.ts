@@ -11,6 +11,7 @@ import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../
 import { buscarCuentaPorCodigoAviso } from '../../lib/db/sin-contexto.js';
 import { ErrorApp } from '../../lib/errores.js';
 import { enSerie } from '../../lib/serie.js';
+import { confirmarCargo, revisarPagoDeCargo } from '../cobro-automatico/cargos.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
 import { MS_ESPERA_SIN_PAGO } from './cobros.js';
@@ -58,13 +59,13 @@ export const ID_DE_PAGO = /^[A-Za-z0-9_-]{1,40}$/;
 const CODIGO_DE_AVISO = /^[A-Za-z0-9_-]{22}$/;
 const ID_DE_COBRO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface Credencial {
+export interface Credencial {
   token: string;
   vendedorId: string;
 }
 
 /** `null` si no hay servicio configurado o el gimnasio no tiene una cuenta conectada. */
-async function credencialDe(
+export async function credencialDe(
   deps: DependenciasConfirmacion,
   contexto: ContextoBD,
 ): Promise<Credencial | null> {
@@ -106,9 +107,9 @@ async function pagoConPista(
   return elegirPago(propia === null ? encontrados : [...encontrados, propia], cobroId);
 }
 
-type Cobro = NonNullable<Awaited<ReturnType<ClienteTx['cobroEnLinea']['findUnique']>>>;
+export type Cobro = NonNullable<Awaited<ReturnType<ClienteTx['cobroEnLinea']['findUnique']>>>;
 
-async function porRevisar(
+export async function porRevisar(
   tx: ClienteTx,
   cobroId: string,
   motivo: string,
@@ -154,7 +155,7 @@ function motivoDeDiferencia(cobro: Cobro, pago: PagoProveedor, vendedorId: strin
 }
 
 /** Aplica un pago aprobado y que coincide con el cobro, si la membresía sigue como al abrirlo. */
-async function aplicar(
+export async function aplicar(
   tx: ClienteTx,
   cobro: Cobro,
   pago: PagoProveedor,
@@ -345,10 +346,13 @@ export async function confirmarCobro(
 /**
  * Un aviso de Mercado Pago: el código de la URL dice de qué gimnasio es la cuenta, y la
  * referencia del pago consultado dice qué cobro es. El cobro tiene que ser de ese gimnasio.
+ *
+ * Con `cargo` el id es el de un cargo de una suscripción (cobro automático): se consulta como
+ * cargo, que dice de qué suscripción viene, y lo aplica `confirmarCargo`.
  */
 export async function confirmarPorAviso(
   deps: DependenciasConfirmacion,
-  p: { codigoAviso: string; pagoProveedorId: string },
+  p: { codigoAviso: string; pagoProveedorId: string; cargo?: boolean },
 ): Promise<void> {
   if (!CODIGO_DE_AVISO.test(p.codigoAviso)) return;
   const cuenta = await buscarCuentaPorCodigoAviso(deps.prisma, p.codigoAviso);
@@ -356,9 +360,31 @@ export async function confirmarPorAviso(
   const contexto = contextoDeSistema(cuenta.gimnasioId);
   const credencial = await credencialDe(deps, contexto);
   if (credencial === null) return;
-  const pago = await deps.proveedor.consultarPago(credencial.token, p.pagoProveedorId);
+  const pago =
+    p.cargo === true
+      ? await deps.proveedor.consultarCargo(credencial.token, p.pagoProveedorId)
+      : await deps.proveedor.consultarPago(credencial.token, p.pagoProveedorId);
+  if (pago !== null && pago.suscripcionId !== null) {
+    await confirmarCargo(deps, {
+      gimnasioId: cuenta.gimnasioId,
+      pago,
+      vendedorId: credencial.vendedorId,
+    });
+    return;
+  }
   const cobroId = pago?.referencia;
-  if (cobroId === null || cobroId === undefined || !ID_DE_COBRO.test(cobroId)) return;
+  if (cobroId === null || cobroId === undefined || !ID_DE_COBRO.test(cobroId)) {
+    // Un pago que no es de un cobro de Corexa puede ser el de un cargo automático ya aplicado, que
+    // se devolvió o se desconoció: esos avisos llegan por el tema `payment`, sin el cargo.
+    if (pago !== null && p.cargo !== true) {
+      await revisarPagoDeCargo(deps, {
+        gimnasioId: cuenta.gimnasioId,
+        pago,
+        vendedorId: credencial.vendedorId,
+      });
+    }
+    return;
+  }
   await enContexto(deps.prisma, contexto, (tx) =>
     resolver(tx, { cobroId, pago, vendedorId: credencial.vendedorId, ahora: deps.ahora }),
   );

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { esquemaFecha } from './campos.js';
+import { esquemaEstadoCobroAutomatico } from './cobro-automatico.js';
 
 /** Cobro en línea con Mercado Pago: conectar la cuenta del gimnasio y encender el cobro. */
 
@@ -15,6 +16,21 @@ export const esquemaEstadoCobroEnLinea = z.object({
   conectadaEn: z.iso.datetime().nullable(),
 });
 export type EstadoCobroEnLinea = z.infer<typeof esquemaEstadoCobroEnLinea>;
+
+/**
+ * Lo que lee la tarjeta "Cobro en línea" de Configuración: el estado de la cuenta y, aparte, el
+ * del cobro automático (si el plan lo incluye y si el interruptor está encendido).
+ */
+export const esquemaEstadoConfiguracionCobro = esquemaEstadoCobroEnLinea.extend({
+  automatico: esquemaEstadoCobroAutomatico.default({
+    incluida: false,
+    encendido: false,
+    vivos: 0,
+    sinTerminar: 0,
+    llegaAMercadoPago: true,
+  }),
+});
+export type EstadoConfiguracionCobro = z.infer<typeof esquemaEstadoConfiguracionCobro>;
 
 /** A dónde mandar al administrador para que autorice la conexión en Mercado Pago. */
 export const esquemaUrlConexion = z.object({ url: z.url() });
@@ -46,6 +62,35 @@ export type EnlacePago = z.infer<typeof esquemaEnlacePago>;
 export const PERIODOS_MAXIMOS_COBRO = 120;
 
 /**
+ * Lo que la página pública dice del cobro automático. `disponible`: puede inscribirse (`desde` es
+ * el vencimiento desde el que se cobra); `activo`: ya está inscrito; `ponte_al_dia`: debe más de
+ * un periodo y primero tiene que ponerse al día. Cuando no aplica, el campo es `null`.
+ */
+export const esquemaAutomaticoActivo = z.object({
+  tipo: z.literal('activo'),
+  monto: z.number().int().min(1),
+  proximoCargo: esquemaFecha.nullable(),
+  /**
+   * Cancelar desde aquí le llega a Mercado Pago. Si no (el gimnasio perdió el acceso a su cuenta),
+   * se le dice al socio que también puede cancelar dentro de su cuenta de Mercado Pago.
+   */
+  llegaAMercadoPago: z.boolean().default(true),
+});
+export type AutomaticoActivo = z.infer<typeof esquemaAutomaticoActivo>;
+
+export const esquemaAutomaticoPagina = z.discriminatedUnion('tipo', [
+  z.object({
+    tipo: z.literal('disponible'),
+    monto: z.number().int().min(1),
+    periodoMeses: z.number().int().min(1),
+    desde: esquemaFecha,
+  }),
+  esquemaAutomaticoActivo,
+  z.object({ tipo: z.literal('ponte_al_dia') }),
+]);
+export type AutomaticoPagina = z.infer<typeof esquemaAutomaticoPagina>;
+
+/**
  * Lo que ve el socio al abrir su enlace. Sin sesión: lleva solo su nombre de pila y el nombre del
  * gimnasio, nunca su RUT, apellido, correo ni teléfono. `no_disponible` es igual para un código
  * que no existe, uno revocado, un gimnasio sin la función o con el cobro apagado.
@@ -60,12 +105,27 @@ export const esquemaEstadoPagina = z.discriminatedUnion('tipo', [
     precioPorPeriodo: z.number().int().min(1),
     /** "Renovación pendiente" o "Debes 3 meses". */
     etiqueta: z.string(),
+    /** `null` cuando el cobro automático no aplica. */
+    automatico: esquemaAutomaticoPagina.nullable(),
   }),
   z.object({
     tipo: z.literal('al_dia'),
     nombre: z.string(),
     gimnasio: z.string(),
     vencimiento: esquemaFecha,
+    /** `null` cuando el cobro automático no aplica. */
+    automatico: esquemaAutomaticoPagina.nullable(),
+  }),
+  /**
+   * Hoy no puede pagar por aquí (el gimnasio ya no ofrece el pago en línea o el cobro automático,
+   * o el socio pasa por recepción) pero tiene un cobro automático en curso: solo puede cancelarlo.
+   * El socio puede cancelar sin pedir permiso a nadie, también en este estado.
+   */
+  z.object({
+    tipo: z.literal('solo_cancelar'),
+    nombre: z.string(),
+    gimnasio: z.string(),
+    automatico: esquemaAutomaticoActivo,
   }),
   /** Congelado, inactivo o sin plan: tiene que pasar por recepción. */
   z.object({ tipo: z.literal('recepcion'), gimnasio: z.string() }),
@@ -100,6 +160,16 @@ export const esquemaEstadoRevision = z.object({
   estado: z.enum(['aplicado', 'confirmando', 'rechazado']),
 });
 export type EstadoRevision = z.infer<typeof esquemaEstadoRevision>;
+
+/**
+ * Cómo va la inscripción al cobro automático de un socio que vuelve de Mercado Pago. `confirmando`:
+ * Mercado Pago todavía no dice que la autorizó (puede tardar unos segundos); `no_activado`: no hay
+ * una inscripción en curso ni activa.
+ */
+export const esquemaEstadoInscripcion = z.object({
+  estado: z.enum(['activado', 'confirmando', 'no_activado']),
+});
+export type EstadoInscripcion = z.infer<typeof esquemaEstadoInscripcion>;
 
 // --- Cobros por revisar (panel) ---------------------------------------------------------------
 
@@ -138,6 +208,16 @@ export const MOTIVOS_COBRO = {
   repetido: 'pago repetido',
   devuelto: 'devolución en Mercado Pago',
   contracargo: 'contracargo',
+  /** Cargo automático por un monto que no es el que corresponde cobrar. */
+  montoNoCorresponde: 'monto que no corresponde',
+  /** Cargo automático de una suscripción que ya se canceló. */
+  suscripcionCancelada: 'cobro automático cancelado',
+  /** Cargo automático que no cae en el periodo que vence. */
+  fueraDeFecha: 'cargo fuera de fecha',
+  /** Cargo automático de un socio que debe más de un periodo. */
+  debeVarios: 'debe más de un periodo',
+  /** Segundo pago aprobado del mismo cargo automático: el primero ya movió el vencimiento. */
+  cargoRepetido: 'cargo repetido del periodo',
 } as const;
 export type MotivoCobro = (typeof MOTIVOS_COBRO)[keyof typeof MOTIVOS_COBRO];
 
@@ -160,6 +240,8 @@ export const esquemaCobroEnLinea = z.object({
   estado: z.enum(ESTADOS_COBRO),
   motivo: z.string().nullable(),
   numeroOperacion: z.string().nullable(),
+  /** Lo cobró una suscripción de cobro automático, no un pago por el enlace. */
+  automatico: z.boolean().default(false),
   /** Lo que escribió quien lo marcó como resuelto. */
   nota: z.string().nullable(),
   resueltoPor: z.string().nullable(),

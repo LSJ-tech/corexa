@@ -3,11 +3,12 @@
  * ninguna. Se revisan en el servidor: la interfaz solo las usa para mostrar u ocultar.
  * Sumar una función exige actualizar también el CHECK de `planes_comerciales.funciones`.
  */
-export const FUNCIONES_PLAN = ['cobro_en_linea'] as const;
+export const FUNCIONES_PLAN = ['cobro_en_linea', 'cobro_automatico'] as const;
 export type FuncionPlan = (typeof FUNCIONES_PLAN)[number];
 
 export const ETIQUETA_FUNCION: Record<FuncionPlan, string> = {
   cobro_en_linea: 'Cobro en línea',
+  cobro_automatico: 'Cobro automático',
 };
 
 export function esFuncionPlan(valor: unknown): valor is FuncionPlan {

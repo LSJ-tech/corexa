@@ -18,6 +18,7 @@ import {
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado, pagoRepetido } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { alinearMembresia } from '../cobro-automatico/alinear.js';
 import { clavePagoRecibido } from '../recordatorios/generar.js';
 
 /**
@@ -267,6 +268,9 @@ export async function registrarPago(
       ...(especialPerdido === null ? {} : { precioEspecial: null, motivoPrecioEspecial: null }),
     },
   });
+  // Sin su precio especial el moroso debe el precio del plan: la suscripción sigue ese monto. Un
+  // pago normal no toca la suscripción (el cobro automático avisa su cargo por su lado).
+  if (especialPerdido !== null) await alinearMembresia(tx, membresia.id, 'precio', new Date());
   // El aviso nace `pendiente` junto con el pago; se envía después de confirmar. Si no
   // alcanza a salir, lo toma la tarea programada.
   const aviso = await tx.recordatorio.create({
@@ -367,6 +371,9 @@ export async function anularPago(
     where: { id: membresia.id },
     data: { vencimiento: pago.vencimientoAnterior, diaPago },
   });
+  // El vencimiento volvió atrás y Mercado Pago no mueve su fecha: hay que volver a inscribirse,
+  // salvo que el vencimiento que vuelve sea justo el próximo cargo que Mercado Pago ya tiene.
+  await alinearMembresia(tx, membresia.id, 'anulacion', new Date());
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,

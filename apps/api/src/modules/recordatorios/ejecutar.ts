@@ -2,6 +2,7 @@ import { enVentanaDeEnvio } from '@corexa/shared';
 import type { Config } from '../../config/env.js';
 import { gimnasiosParaJob, type ClienteBD, type LiberarBloqueo } from '../../lib/db/index.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
+import { revisarSuscripciones } from '../cobro-automatico/alinear.js';
 import { revisarCobrosPendientes } from '../cobro-en-linea/confirmar.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/proveedor.js';
 import type { Canales } from '../mensajeria/fabrica.js';
@@ -31,6 +32,10 @@ export interface ResumenJob {
   inciertos: number;
   /** Cobros en línea sin confirmar que se consultaron al proveedor de pagos. */
   cobrosRevisados: number;
+  /** Suscripciones de cobro automático que quedaron iguales que en Mercado Pago. */
+  suscripcionesAlineadas: number;
+  /** Cargos de cobro automático que la tarea encontró sin aplicar y aplicó. */
+  cargosAplicados: number;
   /** Fallas internas (base de datos o programa); no son fallas del proveedor. */
   errores: number;
 }
@@ -61,7 +66,7 @@ export interface OpcionesJob {
    */
   pagos?: {
     proveedor: ProveedorPagos;
-    config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
+    config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
   } | null;
 }
 
@@ -146,11 +151,14 @@ async function recorrer(contexto: Contexto, resumen: ResumenJob): Promise<void> 
 }
 
 /**
- * Los cobros en línea cuyo aviso no llegó, un gimnasio a la vez. No envía nada, así que corre a
- * cualquier hora. Una falla del proveedor no cuenta como error interno ni detiene a los demás.
+ * Los cobros en línea cuyo aviso no llegó y las suscripciones de cobro automático por sincronizar,
+ * un gimnasio a la vez. Corre a cualquier hora: confirmar y sincronizar no envían nada. Los correos
+ * del cobro automático al socio (subida de monto, reinscripción) que haya pendientes sí salen, pero
+ * solo si la hora está dentro de la ventana de envío (los demás avisos, además, esperan a la
+ * ventana más abajo). Una falla del proveedor no cuenta como error interno ni detiene a los demás.
  */
 async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<void> {
-  const { prisma, reloj, registrar, pagos } = contexto;
+  const { prisma, canales, reloj, registrar, pagos } = contexto;
   if (!pagos) return;
   await enSerie(await gimnasiosParaJob(prisma), async ({ id }) => {
     const anotar = (evento: string, error: unknown, cobroId?: string) => {
@@ -167,6 +175,37 @@ async function revisarCobros(contexto: Contexto, resumen: ResumenJob): Promise<v
       );
     } catch (error) {
       anotar('error_cobros_gimnasio', error);
+    }
+    // Las suscripciones de cobro automático: las inscripciones sin terminar y lo que quedó
+    // desalineado (cancelaciones, montos). Una falla de un gimnasio no detiene a los demás.
+    const inicio = performance.now();
+    try {
+      const { pendientes, alineadas, cargos } = await revisarSuscripciones(
+        {
+          prisma,
+          ...pagos,
+          ahora: reloj(),
+          // Los correos al socio solo salen dentro de la ventana horaria.
+          canales: enVentanaDeEnvio(reloj()) ? canales : undefined,
+          alFallar: (error) => {
+            anotar('error_suscripcion', error);
+          },
+        },
+        id,
+      );
+      resumen.suscripcionesAlineadas += alineadas;
+      resumen.cargosAplicados += cargos;
+      // Cuánto tarda cada gimnasio: con muchas suscripciones la revisión es lo que más demora.
+      registrar?.({
+        evento: 'suscripciones_revisadas',
+        gimnasioId: id,
+        duracionMs: Math.round(performance.now() - inicio),
+        pendientes,
+        alineadas,
+        cargos,
+      });
+    } catch (error) {
+      anotar('error_suscripciones_gimnasio', error);
     }
     return true;
   });
@@ -186,6 +225,8 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     omitidos: 0,
     inciertos: 0,
     cobrosRevisados: 0,
+    suscripcionesAlineadas: 0,
+    cargosAplicados: 0,
     errores: 0,
   };
   const { id } = await prisma.ejecucionJob.create({

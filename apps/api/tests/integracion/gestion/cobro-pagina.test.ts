@@ -160,6 +160,7 @@ describe('GET y POST /v1/pagar/:codigo', () => {
       nombre: 'Camila',
       gimnasio: e.gimnasio.nombre,
       vencimiento: sumarDias(hoyEnChile(), 30),
+      automatico: null,
     });
 
     const intento = await pagar(e.enlace.codigo, { periodos: 1 });
@@ -178,6 +179,7 @@ describe('GET y POST /v1/pagar/:codigo', () => {
       periodosMaximo: 3,
       precioPorPeriodo: PRECIO,
       etiqueta: 'Debes 3 meses',
+      automatico: null,
     });
 
     for (const periodos of [1, 2, 3]) {
@@ -398,6 +400,7 @@ describe('GET y POST /v1/pagar/:codigo', () => {
       }
     }
     expect(Object.keys(lectura.json<Record<string, unknown>>()).sort()).toEqual([
+      'automatico',
       'etiqueta',
       'gimnasio',
       'nombre',

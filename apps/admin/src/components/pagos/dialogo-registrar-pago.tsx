@@ -140,9 +140,20 @@ export function ElegirMedio({
   );
 }
 
+/** Registrar un pago a mano no frena el cargo automático: el próximo igual se hará. */
+function AvisoCobroAutomatico() {
+  return (
+    <output className="block rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer">
+      Este socio tiene cobro automático; si pagas aquí, el próximo cargo igual se hará.
+    </output>
+  );
+}
+
 interface PropsFormularioPago {
   socioId: string;
   membresia: Membresia;
+  /** El socio tiene un cobro automático activo o pausado. */
+  conCobroAutomatico: boolean;
   enviando: boolean;
   alCambiarEnvio: (enviando: boolean) => void;
   alRegistrar: (respuesta: RespuestaPago) => void;
@@ -155,6 +166,7 @@ interface PropsFormularioPago {
 function FormularioPago({
   socioId,
   membresia,
+  conCobroAutomatico,
   enviando,
   alCambiarEnvio,
   alRegistrar,
@@ -283,6 +295,7 @@ function FormularioPago({
   return (
     <form onSubmit={enviar} className="flex flex-col gap-4" noValidate>
       <AlertaFormulario mensaje={general} />
+      {conCobroAutomatico && <AvisoCobroAutomatico />}
       {/* Arriba y con su propio botón: un doble clic en "Confirmar pago" no lo alcanza. */}
       {avisoRepetido !== null && (
         <AvisoPagoRepetido
@@ -393,6 +406,7 @@ function FormularioPago({
 export function PanelRegistrarPago({
   socioId,
   membresia,
+  conCobroAutomatico,
   planes,
   enfocar,
   alRegistrar,
@@ -400,6 +414,7 @@ export function PanelRegistrarPago({
 }: Readonly<{
   socioId: string;
   membresia: Membresia;
+  conCobroAutomatico: boolean;
   planes: ConsultaPlanes;
   /** Dónde poner el foco al aparecer: el monto si se vino a cobrar, el título tras pagar. */
   enfocar: 'monto' | 'titulo' | null;
@@ -428,6 +443,7 @@ export function PanelRegistrarPago({
       <FormularioPago
         socioId={socioId}
         membresia={membresia}
+        conCobroAutomatico={conCobroAutomatico}
         enviando={enviando}
         alCambiarEnvio={setEnviando}
         alRegistrar={alRegistrar}
@@ -436,6 +452,12 @@ export function PanelRegistrarPago({
       />
     </section>
   );
+}
+
+/** Tiene un cobro automático que sigue cobrando (activo o pausado). */
+export function tieneCobroAutomatico(socio: SocioDetalle): boolean {
+  const estado = socio.cobroAutomatico?.estado;
+  return estado === 'activa' || estado === 'pausada';
 }
 
 interface PropsDialogoRegistrar {
@@ -471,6 +493,7 @@ export function DialogoRegistrarPago({
         <FormularioPago
           socioId={socio.id}
           membresia={socio.membresia}
+          conCobroAutomatico={tieneCobroAutomatico(socio)}
           enviando={enviando}
           alCambiarEnvio={setEnviando}
           alRegistrar={alRegistrar}

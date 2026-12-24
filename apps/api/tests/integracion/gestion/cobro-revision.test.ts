@@ -212,6 +212,7 @@ describe('lista de cobros en línea y cobros por revisar', () => {
         nota: null,
         resueltoPor: null,
         resueltoEn: null,
+        automatico: false,
       },
     ]);
 

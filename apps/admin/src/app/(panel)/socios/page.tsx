@@ -152,6 +152,27 @@ function busquedaInicial(deLaDireccion: string | null): string {
   return busquedaPendiente() || (deLaDireccion ?? '');
 }
 
+/** Los filtros de la lista como los pide la API (`/v1/socios?...`). */
+function consultaDeSocios(f: {
+  q: string;
+  estado: string;
+  planId: string;
+  sinRut: boolean;
+  conCobro: boolean;
+  activo: string;
+  pagina: number;
+}): string {
+  const filtros = new URLSearchParams();
+  if (f.q !== '') filtros.set('q', f.q);
+  if (f.estado !== '') filtros.set('estado', f.estado);
+  if (f.planId !== '') filtros.set('planId', f.planId);
+  if (f.sinRut) filtros.set('rutPendiente', 'si');
+  if (f.conCobro) filtros.set('cobroAutomatico', 'si');
+  filtros.set('activo', f.activo);
+  if (f.pagina > 1) filtros.set('pagina', String(f.pagina));
+  return filtros.toString();
+}
+
 function ListaSocios() {
   const router = useRouter();
   const parametros = useSearchParams();
@@ -161,6 +182,7 @@ function ListaSocios() {
   const activo = parametros.get('activo') ?? 'si';
   const planId = parametros.get('planId') ?? '';
   const sinRut = parametros.get('rutPendiente') === 'si';
+  const conCobro = parametros.get('cobroAutomatico') === 'si';
   const pagina = Number(parametros.get('pagina') ?? '1');
   // Puede venir del buscador del encabezado.
   const [busqueda, setBusqueda] = useState(() => busquedaInicial(parametros.get('q')));
@@ -191,14 +213,15 @@ function ListaSocios() {
     };
   }, [busqueda]);
 
-  const filtros = new URLSearchParams();
-  if (q !== '') filtros.set('q', q);
-  if (estado !== '') filtros.set('estado', estado);
-  if (planId !== '') filtros.set('planId', planId);
-  if (sinRut) filtros.set('rutPendiente', 'si');
-  filtros.set('activo', activo);
-  if (pagina > 1) filtros.set('pagina', String(pagina));
-  const consulta = filtros.toString();
+  const consulta = consultaDeSocios({
+    q,
+    estado,
+    planId,
+    sinRut,
+    conCobro,
+    activo,
+    pagina,
+  });
 
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir(`/v1/socios?${consulta}`, { esquema: esquemaListaSocios }),
@@ -213,7 +236,14 @@ function ListaSocios() {
     router.replace(`/socios?${nuevos.toString()}`);
   }
 
-  const sinFiltros = q === '' && estado === '' && !sinRut;
+  const sinFiltros = q === '' && estado === '' && !sinRut && !conCobro;
+  // El filtro solo se ofrece si hay socios con cobro automático (o si ya está puesto). Se recuerda
+  // lo último que dijo la API para que no desaparezca mientras carga otra búsqueda.
+  const [hayCobro, setHayCobro] = useState(false);
+  if (datos !== null && datos.hayConCobroAutomatico !== hayCobro) {
+    setHayCobro(datos.hayConCobroAutomatico);
+  }
+  const ofreceCobro = conCobro || hayCobro;
   const totalPaginas = datos === null ? 1 : Math.max(1, Math.ceil(datos.total / datos.porPagina));
   // Las cantidades del filtro son de los socios activos; si fallan, se filtra sin ellas.
   const conteos = useConsulta(
@@ -249,7 +279,13 @@ function ListaSocios() {
         }}
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_14rem_10rem_10rem]">
+      <div
+        className={`mb-4 grid gap-3 sm:grid-cols-2 ${
+          ofreceCobro
+            ? 'xl:grid-cols-[1fr_14rem_10rem_10rem_12rem]'
+            : 'xl:grid-cols-[1fr_14rem_10rem_10rem]'
+        }`}
+      >
         <Entrada
           etiqueta="Buscar"
           type="search"
@@ -294,6 +330,18 @@ function ListaSocios() {
           <option value="">Todos</option>
           <option value="si">Sin RUT</option>
         </Selector>
+        {ofreceCobro && (
+          <Selector
+            etiqueta="Cobro automático"
+            value={conCobro ? 'si' : ''}
+            onChange={(e) => {
+              cambiarFiltro('cobroAutomatico', e.target.value);
+            }}
+          >
+            <option value="">Todos</option>
+            <option value="si">Con cobro automático</option>
+          </Selector>
+        )}
       </div>
 
       {cargando && <Esqueleto filas={6} />}
@@ -311,6 +359,7 @@ function ListaSocios() {
           <p className="mb-2 text-sm text-text-strong">
             {datos.total} {datos.total === 1 ? 'socio' : 'socios'}
             {sinRut && ' sin RUT'}
+            {conCobro && ' con cobro automático'}
           </p>
           <div className="overflow-hidden rounded-tarjeta border border-borde bg-white">
             <div

@@ -29,6 +29,7 @@ import { identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { exigirSinCobrosAutomaticosParaCerrar } from '../cobro-automatico/bloqueos.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { aUsuario, SELECCION_USUARIO } from '../usuarios/mapeo.js';
 import { crearEnlaceInvitacion } from '../auth/recuperacion.js';
@@ -274,6 +275,8 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
         const gimnasio = await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
           const actual = await tx.gimnasio.findUnique({ where: { id } });
           if (actual === null) throw noEncontrado('No encontramos ese gimnasio.');
+          // Desactivarlo deja sin registrar los cargos de sus socios (ver `bloqueos.ts`).
+          if (!request.body.activo && actual.activo) await exigirSinCobrosAutomaticosParaCerrar(tx);
           const actualizado = await tx.gimnasio.update({
             where: { id },
             data: { activo: request.body.activo },

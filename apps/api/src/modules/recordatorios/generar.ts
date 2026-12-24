@@ -17,6 +17,9 @@ import { enContexto, type ClienteBD, type ContextoBD } from '../../lib/db/index.
  * cualquiera sea el estado de la anterior. Por eso un preventivo o un vencido omitido o
  * fallido no se vuelve a crear en ese ciclo.
  *
+ * Sin preventivo para quien tiene una suscripción de cobro automático `activa` (pendiente,
+ * pausada o cancelada: sí): el vencido y el moroso salen siempre.
+ *
  * Moroso se repite: cada fila lleva el número siguiente, a lo menos 7 días después de la
  * anterior (haya salido o no), hasta tener 3 enviados. Cuenta entre esos 3 todo aviso que
  * pudo haber llegado (`incierto`: sin respuesta del proveedor, 5xx o envío abandonado); los
@@ -147,6 +150,8 @@ export async function generarAvisos(
       select: {
         id: true,
         vencimiento: true,
+        // Con el cobro automático activo, Mercado Pago cobra solo: no se le avisa que vence.
+        suscripcionesCobro: { where: { estado: 'activa' }, select: { id: true }, take: 1 },
         recordatorios: {
           select: {
             tipo: true,
@@ -170,6 +175,8 @@ export async function generarAvisos(
       );
       const aviso = avisoNuevo({ filas, vencimiento, diasAviso, diasGracia, ahora });
       if (aviso === null) return [];
+      // El vencido y el moroso salen igual: significan que el cargo falló.
+      if (aviso.tipo === 'preventivo' && membresia.suscripcionesCobro.length > 0) return [];
       return [
         {
           gimnasioId,
