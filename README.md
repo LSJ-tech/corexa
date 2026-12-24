@@ -18,7 +18,7 @@ La app móvil de socios todavía es un esqueleto y no arranca con `pnpm dev`. Cu
 Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contraseña de `SEED_PASSWORD` de tu `.env`. Desde el panel puedes:
 
 - **Resumen del gimnasio:** cifras del día (ingresos del mes frente a los mismos días del mes anterior, renovaciones pendientes, socios activos, asistencias y vencimientos en 7 días), barra de la cartera por estado de cobranza, lo que requiere atención, próximos vencimientos y últimas llegadas. El dinero ingresado, el gráfico de 6 meses y los pagos por medio solo los ve el administrador. Fórmulas en [docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md](docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md).
-- **Socios:** buscar por nombre, RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
+- **Socios:** buscar por nombre (sin distinguir tildes ni eñes), RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
 - **Pagos:** en la ficha del socio, registrar un pago, ver el historial y (admin) anular el último.
 - **Morosos:** quién pasó los días de gracia, cuánto lleva, la renovación pendiente y el último aviso.
 - **Configuración** (admin): días de aviso y de gracia del gimnasio.
