@@ -417,6 +417,35 @@ describe('socios', () => {
     expect((await buscar('')).sort()).toEqual(['Josefina', 'Pedro']);
   });
 
+  it('busca sin distinguir tildes ni eñes, en los dos sentidos', async () => {
+    const g = await gimnasioConSesiones();
+    const plan = await crearPlan(migrador.prisma, g.gimnasio.id);
+    for (const [nombre, apellido] of [
+      ['José', 'Muñoz'],
+      ['Jose', 'Munoz'],
+      ['Ángela', 'Güell'],
+    ]) {
+      const alta = datosSocio(plan.id, { nombre, apellido });
+      expect((await pedir('POST', '/v1/socios', g.tokenStaff, alta)).statusCode).toBe(201);
+    }
+
+    const buscar = async (q: string) =>
+      (await pedir('GET', `/v1/socios?q=${encodeURIComponent(q)}`, g.tokenStaff))
+        .json<{ socios: { nombre: string; apellido: string }[] }>()
+        .socios.map((s) => `${s.nombre} ${s.apellido}`)
+        .sort((a, b) => a.localeCompare(b, 'es'));
+    const ambos = ['Jose Munoz', 'José Muñoz'].sort((a, b) => a.localeCompare(b, 'es'));
+
+    // Sin tildes encuentra a quien las tiene, y con tildes a quien se guardó sin ellas.
+    expect(await buscar('jose munoz')).toEqual(ambos);
+    expect(await buscar('JOSÉ')).toEqual(ambos);
+    expect(await buscar('muñoz jos')).toEqual(ambos);
+    expect(await buscar('angela guell')).toEqual(['Ángela Güell']);
+    // Algunos teclados mandan la letra y la tilde por separado.
+    expect(await buscar('Jose\u0301')).toEqual(ambos);
+    expect(await buscar('jo_e')).toEqual([]);
+  });
+
   it('filtra por estado de cobranza y un gimnasio no ve socios de otro', async () => {
     const a = await gimnasioConSesiones();
     const b = await gimnasioConSesiones();

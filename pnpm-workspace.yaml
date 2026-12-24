@@ -30,8 +30,12 @@ catalog:
 # Excepción: plist (GHSA-rwwr-mcmf-whxp) no tiene arreglo en la línea 3, así que se sube a la 5.
 # Lo trae solo la app de socios (expo > @expo/config-plugins > xcode > simple-plist) al preparar el
 # proyecto iOS; simple-plist lo carga con require() y funciona con Node 22 y 24.
+# minimatch: eslint ya usa la línea 11, pero Expo sigue en la 10, que no tiene arreglo. Lo trae solo la
+# app de socios (expo > @expo/fingerprint), que usa la clase Minimatch y calcula la misma huella con la 11.
+# Se fija una versión exacta con días de publicada, porque la línea 11 publica varias por semana.
 overrides:
   'cross-spawn@<7.1.1': '>=7.1.1 <8'
   'effect@<3.22.1': '>=3.22.1 <4'
   'plist@<5.0.1': '>=5.0.1 <6'
   'mysql2@<3.25.0': '>=3.25.0 <4'
+  'minimatch@>=7 <11.0.10': 11.0.12

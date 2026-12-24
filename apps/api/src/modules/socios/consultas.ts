@@ -88,16 +88,18 @@ function patronLiteral(texto: string): string {
 }
 
 /**
- * Criterios de búsqueda a partir de lo que escribió la persona: nombre o apellido,
- * RUT con o sin puntos y guion, o parte del teléfono.
+ * Criterios de búsqueda a partir de lo que escribió la persona: nombre o apellido sin distinguir
+ * mayúsculas, tildes ni eñes, RUT con o sin puntos y guion, o parte del teléfono.
  */
 function criterios(q: string | undefined) {
   const texto = q?.trim() ?? '';
   if (texto === '') return { nombre: null, rut: null, rutExacto: null, telefono: null };
   const compacto = texto.replaceAll(/[.\s-]/g, '').toUpperCase();
   const digitos = texto.replaceAll(/\D/g, '');
+  // Separa cada tilde de su letra y la quita: lo mismo que hace la consulta con lo guardado.
+  const sinTildes = texto.normalize('NFD').replaceAll(/[\u0300-\u036F]/g, '');
   return {
-    nombre: patronLiteral(texto.toLowerCase()),
+    nombre: patronLiteral(sinTildes.toLowerCase()),
     rutExacto: normalizarRut(texto),
     rut: compacto.length >= 3 ? patronLiteral(compacto) : null,
     telefono: digitos.length >= 4 ? patronLiteral(digitos) : null,
@@ -146,8 +148,10 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
            OR (${estado}::text = 'sin_membresia' AND v.estado_cobranza IS NULL)
            OR v.estado_cobranza = ${estado}::text)
       AND (${busqueda.nombre}::text IS NULL
-           OR lower(s.nombre || ' ' || s.apellido) LIKE ${busqueda.nombre}::text ESCAPE '\\'
-           OR lower(s.apellido || ' ' || s.nombre) LIKE ${busqueda.nombre}::text ESCAPE '\\'
+           -- "nombre apellido nombre" sirve para los dos órdenes en que se puede escribir.
+           OR lower(regexp_replace(
+                normalize(s.nombre || ' ' || s.apellido || ' ' || s.nombre, NFD),
+                '[\\u0300-\\u036F]', '', 'g')) LIKE ${busqueda.nombre}::text ESCAPE '\\'
            OR (NOT s.rut_pendiente AND s.rut = ${busqueda.rutExacto}::text)
            OR (NOT s.rut_pendiente AND ${busqueda.rut}::text IS NOT NULL
                AND replace(s.rut, '-', '') LIKE ${busqueda.rut}::text ESCAPE '\\')

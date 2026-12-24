@@ -18,7 +18,7 @@ La app móvil de socios todavía es un esqueleto y no arranca con `pnpm dev`. Cu
 Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contraseña de `SEED_PASSWORD` de tu `.env`. Desde el panel puedes:
 
 - **Resumen del gimnasio:** cifras del día (ingresos del mes frente a los mismos días del mes anterior, renovaciones pendientes, socios activos, asistencias y vencimientos en 7 días), barra de la cartera por estado de cobranza, lo que requiere atención, próximos vencimientos y últimas llegadas. El dinero ingresado, el gráfico de 6 meses y los pagos por medio solo los ve el administrador. Fórmulas en [docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md](docs/superpowers/specs/2026-11-27-dashboard-ejecutivo.md).
-- **Socios:** buscar por nombre, RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
+- **Socios:** buscar por nombre (sin distinguir tildes ni eñes), RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
 - **Pagos:** en la ficha del socio, registrar un pago, ver el historial y (admin) anular el último.
 - **Morosos:** quién pasó los días de gracia, cuánto lleva, la renovación pendiente y el último aviso.
 - **Configuración** (admin): días de aviso y de gracia del gimnasio.
@@ -1039,12 +1039,13 @@ Diseño: [docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md](docs/superpower
 - **`pnpm audit --audit-level=high`** corre en cada pull request y cada lunes
   (`.github/workflows/auditoria.yml`). Solo falla con avisos altos o críticos; no corre en los push a
   `main`, para que un aviso ajeno al cambio no frene un despliegue.
-- **Correcciones forzadas** (`overrides` en `pnpm-workspace.yaml`): `cross-spawn` y `effect`, que llegan por
-  eslint, Expo y Prisma. Se quitan cuando la librería que las trae ya incluya la versión corregida.
-- Los avisos moderados y bajos de `minimatch` (herramientas de desarrollo) se dejan: sus correcciones
-  cambian de versión mayor y podrían romper el lint y Expo. `.github/dependabot.yml` ignora `minimatch`
-  para que Dependabot no intente subirla (pnpm no deja fijar esa versión y su trabajo fallaba cada vez);
-  el mismo archivo deja apagadas las actualizaciones de versión (`open-pull-requests-limit: 0`).
+- **Correcciones forzadas** (`overrides` en `pnpm-workspace.yaml`): librerías que llegan por eslint, Expo y
+  Prisma. Se quitan cuando la librería que las trae ya incluya la versión corregida.
+- `minimatch` (herramientas de desarrollo) está fija en una versión exacta de la línea 11. eslint ya la usa;
+  Expo pide la 10, que no tiene arreglo. Para subirla: cambiar la versión en `overrides`, correr el lint y
+  comprobar que la huella de Expo (`@expo/fingerprint` sobre `apps/socios`) no cambia.
+  `.github/dependabot.yml` la ignora porque el trabajo de Dependabot fallaba al querer subirla; el mismo
+  archivo deja apagadas las actualizaciones de versión (`open-pull-requests-limit: 0`).
 - **CodeQL** (análisis de código de GitHub) está configurado con su ajuste por defecto, y SonarCloud sigue
   en cada pull request. Se complementan.
 
