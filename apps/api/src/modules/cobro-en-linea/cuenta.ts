@@ -29,29 +29,32 @@ import { ErrorProveedorPagos, type ProveedorPagos, type TokensCuenta } from './p
 
 /** Cuánto sirve el `state` de una conexión en curso. */
 export const MINUTOS_VIGENCIA_STATE = 10;
-/** Se renueva el token cuando le quedan menos días que estos. */
-const DIAS_ANTES_DE_RENOVAR = 7;
 const MS_POR_MINUTO = 60_000;
-const MS_POR_DIA = 24 * 60 * MS_POR_MINUTO;
+/** Se renueva el token cuando le queda menos que esto. */
+export const MS_ANTES_DE_RENOVAR = 7 * 24 * 60 * MS_POR_MINUTO;
 
 // ---------------------------------------------------------------------------
 // El state de OAuth
 // ---------------------------------------------------------------------------
 
-const esquemaCargaState = z.object({
-  g: z.uuid(),
+const camposState = {
   u: z.uuid(),
   /** Hasta cuándo sirve, en milisegundos desde 1970. */
   e: z.number().int(),
-  /** Número al azar de un solo uso: su hash queda en `cuentas_cobro.state_hash`. */
+  /** Número al azar de un solo uso: su hash queda en la cuenta que se está conectando. */
   n: z.string().min(16).max(64),
-});
+};
+/** `ambito` dice qué cuenta se conecta: la de un gimnasio o la de la plataforma (sin gimnasio). */
+const esquemaCargaState = z.discriminatedUnion('ambito', [
+  z.object({ ambito: z.literal('gimnasio'), g: z.uuid(), ...camposState }),
+  z.object({ ambito: z.literal('corexa'), ...camposState }),
+]);
 
-export interface DatosState {
-  gimnasioId: string;
-  usuarioId: string;
-  nonce: string;
-}
+/** Para quién es la conexión. */
+export type DestinoState =
+  { ambito: 'gimnasio'; gimnasioId: string } | { ambito: 'corexa'; gimnasioId: null };
+
+export type DatosState = DestinoState & { usuarioId: string; nonce: string };
 
 export const hashDeNonce = (nonce: string): string =>
   createHash('sha256').update(nonce).digest('hex');
@@ -61,16 +64,22 @@ function firmar(carga: string, secreto: string): Buffer {
   return createHmac('sha256', secreto).update(`mp-state.v1.${carga}`).digest();
 }
 
-/** `state` firmado, atado al gimnasio y al usuario que inicia la conexión. */
+/** `state` firmado, atado al ámbito (y su gimnasio) y al usuario que inicia la conexión. */
 export function crearState(
-  datos: { gimnasioId: string; usuarioId: string },
+  datos: DestinoState & { usuarioId: string },
   secreto: string,
   ahora: Date,
 ): { state: string; hash: string; expira: Date } {
   const nonce = randomBytes(24).toString('base64url');
   const expira = new Date(ahora.getTime() + MINUTOS_VIGENCIA_STATE * MS_POR_MINUTO);
   const carga = Buffer.from(
-    JSON.stringify({ g: datos.gimnasioId, u: datos.usuarioId, e: expira.getTime(), n: nonce }),
+    JSON.stringify({
+      ambito: datos.ambito,
+      ...(datos.ambito === 'gimnasio' ? { g: datos.gimnasioId } : {}),
+      u: datos.usuarioId,
+      e: expira.getTime(),
+      n: nonce,
+    }),
   ).toString('base64url');
   const firma = firmar(carga, secreto).toString('base64url');
   return { state: `${carga}.${firma}`, hash: hashDeNonce(nonce), expira };
@@ -92,7 +101,10 @@ export function leerState(state: string, secreto: string, ahora: Date): DatosSta
   }
   const datos = esquemaCargaState.safeParse(contenido);
   if (!datos.success || datos.data.e <= ahora.getTime()) return null;
-  return { gimnasioId: datos.data.g, usuarioId: datos.data.u, nonce: datos.data.n };
+  const { u: usuarioId, n: nonce } = datos.data;
+  return datos.data.ambito === 'gimnasio'
+    ? { ambito: 'gimnasio', gimnasioId: datos.data.g, usuarioId, nonce }
+    : { ambito: 'corexa', gimnasioId: null, usuarioId, nonce };
 }
 
 export function stateNoValido(): ErrorApp {
@@ -150,14 +162,19 @@ const DISPONIBLE = { incluida: true, disponible: true } as const;
 
 type Cuenta = NonNullable<Awaited<ReturnType<ClienteTx['cuentaCobro']['findFirst']>>>;
 
-interface CuentaConectada extends Cuenta {
+/** Lo que tiene una cuenta conectada, sea la de un gimnasio o la de la plataforma. */
+export interface DatosDeConexion {
   vendedorId: string;
   accessTokenCifrado: string;
   refreshTokenCifrado: string;
   tokenExpiraEn: Date;
 }
 
-function estaConectada(cuenta: Cuenta | null): cuenta is CuentaConectada {
+type CuentaConectada = Cuenta & DatosDeConexion;
+
+export function estaConectada<
+  T extends { [K in keyof DatosDeConexion]: DatosDeConexion[K] | null },
+>(cuenta: T | null): cuenta is T & DatosDeConexion {
   return (
     cuenta !== null &&
     cuenta.vendedorId !== null &&
@@ -241,7 +258,7 @@ export async function iniciarConexion(
 ): Promise<string> {
   const cuenta = await tx.cuentaCobro.findUnique({ where: { gimnasioId: datos.gimnasioId } });
   if (estaConectada(cuenta)) await exigirSinPagosEnCurso(tx, datos.gimnasioId, ahora);
-  const { state, hash, expira } = crearState(datos, secreto, ahora);
+  const { state, hash, expira } = crearState({ ...datos, ambito: 'gimnasio' }, secreto, ahora);
   await tx.cuentaCobro.upsert({
     where: { gimnasioId: datos.gimnasioId },
     create: { gimnasioId: datos.gimnasioId, stateHash: hash, stateExpiraEn: expira },
@@ -253,7 +270,7 @@ export async function iniciarConexion(
 /** Usa el `state`: sirve una sola vez, y solo hasta que vence. */
 export async function consumirState(
   tx: ClienteTx,
-  datos: DatosState,
+  datos: Extract<DatosState, { ambito: 'gimnasio' }>,
   ahora: Date,
 ): Promise<boolean> {
   const { count } = await tx.cuentaCobro.updateMany({
@@ -426,7 +443,7 @@ async function tokenVigenteEnTx(
   // La seguridad por filas deja ver solo la cuenta del gimnasio del contexto.
   let cuenta = await tx.cuentaCobro.findFirst();
   if (!utilizable(cuenta)) return null;
-  const limite = Date.now() + DIAS_ANTES_DE_RENOVAR * MS_POR_DIA;
+  const limite = Date.now() + MS_ANTES_DE_RENOVAR;
   if (cuenta.tokenExpiraEn.getTime() >= limite) {
     return { token: descifrar(cuenta.accessTokenCifrado, clave), vendedorId: cuenta.vendedorId };
   }
@@ -506,7 +523,7 @@ export async function cuentaAlcanzaMercadoPago(
   const cuenta = await tx.cuentaCobro.findFirst();
   if (!estaConectada(cuenta)) return false;
   if (cuenta.encendido) return true;
-  return cuenta.tokenExpiraEn.getTime() >= ahora.getTime() + DIAS_ANTES_DE_RENOVAR * MS_POR_DIA;
+  return cuenta.tokenExpiraEn.getTime() >= ahora.getTime() + MS_ANTES_DE_RENOVAR;
 }
 
 /**

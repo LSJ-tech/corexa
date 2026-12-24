@@ -27,7 +27,7 @@ import { enContexto, type ClienteBD, type ContextoBD } from '../../lib/db/index.
  */
 
 /** La tarea no tiene usuario: este identificador solo cumple el formato del contexto. */
-const USUARIO_SISTEMA = '00000000-0000-0000-0000-000000000000';
+export const USUARIO_SISTEMA = '00000000-0000-0000-0000-000000000000';
 
 export function contextoDeSistema(gimnasioId: string): ContextoBD {
   return { usuarioId: USUARIO_SISTEMA, gimnasioId };

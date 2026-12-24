@@ -150,6 +150,48 @@ export function crearSuscripcionCobro(
   });
 }
 
+/**
+ * La cuenta de Mercado Pago de la plataforma (una sola fila). Trae textos que hacen de tokens ya
+ * cifrados (no son tokens reales). Si ya existe, la deja como se pide.
+ */
+export function crearCuentaCorexa(prisma: ClientePrisma, opciones: { encendido?: boolean } = {}) {
+  const datos = {
+    vendedorId: String(1_000_000 + siguiente()),
+    accessTokenCifrado: `cifrado-de-prueba-${randomUUID()}`,
+    refreshTokenCifrado: `cifrado-de-prueba-${randomUUID()}`,
+    tokenExpiraEn: new Date(Date.now() + 6 * 3_600_000),
+    conectadaEn: new Date(),
+    encendido: opciones.encendido ?? true,
+  };
+  return prisma.cuentaCorexa.upsert({ where: { id: 1 }, create: datos, update: datos });
+}
+
+/** Un cobro de la mensualidad de COREXA, recién abierto (`creado`). `datos` pisa los valores. */
+export function crearCobroCorexa(
+  prisma: ClientePrisma,
+  datos: {
+    gimnasioId: string;
+    creadoPorId: string;
+    monto?: number;
+    estado?: 'creado' | 'aplicado' | 'rechazado' | 'vencido' | 'por_revisar' | 'resuelto';
+    pagoId?: string;
+  },
+) {
+  const hoy = hoyEnChile();
+  return prisma.cobroCorexa.create({
+    data: {
+      gimnasioId: datos.gimnasioId,
+      creadoPorId: datos.creadoPorId,
+      monto: datos.monto ?? 39_990,
+      fecha: fechaADate(hoy),
+      cubreHasta: fechaADate(sumarDias(hoy, 30)),
+      estado: datos.estado ?? 'creado',
+      pagoId: datos.pagoId ?? null,
+      expiraEn: new Date(Date.now() + 3_600_000),
+    },
+  });
+}
+
 /** Un gimnasio con su admin, un plan, un socio y una membresía activa. */
 export async function crearGimnasioCompleto(prisma: ClientePrisma) {
   const gimnasio = await crearGimnasio(prisma);

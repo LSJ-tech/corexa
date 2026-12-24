@@ -104,6 +104,7 @@ async function borrarSeedAnterior(tx: ClienteTx): Promise<void> {
   await tx.avisoPagoSuscripcion.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   // Las solicitudes de plan apuntan a los pagos de la suscripción (RESTRICT): van antes.
   await tx.solicitudPlan.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
+  await tx.cobroCorexa.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.pagoSuscripcion.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.suscripcion.updateMany({
     where: { referidoPorId: { in: gimnasioIds } },

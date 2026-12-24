@@ -313,7 +313,7 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
           }
           if (fila?.resultado === 'con_pagos') {
             throw conflicto(
-              'Este gimnasio ya le pagó a la plataforma, así que no se puede eliminar: sus pagos quedan registrados. Puedes cancelar o suspender su suscripción.',
+              'Este gimnasio tiene pagos o cobros registrados con la plataforma, así que no se puede eliminar: sus pagos quedan registrados. Puedes cancelar o suspender su suscripción.',
             );
           }
           if (fila?.resultado !== 'eliminado') {

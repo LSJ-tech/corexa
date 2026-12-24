@@ -19,6 +19,7 @@ import { enContexto } from '../../../src/lib/db/index.js';
 import { verificarPassword } from '../../../src/lib/password.js';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
+import { crearCobroCorexa } from '../../apoyo/fabricas.js';
 import { canalesFake } from '../../apoyo/canales.js';
 
 const HOY = parsearFechaISO('2026-11-26') as FechaISO;
@@ -199,6 +200,22 @@ describe('seed de desarrollo', () => {
           estadoCobranza: 'al_dia',
         },
       });
+      const pagoEnLinea = await migrador.prisma.pagoSuscripcion.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          monto: 39_990,
+          meses: 1,
+          fechaPago: membresia.inicio,
+          vigenteHasta: membresia.vencimiento,
+          enLinea: true,
+        },
+      });
+      await crearCobroCorexa(migrador.prisma, {
+        gimnasioId: gimnasio.id,
+        creadoPorId: gimnasio.admin.id,
+        estado: 'aplicado',
+        pagoId: pagoEnLinea.id,
+      });
     }
 
     await expect(sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY })).resolves.toEqual(
@@ -209,6 +226,7 @@ describe('seed de desarrollo', () => {
     await expect(migrador.prisma.pago.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.importacion.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.asistencia.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.cobroCorexa.count(deLosGimnasios)).resolves.toBe(0);
   }, 120_000);
 
   it('los datos del seed quedan aislados por gimnasio (RLS)', async () => {

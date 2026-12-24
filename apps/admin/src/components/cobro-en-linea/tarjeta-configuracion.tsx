@@ -4,13 +4,16 @@ import {
   esquemaEstadoCobroAutomatico,
   esquemaEstadoCobroEnLinea,
   esquemaEstadoConfiguracionCobro,
-  esquemaUrlConexion,
   formatearFecha,
   hoyEnChile,
   tienePermiso,
   type EstadoConfiguracionCobro,
 } from '@corexa/shared';
 import { useState } from 'react';
+import {
+  DialogoDesconectar,
+  irAMercadoPago,
+} from '@/components/cobro-en-linea/conexion-mercado-pago';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Casilla } from '@/components/ui/campo';
@@ -50,12 +53,7 @@ function CuerpoCobro({
   async function conectar() {
     setOcupado(true);
     try {
-      const { url } = await pedir('/v1/cobro-en-linea/conexion', {
-        metodo: 'POST',
-        esquema: esquemaUrlConexion,
-      });
-      // Salimos del panel a Mercado Pago: vuelve a la página "conectado".
-      window.location.assign(url);
+      await irAMercadoPago('/v1/cobro-en-linea/conexion');
     } catch (error) {
       avisar(erroresDeApi(error).general ?? 'No se pudo iniciar la conexión.', 'error');
       setOcupado(false);
@@ -164,33 +162,17 @@ function CuerpoCobro({
       >
         Desconectar
       </Boton>
-      <Dialogo
+      <DialogoDesconectar
         abierto={desconectando}
-        titulo="¿Desconectar Mercado Pago?"
-        bloqueado={ocupado}
+        ocupado={ocupado}
         alCerrar={() => {
           setDesconectando(false);
         }}
+        alDesconectar={() => void desconectar()}
       >
-        <p className="mb-6 text-text-strong">
-          Tus socios dejarán de poder pagar en línea hasta que vuelvas a conectar tu cuenta. Si hay
-          pagos en curso no se puede desconectar: apaga el cobro y vuelve a intentarlo en unas
-          horas.
-        </p>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Boton
-            variante="secundario"
-            onClick={() => {
-              setDesconectando(false);
-            }}
-          >
-            Cancelar
-          </Boton>
-          <Boton variante="peligro" cargando={ocupado} onClick={() => void desconectar()}>
-            Desconectar
-          </Boton>
-        </div>
-      </Dialogo>
+        Tus socios dejarán de poder pagar en línea hasta que vuelvas a conectar tu cuenta. Si hay
+        pagos en curso no se puede desconectar: apaga el cobro y vuelve a intentarlo en unas horas.
+      </DialogoDesconectar>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { DatosProveedor, DatosTransferencia } from '@/components/plataforma/datos-transferencia';
 import { leerPesos, plural } from '@/components/plataforma/formato';
+import { PagosCorexa } from '@/components/plataforma/pagos-corexa';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada } from '@/components/ui/campo';
@@ -253,6 +254,7 @@ export default function PaginaPlanesComerciales() {
           ))}
         </ul>
       )}
+      <PagosCorexa />
       <DatosTransferencia />
       <DatosProveedor />
       <Dialogo

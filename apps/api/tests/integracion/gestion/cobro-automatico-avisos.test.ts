@@ -770,15 +770,31 @@ describe('avisos de subida con casos de borde', () => {
         bloquear: () => app.intentarBloqueo('prueba:avisos-ventana'),
         pagos: { proveedor: prueba.pagos, config: prueba.config },
       });
-    // 23:00 en Chile (invierno, UTC-4): fuera de la ventana.
-    await correr(new Date('2027-06-15T03:00:00Z'));
-    expect(correosA(s.correo)).toHaveLength(0);
-    expect(correosA(invitada.emailSocio)).toHaveLength(0);
+    // La tarea recorre todos los gimnasios activos, y la base de pruebas acumula los de los demás
+    // tests (casi 200): dos corridas pasaban los 30 s. Mientras dura, solo queda activo este.
+    const otros = await migrador.prisma.gimnasio.findMany({
+      where: { activo: true, id: { not: g.gimnasio.id } },
+      select: { id: true },
+    });
+    const activar = (activo: boolean) =>
+      migrador.prisma.gimnasio.updateMany({
+        where: { id: { in: otros.map(({ id }) => id) } },
+        data: { activo },
+      });
+    await activar(false);
+    try {
+      // 23:00 en Chile (invierno, UTC-4): fuera de la ventana.
+      await correr(new Date('2027-06-15T03:00:00Z'));
+      expect(correosA(s.correo)).toHaveLength(0);
+      expect(correosA(invitada.emailSocio)).toHaveLength(0);
 
-    // 12:00 en Chile: salen los dos.
-    await correr(new Date('2027-06-15T16:00:00Z'));
-    expect(correosA(s.correo)).toHaveLength(1);
-    expect(correosA(invitada.emailSocio)).toHaveLength(1);
+      // 12:00 en Chile: salen los dos.
+      await correr(new Date('2027-06-15T16:00:00Z'));
+      expect(correosA(s.correo)).toHaveLength(1);
+      expect(correosA(invitada.emailSocio)).toHaveLength(1);
+    } finally {
+      await activar(true);
+    }
   });
 });
 

@@ -177,6 +177,8 @@ export const esquemaPagoSuscripcion = z.object({
   motivoAnulacion: z.string().nullable(),
   anuladoEn: z.string().nullable(),
   creadoEn: z.string(),
+  /** Pagado por el gimnasio en línea: no lo registró ninguna persona. */
+  enLinea: z.boolean().default(false),
   /**
    * El plan al que vuelve el gimnasio si se anula este pago (el que tenía antes de un cambio de
    * plan), y si ese plan incluye el cobro automático. `null` si anularlo no cambia el plan.
@@ -432,8 +434,17 @@ export const esquemaMiSuscripcion = z.object({
       tipo: z.enum(TIPOS_PAGO_SUSCRIPCION),
       fechaPago: z.string(),
       vigenteHasta: z.string(),
+      enLinea: z.boolean().default(false),
     }),
   ),
+  /** El botón "Pagar con Mercado Pago": si hoy se puede pagar en línea. */
+  pagoEnLinea: z
+    .object({
+      puede: z.boolean(),
+      /** Hay un pago por revisar: no se puede pagar de nuevo hasta que se resuelva. */
+      enRevision: z.boolean(),
+    })
+    .default({ puede: false, enRevision: false }),
   /** El Pro que puede pedir. Nulo si no corresponde ofrecerlo (ya está en Pro, sin pagos en línea, etc.). */
   ofertaPro: esquemaOfertaPro.nullable(),
   /** La última solicitud de plan que hizo, en cualquier estado. */

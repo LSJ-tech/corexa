@@ -98,7 +98,7 @@ test('el superadmin vende un plan, registra y anula un pago, y suspende y reacti
     .getByRole('dialog')
     .getByRole('button', { name: 'Eliminar gimnasio', exact: true })
     .click();
-  await expect(page.getByText(/ya le pagó a la plataforma/)).toBeVisible();
+  await expect(page.getByText(/tiene pagos o cobros registrados con la plataforma/)).toBeVisible();
 
   await irAlMenu(page, 'Gimnasios');
   await expect(page.getByText('Ingreso mensual')).toBeVisible();

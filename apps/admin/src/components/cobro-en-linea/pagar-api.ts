@@ -23,6 +23,10 @@ export class PagoRechazado extends Error {
   }
 }
 
+/** Un dato de la dirección de vuelta: Mercado Pago escribe "null" cuando no lo tiene. */
+export const datoDeMercadoPago = (valor: string | null) =>
+  valor === 'null' || valor === '' ? null : valor;
+
 export const TEXTO_SIN_CONEXION = 'Sin conexión, intenta en un momento.';
 const TEXTO_DEMASIADOS = 'Demasiados intentos. Espera un momento y vuelve a intentarlo.';
 const TEXTO_NO_PUDO = 'No pudimos preparar tu pago. Intenta de nuevo en unos minutos.';

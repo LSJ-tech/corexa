@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
 import { EtiquetaSuscripcion } from './etiqueta-suscripcion';
-import { haceCuanto, haceCuantoInstante, plural } from './formato';
+import { haceCuanto, haceCuantoInstante, origenDelPago, plural } from './formato';
 
 function Dato({ titulo, children }: Readonly<{ titulo: string; children: ReactNode }>) {
   return (
@@ -151,7 +151,7 @@ export function TarjetaPagos({
                     : plural(pago.meses, 'mes', 'meses')}
                 </span>
                 <span className="text-text-muted">
-                  Transferido el {formatearFecha(pago.fechaPago as FechaISO)} · pagado hasta el{' '}
+                  {origenDelPago(pago)} · pagado hasta el{' '}
                   {formatearFecha(pago.vigenteHasta as FechaISO)}
                 </span>
                 {(pago.referencia !== null || pago.documento !== null) && (

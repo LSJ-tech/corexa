@@ -22,6 +22,8 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { rechazarSoporte } from '../cobro-en-linea/cuenta.js';
+import { hayPagoEnRevision, puedePagarEnLinea } from '../pago-corexa/cobros.js';
+import { contextoDeCorexa } from '../pago-corexa/contexto.js';
 import { diaCobroDeLaPlataforma } from '../plataforma/comun.js';
 import { aSuscripcion, INCLUIR_SUSCRIPCION, type FilaSuscripcion } from '../plataforma/mapeo.js';
 import { aSolicitudPlan, calcularOfertaPro, cobroDeUnMes } from './oferta-pro.js';
@@ -31,7 +33,8 @@ import { aSolicitudPlan, calcularOfertaPro, cobroDeUnMes } from './oferta-pro.js
  * "ya transferí". Solo lee lo de su gimnasio (RLS lo exige además de la consulta). No ve notas
  * internas, el motivo de su precio, quién lo recomendó ni el motivo de una suspensión.
  * El aviso no cambia nada: el superadmin lo confirma al ver la plata en su banco. Lo mismo la
- * solicitud del plan Pro: la API calcula el monto y el superadmin la confirma después.
+ * solicitud del plan Pro: la API calcula el monto y el superadmin la confirma después. El pago
+ * en línea está en `modules/pago-corexa`; aquí solo se dice si hoy se puede usar.
  */
 
 const CLAVE_DATOS_TRANSFERENCIA = 'datos_transferencia';
@@ -76,7 +79,7 @@ function proximoPago(
 
 /**
  * `cobroDisponible`: el servidor puede cobrar en línea (proveedor encendido y clave de cifrado).
- * Sin él no hay oferta del Pro y la API rechaza pedirlo.
+ * Sin él no hay oferta del Pro, la API rechaza pedirlo y no se puede pagar en línea.
  */
 export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible: boolean }) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -100,7 +103,12 @@ export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible:
             },
           });
           const diaCobroPlataforma = await diaCobroDeLaPlataforma(tx);
+          const usuario = await tx.usuario.findUnique({
+            where: { id: identidad.usuarioId },
+            select: { soporteDeId: true },
+          });
           return {
+            esSoporte: usuario?.soporteDeId !== null,
             suscripcion,
             diaCobroPlataforma,
             pagos: await tx.pagoSuscripcion.findMany({
@@ -135,6 +143,15 @@ export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible:
         });
         const suscripcion =
           datos.suscripcion === null ? null : aSuscripcion(datos.suscripcion, hoy);
+        // La cuenta de COREXA no se lee con la identidad del gimnasio (RLS): va aparte.
+        // El pago por revisar se avisa siempre: también al soporte y con los pagos apagados.
+        const pagoEnLinea = await enContexto(prisma, contextoDeCorexa(gimnasioId), async (tx) => ({
+          puede:
+            opciones.cobroDisponible &&
+            !datos.esSoporte &&
+            (await puedePagarEnLinea(tx, { gimnasioId, hoy })),
+          enRevision: await hayPagoEnRevision(tx, gimnasioId),
+        }));
         return {
           hoy,
           suscripcion:
@@ -166,7 +183,9 @@ export function rutasSuscripcion(prisma: ClienteBD, opciones: { cobroDisponible:
             tipo: pago.tipo === 'cambio_plan' ? ('cambio_plan' as const) : ('mensualidad' as const),
             fechaPago: dateAFecha(pago.fechaPago),
             vigenteHasta: dateAFecha(pago.vigenteHasta),
+            enLinea: pago.enLinea,
           })),
+          pagoEnLinea,
           ofertaPro: datos.ofertaPro,
           solicitudPlan:
             datos.solicitud === null

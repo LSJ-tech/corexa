@@ -16,6 +16,11 @@ export interface ContextoBD {
    * Solo lo activan las rutas de superadmin, para un rol verificado en la base.
    */
   readonly superadmin?: boolean;
+  /**
+   * Escribe los cobros y pagos de COREXA y la cuenta de la plataforma. Solo lo activa el módulo
+   * pago-corexa (`contextoDeCorexa`), nunca la identidad de un usuario.
+   */
+  readonly corexa?: boolean;
 }
 
 /** Lo que puede durar una transacción con contexto antes de que Prisma la cancele. */
@@ -51,7 +56,8 @@ export function enContexto<T>(
         await tx.$queryRaw`
         SELECT set_config('app.usuario_id', ${contexto.usuarioId}, true),
                set_config('app.gimnasio_id', ${contexto.gimnasioId ?? ''}, true),
-               set_config('app.superadmin', ${contexto.superadmin === true ? 'si' : ''}, true)`;
+               set_config('app.superadmin', ${contexto.superadmin === true ? 'si' : ''}, true),
+               set_config('app.corexa', ${contexto.corexa === true ? 'si' : ''}, true)`;
         return operacion(tx);
       },
       { maxWait: 2_000, timeout: TIMEOUT_TRANSACCION_MS },

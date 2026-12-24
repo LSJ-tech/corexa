@@ -1,4 +1,4 @@
-import { diferenciaEnDias, hoyEnChile, type FechaISO } from '@corexa/shared';
+import { diferenciaEnDias, formatearFecha, hoyEnChile, type FechaISO } from '@corexa/shared';
 
 /** "hoy", "ayer" o "hace 5 días" para una fecha de calendario. */
 export function haceCuanto(fecha: string | null, hoy: FechaISO, nunca = 'Nunca'): string {
@@ -34,4 +34,11 @@ export function textoCancelacion(vivos: number): string {
   return vivos === 1
     ? 'Se cancelará 1 cobro automático'
     : `Se cancelarán ${String(vivos)} cobros automáticos`;
+}
+
+/** Cómo llegó un pago a COREXA, para los historiales. */
+export function origenDelPago(pago: { enLinea: boolean; fechaPago: string }): string {
+  return pago.enLinea
+    ? 'Pagado en línea · Mercado Pago'
+    : `Transferido el ${formatearFecha(pago.fechaPago as FechaISO)}`;
 }
