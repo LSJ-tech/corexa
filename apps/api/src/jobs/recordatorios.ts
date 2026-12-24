@@ -11,7 +11,8 @@
  * `PAGOS_MODO=apagado`.
  *
  * Dentro de la ventana, antes de los recordatorios, avisa a los administradores de los gimnasios
- * cuya mensualidad de COREXA está por vencer (si el superadmin encendió esos avisos).
+ * cuya mensualidad de COREXA está por vencer (si el superadmin encendió esos avisos). Al final,
+ * una vez al día, manda al correo para alertas el resumen de lo que falló o espera respuesta.
  *
  * Usa las mismas variables que la API. Con `CORREO_MODO` y `WHATSAPP_MODO` en `fake` (el
  * valor por defecto fuera de producción) no sale ningún mensaje real. Termina con código 1
@@ -23,11 +24,8 @@ import { conectarBD, verificarRolSeguro } from '../lib/db/index.js';
 import { crearProveedorPagos } from '../modules/cobro-en-linea/fabrica.js';
 import { crearCanales } from '../modules/mensajeria/fabrica.js';
 import { purgarYRegistrar } from '../modules/socios/purga.js';
-import {
-  ejecutarRecordatorios,
-  NOMBRE_JOB,
-  type Registrar,
-} from '../modules/recordatorios/ejecutar.js';
+import { ejecutarRecordatorios, type Registrar } from '../modules/recordatorios/ejecutar.js';
+import { NOMBRE_JOB } from '../modules/recordatorios/fallas.js';
 
 const registrar: Registrar = (evento) => {
   console.log(JSON.stringify({ hora: new Date().toISOString(), job: NOMBRE_JOB, ...evento }));

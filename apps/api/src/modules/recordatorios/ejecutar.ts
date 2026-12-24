@@ -3,6 +3,7 @@ import type { Config } from '../../config/env.js';
 import { gimnasiosParaJob, type ClienteBD, type LiberarBloqueo } from '../../lib/db/index.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
 import { avisarGimnasios } from '../avisos-corexa/gimnasios.js';
+import { enviarResumen } from '../avisos-corexa/resumen.js';
 import { revisarSuscripciones } from '../cobro-automatico/alinear.js';
 import { revisarCobrosPendientes } from '../cobro-en-linea/confirmar.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/proveedor.js';
@@ -16,12 +17,11 @@ import {
   vencerReintentos,
   type Reloj,
 } from './enviar.js';
+import { conFallas, NOMBRE_JOB, type FallaTarea } from './fallas.js';
 import { generarAvisos } from './generar.js';
 import { enSerie } from '../../lib/serie.js';
 
 /** Una ejecución de la tarea de recordatorios (CLAUDE.md §12). */
-
-export const NOMBRE_JOB = 'recordatorios';
 
 export interface ResumenJob {
   gimnasios: number;
@@ -75,7 +75,10 @@ export interface OpcionesJob {
     proveedor: ProveedorPagos;
     config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
   } | null;
-  /** Con qué enlazar el panel en los avisos a los gimnasios; sin esto, el paso se omite. */
+  /**
+   * Con qué enlazar el panel en los avisos a los gimnasios y en el resumen al superadmin; sin
+   * esto, los dos pasos se omiten.
+   */
   avisosCorexa?: { appUrl: string } | null;
 }
 
@@ -270,12 +273,37 @@ async function avisarAGimnasios(contexto: Contexto, resumen: ResumenJob): Promis
 }
 
 /**
+ * El resumen de la mañana al superadmin. Es el último paso: cuenta lo que pasó en los demás.
+ * Devuelve si salió. Si había algo que contar y no salió, la ejecución queda fallida y la
+ * siguiente lo intenta de nuevo.
+ */
+async function resumirAlSuperadmin(
+  contexto: Contexto,
+  resumen: ResumenJob,
+  p: { ejecucionId: string; fallas: readonly FallaTarea[] },
+): Promise<boolean> {
+  const { prisma, canales, reloj, registrar, avisosCorexa } = contexto;
+  const ahora = reloj();
+  // Se mira otra vez la ventana: el recorrido pudo terminar después de la hora de cierre.
+  if (!avisosCorexa || !enVentanaDeEnvio(ahora)) return false;
+  try {
+    const deps = { prisma, canales, appUrl: avisosCorexa.appUrl, ahora };
+    return (await enviarResumen(deps, p)) === 'enviado';
+  } catch (error) {
+    resumen.errores += 1;
+    registrar?.({ evento: 'error_resumen_corexa', error: tipoDeError(error) });
+    return false;
+  }
+}
+
+/**
  * Registra la ejecución, toma el bloqueo, revisa los cobros en línea y los pagos de COREXA
- * pendientes y, dentro de la ventana horaria de Chile, avisa a los gimnasios por vencer y recorre
- * los gimnasios activos. Repetirla no duplica envíos.
+ * pendientes y, dentro de la ventana horaria de Chile, avisa a los gimnasios por vencer, recorre
+ * los gimnasios activos y manda el resumen al superadmin. Repetirla no duplica envíos.
  */
 export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<ResultadoJob> {
-  const { prisma, ahora, registrar, reloj = relojDesde(ahora) } = opciones;
+  const { prisma, ahora, reloj = relojDesde(ahora) } = opciones;
+  const { registrar, fallas } = conFallas(opciones.registrar);
   const resumen: ResumenJob = {
     gimnasios: 0,
     generados: 0,
@@ -295,16 +323,26 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     data: { nombre: NOMBRE_JOB, iniciadoEn: ahora },
     select: { id: true },
   });
-  const cerrar = async (estado: ResultadoJob['estado']): Promise<ResultadoJob> => {
+  const cerrar = async (
+    estado: ResultadoJob['estado'],
+    resumenEnviado = false,
+  ): Promise<ResultadoJob> => {
     await prisma.ejecucionJob.update({
       where: { id },
       data: {
         estado,
-        resumen: { ...resumen },
+        resumen: { ...resumen, fallas: fallas.map((falla) => ({ ...falla })), resumenEnviado },
         terminadoEn: reloj(),
       },
     });
-    registrar?.({ evento: 'job_terminado', ejecucionId: id, estado, ...resumen });
+    registrar({
+      evento: 'job_terminado',
+      ejecucionId: id,
+      estado,
+      ...resumen,
+      fallas: fallas.length,
+      resumenEnviado,
+    });
     return { estado, resumen };
   };
 
@@ -316,13 +354,13 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
       where: { nombre: NOMBRE_JOB, estado: 'en_curso', id: { not: id } },
       data: { estado: 'fallida', terminadoEn: reloj() },
     });
-    const contexto: Contexto = { ...opciones, reloj, cupo: { agotado: false } };
+    const contexto: Contexto = { ...opciones, registrar, reloj, cupo: { agotado: false } };
     // Antes de la ventana: confirmar un pago no envía mensajes y no debe esperar a la mañana.
     try {
       await revisarCobros(contexto, resumen);
     } catch (error) {
       resumen.errores += 1;
-      registrar?.({ evento: 'error_cobros', error: tipoDeError(error) });
+      registrar({ evento: 'error_cobros', error: tipoDeError(error) });
     }
     await revisarPagosCorexa(contexto, resumen);
     if (!enVentanaDeEnvio(reloj())) {
@@ -333,9 +371,10 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
       await recorrer(contexto, resumen);
     } catch (error) {
       resumen.errores += 1;
-      registrar?.({ evento: 'error_job', error: tipoDeError(error) });
+      registrar({ evento: 'error_job', error: tipoDeError(error) });
     }
-    return await cerrar(resumen.errores === 0 ? 'completada' : 'fallida');
+    const enviado = await resumirAlSuperadmin(contexto, resumen, { ejecucionId: id, fallas });
+    return await cerrar(resumen.errores === 0 ? 'completada' : 'fallida', enviado);
   } finally {
     await liberar();
   }
