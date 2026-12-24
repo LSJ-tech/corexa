@@ -7,13 +7,18 @@ import {
   formatearPesos,
   type FechaISO,
 } from '@corexa/shared';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { EtiquetaSuscripcion } from '@/components/plataforma/etiqueta-suscripcion';
-import { plural } from '@/components/plataforma/formato';
+import { origenDelPago, plural } from '@/components/plataforma/formato';
 import { CompararPlanes, LoQueIncluyeTuPlan } from '@/components/suscripcion/comparar-planes';
 import { DatosTransferencia } from '@/components/suscripcion/datos-transferencia';
 import { DialogoAviso } from '@/components/suscripcion/dialogo-aviso';
 import { DialogoPedirPro } from '@/components/suscripcion/dialogo-pedir-pro';
+import {
+  BotonPagarEnLinea,
+  ResultadoPago,
+  usePagoDeVuelta,
+} from '@/components/suscripcion/pagar-en-linea';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
@@ -21,7 +26,7 @@ import { Tarjeta, TituloPanel, EncabezadoPagina } from '@/components/ui/tarjeta'
 import { pedir } from '@/lib/api';
 import { useConsulta } from '@/lib/usar-consulta';
 
-export default function PaginaMiSuscripcion() {
+function MiSuscripcion() {
   const { avisar } = useAvisos();
   const [avisando, setAvisando] = useState(false);
   const [pidiendoPro, setPidiendoPro] = useState(false);
@@ -29,6 +34,8 @@ export default function PaginaMiSuscripcion() {
     () => pedir('/v1/suscripcion', { esquema: esquemaMiSuscripcion }),
     'mi-suscripcion',
   );
+
+  const vuelta = usePagoDeVuelta(recargar);
 
   useEffect(() => {
     document.title = 'Mi suscripción · Corexa Gym';
@@ -47,6 +54,10 @@ export default function PaginaMiSuscripcion() {
     suscripcion?.estado === 'vencida' ||
     suscripcion?.estado === 'por_vencer' ||
     suscripcion?.estado === 'sin_pago';
+  // Mientras no se sepa en qué quedó su pago, no se le invita a pagar otra vez.
+  const esperaPago = vuelta === 'confirmando' || vuelta === 'en_revision';
+  const conBoton = datos?.pagoEnLinea.puede === true && !esperaPago;
+  const puedeAvisar = pendiente === undefined && suscripcion?.estado !== 'cancelada';
 
   return (
     <>
@@ -64,6 +75,9 @@ export default function PaginaMiSuscripcion() {
       )}
       {datos !== null && !cargando && suscripcion !== null && hoy !== undefined && (
         <div className="flex flex-col gap-4">
+          {vuelta !== null && (
+            <ResultadoPago estado={vuelta} vigenteHasta={suscripcion.vigenteHasta} />
+          )}
           {pendiente !== undefined && (
             <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
               Avisaste el {formatearFecha(pendiente.fechaPago as FechaISO)} que transferiste{' '}
@@ -125,40 +139,44 @@ export default function PaginaMiSuscripcion() {
                   Incluye hasta {plural(suscripcion.plan.topeSocios, 'socio', 'socios')}.
                 </p>
               )}
-              {suscripcion.estado === 'vencida' && (
+              {suscripcion.estado === 'vencida' && !esperaPago && (
                 <p className="mt-3 text-sm font-medium text-estado-vencido">
-                  Tu mensualidad está vencida. Transfiere y avísanos para que la registremos.
+                  {conBoton
+                    ? 'Tu mensualidad está vencida. Págala con Mercado Pago, o transfiere y avísanos.'
+                    : 'Tu mensualidad está vencida. Transfiere y avísanos para que la registremos.'}
                 </p>
               )}
-              {pendiente === undefined && suscripcion.estado !== 'cancelada' && (
-                <div className="mt-4">
-                  <Boton
-                    variante={debePagar ? 'primario' : 'secundario'}
-                    onClick={() => {
-                      setAvisando(true);
-                    }}
-                  >
-                    Ya transferí
-                  </Boton>
+              {suscripcion.proximoPago !== null && (
+                <p className="cifras mt-3 text-sm text-text-strong">
+                  Próximo pago: <strong>{formatearPesos(suscripcion.proximoPago.monto)}</strong>,
+                  cubre hasta el {formatearFecha(suscripcion.proximoPago.cubreHasta as FechaISO)}
+                </p>
+              )}
+              {(conBoton || puedeAvisar) && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {conBoton && <BotonPagarEnLinea />}
+                  {puedeAvisar && (
+                    <Boton
+                      variante={debePagar && !conBoton ? 'primario' : 'secundario'}
+                      onClick={() => {
+                        setAvisando(true);
+                      }}
+                    >
+                      Ya transferí
+                    </Boton>
+                  )}
                 </div>
               )}
             </Tarjeta>
 
             <Tarjeta>
-              <TituloPanel titulo="Cómo pagar" />
+              <TituloPanel titulo={conBoton ? 'Pagar por transferencia' : 'Cómo pagar'} />
               <div className="mt-3">
                 <DatosTransferencia datos={datos.datosTransferencia} />
               </div>
               {datos.datosTransferencia !== null && (
                 <>
-                  {suscripcion.proximoPago !== null && (
-                    <p className="cifras mt-3 text-sm text-text-strong">
-                      Próximo pago: <strong>{formatearPesos(suscripcion.proximoPago.monto)}</strong>
-                      , cubre hasta el{' '}
-                      {formatearFecha(suscripcion.proximoPago.cubreHasta as FechaISO)}
-                    </p>
-                  )}
-                  <p className="cifras mt-1 text-sm text-text-strong">
+                  <p className="cifras mt-3 text-sm text-text-strong">
                     Precio mensual: <strong>{formatearPesos(suscripcion.precioMensual)}</strong>
                   </p>
                   <p className="mt-1 text-sm text-text-muted">
@@ -202,7 +220,7 @@ export default function PaginaMiSuscripcion() {
                         : plural(pago.meses, 'mes', 'meses')}
                     </span>
                     <span className="text-text-muted">
-                      Transferido el {formatearFecha(pago.fechaPago as FechaISO)} · pagado hasta el{' '}
+                      {origenDelPago(pago)} · pagado hasta el{' '}
                       {formatearFecha(pago.vigenteHasta as FechaISO)}
                     </span>
                   </li>
@@ -248,5 +266,14 @@ export default function PaginaMiSuscripcion() {
         />
       )}
     </>
+  );
+}
+
+/** `useSearchParams` (la vuelta de Mercado Pago) pide un límite de Suspense. */
+export default function PaginaMiSuscripcion() {
+  return (
+    <Suspense fallback={<Esqueleto filas={3} />}>
+      <MiSuscripcion />
+    </Suspense>
   );
 }

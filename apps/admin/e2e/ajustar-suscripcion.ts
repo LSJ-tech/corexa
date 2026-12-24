@@ -114,3 +114,27 @@ export async function codigoDeAviso(nombreGimnasio: string): Promise<string> {
   if (codigo === '') throw new Error('El gimnasio no tiene una cuenta de cobro.');
   return codigo;
 }
+
+/**
+ * Deja los pagos de COREXA como parten: apagados, sin cuenta conectada y sin cobros en curso. La
+ * cuenta es una sola para toda la plataforma, así que una prueba que la use la devuelve así para
+ * no cambiar lo que ven las demás.
+ */
+export async function reiniciarPagosCorexa(): Promise<void> {
+  await conBaseDeTests(async (cliente) => {
+    await cliente.query(
+      `UPDATE cuenta_corexa
+          SET encendido = false, vendedor_id = NULL, access_token_cifrado = NULL,
+              refresh_token_cifrado = NULL, token_expira_en = NULL, renovacion_fallida_en = NULL,
+              conectada_por = NULL, conectada_en = NULL`,
+      [],
+    );
+    await cliente.query(
+      `UPDATE cobros_corexa SET estado = 'vencido' WHERE estado IN ('creado', 'rechazado')`,
+      [],
+    );
+    // El proveedor simulado numera los pagos desde el principio cada vez que arranca la API, y
+    // ese número es único en los cobros: los de corridas anteriores se liberan.
+    await cliente.query('UPDATE cobros_corexa SET proveedor_pago_id = NULL', []);
+  });
+}

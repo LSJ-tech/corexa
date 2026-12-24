@@ -3,7 +3,11 @@
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { PagoRechazado, revisarPago } from '@/components/cobro-en-linea/pagar-api';
+import {
+  datoDeMercadoPago,
+  PagoRechazado,
+  revisarPago,
+} from '@/components/cobro-en-linea/pagar-api';
 import { CLASE_ENLACE, PaginaPublica } from '@/components/pagina-publica';
 
 /** Mientras se confirma, se vuelve a consultar cada 5 segundos, hasta 1 minuto. */
@@ -19,9 +23,6 @@ const TITULOS: Record<Vista, string> = {
   no_disponible: 'El pago en línea no está disponible.',
 };
 
-/** Mercado Pago escribe "null" cuando no tiene el dato. */
-const dato = (valor: string | null) => (valor === 'null' || valor === '' ? null : valor);
-
 /**
  * A donde vuelve el socio desde Mercado Pago. Lo que diga la dirección no se da por cierto: la
  * API consulta el pago del cobro (`external_reference`, con `payment_id` como pista) antes de
@@ -32,8 +33,8 @@ function Resultado() {
   const { codigo } = useParams<{ codigo: string }>();
   // Sin un cobro en la dirección (o con "null", si no se llegó a pagar) no hay qué consultar.
   const parametros = useSearchParams();
-  const cobroId = dato(parametros.get('external_reference'));
-  const pagoId = dato(parametros.get('payment_id'));
+  const cobroId = datoDeMercadoPago(parametros.get('external_reference'));
+  const pagoId = datoDeMercadoPago(parametros.get('payment_id'));
   const dicePagado = [parametros.get('status'), parametros.get('collection_status')].includes(
     'approved',
   );

@@ -14,16 +14,16 @@ import {
   type MotivoCobro,
 } from '@corexa/shared';
 import Link from 'next/link';
-import { useEffect, useId, useState, type SubmitEvent } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { FormularioResolver } from '@/components/cobro-en-linea/formulario-resolver';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
-import { AreaTexto } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { CLASE_LISTA } from '@/components/ui/lista';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { ErrorApi, pedir } from '@/lib/api';
-import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { erroresDeApi, validar } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
 const ESTADOS: Record<EstadoCobro, { texto: string; clases: string }> = {
@@ -205,62 +205,6 @@ function FilaCobro({
   );
 }
 
-function FormularioResolver({
-  cobro,
-  enviando,
-  alGuardar,
-  alCancelar,
-}: Readonly<{
-  cobro: CobroEnLinea;
-  enviando: boolean;
-  alGuardar: (nota: string) => void;
-  alCancelar: () => void;
-}>) {
-  const [nota, setNota] = useState('');
-  const [errores, setErrores] = useState<ErroresCampos>({});
-
-  function enviar(evento: SubmitEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const resultado = validar(esquemaResolverCobro, { nota });
-    if (!resultado.ok) {
-      setErrores(resultado.errores);
-      return;
-    }
-    setErrores({});
-    alGuardar(resultado.datos.nota);
-  }
-
-  return (
-    <form onSubmit={enviar} className="flex flex-col gap-4" noValidate>
-      <p className="text-text-strong">
-        {nombreDe(cobro)} · {formatearPesos(cobro.monto)}
-      </p>
-      <AreaTexto
-        etiqueta="Qué hiciste"
-        ayuda={
-          cobro.socio.eliminado
-            ? 'Los datos de este socio se eliminaron, así que la nota no se guardará.'
-            : 'Por ejemplo: devolví el dinero en Mercado Pago.'
-        }
-        maxLength={300}
-        value={nota}
-        error={errores.nota}
-        onChange={(e) => {
-          setNota(e.target.value);
-        }}
-      />
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Boton variante="secundario" disabled={enviando} onClick={alCancelar}>
-          Cancelar
-        </Boton>
-        <Boton type="submit" cargando={enviando}>
-          Marcar como resuelto
-        </Boton>
-      </div>
-    </form>
-  );
-}
-
 export default function PaginaCobrosEnLinea() {
   const { avisar } = useAvisos();
   const [revisando, setRevisando] = useState<string | null>(null);
@@ -371,8 +315,14 @@ export default function PaginaCobrosEnLinea() {
       >
         {resolviendo !== null && (
           <FormularioResolver
-            cobro={resolviendo}
+            resumen={`${nombreDe(resolviendo)} · ${formatearPesos(resolviendo.monto)}`}
+            ayuda={
+              resolviendo.socio.eliminado
+                ? 'Los datos de este socio se eliminaron, así que la nota no se guardará.'
+                : 'Por ejemplo: devolví el dinero en Mercado Pago.'
+            }
             enviando={enviando}
+            validarNota={(nota) => validar(esquemaResolverCobro, { nota })}
             alGuardar={(nota) => {
               void resolver(resolviendo, nota);
             }}
