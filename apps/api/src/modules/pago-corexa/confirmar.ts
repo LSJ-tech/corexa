@@ -24,7 +24,7 @@ import { registrarPagoSuscripcion } from '../plataforma/pagos.js';
 import { cobroDeUnMes } from '../suscripcion/oferta-pro.js';
 import { REFERENCIA_COREXA, referenciaCorexa } from './cobros.js';
 import { contextoDeCorexa } from './contexto.js';
-import { tokenCorexa, type DependenciasPagoCorexa } from './cuenta.js';
+import { cuentaCorexaConectada, tokenCorexa, type DependenciasPagoCorexa } from './cuenta.js';
 
 /**
  * Confirmar el pago de una mensualidad de COREXA y aplicarlo. A la vuelta del gimnasio, al aviso
@@ -44,6 +44,9 @@ import { tokenCorexa, type DependenciasPagoCorexa } from './cuenta.js';
 
 /** La tarea programada vuelve a mirar los cobros creados hasta hace este tiempo. */
 const MS_REVISION_PENDIENTES = 48 * 60 * 60_000;
+
+/** `sin_consulta`: no hay un token utilizable para preguntarle a Mercado Pago. */
+export type ResultadoConfirmacionCorexa = ResultadoConfirmacion | 'sin_consulta';
 
 const CODIGO_DE_AVISO = /^[A-Za-z0-9_-]{22}$/;
 
@@ -306,13 +309,13 @@ async function consultar(
  * Consulta el pago de un cobro y deja el cobro como corresponda. `pagoProveedorId` es el número
  * que trae la vuelta del gimnasio o un aviso: solo cuenta si ese pago es de este cobro. Con
  * `buscar`, un aplicado o por revisar se busca además por su referencia (la tarea). Sin cuenta
- * utilizable no cambia nada. Si el proveedor falla, lanza `ErrorProveedorPagos` y el cobro queda
- * como estaba.
+ * utilizable no cambia nada y devuelve `sin_consulta`. Si el proveedor falla, lanza
+ * `ErrorProveedorPagos` y el cobro queda como estaba.
  */
 export async function confirmarCobroCorexa(
   deps: DependenciasPagoCorexa,
   p: { gimnasioId: string; cobroId: string; pagoProveedorId?: string; buscar?: boolean },
-): Promise<ResultadoConfirmacion> {
+): Promise<ResultadoConfirmacionCorexa> {
   // Un id en mayúsculas encuentra la misma fila, pero no la referencia de sus pagos.
   const cobroId = p.cobroId.toLowerCase();
   const contexto = contextoDeCorexa(p.gimnasioId);
@@ -328,7 +331,7 @@ export async function confirmarCobroCorexa(
     return 'sin_cambios';
   }
   const credencial = await tokenCorexa(deps);
-  if (credencial === null) return 'sin_cambios';
+  if (credencial === null) return 'sin_consulta';
   const pagos = buscar
     ? await buscarTodos(deps, credencial.token, antes)
     : await consultar(deps, credencial, antes, p.pagoProveedorId);
@@ -347,19 +350,24 @@ export async function confirmarCobroCorexa(
  * Un aviso de Mercado Pago. El código de la URL solo dice que el aviso es para COREXA: con otro
  * no se consulta nada. La referencia del pago consultado dice qué cobro es, y el gimnasio sale de
  * la fila de ese cobro, nunca del aviso.
+ *
+ * `sin_consulta`: la cuenta sigue conectada pero no se puede usar, y repetir el aviso puede servir.
+ * Desconectada a propósito no hay nada que consultar.
  */
 export async function confirmarPorAvisoCorexa(
   deps: DependenciasPagoCorexa,
   p: { codigoAviso: string; pagoProveedorId: string },
-): Promise<void> {
+): Promise<'sin_consulta' | undefined> {
   if (!CODIGO_DE_AVISO.test(p.codigoAviso)) return;
   const contexto = contextoDeCorexa(null);
   const cuenta = await enContexto(deps.prisma, contexto, (tx) =>
     tx.cuentaCorexa.findFirst({ where: { codigoAviso: p.codigoAviso }, select: { id: true } }),
   );
   if (cuenta === null) return;
+  const sinConsulta = async () =>
+    (await enContexto(deps.prisma, contexto, cuentaCorexaConectada)) ? 'sin_consulta' : undefined;
   const credencial = await tokenCorexa(deps);
-  if (credencial === null) return;
+  if (credencial === null) return sinConsulta();
   const pago = await deps.proveedor.consultarPago(credencial.token, p.pagoProveedorId);
   const cobroId = REFERENCIA_COREXA.exec(pago?.referencia ?? '')?.[1];
   if (pago === null || cobroId === undefined || !z.uuid().safeParse(cobroId).success) return;
@@ -367,11 +375,12 @@ export async function confirmarPorAvisoCorexa(
     tx.cobroCorexa.findUnique({ where: { id: cobroId }, select: { gimnasioId: true } }),
   );
   if (cobro === null) return;
-  await confirmarCobroCorexa(deps, {
+  const resultado = await confirmarCobroCorexa(deps, {
     gimnasioId: cobro.gimnasioId,
     cobroId,
     pagoProveedorId: pago.id,
   });
+  return resultado === 'sin_consulta' ? sinConsulta() : undefined;
 }
 
 /**

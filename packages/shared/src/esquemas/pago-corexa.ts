@@ -27,10 +27,13 @@ export type EstadoCuentaCorexa = z.infer<typeof esquemaEstadoCuentaCorexa>;
 
 /**
  * Cómo va el pago de un gimnasio que vuelve de Mercado Pago. `en_revision`: lo tiene que mirar
- * COREXA; el motivo no se entrega.
+ * COREXA; el motivo no se entrega. `consultado`: `false` si no se le pudo preguntar a Mercado Pago
+ * (no respondió o no hay token utilizable).
  */
 export const esquemaRevisionPagoCorexa = z.object({
   estado: z.enum(['pagado', 'confirmando', 'rechazado', 'en_revision']),
+  // El valor por defecto es para un panel nuevo frente a la API anterior.
+  consultado: z.boolean().default(true),
 });
 export type RevisionPagoCorexa = z.infer<typeof esquemaRevisionPagoCorexa>;
 

@@ -498,13 +498,13 @@ Apagarlo quita el botón a todos; los pagos que venían en camino se siguen conf
 
 ### Qué ve el gimnasio
 
-Solo el administrador, en **Mi suscripción** (el acceso de soporte no puede pagar). El botón **Pagar con Mercado Pago** cobra **un mes**: el monto y la fecha hasta la que cubre los calcula la API, con las mismas reglas de la transferencia. El enlace dura 60 minutos. "Ya transferí" sigue disponible.
+Solo el administrador, en **Mi suscripción** (el acceso de soporte no puede pagar). El botón **Pagar con Mercado Pago** cobra **un mes**: el monto y la fecha hasta la que cubre los calcula la API, con las mismas reglas de la transferencia. El enlace dura 60 minutos. "Ya transferí" sigue disponible. Bajo el botón se lee que se puede pagar con tarjeta de crédito, débito o prepago de cualquier banco, como invitado y sin cuenta de Mercado Pago; no se acepta efectivo.
 
 No aparece si los pagos están apagados, si la suscripción está suspendida o cancelada, si no hay nada que cobrar, si hay una transferencia avisada o un pedido de Pro sin resolver, o si hay un pago **Por revisar que no llegó a registrarse** (ahí se lee "Recibimos tu pago y lo estamos revisando. No pagues de nuevo."). Una devolución, un contracargo o un segundo pago de un cobro ya registrado quedan Por revisar sin impedirle pagar.
 
 ### Cómo se confirma un pago
 
-Por tres caminos, y en los tres el pago se **consulta** a Mercado Pago: cuando el administrador vuelve, por el aviso de Mercado Pago y por la [tarea de recordatorios](#tarea-de-recordatorios). La tarea corre según su horario (en Render, cada hora entre las 11:00 y las 15:00 UTC), no las 24 horas. En cada pasada revisa, de todos los gimnasios (también los desactivados):
+Por tres caminos, y en los tres el pago se **consulta** a Mercado Pago: cuando el administrador vuelve, por el aviso de Mercado Pago y por la [tarea de recordatorios](#tarea-de-recordatorios). Si al volver Mercado Pago dio un número de pago o dijo que se aprobó, el panel lo recuerda hasta 24 horas en ese navegador y no vuelve a ofrecer el botón al recargar; si no se pudo comprobar, lo dice y deja reintentar. Un aviso que llega con la cuenta conectada pero sin autorización se responde con 503, para que Mercado Pago lo repita. La tarea corre según su horario (en Render, cada hora entre las 11:00 y las 15:00 UTC), no las 24 horas. En cada pasada revisa, de todos los gimnasios (también los desactivados):
 
 - todos los cobros abiertos, y marca **vencido** el que sigue sin pago 2 horas después de vencer;
 - los rechazados, registrados y por revisar creados en las últimas 48 horas, para ver un segundo pago o una devolución cuyo aviso no llegó.

@@ -78,3 +78,7 @@ Van más allá de lo conversado y se confirman al revisar el plan: ocultar el bo
 - **Resolver (§5):** exige además el motivo que se estaba viendo; si cambió, 409. Si un cobro se reabre y se resuelve otra vez, la nota nueva reemplaza a la anterior, que queda en la auditoría.
 - **Cambiar o desconectar la cuenta (§5):** los cobros rechazados en plazo también cuentan como en curso. Si no se pudo renovar el acceso, los abiertos dejan de contar 2 horas después de vencer.
 - **Tarea (§3):** además de los abiertos, busca por referencia los rechazados, registrados y por revisar de las últimas 48 horas. Corre en el horario de los recordatorios, no las 24 horas.
+- **Recargar o volver (§3):** la vuelta con número de pago o aprobación se guarda en el navegador (`corexa.pago-corexa`, hasta 24 horas) y se vuelve a consultar; se borra con un resultado final o si el cobro no existe. Una cancelación no se guarda.
+- **Sin poder comprobar (§3):** `revisar` devuelve además `consultado`. "No vimos un pago" solo sale si la última consulta llegó a Mercado Pago; si no, se pide no pagar de nuevo, sin botón, con "Comprobar de nuevo".
+- **Avisos sin autorización (§3):** con la cuenta conectada pero sin token utilizable se responde 503 para que Mercado Pago repita; desconectada a propósito, 200.
+- **Medios de pago (§3):** bajo el botón se dice que sirve cualquier tarjeta de crédito, débito o prepago; se puede pagar como invitado, sin cuenta de Mercado Pago, y no se acepta efectivo.
