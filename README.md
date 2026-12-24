@@ -363,7 +363,7 @@ Diseño: [2026-12-15-cobro-automatico-design.md](docs/superpowers/specs/2026-12-
 
 El socio inscribe su tarjeta **una vez**, en la página de Mercado Pago, y Mercado Pago le cobra su mensualidad en cada vencimiento. Cada cargo aprobado se aplica solo, con las reglas de siempre: paga **un periodo** y se suma al vencimiento actual. La tarjeta nunca pasa por Corexa; el dinero llega directo a la cuenta de Mercado Pago del gimnasio, como en el [cobro en línea](#cobro-en-línea), y la comisión la absorbe el gimnasio.
 
-**Estado:** construido y probado con el proveedor simulado (`PAGOS_MODO=fake`), **sin publicar** (rama `cobro-automatico`, 2026-12-20). **Nunca se ha hecho un cargo real**: el formato de los cargos es provisional hasta la [prueba real pequeña](#antes-de-abrirlo-a-un-gimnasio-real).
+**Estado:** construido, probado con el proveedor simulado (`PAGOS_MODO=fake`) y **publicado apagado** el 2026-12-24 (PR #44): ningún plan comercial de producción incluye la función todavía. **Nunca se ha hecho un cargo real**: el formato de los cargos es provisional hasta la [prueba real pequeña](#antes-de-abrirlo-a-un-gimnasio-real).
 
 ### Cómo se enciende
 
@@ -1037,6 +1037,7 @@ un plan se hace en ambos lugares, o la próxima sincronización del Blueprint lo
 ## Solución de problemas
 
 - **`pnpm` no existe:** ejecuta `corepack enable` con Node 24 activo.
+- **En Render la construcción falla con `ENOENT … realpath '/opt/render/.corepack-bin/…'`:** la caché guardó enlaces a una versión anterior de Node. El `buildCommand` ya borra esa carpeta antes de crearla; si vuelve a pasar, despliega con **Clear build cache & deploy**.
 - **El puerto 5432 está ocupado:** es esperable si tienes PostgreSQL instalado en Windows. El contenedor usa el 5433 (`POSTGRES_PORT` en `.env`).
 - **`ERR_PNPM_IGNORED_BUILDS` al instalar:** un paquete nuevo quiere ejecutar un script de instalación. Revisa qué es y, si corresponde, apruébalo con `pnpm approve-builds <paquete>`.
 - **"Prisma Migrate detected that it was invoked by…" al correr los tests:** Prisma bloquea `migrate reset` cuando lo ejecuta un agente de IA. Si lo corres tú desde la terminal no aparece. Para un agente, la persona debe autorizarlo explícitamente (variable `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION`).
