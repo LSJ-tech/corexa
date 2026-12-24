@@ -1,5 +1,7 @@
 # Pago automático de COREXA: plan de implementación
 
+> **Postergado el 2026-12-24: no ejecutar.** Lo reemplaza el [plan del botón para pagar](2026-12-24-boton-pagar-corexa.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** cada gimnasio puede inscribir una tarjeta y pagar solo su mensualidad de COREXA, con el dinero en la cuenta de Mercado Pago de DevQuad y el pago registrado sin confirmación manual.
