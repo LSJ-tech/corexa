@@ -214,16 +214,18 @@ async function exigirSinPagosEnCurso(tx: ClienteTx, gimnasioId: string, ahora: D
 
 /**
  * Otra cuenta de Mercado Pago no puede reemplazar a la actual mientras haya cobros automáticos que
- * dependen de ella (vivos, o ya cancelados en Corexa pero sin confirmar allá): solo la cuenta que
- * los creó puede leerlos, cobrarlos y cancelarlos, y con otra quedarían cobrando sin que nadie los
- * pueda detener.
+ * dependen de ella (vivos, inscripciones sin terminar que el socio todavía puede autorizar, o ya
+ * cancelados en Corexa pero sin confirmar allá): solo la cuenta que los creó puede leerlos,
+ * cobrarlos y cancelarlos, y con otra quedarían cobrando sin que nadie los pueda detener.
  */
 async function exigirSinCobrosAutomaticosParaCambiarDeCuenta(tx: ClienteTx): Promise<void> {
   const pendientes =
-    (await contarCobrosAutomaticosVivos(tx)) + (await contarCancelacionesSinAvisar(tx));
+    (await contarCobrosAutomaticosVivos(tx)) +
+    (await contarInscripcionesSinTerminar(tx)) +
+    (await contarCancelacionesSinAvisar(tx));
   if (pendientes > 0) {
     throw conflicto(
-      'Hay cobros automáticos que dependen de la cuenta de Mercado Pago conectada, así que no se puede conectar otra cuenta. Apaga el cobro automático en Configuración y espera a que las cancelaciones lleguen a Mercado Pago, o vuelve a conectar la misma cuenta.',
+      'Hay cobros automáticos o inscripciones sin terminar que dependen de la cuenta de Mercado Pago conectada, así que no se puede conectar otra cuenta. Apaga el cobro automático en Configuración y espera a que las cancelaciones lleguen a Mercado Pago, o vuelve a conectar la misma cuenta.',
     );
   }
 }

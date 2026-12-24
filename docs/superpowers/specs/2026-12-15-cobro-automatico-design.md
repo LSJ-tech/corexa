@@ -236,7 +236,7 @@ El detalle de lo que quedó en el código, donde se aparta de lo escrito arriba 
 - **Devoluciones y contracargos** de un cargo ya aplicado también se detectan (tema `payment` y la tarea): el cobro queda por revisar, pero el pago de Corexa **no se anula solo**.
 - **Mínimo de $950** (§8.1): inscribir rechaza un monto menor, y si el precio de un socio baja de $950 con la suscripción activa, esta se cancela (`monto_minimo`).
 - **El socio siempre puede cancelar** desde su página, aunque el gimnasio ya no ofrezca la función o no haya conexión con Mercado Pago (estado `solo_cancelar`). Si Mercado Pago no recibe la cancelación, queda guardada en Corexa y se reintenta; mientras tanto puede seguir cobrando.
-- **Suspender o cancelar la suscripción de COREXA de un gimnasio no cancela los cobros automáticos de sus socios** (ambas cosas se pueden revertir; cancelar la tarjeta de un socio no). El cierre definitivo es pasar al gimnasio a Básico, que cancela todo. Es una decisión abierta (ver README → Cobro automático).
+- **Suspender o cancelar la suscripción de COREXA de un gimnasio no cancela los cobros automáticos de sus socios** (ambas cosas se pueden revertir; cancelar la tarjeta de un socio no). Por eso se impide (409) mientras haya cobros vivos, inscripciones sin terminar en Mercado Pago o cancelaciones sin confirmar allá: primero se pasa al gimnasio a Básico, que cancela todo (ver README → Cobro automático).
 - **Restaurar a un socio** desde la papelera (`restaurar_socio`) devuelve su correo, pero **no** su suscripción: sigue cancelada y el socio tiene que inscribirse de nuevo.
 
 ## 13. Términos y aviso de privacidad: texto propuesto
@@ -268,5 +268,5 @@ El detalle de lo que quedó en el código, donde se aparta de lo escrito arriba 
 - Si el aviso de 7 días de una subida de monto cumple lo que se espera del consumidor (Ley 19.496) y si hace falta pedir aceptación.
 - La **invitación desde recepción** manda un correo al socio solo si aceptó correo (una vez al día por socio) y la casilla del alta no es el consentimiento: solo dice que el socio pidió la invitación.
 - La retención del correo del pagador en las suscripciones canceladas (hoy se conserva hasta que se eliminan los datos del socio).
-- Un gimnasio con cobros automáticos no se puede suspender, cancelar ni desactivar (409) hasta que se pase a un plan sin la función y las cancelaciones lleguen a Mercado Pago.
+- Un gimnasio con cobros automáticos (o inscripciones sin terminar en Mercado Pago) no se puede suspender, cancelar ni desactivar (409) hasta que se pase a un plan sin la función y las cancelaciones lleguen a Mercado Pago.
 

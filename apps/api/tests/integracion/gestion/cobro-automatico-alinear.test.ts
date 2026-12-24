@@ -1065,6 +1065,22 @@ describe('reconectar otra cuenta de Mercado Pago', () => {
     expect(otra.statusCode, otra.body).toBe(409);
   });
 
+  it('con una inscripción sin terminar en Mercado Pago, otra cuenta da 409; al apagar el automático se puede conectar', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { sinAutorizar: true });
+    const otra = await conectarConOtraCuenta(g, '999');
+    expect(otra.statusCode, otra.body).toBe(409);
+    expect((await fila(s.id)).estado).toBe('pendiente');
+
+    expect(
+      (await pedir('PUT', '/v1/cobro-en-linea/automatico', g.token, { encendido: false }))
+        .statusCode,
+    ).toBe(200);
+    expect(enElFake(s)?.estado).toBe('cancelada');
+    const despues = await conectarConOtraCuenta(g, '999');
+    expect(despues.statusCode, despues.body).toBe(200);
+  });
+
   it('sin cobros automáticos pendientes, otra cuenta se conecta (y apaga el cobro)', async () => {
     const g = await gimnasio();
     const s = await socioConSuscripcion(g);
@@ -1123,6 +1139,45 @@ describe('suspender o cancelar un gimnasio con cobros automáticos', () => {
     expect(respuesta.statusCode, respuesta.body).toBe(409);
     expect(mensajeDe(respuesta)).toContain('Mercado Pago');
     expect(await activoDe(g)).toBe(true);
+  });
+
+  it('con una inscripción sin terminar en Mercado Pago, suspender, cancelar y desactivar dan 409', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { sinAutorizar: true });
+    for (const accion of ['suspender', 'cancelar']) {
+      const respuesta = await pedir('POST', `${basePlataforma(g)}/${accion}`, tokenSuperadmin, {
+        motivo: 'Falta de pago',
+      });
+      expect(respuesta.statusCode, respuesta.body).toBe(409);
+      expect(mensajeDe(respuesta)).toContain('1 inscripción sin terminar');
+      expect(mensajeDe(respuesta)).toContain('plan sin cobro automático');
+    }
+    const estado = await pedir('PATCH', `/v1/gimnasios/${g.gimnasio.id}/estado`, tokenSuperadmin, {
+      activo: false,
+    });
+    expect(estado.statusCode, estado.body).toBe(409);
+    expect(await activoDe(g)).toBe(true);
+    expect((await fila(s.id)).estado).toBe('pendiente');
+  });
+
+  it('si la cuenta de Mercado Pago ya no sirve, ni la inscripción sin terminar ni la cancelación pendiente impiden suspender', async () => {
+    const g = await gimnasio();
+    await socioConSuscripcion(g, { sinAutorizar: true });
+    const cancelada = await socioConSuscripcion(g);
+    await migrador.prisma.suscripcionCobro.update({
+      where: { id: cancelada.id },
+      data: { estado: 'cancelada', motivoCancelacion: 'gimnasio', desalineada: true },
+    });
+    // Como queda cuando Mercado Pago rechaza la renovación: apagada y con el token por vencer.
+    await migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: { encendido: false, automaticoEncendido: false, tokenExpiraEn: new Date() },
+    });
+    const suspender = await pedir('POST', `${basePlataforma(g)}/suspender`, tokenSuperadmin, {
+      motivo: 'Falta de pago',
+    });
+    expect(suspender.statusCode, suspender.body).toBe(200);
+    expect(await activoDe(g)).toBe(false);
   });
 
   it('sin cobros automáticos se suspende y se cancela como siempre', async () => {
