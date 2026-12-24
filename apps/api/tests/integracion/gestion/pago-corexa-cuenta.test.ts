@@ -1,12 +1,21 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { ACCIONES_AUDITORIA, CODIGOS_ERROR, type EstadoCuentaCorexa } from '@corexa/shared';
+import {
+  ACCIONES_AUDITORIA,
+  CODIGOS_ERROR,
+  type EstadoCobro,
+  type EstadoCuentaCorexa,
+} from '@corexa/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cifrar, descifrar } from '../../../src/lib/cifrado.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 import { hashDeNonce } from '../../../src/modules/cobro-en-linea/cuenta.js';
 import { contextoDeCorexa } from '../../../src/modules/pago-corexa/contexto.js';
-import { pagoCorexaEncendido, tokenCorexa } from '../../../src/modules/pago-corexa/cuenta.js';
+import {
+  bloquearCuentaParaCobrar,
+  pagoCorexaEncendido,
+  tokenCorexa,
+} from '../../../src/modules/pago-corexa/cuenta.js';
 import {
   accessTokenDe,
   conToken,
@@ -381,17 +390,100 @@ describe('encender y desconectar', () => {
     expect((await cuenta()).encendido).toBe(true);
   });
 
-  it('un cobro que ya no está creado no lo impide', async () => {
+  const cobroVencidoHace = async (estadoCobro: EstadoCobro, horas: number) => {
+    const cobro = await crearCobroCorexa(migrador.prisma, {
+      gimnasioId: gimnasio.id,
+      creadoPorId: gimnasio.adminId,
+      estado: estadoCobro,
+    });
+    await migrador.prisma.cobroCorexa.update({
+      where: { id: cobro.id },
+      data: { expiraEn: new Date(Date.now() - horas * 3_600_000) },
+    });
+  };
+
+  it('un cobro rechazado todavía en plazo cuenta como en curso: se puede pagar con otra tarjeta', async () => {
     await conectar();
-    for (const estadoCobro of ['rechazado', 'vencido', 'por_revisar'] as const) {
-      await crearCobroCorexa(migrador.prisma, {
-        gimnasioId: gimnasio.id,
-        creadoPorId: gimnasio.adminId,
-        estado: estadoCobro,
-      });
-    }
+    // Venció hace 1 hora: todavía se espera su aviso.
+    await cobroVencidoHace('rechazado', 1);
+    expect(await estado()).toMatchObject({ enCurso: 1 });
+
+    const desconectar = await pedir('DELETE', '/conexion');
+    expect(desconectar.statusCode).toBe(409);
+    expect(mensajeDe(desconectar)).toBe('Hay pagos en curso. Intenta de nuevo más tarde.');
+
+    prueba.pagos.vendedorId = '222';
+    expect((await volver(await iniciar())).statusCode).toBe(409);
+    expect((await cuenta()).vendedorId).toBe('111');
+  });
+
+  it('un cobro creado cuenta aunque haya pasado su plazo', async () => {
+    await conectar();
+    await cobroVencidoHace('creado', 48);
+    expect(await estado()).toMatchObject({ enCurso: 1 });
+    expect((await pedir('DELETE', '/conexion')).statusCode).toBe(409);
+  });
+
+  it('un rechazado fuera de plazo o un cobro ya terminado no lo impiden', async () => {
+    await conectar();
+    await cobroVencidoHace('rechazado', 2.1);
+    await cobroVencidoHace('vencido', -1);
+    await cobroVencidoHace('por_revisar', -1);
     expect(await estado()).toMatchObject({ enCurso: 0 });
     expect((await pedir('DELETE', '/conexion')).statusCode).toBe(204);
+  });
+});
+
+/** Un respiro para que una solicitud llegue hasta el bloqueo de la fila. */
+const esperar = () => new Promise((listo) => setTimeout(listo, 300));
+
+describe('cambios simultáneos', () => {
+  it('encender a la vez que se desconecta no falla ni deja encendido sin cuenta', async () => {
+    await conectar();
+    // Con la fila tomada, las dos solicitudes quedan en fila: primero la desconexión.
+    const solicitudes = await migrador.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM cuenta_corexa WHERE id = 1 FOR UPDATE`;
+      const desconexion = pedir('DELETE', '/conexion').then((r) => r);
+      await esperar();
+      const encendido = encender(true).then((r) => r);
+      await esperar();
+      return [desconexion, encendido] as const;
+    });
+    const [desconexion, encendido] = await Promise.all(solicitudes);
+
+    expect(desconexion.statusCode).toBe(204);
+    expect(encendido.statusCode).toBe(409);
+    expect(await cuenta()).toMatchObject({ encendido: false, vendedorId: null });
+  });
+
+  it('bloquearCuentaParaCobrar dice si se puede cobrar y retiene la cuenta hasta terminar', async () => {
+    const enCobro = <T>(operacion: Parameters<typeof enContexto<T>>[2]) =>
+      enContexto(app.prisma, contextoDeCorexa(gimnasio.id), operacion);
+    expect(await enCobro(bloquearCuentaParaCobrar)).toBe(false);
+    await conectar();
+    expect(await enCobro(bloquearCuentaParaCobrar)).toBe(false);
+    await encender(true);
+
+    // La desconexión espera a que el cobro exista, y entonces lo ve.
+    const { desconexion } = await enCobro(async (tx) => {
+      expect(await bloquearCuentaParaCobrar(tx)).toBe(true);
+      const desconexion = pedir('DELETE', '/conexion').then((r) => r);
+      await esperar();
+      await tx.cobroCorexa.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          creadoPorId: gimnasio.adminId,
+          monto: 30_000,
+          fecha: new Date(),
+          cubreHasta: new Date(),
+          expiraEn: new Date(Date.now() + 3_600_000),
+        },
+      });
+      return { desconexion };
+    });
+
+    expect((await desconexion).statusCode).toBe(409);
+    expect((await cuenta()).vendedorId).toBe('111');
   });
 });
 

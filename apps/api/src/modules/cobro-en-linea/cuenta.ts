@@ -29,10 +29,9 @@ import { ErrorProveedorPagos, type ProveedorPagos, type TokensCuenta } from './p
 
 /** Cuánto sirve el `state` de una conexión en curso. */
 export const MINUTOS_VIGENCIA_STATE = 10;
-/** Se renueva el token cuando le quedan menos días que estos. */
-const DIAS_ANTES_DE_RENOVAR = 7;
 const MS_POR_MINUTO = 60_000;
-const MS_POR_DIA = 24 * 60 * MS_POR_MINUTO;
+/** Se renueva el token cuando le queda menos que esto. */
+export const MS_ANTES_DE_RENOVAR = 7 * 24 * 60 * MS_POR_MINUTO;
 
 // ---------------------------------------------------------------------------
 // El state de OAuth
@@ -163,14 +162,19 @@ const DISPONIBLE = { incluida: true, disponible: true } as const;
 
 type Cuenta = NonNullable<Awaited<ReturnType<ClienteTx['cuentaCobro']['findFirst']>>>;
 
-interface CuentaConectada extends Cuenta {
+/** Lo que tiene una cuenta conectada, sea la de un gimnasio o la de la plataforma. */
+export interface DatosDeConexion {
   vendedorId: string;
   accessTokenCifrado: string;
   refreshTokenCifrado: string;
   tokenExpiraEn: Date;
 }
 
-function estaConectada(cuenta: Cuenta | null): cuenta is CuentaConectada {
+type CuentaConectada = Cuenta & DatosDeConexion;
+
+export function estaConectada<
+  T extends { [K in keyof DatosDeConexion]: DatosDeConexion[K] | null },
+>(cuenta: T | null): cuenta is T & DatosDeConexion {
   return (
     cuenta !== null &&
     cuenta.vendedorId !== null &&
@@ -439,7 +443,7 @@ async function tokenVigenteEnTx(
   // La seguridad por filas deja ver solo la cuenta del gimnasio del contexto.
   let cuenta = await tx.cuentaCobro.findFirst();
   if (!utilizable(cuenta)) return null;
-  const limite = Date.now() + DIAS_ANTES_DE_RENOVAR * MS_POR_DIA;
+  const limite = Date.now() + MS_ANTES_DE_RENOVAR;
   if (cuenta.tokenExpiraEn.getTime() >= limite) {
     return { token: descifrar(cuenta.accessTokenCifrado, clave), vendedorId: cuenta.vendedorId };
   }
@@ -519,7 +523,7 @@ export async function cuentaAlcanzaMercadoPago(
   const cuenta = await tx.cuentaCobro.findFirst();
   if (!estaConectada(cuenta)) return false;
   if (cuenta.encendido) return true;
-  return cuenta.tokenExpiraEn.getTime() >= ahora.getTime() + DIAS_ANTES_DE_RENOVAR * MS_POR_DIA;
+  return cuenta.tokenExpiraEn.getTime() >= ahora.getTime() + MS_ANTES_DE_RENOVAR;
 }
 
 /**

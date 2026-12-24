@@ -64,7 +64,8 @@ export function rutasPagoCorexaPlataforma(
     app.get(
       '/cuenta',
       { preHandler: soloSuperadmin, schema: { response: { 200: esquemaEstadoCuentaCorexa } } },
-      (request) => comoSuperadmin(request, (tx) => leerEstadoDeCuentaCorexa(tx, disponible)),
+      (request) =>
+        comoSuperadmin(request, (tx) => leerEstadoDeCuentaCorexa(tx, disponible, new Date())),
     );
 
     app.post(
@@ -117,7 +118,7 @@ export function rutasPagoCorexaPlataforma(
 
         return comoSuperadmin(request, async (tx, usuarioId) => {
           await guardarConexionCorexa(tx, usuarioId, tokens, mercadoPago.clave, new Date());
-          return leerEstadoDeCuentaCorexa(tx, disponible);
+          return leerEstadoDeCuentaCorexa(tx, disponible, new Date());
         });
       },
     );
@@ -131,12 +132,14 @@ export function rutasPagoCorexaPlataforma(
       (request) =>
         comoSuperadmin(request, async (tx, usuarioId) => {
           await cambiarEncendidoCorexa(tx, usuarioId, request.body.encendido);
-          return leerEstadoDeCuentaCorexa(tx, disponible);
+          return leerEstadoDeCuentaCorexa(tx, disponible, new Date());
         }),
     );
 
     app.delete('/conexion', { preHandler: soloSuperadmin }, async (request, reply) => {
-      await comoSuperadmin(request, desconectarCuentaCorexa);
+      await comoSuperadmin(request, (tx, usuarioId) =>
+        desconectarCuentaCorexa(tx, usuarioId, new Date()),
+      );
       return reply.status(204).send();
     });
 

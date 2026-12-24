@@ -4,7 +4,15 @@ import { cifrar, descifrar } from '../../lib/cifrado.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { conflicto } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import { crearState, hashDeNonce, type DatosState } from '../cobro-en-linea/cuenta.js';
+import { MS_ESPERA_SIN_PAGO } from '../cobro-en-linea/cobros.js';
+import {
+  crearState,
+  estaConectada,
+  hashDeNonce,
+  MS_ANTES_DE_RENOVAR,
+  type DatosDeConexion,
+  type DatosState,
+} from '../cobro-en-linea/cuenta.js';
 import {
   ErrorProveedorPagos,
   type ProveedorPagos,
@@ -20,9 +28,6 @@ import { contextoDeCorexa } from './contexto.js';
  */
 
 const ID_CUENTA = 1;
-/** Se renueva el token cuando le quedan menos días que estos. */
-const DIAS_ANTES_DE_RENOVAR = 7;
-const MS_POR_DIA = 24 * 60 * 60_000;
 
 export interface DependenciasPagoCorexa {
   prisma: ClienteBD;
@@ -33,28 +38,38 @@ export interface DependenciasPagoCorexa {
 
 type Cuenta = NonNullable<Awaited<ReturnType<ClienteTx['cuentaCorexa']['findUnique']>>>;
 
-interface CuentaConectada extends Cuenta {
-  vendedorId: string;
-  accessTokenCifrado: string;
-  refreshTokenCifrado: string;
-  tokenExpiraEn: Date;
-}
-
-function estaConectada(cuenta: Cuenta | null): cuenta is CuentaConectada {
-  return (
-    cuenta !== null &&
-    cuenta.vendedorId !== null &&
-    cuenta.accessTokenCifrado !== null &&
-    cuenta.refreshTokenCifrado !== null &&
-    cuenta.tokenExpiraEn !== null
-  );
-}
+type CuentaConectada = Cuenta & DatosDeConexion;
 
 const leerCuenta = (tx: ClienteTx) => tx.cuentaCorexa.findUnique({ where: { id: ID_CUENTA } });
 
-/** Cobros de cualquier gimnasio que todavía no tienen resultado. */
-const contarCobrosEnCurso = (tx: ClienteTx) =>
-  tx.cobroCorexa.count({ where: { estado: 'creado' } });
+/**
+ * Toma la fila de la cuenta hasta que termine la transacción. Quien la cambia la pide para sí
+ * (`UPDATE`); quien crea un cobro la comparte (`SHARE`). Sin fila no hay nada que tomar.
+ */
+async function bloquearCuenta(tx: ClienteTx, para: 'UPDATE' | 'SHARE'): Promise<void> {
+  if (para === 'UPDATE') {
+    await tx.$queryRaw`SELECT 1 FROM cuenta_corexa WHERE id = ${ID_CUENTA} FOR UPDATE`;
+  } else {
+    await tx.$queryRaw`SELECT 1 FROM cuenta_corexa WHERE id = ${ID_CUENTA} FOR SHARE`;
+  }
+}
+
+/**
+ * Cobros de cualquier gimnasio que todavía se pueden pagar o esperan resultado: los creados y los
+ * rechazados en plazo, porque su enlace se puede pagar con otra tarjeta.
+ */
+const contarCobrosEnCurso = (tx: ClienteTx, ahora: Date) =>
+  tx.cobroCorexa.count({
+    where: {
+      OR: [
+        { estado: 'creado' },
+        {
+          estado: 'rechazado',
+          expiraEn: { gt: new Date(ahora.getTime() - MS_ESPERA_SIN_PAGO) },
+        },
+      ],
+    },
+  });
 
 async function auditar(
   tx: ClienteTx,
@@ -75,8 +90,8 @@ async function auditar(
  * Mientras un gimnasio pueda haber pagado, la cuenta no se quita ni se cambia: ese pago solo se
  * puede consultar con ella.
  */
-async function exigirSinPagosEnCurso(tx: ClienteTx): Promise<void> {
-  if ((await contarCobrosEnCurso(tx)) > 0) {
+async function exigirSinPagosEnCurso(tx: ClienteTx, ahora: Date): Promise<void> {
+  if ((await contarCobrosEnCurso(tx, ahora)) > 0) {
     throw conflicto('Hay pagos en curso. Intenta de nuevo más tarde.');
   }
 }
@@ -84,6 +99,7 @@ async function exigirSinPagosEnCurso(tx: ClienteTx): Promise<void> {
 export async function leerEstadoDeCuentaCorexa(
   tx: ClienteTx,
   disponible: boolean,
+  ahora: Date,
 ): Promise<EstadoCuentaCorexa> {
   const cuenta = await leerCuenta(tx);
   const conectada = estaConectada(cuenta);
@@ -92,7 +108,7 @@ export async function leerEstadoDeCuentaCorexa(
     conectada,
     encendido: conectada && cuenta.encendido,
     debeReconectar: conectada && cuenta.renovacionFallidaEn !== null,
-    enCurso: await contarCobrosEnCurso(tx),
+    enCurso: await contarCobrosEnCurso(tx, ahora),
   };
 }
 
@@ -100,6 +116,16 @@ export async function leerEstadoDeCuentaCorexa(
 export async function pagoCorexaEncendido(tx: ClienteTx): Promise<boolean> {
   const cuenta = await leerCuenta(tx);
   return estaConectada(cuenta) && cuenta.encendido;
+}
+
+/**
+ * `pagoCorexaEncendido` para quien va a crear un cobro, en la misma transacción que lo crea:
+ * retiene la cuenta, así no se desconecta ni se cambia sin ver ese cobro. No llamar a
+ * `tokenCorexa` mientras tanto: si tiene que renovar, esperaría a esta misma transacción.
+ */
+export async function bloquearCuentaParaCobrar(tx: ClienteTx): Promise<boolean> {
+  await bloquearCuenta(tx, 'SHARE');
+  return pagoCorexaEncendido(tx);
 }
 
 /**
@@ -156,10 +182,11 @@ export async function guardarConexionCorexa(
   clave: string,
   ahora: Date,
 ): Promise<void> {
+  await bloquearCuenta(tx, 'UPDATE');
   // La fila existe: la creó `iniciarConexionCorexa` y `consumirStateCorexa` la encontró.
   const anterior = await tx.cuentaCorexa.findUniqueOrThrow({ where: { id: ID_CUENTA } });
   const mismaCuenta = estaConectada(anterior) && anterior.vendedorId === tokens.vendedorId;
-  if (estaConectada(anterior) && !mismaCuenta) await exigirSinPagosEnCurso(tx);
+  if (estaConectada(anterior) && !mismaCuenta) await exigirSinPagosEnCurso(tx, ahora);
   await tx.cuentaCorexa.update({
     where: { id: ID_CUENTA },
     data: {
@@ -182,6 +209,7 @@ export async function cambiarEncendidoCorexa(
   usuarioId: string,
   encendido: boolean,
 ): Promise<void> {
+  await bloquearCuenta(tx, 'UPDATE');
   const cuenta = await leerCuenta(tx);
   if (encendido) {
     if (!estaConectada(cuenta)) throw conflicto('Primero conecta tu cuenta de Mercado Pago.');
@@ -200,9 +228,14 @@ export async function cambiarEncendidoCorexa(
 }
 
 /** Borra los tokens y apaga los pagos. Con pagos en curso, no. */
-export async function desconectarCuentaCorexa(tx: ClienteTx, usuarioId: string): Promise<void> {
+export async function desconectarCuentaCorexa(
+  tx: ClienteTx,
+  usuarioId: string,
+  ahora: Date,
+): Promise<void> {
+  await bloquearCuenta(tx, 'UPDATE');
   if (!estaConectada(await leerCuenta(tx))) return;
-  await exigirSinPagosEnCurso(tx);
+  await exigirSinPagosEnCurso(tx, ahora);
   await tx.cuentaCorexa.update({
     where: { id: ID_CUENTA },
     data: {
@@ -251,7 +284,7 @@ async function tokenCorexaEnTx(
 ): Promise<{ token: string; vendedorId: string } | null> {
   const utilizable = (cuenta: Cuenta | null): cuenta is CuentaConectada =>
     estaConectada(cuenta) && cuenta.renovacionFallidaEn === null;
-  const limite = ahora.getTime() + DIAS_ANTES_DE_RENOVAR * MS_POR_DIA;
+  const limite = ahora.getTime() + MS_ANTES_DE_RENOVAR;
   const entregar = (cuenta: CuentaConectada) => ({
     token: descifrar(cuenta.accessTokenCifrado, clave),
     vendedorId: cuenta.vendedorId,
@@ -261,7 +294,7 @@ async function tokenCorexaEnTx(
   if (!utilizable(cuenta)) return null;
   if (cuenta.tokenExpiraEn.getTime() >= limite) return entregar(cuenta);
 
-  await tx.$queryRaw`SELECT 1 FROM cuenta_corexa WHERE id = ${ID_CUENTA} FOR UPDATE`;
+  await bloquearCuenta(tx, 'UPDATE');
   cuenta = await leerCuenta(tx);
   if (!utilizable(cuenta)) return null;
   if (cuenta.tokenExpiraEn.getTime() >= limite) return entregar(cuenta);
