@@ -1039,12 +1039,13 @@ Diseño: [docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md](docs/superpower
 - **`pnpm audit --audit-level=high`** corre en cada pull request y cada lunes
   (`.github/workflows/auditoria.yml`). Solo falla con avisos altos o críticos; no corre en los push a
   `main`, para que un aviso ajeno al cambio no frene un despliegue.
-- **Correcciones forzadas** (`overrides` en `pnpm-workspace.yaml`): `cross-spawn` y `effect`, que llegan por
-  eslint, Expo y Prisma. Se quitan cuando la librería que las trae ya incluya la versión corregida.
-- Los avisos moderados y bajos de `minimatch` (herramientas de desarrollo) se dejan: sus correcciones
-  cambian de versión mayor y podrían romper el lint y Expo. `.github/dependabot.yml` ignora `minimatch`
-  para que Dependabot no intente subirla (pnpm no deja fijar esa versión y su trabajo fallaba cada vez);
-  el mismo archivo deja apagadas las actualizaciones de versión (`open-pull-requests-limit: 0`).
+- **Correcciones forzadas** (`overrides` en `pnpm-workspace.yaml`): librerías que llegan por eslint, Expo y
+  Prisma. Se quitan cuando la librería que las trae ya incluya la versión corregida.
+- `minimatch` (herramientas de desarrollo) está fija en una versión exacta de la línea 11. eslint ya la usa;
+  Expo pide la 10, que no tiene arreglo. Para subirla: cambiar la versión en `overrides`, correr el lint y
+  comprobar que la huella de Expo (`@expo/fingerprint` sobre `apps/socios`) no cambia.
+  `.github/dependabot.yml` la ignora porque el trabajo de Dependabot fallaba al querer subirla; el mismo
+  archivo deja apagadas las actualizaciones de versión (`open-pull-requests-limit: 0`).
 - **CodeQL** (análisis de código de GitHub) está configurado con su ajuste por defecto, y SonarCloud sigue
   en cada pull request. Se complementan.
 
