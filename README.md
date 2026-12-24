@@ -536,6 +536,10 @@ Si Mercado Pago rechazó renovar el acceso, los cobros dejan de contar 2 horas d
 
 Un gimnasio con cobros de COREXA no se puede eliminar.
 
+### Volver a una versión anterior
+
+Desde el **primer pago de COREXA en línea** la API ya no se puede volver a una versión anterior: ese pago no tiene una persona que lo haya registrado, y la versión anterior no sabe leerlo ni atender los avisos de Mercado Pago. Si algo falla, apagar el interruptor.
+
 ### Antes de encenderlo
 
 1. Comprobar que la cuenta de la plataforma se puede conectar. Si esa misma cuenta está conectada a un gimnasio de prueba, comprobar que conectarla aquí no le corta la autorización allá.
@@ -916,7 +920,7 @@ Diseño: [docs/superpowers/specs/2026-12-02-plataforma-comercial.md](docs/superp
 - **Pagos por transferencia**: los registras tú al verlos en tu banco, por 1 a 24 meses. Pagando a tiempo se suma al vencimiento; atrasado, cuenta desde el pago. Un envío repetido no duplica el pago (`claveEnvio`). Se anula solo el último, con motivo.
 - **Suspender o cancelar** cierra el acceso del gimnasio y sus sesiones, sin borrar datos. El sistema sugiere suspender con más de 7 días de atraso; la decisión es tuya. Reactivar lo devuelve.
 - **Lo que ve el superadmin de cada gimnasio son solo cantidades**, que entrega la función `plataforma_uso_gimnasios()` (únicamente para el superadmin): socios por estado, último pago, última asistencia, último ingreso del administrador y seis pasos de puesta en marcha. Nunca datos de socios ni el dinero que cobra el gimnasio. Un test lo comprueba.
-- Las tablas `planes_comerciales`, `suscripciones` y `pagos_suscripcion` las escribe solo el superadmin; cada gimnasio lee lo suyo.
+- Las tablas `planes_comerciales`, `suscripciones` y `pagos_suscripcion` las escribe solo el superadmin; cada gimnasio lee lo suyo. Única excepción: al confirmarse un [pago en línea de COREXA](#pagar-corexa-en-línea), el módulo `pago-corexa` registra ese pago y extiende la vigencia de ese gimnasio.
 - **Datos para transferir** (`/planes-comerciales`): el superadmin los escribe una vez y cada administrador los ve en **Mi suscripción**. Es un ajuste de la plataforma, sin redeploy.
 - **Mi suscripción** (`/suscripcion`, solo el administrador del gimnasio): su plan, hasta cuándo está pagado, cómo pagar, su historial de pagos y el botón **Ya transferí**. Ese aviso (fecha, monto, meses y número de operación) queda pendiente; el superadmin lo ve en la lista y en la página del gimnasio, y lo **confirma** (se registra el pago) o lo **rechaza** con un motivo. Un gimnasio tiene a lo más un aviso pendiente. No ve notas internas ni el motivo de su precio.
 
