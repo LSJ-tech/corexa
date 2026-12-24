@@ -103,6 +103,7 @@ export function aPagoSuscripcion(fila: {
   motivoAnulacion: string | null;
   anuladoEn: Date | null;
   creadoEn: Date;
+  enLinea: boolean;
   precioAnterior?: number | null;
   planAnterior?: { nombre: string; funciones: string[] } | null;
 }): PagoSuscripcion {
@@ -120,6 +121,7 @@ export function aPagoSuscripcion(fila: {
     motivoAnulacion: fila.motivoAnulacion,
     anuladoEn: fila.anuladoEn?.toISOString() ?? null,
     creadoEn: fila.creadoEn.toISOString(),
+    enLinea: fila.enLinea,
     // Igual que al anular: solo vuelve el plan si el pago guardó también el precio de antes.
     devuelvePlan: devuelvePlanDe(fila),
   };

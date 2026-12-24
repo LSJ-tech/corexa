@@ -20,3 +20,12 @@ export const esquemaEstadoCuentaCorexa = z.object({
   enCurso: z.number().int().nonnegative(),
 });
 export type EstadoCuentaCorexa = z.infer<typeof esquemaEstadoCuentaCorexa>;
+
+/**
+ * Cómo va el pago de un gimnasio que vuelve de Mercado Pago. `en_revision`: lo tiene que mirar
+ * COREXA; el motivo no se entrega.
+ */
+export const esquemaRevisionPagoCorexa = z.object({
+  estado: z.enum(['pagado', 'confirmando', 'rechazado', 'en_revision']),
+});
+export type RevisionPagoCorexa = z.infer<typeof esquemaRevisionPagoCorexa>;

@@ -9,7 +9,7 @@ import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
  */
 
 /** Cuánto dura un cobro (y su preferencia en Mercado Pago). */
-const MS_VIGENCIA_COBRO = 60 * 60_000;
+export const MS_VIGENCIA_COBRO = 60 * 60_000;
 
 /**
  * Cuánto se espera, después de que vence un cobro, antes de darlo por no pagado. Mientras tanto

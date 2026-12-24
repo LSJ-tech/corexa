@@ -35,6 +35,7 @@ import { rutasCobroAutomaticoSocio } from './modules/cobro-automatico/rutas-fich
 import type { ProveedorPagos } from './modules/cobro-en-linea/proveedor.js';
 import { crearCanales, type Canales } from './modules/mensajeria/fabrica.js';
 import { rutasMorosos } from './modules/morosos/rutas.js';
+import { rutasPagoCorexaGimnasio } from './modules/pago-corexa/rutas-gimnasio.js';
 import { rutasPagoCorexaPlataforma } from './modules/pago-corexa/rutas-plataforma.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
 import { rutasPlanes } from './modules/planes/rutas.js';
@@ -152,6 +153,9 @@ export async function construirApp({
   const cobroDisponible = proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined;
   await app.register(rutasSuscripcion(prisma, { cobroDisponible }), {
     prefix: '/v1/suscripcion',
+  });
+  await app.register(rutasPagoCorexaGimnasio(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/suscripcion/pago-en-linea',
   });
   await app.register(rutasTerminos(prisma), { prefix: '/v1/terminos' });
   await app.register(rutasUsuarios(prisma, canales, opciones.config), { prefix: '/v1/usuarios' });

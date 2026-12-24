@@ -75,7 +75,7 @@ export async function credencialDe(
 }
 
 /** De los pagos de un cobro, el que manda: uno aprobado; si no, uno en curso; si no, el resto. */
-function elegirPago(pagos: PagoProveedor[], referencia: string): PagoProveedor | null {
+export function elegirPago(pagos: PagoProveedor[], referencia: string): PagoProveedor | null {
   const propios = pagos.filter((pago) => pago.referencia === referencia);
   const de = (estado: PagoProveedor['estado']) => propios.find((pago) => pago.estado === estado);
   return de('aprobado') ?? de('pendiente') ?? de('otro') ?? propios[0] ?? null;
@@ -87,10 +87,10 @@ function elegirPago(pagos: PagoProveedor[], referencia: string): PagoProveedor |
  * pago es de este cobro y de esta cuenta; si no, es como si no viniera. Uno aprobado basta; con
  * cualquier otro se buscan además los del cobro, y manda el aprobado.
  */
-async function pagoConPista(
+export async function pagoConPista(
   proveedor: ProveedorPagos,
   credencial: Credencial,
-  cobroId: string,
+  referencia: string,
   pistaId: string,
 ): Promise<PagoProveedor | null> {
   let pista: PagoProveedor | null = null;
@@ -101,10 +101,10 @@ async function pagoConPista(
     if (!(error instanceof ErrorProveedorPagos) || error.transitorio) throw error;
   }
   const propia =
-    pista?.referencia === cobroId && pista.vendedorId === credencial.vendedorId ? pista : null;
+    pista?.referencia === referencia && pista.vendedorId === credencial.vendedorId ? pista : null;
   if (propia?.estado === 'aprobado') return propia;
-  const encontrados = await proveedor.buscarPorReferencia(credencial.token, cobroId);
-  return elegirPago(propia === null ? encontrados : [...encontrados, propia], cobroId);
+  const encontrados = await proveedor.buscarPorReferencia(credencial.token, referencia);
+  return elegirPago(propia === null ? encontrados : [...encontrados, propia], referencia);
 }
 
 export type Cobro = NonNullable<Awaited<ReturnType<ClienteTx['cobroEnLinea']['findUnique']>>>;
@@ -136,18 +136,34 @@ async function revisarAplicado(
   pago: PagoProveedor,
   vendedorId: string,
 ): Promise<ResultadoConfirmacion> {
-  if (pago.id === cobro.proveedorPagoId) {
-    if (pago.estado === 'devuelto') return porRevisar(tx, cobro.id, MOTIVOS.devuelto);
-    if (pago.estado === 'contracargo') return porRevisar(tx, cobro.id, MOTIVOS.contracargo);
-    return 'sin_cambios';
-  }
-  const otroAprobado =
-    pago.estado === 'aprobado' && pago.referencia === cobro.id && pago.vendedorId === vendedorId;
-  // El primer pago ya movió el vencimiento. El cobro conserva el id de ese pago.
-  return otroAprobado ? porRevisar(tx, cobro.id, MOTIVOS.repetido) : 'sin_cambios';
+  const motivo = motivoSobreAplicado(cobro.proveedorPagoId, pago, cobro.id, vendedorId);
+  return motivo === null ? 'sin_cambios' : porRevisar(tx, cobro.id, motivo);
 }
 
-function motivoDeDiferencia(cobro: Cobro, pago: PagoProveedor, vendedorId: string): string | null {
+/** Por qué un cobro ya aplicado hay que revisarlo con este pago; `null` si no hay por qué. */
+export function motivoSobreAplicado(
+  proveedorPagoId: string | null,
+  pago: PagoProveedor,
+  referencia: string,
+  vendedorId: string,
+): string | null {
+  if (pago.id === proveedorPagoId) {
+    if (pago.estado === 'devuelto') return MOTIVOS.devuelto;
+    if (pago.estado === 'contracargo') return MOTIVOS.contracargo;
+    return null;
+  }
+  const otroAprobado =
+    pago.estado === 'aprobado' && pago.referencia === referencia && pago.vendedorId === vendedorId;
+  // El primer pago ya movió el vencimiento. El cobro conserva el id de ese pago.
+  return otroAprobado ? MOTIVOS.repetido : null;
+}
+
+/** Lo que no coincide entre un pago aprobado y el cobro; `null` si coincide. */
+export function motivoDeDiferencia(
+  cobro: { monto: number },
+  pago: PagoProveedor,
+  vendedorId: string,
+): string | null {
   if (pago.vendedorId !== vendedorId) return MOTIVOS.cuenta;
   if (pago.moneda !== 'CLP') return MOTIVOS.moneda;
   if (pago.monto !== cobro.monto) return MOTIVOS.monto;
@@ -286,17 +302,24 @@ async function resolverSinAprobar(
   pago: PagoProveedor | null,
   ahora: Date,
 ): Promise<ResultadoConfirmacion> {
-  if (cobro.estado !== 'creado') return 'sin_cambios';
-  if (pago?.estado === 'rechazado') {
-    if (pago.referencia !== cobro.id) return 'sin_cambios';
-    await tx.cobroEnLinea.update({ where: { id: cobro.id }, data: { estado: 'rechazado' } });
-    return 'rechazado';
-  }
+  const estado = estadoSinAprobar(cobro, pago, cobro.id, ahora);
+  if (estado === null) return 'sin_cambios';
+  await tx.cobroEnLinea.update({ where: { id: cobro.id }, data: { estado } });
+  return estado;
+}
+
+/** A qué pasa un cobro sin pago aprobado; `null` si queda como está. */
+export function estadoSinAprobar(
+  cobro: { estado: string; expiraEn: Date },
+  pago: PagoProveedor | null,
+  referencia: string,
+  ahora: Date,
+): 'rechazado' | 'vencido' | null {
+  if (cobro.estado !== 'creado') return null;
+  if (pago?.estado === 'rechazado') return pago.referencia === referencia ? 'rechazado' : null;
   // Un pago en curso todavía puede aprobarse.
-  if (pago?.estado === 'pendiente' || pago?.estado === 'otro') return 'sin_cambios';
-  if (ahora.getTime() <= cobro.expiraEn.getTime() + MS_ESPERA_SIN_PAGO) return 'sin_cambios';
-  await tx.cobroEnLinea.update({ where: { id: cobro.id }, data: { estado: 'vencido' } });
-  return 'vencido';
+  if (pago?.estado === 'pendiente' || pago?.estado === 'otro') return null;
+  return ahora.getTime() > cobro.expiraEn.getTime() + MS_ESPERA_SIN_PAGO ? 'vencido' : null;
 }
 
 /**
