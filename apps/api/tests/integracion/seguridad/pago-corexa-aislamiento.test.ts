@@ -107,6 +107,17 @@ describe('lo que ve y puede un administrador de gimnasio', () => {
   });
 
   it('un administrador no puede crear ni cambiar cobros, pagos_suscripcion ni suscripciones', async () => {
+    const plan = await migrador.prisma.suscripcion.findUniqueOrThrow({
+      where: { gimnasioId: a.gimnasio.id },
+      select: { planId: true },
+    });
+    await expect(
+      comoAdminA((tx) =>
+        tx.suscripcion.create({
+          data: { gimnasioId: a.gimnasio.id, planId: plan.planId, precioMensual: 0 },
+        }),
+      ),
+    ).rejects.toThrow(VIOLA_RLS);
     await expect(
       comoAdminA((tx) => tx.cobroCorexa.create({ data: datosCobro(a.gimnasio.id, a.admin.id) })),
     ).rejects.toThrow(VIOLA_RLS);
@@ -156,6 +167,25 @@ describe('el contexto corexa', () => {
       expect(visto.cuentas).toBe(1);
       expect(visto.cobros).toEqual(expect.arrayContaining([cobroA.id, cobroB.id]));
     }
+  });
+
+  it('da de alta y cambia en cada tabla nueva', async () => {
+    await migrador.prisma.cuentaCorexa.deleteMany();
+    const cuenta = await comoCorexa(null, async (tx) => {
+      await tx.cuentaCorexa.create({ data: {} });
+      return tx.cuentaCorexa.update({ where: { id: 1 }, data: { vendedorId: '222' } });
+    });
+    expect(cuenta.vendedorId).toBe('222');
+
+    const cobro = await comoCorexa(a.gimnasio.id, async (tx) => {
+      const creado = await tx.cobroCorexa.create({
+        data: datosCobro(a.gimnasio.id, a.admin.id),
+      });
+      return tx.cobroCorexa.update({ where: { id: creado.id }, data: { estado: 'vencido' } });
+    });
+    expect(cobro.estado).toBe('vencido');
+    await migrador.prisma.cobroCorexa.delete({ where: { id: cobro.id } });
+    await crearCuentaCorexa(migrador.prisma);
   });
 
   it('el contexto corexa del gimnasio A no escribe en B', async () => {

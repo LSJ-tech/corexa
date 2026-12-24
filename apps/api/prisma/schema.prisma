@@ -766,7 +766,6 @@ model PagoSuscripcion {
 
   @@unique([gimnasioId, claveEnvio])
   @@unique([gimnasioId, id])
-  @@index([gimnasioId, id])
   @@map("pagos_suscripcion")
 }
 

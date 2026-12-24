@@ -149,7 +149,8 @@ export function rutasCuentaCobro(
           const mercadoPago = servicio();
           const datos = leerState(state, config.JWT_ACCESS_SECRET, new Date());
           if (
-            datos?.gimnasioId !== quien.gimnasioId ||
+            datos?.ambito !== 'gimnasio' ||
+            datos.gimnasioId !== quien.gimnasioId ||
             datos.usuarioId !== quien.usuarioId ||
             !(await consumirState(tx, datos, new Date()))
           ) {

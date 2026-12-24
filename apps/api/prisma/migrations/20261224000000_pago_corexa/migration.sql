@@ -18,6 +18,8 @@ ALTER TABLE "pagos_suscripcion" ADD COLUMN "en_linea" BOOLEAN NOT NULL DEFAULT f
 ALTER TABLE "pagos_suscripcion"
   ADD CONSTRAINT "pagos_suscripcion_en_linea_check" CHECK ("en_linea" = ("registrado_por" IS NULL));
 CREATE UNIQUE INDEX "pagos_suscripcion_gimnasio_id_id_key" ON "pagos_suscripcion" ("gimnasio_id", "id");
+-- El índice único cubre las mismas columnas que el anterior, que sobra.
+DROP INDEX "pagos_suscripcion_gimnasio_id_id_idx";
 
 -- ---------------------------------------------------------------------------
 -- La cuenta de Mercado Pago donde COREXA recibe los pagos. Es de la plataforma, no de un
