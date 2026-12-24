@@ -85,6 +85,10 @@ const comoSuperadmin = <T>(gimnasioId: string | null, operacion: Operacion<T>) =
   como({ usuarioId: superadminId, gimnasioId, superadmin: true }, operacion);
 
 describe('avisos_corexa', () => {
+  it('sin contexto no se ve nada', async () => {
+    await expect(app.prisma.avisoCorexa.findMany()).resolves.toEqual([]);
+  });
+
   it('un administrador no lee ni escribe avisos_corexa', async () => {
     const visto = await comoAdminA(async (tx) => ({
       avisos: await tx.avisoCorexa.findMany(),
