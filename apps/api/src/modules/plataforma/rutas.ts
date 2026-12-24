@@ -25,6 +25,7 @@ import {
   hoyEnChile,
   type AjustesPlataforma,
   type PlanComercial,
+  type TipoAvisoCorexa,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -130,6 +131,12 @@ type FilaSolicitudPlan = Parameters<typeof aSolicitudPlan>[0] & {
 };
 const aSolicitudPlanOpcional = (fila: FilaSolicitudPlan | null | undefined) =>
   fila === null || fila === undefined ? null : aSolicitudPlan(fila, fila.planPedido);
+/** El último aviso de vencimiento enviado, como lo muestra la ficha. */
+function aUltimoAviso(fila: { tipo: string; enviadoEn: Date | null } | null) {
+  if (!fila?.enviadoEn) return null;
+  // La base solo admite esos tipos.
+  return { tipo: fila.tipo as TipoAvisoCorexa, enviadoEn: fila.enviadoEn.toISOString() };
+}
 /** Para pedir la solicitud de plan con el nombre y el precio del plan que pidió. */
 const INCLUIR_PLAN_PEDIDO = {
   planPedido: { select: { nombre: true, precioMensual: true } },
@@ -406,6 +413,11 @@ export function rutasPlataforma(
                 where: { referidoPorId: id },
                 select: { gimnasio: { select: { id: true, nombre: true } } },
               }),
+              ultimoAviso: await tx.avisoCorexa.findFirst({
+                where: { gimnasioId: id, estado: 'enviado' },
+                orderBy: [{ enviadoEn: 'desc' }, { id: 'desc' }],
+                select: { tipo: true, enviadoEn: true },
+              }),
             };
           },
         );
@@ -425,6 +437,7 @@ export function rutasPlataforma(
           },
           pagos: datos.pagos.map(aPagoSuscripcion),
           referidos: datos.referidos.map((r) => r.gimnasio),
+          ultimoAviso: aUltimoAviso(datos.ultimoAviso),
         };
       },
     );

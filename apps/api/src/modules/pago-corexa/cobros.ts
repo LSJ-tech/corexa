@@ -3,6 +3,7 @@ import {
   fechaADate,
   hoyEnChile,
   TEXTO_PAGO_EN_REVISION,
+  type CobroSuscripcion,
   type FechaISO,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
@@ -37,25 +38,39 @@ export async function hayPagoEnRevision(tx: ClienteTx, gimnasioId: string): Prom
 }
 
 /**
- * El botón de pagar: la cuenta de COREXA está encendida, la suscripción no está suspendida ni
- * cancelada, hay algo que cobrar y no hay un pago por revisar, una transferencia avisada ni un
- * pedido de Pro sin resolver (para no pagar dos veces).
+ * El mes que el gimnasio debería pagar hoy; nulo si no hay nada que cobrar, está suspendida o
+ * cancelada, o hay un pago, un aviso o un pedido sin resolver.
+ */
+export async function mensualidadPorCobrar(
+  tx: ClienteTx,
+  p: { gimnasioId: string; hoy: FechaISO },
+): Promise<{
+  suscripcion: NonNullable<Awaited<ReturnType<typeof leerSuscripcion>>>;
+  cobro: CobroSuscripcion;
+} | null> {
+  const { gimnasioId, hoy } = p;
+  const suscripcion = await leerSuscripcion(tx, gimnasioId);
+  if (suscripcion === null) return null;
+  if (suscripcion.suspendidaEn !== null || suscripcion.canceladaEn !== null) return null;
+  if (await hayPagoEnRevision(tx, gimnasioId)) return null;
+  const pendiente = { where: { gimnasioId, estado: 'pendiente' }, select: { id: true } };
+  if ((await tx.avisoPagoSuscripcion.findFirst(pendiente)) !== null) return null;
+  if ((await tx.solicitudPlan.findFirst(pendiente)) !== null) return null;
+  const dia = await diaCobroDeLaPlataforma(tx);
+  const cobro = cobroDeUnMes(suscripcion, hoy, dia, suscripcion.precioMensual);
+  return cobro.monto > 0 ? { suscripcion, cobro } : null;
+}
+
+/**
+ * El botón de pagar: la cuenta de COREXA está encendida y hay una mensualidad por cobrar (así no
+ * se paga dos veces).
  */
 export async function puedePagarEnLinea(
   tx: ClienteTx,
   p: { gimnasioId: string; hoy: FechaISO },
 ): Promise<boolean> {
-  const { gimnasioId, hoy } = p;
   if (!(await pagoCorexaEncendido(tx))) return false;
-  const suscripcion = await leerSuscripcion(tx, gimnasioId);
-  if (suscripcion === null) return false;
-  if (suscripcion.suspendidaEn !== null || suscripcion.canceladaEn !== null) return false;
-  if (await hayPagoEnRevision(tx, gimnasioId)) return false;
-  const pendiente = { where: { gimnasioId, estado: 'pendiente' }, select: { id: true } };
-  if ((await tx.avisoPagoSuscripcion.findFirst(pendiente)) !== null) return false;
-  if ((await tx.solicitudPlan.findFirst(pendiente)) !== null) return false;
-  const dia = await diaCobroDeLaPlataforma(tx);
-  return cobroDeUnMes(suscripcion, hoy, dia, suscripcion.precioMensual).monto > 0;
+  return (await mensualidadPorCobrar(tx, p)) !== null;
 }
 
 export interface CobroCorexaCreado {

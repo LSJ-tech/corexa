@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FUNCIONES_PLAN } from '../funciones.js';
-import { ESTADOS_SUSCRIPCION } from '../suscripciones.js';
+import { ESTADOS_SUSCRIPCION, TIPOS_AVISO_COREXA } from '../suscripciones.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos } from './campos.js';
 import { esquemaGimnasio } from './gestion.js';
 
@@ -339,6 +339,8 @@ export const esquemaDetalleGimnasioPlataforma = z.object({
   pagos: z.array(esquemaPagoSuscripcion),
   /** Gimnasios que este recomendó. */
   referidos: z.array(z.object({ id: z.string(), nombre: z.string() })),
+  /** El último correo de vencimiento que salió a sus administradores. */
+  ultimoAviso: z.object({ tipo: z.enum(TIPOS_AVISO_COREXA), enviadoEn: z.string() }).nullable(),
 });
 export type DetalleGimnasioPlataforma = z.infer<typeof esquemaDetalleGimnasioPlataforma>;
 

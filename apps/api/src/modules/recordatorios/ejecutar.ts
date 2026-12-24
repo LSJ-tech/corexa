@@ -2,6 +2,7 @@ import { enVentanaDeEnvio } from '@corexa/shared';
 import type { Config } from '../../config/env.js';
 import { gimnasiosParaJob, type ClienteBD, type LiberarBloqueo } from '../../lib/db/index.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
+import { avisarGimnasios } from '../avisos-corexa/gimnasios.js';
 import { revisarSuscripciones } from '../cobro-automatico/alinear.js';
 import { revisarCobrosPendientes } from '../cobro-en-linea/confirmar.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/proveedor.js';
@@ -39,6 +40,9 @@ export interface ResumenJob {
   suscripcionesAlineadas: number;
   /** Cargos de cobro automático que la tarea encontró sin aplicar y aplicó. */
   cargosAplicados: number;
+  /** Correos a gimnasios antes de que venza su mensualidad de COREXA. */
+  avisosCorexa: number;
+  avisosCorexaFallidos: number;
   /** Fallas internas (base de datos o programa); no son fallas del proveedor. */
   errores: number;
 }
@@ -71,6 +75,8 @@ export interface OpcionesJob {
     proveedor: ProveedorPagos;
     config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
   } | null;
+  /** Con qué enlazar el panel en los avisos a los gimnasios; sin esto, el paso se omite. */
+  avisosCorexa?: { appUrl: string } | null;
 }
 
 type Contexto = OpcionesJob & { reloj: Reloj; cupo: { agotado: boolean } };
@@ -238,9 +244,35 @@ async function revisarPagosCorexa(contexto: Contexto, resumen: ResumenJob): Prom
 }
 
 /**
+ * Los avisos a los gimnasios antes de que venza su mensualidad. Van antes que los recordatorios:
+ * si se acaba el cupo del proveedor aquí, ya no se intentan. Una falla no los detiene.
+ */
+async function avisarAGimnasios(contexto: Contexto, resumen: ResumenJob): Promise<void> {
+  const { prisma, canales, reloj, registrar, pausar, avisosCorexa } = contexto;
+  if (!avisosCorexa) return;
+  try {
+    const { enviados, fallidos, errores, sinCupo } = await avisarGimnasios({
+      prisma,
+      canales,
+      appUrl: avisosCorexa.appUrl,
+      reloj,
+      registrar,
+      pausar,
+    });
+    resumen.avisosCorexa = enviados;
+    resumen.avisosCorexaFallidos = fallidos;
+    resumen.errores += errores;
+    contexto.cupo.agotado ||= sinCupo;
+  } catch (error) {
+    resumen.errores += 1;
+    registrar?.({ evento: 'error_avisos_corexa', error: tipoDeError(error) });
+  }
+}
+
+/**
  * Registra la ejecución, toma el bloqueo, revisa los cobros en línea y los pagos de COREXA
- * pendientes y, dentro de la ventana horaria de Chile, recorre los gimnasios
- * activos. Repetirla no duplica envíos.
+ * pendientes y, dentro de la ventana horaria de Chile, avisa a los gimnasios por vencer y recorre
+ * los gimnasios activos. Repetirla no duplica envíos.
  */
 export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<ResultadoJob> {
   const { prisma, ahora, registrar, reloj = relojDesde(ahora) } = opciones;
@@ -255,6 +287,8 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     pagosCorexaRevisados: 0,
     suscripcionesAlineadas: 0,
     cargosAplicados: 0,
+    avisosCorexa: 0,
+    avisosCorexaFallidos: 0,
     errores: 0,
   };
   const { id } = await prisma.ejecucionJob.create({
@@ -294,6 +328,7 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     if (!enVentanaDeEnvio(reloj())) {
       return await cerrar(resumen.errores === 0 ? 'fuera_de_ventana' : 'fallida');
     }
+    await avisarAGimnasios(contexto, resumen);
     try {
       await recorrer(contexto, resumen);
     } catch (error) {

@@ -10,6 +10,9 @@
  * correo llevan el botón de pago si el gimnasio puede cobrar. Las dos cosas se omiten con
  * `PAGOS_MODO=apagado`.
  *
+ * Dentro de la ventana, antes de los recordatorios, avisa a los administradores de los gimnasios
+ * cuya mensualidad de COREXA está por vencer (si el superadmin encendió esos avisos).
+ *
  * Usa las mismas variables que la API. Con `CORREO_MODO` y `WHATSAPP_MODO` en `fake` (el
  * valor por defecto fuera de producción) no sale ningún mensaje real. Termina con código 1
  * si hubo fallas internas.
@@ -51,6 +54,7 @@ async function main(): Promise<void> {
       bloquear: () => bd.intentarBloqueo(`job:${NOMBRE_JOB}`),
       registrar,
       pagos: proveedorPagos === null ? null : { proveedor: proveedorPagos, config },
+      avisosCorexa: { appUrl: config.APP_URL },
       // Resend limita las solicitudes por segundo.
       pausar: () => new Promise((listo) => setTimeout(listo, 500)),
     });
