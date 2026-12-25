@@ -118,9 +118,11 @@ Aprobadas las recomendaciones 2, 3 y 4 el 2026-12-25. La 1 se revisa por gimnasi
 
 ## 13. Precisiones de la construcción (2026-12-25)
 
-1. **Pagar no aparece a quien tiene el cobro automático activo y el plan vigente:** pagaría dos veces. Es la misma regla del aviso preventivo. Vencido sí aparece, porque el cargo falló.
+1. **Pagar no aparece a quien tiene un cobro automático en curso (activo o pausado):** pagar a mano duplicaría el cargo que viene. Es la misma regla con que la página de pago dice "no necesitas pagar aquí".
 2. El envío a todos usa una clave distinta a la del QR, para que el proveedor de correo no descarte el mensaje nuevo como repetido.
 3. Si cambian el código mientras un correo está saliendo, ese envío no queda anotado: el socio recibió uno que ya no sirve.
 4. En Asistencia, el envío a todos dice "tienen el envío pendiente" y "Enviar los pendientes", con la función encendida o apagada. El texto anterior ("todavía no lo reciben") sería falso para quien ya tiene el QR.
 5. Al volver a la página, el carnet se pide de nuevo sin borrar el que se ve. Si no hay conexión, queda el QR que ya estaba en pantalla; nada se guarda en el celular.
-6. En iPhone, "Guardar imagen" abre la hoja de compartir, desde donde se guarda en Fotos.
+6. El envío a todos se detiene si se agota el cupo diario de correos; los que faltan siguen pendientes.
+7. Cambiar el código no cambia el enlace de pago: son dos códigos distintos, y ese puede estar en correos ya enviados. Si se filtró el carnet de alguien que veía "Pagar", hay que generar también un enlace de pago nuevo.
+8. En iPhone, "Guardar imagen" abre la hoja de compartir, desde donde se guarda en Fotos.

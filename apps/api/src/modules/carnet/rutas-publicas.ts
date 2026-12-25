@@ -35,15 +35,15 @@ function planDe(situacion: Situacion): Extract<Carnet, { tipo: 'carnet' }>['plan
 }
 
 /**
- * Con el cobro automático activo y el plan vigente, Mercado Pago cobra solo: ofrecer "Pagar" sería
- * cobrarle dos veces (la misma regla del aviso preventivo). Vencido sí, porque el cargo falló.
+ * Con un cobro automático en curso, pagar a mano duplicaría el cargo que viene: la misma regla
+ * con que la página de pago dice "no necesitas pagar aquí".
  */
-async function seCobraSolo(tx: ClienteTx, membresiaId: string): Promise<boolean> {
-  const activa = await tx.suscripcionCobro.findFirst({
-    where: { membresiaId, estado: 'activa' },
+async function tieneCobroAutomatico(tx: ClienteTx, membresiaId: string): Promise<boolean> {
+  const enCurso = await tx.suscripcionCobro.findFirst({
+    where: { membresiaId, estado: { in: ['activa', 'pausada'] } },
     select: { id: true },
   });
-  return activa !== null;
+  return enCurso !== null;
 }
 
 /**
@@ -89,10 +89,9 @@ export function rutasCarnetPublicas(
       if (socio === null || actual === null) return NO_DISPONIBLE;
       const { nombre, situacion } = actual;
       if (!socio.activo) return { tipo: 'recepcion', gimnasio, nombre };
-      const plan = planDe(situacion);
       const ofrecePagar =
         situacion.tipo === 'puede_pagar' &&
-        (plan?.estado === 'vencido' || !(await seCobraSolo(tx, situacion.membresiaId)));
+        !(await tieneCobroAutomatico(tx, situacion.membresiaId));
       const pagar =
         ofrecePagar && cobro !== null
           ? await urlPagoParaAviso(tx, cobro, { gimnasioId, socioId })
@@ -102,7 +101,7 @@ export function rutasCarnetPublicas(
         gimnasio,
         nombre,
         contenido: contenidoQr(socio.codigoAcceso),
-        plan,
+        plan: planDe(situacion),
         pagar: pagar ?? null,
       };
     });

@@ -158,6 +158,16 @@ describe('carnet_por_codigo', () => {
     });
   });
 
+  // Con otro tipo de columna, comparar con el parámetro recorrería los socios de todos.
+  it('busca por el índice único', async () => {
+    const plan = await migrador.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+      return tx.$queryRaw<{ 'QUERY PLAN': string }[]>`
+        EXPLAIN SELECT id FROM socios WHERE codigo_carnet = 'AAAAAAAAAAAAAAAAAAAAAA'::text`;
+    });
+    expect(plan.map((fila) => fila['QUERY PLAN']).join(' ')).toMatch(/Index Cond: .*codigo_carnet/);
+  });
+
   // La página le dice "Pasa por recepción": el enlace sigue siendo suyo.
   it('también resuelve el de un socio inactivo', async () => {
     const g = await conCarnet();

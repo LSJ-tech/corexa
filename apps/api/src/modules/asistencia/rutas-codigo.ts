@@ -87,7 +87,7 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
     contexto: ContextoBD,
     socio: SocioConCodigo,
     claveIdempotencia: string,
-  ): Promise<EnvioBienvenida> {
+  ): Promise<EnvioBienvenida | 'sin_cupo'> {
     const email = socio.email ?? '';
     if (!canales.correoPermitido(email)) return 'no_permitido';
     const enlaceCarnet = enlaceDe(config, socio);
@@ -106,7 +106,7 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
       },
     });
     const resultado = await canales.correo.enviarCorreo(correo);
-    if (!resultado.ok) return 'fallido';
+    if (!resultado.ok) return resultado.sinCupo === true ? 'sin_cupo' : 'fallido';
     await enContexto(prisma, contexto, (tx) =>
       marcarCodigoEnviado(tx, socio, enlaceCarnet !== undefined),
     );
@@ -116,7 +116,10 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
   const puedeRecibir = (socio: SocioConCodigo) =>
     socio.activo && socio.aceptaCorreo && socio.email !== null;
 
-  /** Manda el código a cada pendiente, de a uno y espaciado, y audita las cantidades. */
+  /**
+   * Manda el código a cada pendiente, de a uno y espaciado, y audita las cantidades. Si se agota
+   * el cupo del proveedor se detiene: los que faltan siguen pendientes para otro día.
+   */
   async function enviarATodos(
     quien: { gimnasioId: string; usuarioId: string },
     contexto: ContextoBD,
@@ -133,6 +136,10 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
       const huella = createHash('sha256').update(codigo).digest('hex');
       const clave = `${tipo}:${socio.id}:${huella.slice(0, 16)}`;
       const resultado = await enviarCodigo(contexto, socio, clave).catch(() => 'fallido' as const);
+      if (resultado === 'sin_cupo') {
+        cuenta.fallidos += 1;
+        return false;
+      }
       if (resultado === 'fallido') cuenta.fallidos += 1;
       else if (resultado !== 'no_permitido') cuenta.enviados += 1;
       await new Promise((listo) => setTimeout(listo, pausa));
@@ -218,7 +225,8 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
           return encontrado;
         });
         // Con la hora en la clave, pedir el reenvío vuelve a mandar el correo.
-        return { correo: await enviarCodigo(contexto, socio, `qr:${id}:${Date.now()}`) };
+        const resultado = await enviarCodigo(contexto, socio, `qr:${id}:${Date.now()}`);
+        return { correo: resultado === 'sin_cupo' ? 'fallido' : resultado };
       },
     );
 

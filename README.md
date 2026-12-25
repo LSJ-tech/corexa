@@ -907,22 +907,26 @@ lo único que lee el QR del socio. Apagada, el enlace no abre y la ficha y los c
 - **El socio** abre `/carnet/<código>` y ve su nombre de pila, su QR y hasta cuándo vale su plan.
   Congelado o sin plan dice "Pasa por recepción"; inactivo, lo mismo y sin QR.
 - **Pagar** aparece si el gimnasio tiene el cobro en línea encendido y el plan está por vencer, vencido
-  o moroso. No aparece a quien tiene el cobro automático activo y el plan vigente: pagaría dos veces.
+  o moroso. No aparece a quien tiene un cobro automático en curso: pagar a mano duplicaría el cargo.
 - **En la pantalla de inicio:** en Android sale el botón cuando el navegador lo permite; en iPhone, los
   pasos. Necesita internet al abrirlo; "Guardar imagen" deja el QR en las fotos.
 - **Recepción** (administrador, staff y entrenador) lo manda desde la ficha del socio → "Mi carnet":
   "Copiar enlace", "Enviar por WhatsApp" (solo a socios activos, con celular y permiso) o por correo.
 - **A todos a la vez:** Asistencia → Tablets y códigos → "Enviar los pendientes" manda el correo a quien
-  todavía no recibe su enlace, aunque ya tuviera el QR.
+  todavía no recibe su enlace, aunque ya tuviera el QR. Si se agota el cupo diario de Resend se
+  detiene, y los que faltan salen al volver a pulsarlo otro día.
 - **"Cambiar código"** cambia juntos el QR y el enlace. El socio necesita el enlace nuevo y tiene que
   volver a agregar el ícono.
 - **Seguridad:** el código del enlace es distinto al del QR y al del enlace de pago, y no va en los
   registros ni en la auditoría. La página no se guarda en el celular ni aparece en buscadores. Quien
-  tenga el enlace ve el QR: si se filtra, se cambia el código. Máximo 300 solicitudes cada 15 minutos
+  tenga el enlace ve el QR: si se filtra, se cambia el código. Si además mostraba "Pagar", se genera
+  también un enlace nuevo en "Pago en línea": son dos códigos distintos. Máximo 300 solicitudes cada 15 minutos
   por conexión, porque muchos socios comparten el wifi del gimnasio.
 
 **Antes de encenderla, probar a mano:** que la tablet lea el QR desde la pantalla de un celular, y
 agregar el ícono en un iPhone y en un Android reales (también en uno que ya tenga instalado el panel).
+Antes de "Enviar los pendientes", comparar la cantidad de socios con correo con el cupo diario de
+Resend: es el mismo de los recordatorios y de la recuperación de contraseña.
 
 ## Lista de rescate
 

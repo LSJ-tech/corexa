@@ -13,10 +13,10 @@ GRANT UPDATE ("carnet_socio") ON "gimnasios" TO corexa_aplicacion;
 -- ---------------------------------------------------------------------------
 -- El código del enlace, distinto del QR y del enlace de pago: quien fotografíe el QR no puede
 -- abrir el carnet. "generar_codigo_acceso()" es volátil, así que cada socio existente recibe el
--- suyo.
+-- suyo. VARCHAR, como "codigo_acceso": con CHAR, comparar con un text no usaría el índice.
 -- ---------------------------------------------------------------------------
 ALTER TABLE "socios"
-  ADD COLUMN "codigo_carnet" CHAR(22) NOT NULL DEFAULT generar_codigo_acceso(),
+  ADD COLUMN "codigo_carnet" VARCHAR(22) NOT NULL DEFAULT generar_codigo_acceso(),
   ADD COLUMN "carnet_enviado_en" TIMESTAMPTZ(6);
 ALTER TABLE "socios"
   ADD CONSTRAINT "socios_codigo_carnet_check" CHECK ("codigo_carnet" ~ '^[A-Za-z0-9_-]{22}$');

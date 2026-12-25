@@ -302,6 +302,20 @@ describe('el botón de pagar del carnet', () => {
     expect(segunda).toMatchObject({ pagar });
   });
 
+  it('dos aperturas a la vez, sin enlace todavía: un solo enlace y el QR en las dos', async () => {
+    const e = await escenario({ pro: true, dias: -1 });
+
+    const respuestas = await Promise.all([ver(e.socio.codigoCarnet), ver(e.socio.codigoCarnet)]);
+
+    for (const respuesta of respuestas) {
+      expect(respuesta.json()).toMatchObject({
+        tipo: 'carnet',
+        contenido: contenidoQr(e.socio.codigoAcceso),
+      });
+    }
+    expect(await enlacesDe(e.socio.id)).toHaveLength(1);
+  });
+
   it('al día o sin la función de cobro no hay botón ni se crea un enlace', async () => {
     for (const e of [await escenario({ pro: true, dias: 30 }), await escenario({ dias: -1 })]) {
       expect((await ver(e.socio.codigoCarnet)).json()).toMatchObject({ pagar: null });
@@ -310,9 +324,12 @@ describe('el botón de pagar del carnet', () => {
   });
 
   it.each([
-    ['por vencer, no se ofrece pagar dos veces', 2, false],
-    ['vencido, sí: el cargo falló', -1, true],
-  ])('con el cobro automático activo y %s', async (_caso, dias, hayBoton) => {
+    ['activa', 2, false],
+    ['activa', -1, false],
+    ['pausada', 2, false],
+    ['pendiente', 2, true],
+    ['cancelada', -1, true],
+  ] as const)('con el cobro automático en %s y a %i días', async (estado, dias, hayBoton) => {
     const e = await escenario({ pro: true, dias });
     const enlace = await crearEnlacePago(migrador.prisma, e.gimnasio.id, e.socio.id);
     const membresia = await migrador.prisma.membresia.findFirstOrThrow({
@@ -322,7 +339,7 @@ describe('el botón de pagar del carnet', () => {
       gimnasioId: e.gimnasio.id,
       membresiaId: membresia.id,
       enlaceId: enlace.id,
-      estado: 'activa',
+      estado,
     });
 
     expect((await ver(e.socio.codigoCarnet)).json()).toMatchObject({
@@ -509,6 +526,32 @@ describe('los correos con el carnet', () => {
     expect(correos[1]?.claveIdempotencia).not.toContain(e.socio.codigoCarnet);
     expect((await enBase(e.socio.id)).carnetEnviadoEn).not.toBeNull();
     expect(prueba.lineasLog.join('')).not.toContain(e.socio.codigoCarnet);
+  });
+
+  it('si se agota el cupo de correos se detiene, y los que faltan siguen pendientes', async () => {
+    const e = await escenario();
+    const token = await tokenDe(e);
+    const otro = await crearSocio(migrador.prisma, e.gimnasio.id);
+    await migrador.prisma.socio.update({
+      where: { id: otro.id },
+      data: {
+        email: `socio.${randomUUID()}@example.com`,
+        aceptaCorreo: true,
+        aceptaCorreoEn: new Date(),
+      },
+    });
+    const { correo } = prueba.canales;
+    correo.programarFallo({ error: 'sin cupo', reintentable: true, sinCupo: true });
+    const intentos = vi.spyOn(correo, 'enviarCorreo');
+    try {
+      expect((await enviarTodos(token)).json()).toEqual({ encolados: 2 });
+      expect(intentos).toHaveBeenCalledTimes(1);
+    } finally {
+      intentos.mockRestore();
+    }
+
+    expect((await enviarTodos(token)).json()).toEqual({ encolados: 2 });
+    expect((await enviarTodos(token)).json()).toEqual({ encolados: 0 });
   });
 
   it.each([true, false])('la bienvenida, con la función %s', async (encendida) => {

@@ -6,11 +6,12 @@ import { useEffect, useState } from 'react';
 import { PaginaPublica } from '@/components/pagina-publica';
 import { ImagenQr } from '@/components/socios/qr';
 import { Boton, clasesBoton } from '@/components/ui/boton';
-import { pedir } from '@/lib/api';
+import { ErrorApi, pedir } from '@/lib/api';
 import { esApple } from '@/lib/instalacion';
 import { InstalarCarnet } from './instalar-carnet';
 
 const TEXTO_NO_DISPONIBLE = 'Este carnet no está disponible. Pide uno nuevo en recepción.';
+const TEXTO_ERROR = 'Ocurrió un error inesperado. Intenta nuevamente.';
 const TEXTO_RECEPCION = 'Pasa por recepción';
 const NOMBRE_IMAGEN = 'mi-carnet.png';
 
@@ -75,7 +76,8 @@ function useCarnet(codigo: string) {
         },
         (causa: unknown) => {
           if (turno === ultimo)
-            setError(causa instanceof Error ? causa.message : 'Ocurrió un error inesperado.');
+            // Otro tipo de error traería un detalle técnico: al socio no se le muestra.
+            setError(causa instanceof ErrorApi ? causa.message : TEXTO_ERROR);
         },
       );
     };

@@ -288,7 +288,7 @@ model Socio {
   codigoAccesoCreadoEn  DateTime  @default(now()) @map("codigo_acceso_creado_en") @db.Timestamptz(6)
   codigoAccesoEnviadoEn DateTime? @map("codigo_acceso_enviado_en") @db.Timestamptz(6)
   /// Código secreto del enlace de "Mi carnet", distinto del QR. No sale en respuestas ni auditoría.
-  codigoCarnet          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_carnet") @db.Char(22)
+  codigoCarnet          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_carnet") @db.VarChar(22)
   carnetEnviadoEn       DateTime? @map("carnet_enviado_en") @db.Timestamptz(6)
   /// Datos personales eliminados (Ley 21.719): sin valor mientras el socio exista con sus datos.
   eliminadoEn           DateTime? @map("eliminado_en") @db.Timestamptz(6)
