@@ -39,6 +39,7 @@ export function rutasAuth(servicio: ServicioAuth, config: Config) {
   const cookie = nombreCookie(config);
   const cookieSoporte = nombreCookieSoporte(config);
   const limiteLogin = { ...LIMITE_LOGIN, max: LIMITE_LOGIN.max * config.FACTOR_LIMITES_AUTH };
+  const limiteRefresh = { ...LIMITE_REFRESH, max: LIMITE_REFRESH.max * config.FACTOR_LIMITES_AUTH };
   const limiteCambioPassword = {
     ...LIMITE_CAMBIO_PASSWORD,
     max: LIMITE_CAMBIO_PASSWORD.max * config.FACTOR_LIMITES_AUTH,
@@ -85,7 +86,7 @@ export function rutasAuth(servicio: ServicioAuth, config: Config) {
     app.post(
       '/refresh',
       {
-        config: { publica: true, rateLimit: LIMITE_REFRESH },
+        config: { publica: true, rateLimit: limiteRefresh },
         schema: { response: { 200: esquemaRespuestaSesion } },
       },
       async (request, reply) => {
