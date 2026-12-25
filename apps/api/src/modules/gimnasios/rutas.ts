@@ -53,6 +53,7 @@ export function aGimnasio(fila: {
   diasAviso: number;
   diasGracia: number;
   creadoEn: Date;
+  listaRescate: boolean;
 }): Gimnasio {
   return { ...fila, creadoEn: fila.creadoEn.toISOString() };
 }
@@ -110,6 +111,9 @@ function editarGimnasio(
         rut: { antes: antes.rut, despues: gimnasio.rut },
         adminNombre: { antes: adminAntes.nombre, despues: admin.nombre },
         adminEmail: { antes: adminAntes.email, despues: admin.email },
+        ...(cambios.listaRescate === undefined
+          ? {}
+          : { listaRescate: { antes: antes.listaRescate, despues: gimnasio.listaRescate } }),
       },
     });
     return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin), cambioElCorreo };

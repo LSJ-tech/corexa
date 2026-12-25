@@ -5,6 +5,7 @@ import {
   accessTokenDe,
   conToken,
   crearAppDePrueba,
+  crearUsuarioConPassword,
   ipNueva,
   login,
   PASSWORD_DE_PRUEBA,
@@ -39,7 +40,7 @@ interface Alta {
   passwordTemporal: string;
 }
 interface Edicion {
-  gimnasio: { nombre: string; telefono: string; rut: string | null };
+  gimnasio: { nombre: string; telefono: string; rut: string | null; listaRescate: boolean };
   admin: { nombre: string; email: string };
   passwordTemporal: string | null;
   correo: string | null;
@@ -165,4 +166,66 @@ describe('editar un gimnasio y su administrador', () => {
     expect((await editar(alta.gimnasio.id, datos(alta.email), admin)).statusCode).toBe(403);
     expect((await editar(randomUUID(), datos(nuevoEmail()))).statusCode).toBe(404);
   });
+});
+
+describe('interruptor de la lista de rescate', () => {
+  const enBase = async (id: string) =>
+    (await migrador.prisma.gimnasio.findUniqueOrThrow({ where: { id } })).listaRescate;
+  const auditado = async (gimnasioId: string) => {
+    const filas = await migrador.prisma.auditoria.findMany({
+      where: { gimnasioId, accion: ACCIONES_AUDITORIA.GIMNASIO_EDITAR },
+      orderBy: { id: 'asc' },
+    });
+    return filas.map((f) => f.datos as { listaRescate?: unknown });
+  };
+
+  it('nace apagada, se enciende y se apaga, y queda auditado con antes y después', async () => {
+    const alta = await crear();
+    const { id } = alta.gimnasio;
+    expect(await enBase(id)).toBe(false);
+
+    const encendida = await editar(id, { ...datos(alta.email), listaRescate: true });
+    expect(encendida.statusCode).toBe(200);
+    expect(encendida.json<Edicion>().gimnasio.listaRescate).toBe(true);
+    expect(await enBase(id)).toBe(true);
+
+    const apagada = await editar(id, { ...datos(alta.email), listaRescate: false });
+    expect(apagada.json<Edicion>().gimnasio.listaRescate).toBe(false);
+    expect(await enBase(id)).toBe(false);
+
+    expect((await auditado(id)).map((d) => d.listaRescate)).toEqual([
+      { antes: false, despues: true },
+      { antes: true, despues: false },
+    ]);
+  });
+
+  it('sin el campo (un panel anterior) no cambia ni se audita', async () => {
+    const alta = await crear();
+    const { id } = alta.gimnasio;
+    await migrador.prisma.gimnasio.update({ where: { id }, data: { listaRescate: true } });
+
+    const respuesta = await editar(id, datos(alta.email));
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json<Edicion>().gimnasio.listaRescate).toBe(true);
+    expect(await enBase(id)).toBe(true);
+    expect((await auditado(id))[0]).not.toHaveProperty('listaRescate');
+  });
+
+  it.each(['admin', 'staff', 'entrenador'] as const)(
+    'el rol %s del gimnasio no la cambia',
+    async (rol) => {
+      const { usuario, gimnasio } = await crearUsuarioConPassword(migrador.prisma, { rol });
+      const suToken = accessTokenDe(await login(prueba.app, usuario.email));
+
+      const respuesta = await editar(
+        gimnasio.id,
+        { ...datos(usuario.email), listaRescate: true },
+        suToken,
+      );
+
+      expect(respuesta.statusCode).toBe(403);
+      expect(await enBase(gimnasio.id)).toBe(false);
+    },
+  );
 });

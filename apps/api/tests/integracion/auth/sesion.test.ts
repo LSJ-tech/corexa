@@ -67,6 +67,22 @@ describe('login', () => {
     });
   });
 
+  it('la sesión dice si el gimnasio tiene la lista de rescate, al entrar y al renovar', async () => {
+    const { usuario, gimnasio } = await crearUsuarioConPassword(migrador.prisma);
+    const entrada = await login(prueba.app, usuario.email);
+    expect(entrada.json()).toMatchObject({ usuario: { gimnasio: { listaRescate: false } } });
+
+    await migrador.prisma.gimnasio.update({
+      where: { id: gimnasio.id },
+      data: { listaRescate: true },
+    });
+
+    const renovada = await refresh(prueba.app, cookieDe(entrada));
+    expect(renovada.json()).toMatchObject({ usuario: { gimnasio: { listaRescate: true } } });
+    const otraEntrada = await login(prueba.app, usuario.email);
+    expect(otraEntrada.json()).toMatchObject({ usuario: { gimnasio: { listaRescate: true } } });
+  });
+
   it('acepta el correo con mayúsculas y espacios', async () => {
     const { usuario } = await crearUsuarioConPassword(migrador.prisma);
     const respuesta = await login(prueba.app, `  ${usuario.email.toUpperCase()}  `);
