@@ -90,7 +90,7 @@ En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPER
 
 La API expone `GET /salud` para verificar que está viva.
 
-Los E2E levantan la API con `FACTOR_LIMITES_AUTH=10`, que multiplica los límites por IP de login y recuperación para que un reintento no reciba 429. La API solo acepta esa variable con `NODE_ENV=test`: en cualquier otro caso no arranca.
+Los E2E levantan la API con `FACTOR_LIMITES_AUTH=30`, que multiplica los límites por IP (menos el de la tablet de entrada): todas las pruebas salen de la misma IP y sin eso reciben 429. La API solo acepta esa variable con `NODE_ENV=test`: en cualquier otro caso no arranca.
 
 ## Datos de desarrollo (seed)
 
@@ -567,7 +567,7 @@ Con el interruptor encendido, cada administrador activo (nunca el acceso de sopo
 | Fin de la prueba | 3 días antes de que termine, si nunca ha pagado | El último día de la prueba             |
 
 - **Una sola vez** por fecha y por administrador. Si se anula un pago y el vencimiento vuelve atrás, no se repite.
-- **No sale** si el gimnasio está desactivado, suspendido o cancelado, si no hay nada que cobrar, o si hay una transferencia avisada, un pago de COREXA por revisar o un pedido de Pro sin resolver. Se revisa justo antes de enviar.
+- **No sale** si el gimnasio está desactivado, suspendido o cancelado, si no hay nada que cobrar, o si hay una transferencia avisada, un pago de COREXA en línea abierto o por revisar, o un pedido de Pro sin resolver. Se revisa justo antes de enviar.
 - El monto y la fecha son los de **Mi suscripción**. No lleva datos bancarios. El botón abre **Mi suscripción**; sin sesión, pide entrar y después lleva ahí.
 - La página del gimnasio muestra el último que se envió.
 
@@ -589,9 +589,11 @@ El **resumen de la mañana** tiene dos partes:
 - **Espera tu respuesta:** transferencias avisadas, pedidos de Pro y pagos de COREXA por revisar (también los de un gimnasio suspendido). Se repite cada día hasta que se resuelve.
 - **Falló desde el último resumen:** errores de la tarea, recordatorios y avisos que no salieron, cupo de correos agotado, una ejecución que se cortó o una cuenta de Mercado Pago que perdió la autorización. Se cuenta una vez. Una falla de Mercado Pago que ya se arregló sola no se cuenta.
 
-Los **correos de error** traen la ruta (sin códigos ni ids), el tipo de error y el **número de solicitud**: con él se busca el detalle en Render, `corexa-api` → Logs. El de la hora junta los iguales y muestra los 10 más repetidos.
+Los **correos de error** traen la ruta (sin códigos ni ids), el tipo de error y el **número de solicitud**: con él se busca el detalle en Render, `corexa-api` → Logs. El de la hora junta los iguales y muestra los 10 más repetidos. Si el primero no se pudo enviar, ese error va en el de la hora.
 
 La alerta de la **tarea diaria** no cuenta las ejecuciones de antes de las 9:00 (una o dos por día, según el horario de Chile): solo revisan cobros, así que terminan bien aunque las que envían los avisos se estén cortando.
+
+**Cuántos pueden ser.** En el peor día, con la API fallando sin parar, los de error son hasta 25 en 24 horas: uno al empezar y uno por hora. Usan el mismo cupo de Resend que los recordatorios a los socios.
 
 ### Antes de encenderlos
 

@@ -35,7 +35,7 @@ Los reciben los administradores activos, uno cada uno. Nunca el acceso de soport
 
 - Cada uno sale **una sola vez** por fecha y por administrador, entre las 9:00 y las 20:59 de Chile. Nunca coinciden dos el mismo día.
 - "Se recupera" quiere decir que, si la tarea no corrió o ese día no correspondía enviarlo, sale en cuanto se pueda dentro del plazo.
-- **No sale** si el gimnasio está desactivado, suspendido o cancelado, si no hay nada que cobrar, o si hay una transferencia avisada, un pago por revisar o un pedido de Pro sin resolver. Se revisa justo antes de enviar.
+- **No sale** si el gimnasio está desactivado, suspendido o cancelado, si no hay nada que cobrar, o si hay una transferencia avisada, un pago en línea abierto o por revisar, o un pedido de Pro sin resolver. Se revisa justo antes de enviar.
 
 ```
 Asunto: Tu mensualidad de COREXA vence el 25-01-2027
@@ -57,7 +57,7 @@ contraseñas ni datos de tu tarjeta por correo.
 - Sin datos bancarios y sin enlaces que entren sin contraseña.
 - Si no hay sesión abierta, el botón pide entrar y después lleva a _Mi suscripción_. Hoy el panel lleva siempre al Inicio.
 
-Hay **un interruptor para todos los gimnasios**, apagado por defecto. Encenderlo no envía nada en el momento: los avisos salen en la mañana siguiente.
+Hay **un interruptor para todos los gimnasios**, apagado por defecto. Encenderlo no envía nada en el momento: los avisos salen en la siguiente ejecución de la tarea, que puede ser esa misma mañana.
 
 ## 4. Correos al superadmin
 
@@ -109,7 +109,8 @@ Correo para alertas  [ nombre@ejemplo.cl          ]  [ Guardar ]
 
 - Si el servidor se reinicia, el conteo de errores parte de cero y puede salir un correo de más.
 - Anular un pago devuelve el vencimiento anterior, pero no repite el aviso que ya se envió para esa fecha.
-- Si un gimnasio pagó por un medio que Mercado Pago aprueba después, puede recibir el aviso igual. Por eso el correo dice que no haga nada si ya pagó.
+- Si un pago en línea sigue sin resolverse dos días después de que venció su página de pago, el gimnasio recibe el aviso igual. Por eso el correo dice que no haga nada si ya pagó.
+- Si un gimnasio abre la página de pago y no paga, su aviso espera a que ese cobro venza: sale unas horas después o al día siguiente.
 - Las alertas cubren la API y la tarea diaria. Una falla que ocurra solo en el panel (en el navegador o en su servidor) no llega.
 - Si no se sabe si el resumen de la mañana salió (el proveedor no respondió o la tarea se cortó justo después de enviarlo), la siguiente ejecución lo manda otra vez.
 - Lo que la API anote en los pocos segundos entre que el resumen se arma y la ejecución se cierra no sale en ningún resumen.
@@ -124,7 +125,7 @@ Correo para alertas  [ nombre@ejemplo.cl          ]  [ Guardar ]
 
 1. En Render, dejar "Only failure notifications".
 2. Guardar el correo para alertas, pedir la muestra y ver que no caiga en spam.
-3. Mirar en Gimnasios quién vence dentro de 5 días o venció hace 7 o menos: a esos les llega a la mañana siguiente de encenderlo.
+3. Mirar en Gimnasios quién vence dentro de 5 días, venció hace 7 o menos, o termina su prueba dentro de 3: a esos les llega en la siguiente ejecución de la tarea, esa misma mañana o la siguiente.
 4. Confirmar el primer aviso real con el gimnasio de prueba.
 
 ## 10. Detalles agregados al escribirlo
@@ -146,3 +147,6 @@ Van más allá de lo conversado; el usuario los aprobó junto con el plan:
 5. Si el superadmin cambia el correo para alertas, el siguiente error avisa al instante a la dirección nueva. El aviso de la tarea detenida sigue siendo uno por día: si ya salió, la dirección nueva lo recibe al día siguiente.
 6. La alerta de la tarea diaria no cuenta como terminada una ejecución fuera del horario de envío. Cada día hay una o dos antes de las 9:00, que solo revisan cobros: contarlas escondería que las demás se están cortando.
 7. El correo con los errores de la hora muestra los 10 más repetidos y dice cuántos más hubo.
+8. Encender el interruptor puede enviar los primeros avisos esa misma mañana. La §3 y la §9 decían "la mañana siguiente"; ya están corregidas.
+9. Un gimnasio con un pago en línea abierto no recibe el aviso hasta que ese pago se resuelva, para no cobrarle a quien quizás ya pagó. Se espera hasta dos días después de que venció su página de pago (§7).
+10. Si el correo del primer error no sale, ese error va en el de la hora. Si el de la hora tampoco sale, queda solo en los registros.
