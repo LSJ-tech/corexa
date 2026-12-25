@@ -40,7 +40,7 @@ import { conflicto, ErrorApp, noEncontrado } from '../../lib/errores.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
-import { enSerie } from '../../lib/serie.js';
+import { cadaUnoEnSerie, enSerie } from '../../lib/serie.js';
 import { registrarAuditoria, type EventoAuditoria } from '../auditoria/registrar.js';
 import {
   ajusteDeAvisos,
@@ -824,10 +824,10 @@ export function rutasPlataforma(
           prisma,
           contextoSuperadmin(identidad, null),
           async (tx) => {
-            await enSerie(cambios, async ({ clave, valor }) => {
+            await cadaUnoEnSerie(cambios, async ({ clave, valor }) => {
               const anterior = await tx.ajustePlataforma.findUnique({ where: { clave } });
               // Lo que no cambió no se guarda: la auditoría solo anota cambios reales.
-              if ((anterior?.valor ?? AJUSTES_SIN_FILA[clave]) === valor) return true;
+              if ((anterior?.valor ?? AJUSTES_SIN_FILA[clave]) === valor) return;
               await tx.ajustePlataforma.upsert({
                 where: { clave },
                 create: { clave, valor, actualizadoPorId: identidad.usuarioId },
@@ -841,7 +841,6 @@ export function rutasPlataforma(
                 entidadId: null,
                 datos: datosDeAuditoria(clave, anterior?.valor, valor),
               });
-              return true;
             });
             return tx.ajustePlataforma.findMany();
           },

@@ -285,8 +285,9 @@ async function avisarGimnasio(paso: Paso, gimnasioId: string): Promise<void> {
 export async function avisarGimnasios(deps: DependenciasAvisos): Promise<ResultadoAvisos> {
   const resultado = { enviados: 0, fallidos: 0, errores: 0, sinCupo: false };
   const paso: Paso = { ...deps, resultado };
-  if (!(await leerAjustesAvisos(paso.prisma)).avisosVencimiento) return resultado;
-  await enSerie(await gimnasiosParaJob(paso.prisma), async ({ id }) => {
+  const { avisosVencimiento } = await leerAjustesAvisos(paso.prisma);
+  const gimnasios = avisosVencimiento ? await gimnasiosParaJob(paso.prisma) : [];
+  await enSerie(gimnasios, async ({ id }) => {
     if (!puedeSeguir(paso)) return false;
     try {
       await avisarGimnasio(paso, id);
