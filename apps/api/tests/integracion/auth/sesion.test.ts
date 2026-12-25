@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { ACCIONES_AUDITORIA, CODIGOS_ERROR } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
 import { CONFIG_MINIMA, ORIGEN_PANEL } from '../../apoyo/config.js';
 import {
   accessTokenDe,
   conToken,
+  COOKIE,
+  cookieBorrada,
   cookieDe,
   crearAppDePrueba,
   crearUsuarioConPassword,
@@ -451,6 +453,31 @@ describe('cambiar contraseña', () => {
       where: { usuarioId: usuario.id, accion: ACCIONES_AUDITORIA.CAMBIO_PASSWORD },
     });
     expect(auditoria).toBe(1);
+  });
+});
+
+describe('la cookie cuando falla la renovación', () => {
+  it('un error interno no la borra, y la misma sirve después', async () => {
+    const { usuario } = await crearUsuarioConPassword(migrador.prisma);
+    const cookie = cookieDe(await login(prueba.app, usuario.email));
+    // La rotación va en una transacción: falla como si la base se hubiera caído.
+    const falla = vi
+      .spyOn(prueba.prisma, '$transaction')
+      .mockRejectedValueOnce(new Error('sin conexión'));
+
+    const respuesta = await refresh(prueba.app, cookie);
+    falla.mockRestore();
+
+    expect(respuesta.statusCode).toBe(500);
+    expect(respuesta.cookies).toEqual([]);
+    expect((await refresh(prueba.app, cookie)).statusCode).toBe(200);
+  });
+
+  it('una sesión que no sirve responde 401 y la borra', async () => {
+    const respuesta = await refresh(prueba.app, 'token-que-no-existe');
+
+    expect(respuesta.statusCode).toBe(401);
+    expect(cookieBorrada(respuesta, COOKIE)).toBe(true);
   });
 });
 

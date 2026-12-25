@@ -644,6 +644,29 @@ describe('con pagos en curso', () => {
 });
 
 describe('tokenVigente', () => {
+  const encender = async (g: Gimnasio, encendido: boolean) => {
+    const respuesta = await pedir('PUT', '/encendido', g.admin.token, { encendido });
+    expect(respuesta.statusCode).toBe(200);
+  };
+  /** Le queda un día al token: la próxima petición lo renueva. */
+  const porVencer = (g: Gimnasio) =>
+    migrador.prisma.cuentaCobro.update({
+      where: { gimnasioId: g.gimnasio.id },
+      data: { tokenExpiraEn: new Date(Date.now() + 24 * 3_600_000) },
+    });
+  /** Mercado Pago rechaza la renovación (también se intenta con el cobro apagado). */
+  const rechazar = async (g: Gimnasio) => {
+    prueba.pagos.fallarProximo(false);
+    expect(await conTokenVigente(g, { incluirApagada: true })).toBeNull();
+  };
+  const rechazosAnotados = (g: Gimnasio) =>
+    migrador.prisma.auditoria.count({
+      where: {
+        gimnasioId: g.gimnasio.id,
+        accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
+      },
+    });
+
   const clave = CLAVE_CIFRADO_PRUEBA;
 
   it('entrega el token sin renovar mientras falta tiempo, y null sin cuenta o con el cobro apagado', async () => {
@@ -786,6 +809,59 @@ describe('tokenVigente', () => {
         },
       }),
     ).toBe(1);
+  });
+
+  it('los reintentos rechazados no repiten la fila de auditoría', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await encender(g, true);
+    await porVencer(g);
+
+    await rechazar(g);
+    await rechazar(g);
+
+    expect(await rechazosAnotados(g)).toBe(1);
+  });
+
+  it('apagada por el gimnasio y rechazada, queda una sola fila', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await encender(g, true);
+    await encender(g, false);
+    await porVencer(g);
+
+    await rechazar(g);
+    await rechazar(g);
+
+    expect(await rechazosAnotados(g)).toBe(1);
+  });
+
+  it('vuelta a encender y rechazada, se anota otra vez', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await encender(g, true);
+    await porVencer(g);
+    await rechazar(g);
+
+    await encender(g, true);
+    await rechazar(g);
+
+    expect(await rechazosAnotados(g)).toBe(2);
+  });
+
+  it('reconectada y rechazada, se anota otra vez', async () => {
+    const g = await gimnasioDePrueba(true);
+    await conectar(g);
+    await encender(g, true);
+    await porVencer(g);
+    await rechazar(g);
+
+    // La misma cuenta se reconecta y sigue apagada: la anotación anterior ya no cuenta.
+    await conectar(g);
+    await porVencer(g);
+    await rechazar(g);
+
+    expect(await rechazosAnotados(g)).toBe(2);
   });
 
   it('una tarea sin usuario lo pide con el contexto de sistema', async () => {

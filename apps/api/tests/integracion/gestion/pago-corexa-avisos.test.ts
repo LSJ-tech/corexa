@@ -373,7 +373,8 @@ describe('la tarea programada', () => {
   it('confirma los pagos antes de avisar: a quien ya pagó no le llega el aviso', async () => {
     const vigenteHasta = sumarDias(hoyEnChile(), 3);
     const pagado = await escenario({ vigenteHasta });
-    const pendiente = await escenario({ vigenteHasta });
+    // Sin un cobro abierto: con uno a medio confirmar no se avisa.
+    const pendiente = await crearGimnasioConSuscripcion(prueba, migrador.prisma, { vigenteHasta });
     aprobar(pagado);
     const canales = canalesFake();
     const clave = CLAVE_AVISOS_VENCIMIENTO;

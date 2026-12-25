@@ -11,6 +11,7 @@ import { AvisoSoporte } from '@/components/panel/aviso-soporte';
 import { BarraCelular } from '@/components/panel/barra-celular';
 import { Encabezado } from '@/components/panel/encabezado';
 import { MenuCelular } from '@/components/panel/menu-celular';
+import { SinConexion } from '@/components/sin-conexion';
 import { Esqueleto } from '@/components/ui/estados';
 import { salirDelSoporteEnApi } from '@/lib/api';
 import { olvidarDestino, recordarDestino } from '@/lib/destino';
@@ -56,7 +57,8 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   // sesión, la pierde o vuelve atrás después de salir entra a la página de siempre.
   const estadoAnterior = useRef(estado);
   useEffect(() => {
-    if (estadoAnterior.current === 'cargando' && estado === 'anonimo') recordarDestino(ruta);
+    const sinSaber = ['cargando', 'sin_conexion'].includes(estadoAnterior.current);
+    if (sinSaber && estado === 'anonimo') recordarDestino(ruta);
     estadoAnterior.current = estado;
   }, [estado, ruta]);
 
@@ -75,7 +77,7 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   if (!enElPanel) {
     return (
       <div className="mx-auto max-w-3xl p-6">
-        <Esqueleto filas={3} />
+        {estado === 'sin_conexion' ? <SinConexion /> : <Esqueleto filas={3} />}
       </div>
     );
   }

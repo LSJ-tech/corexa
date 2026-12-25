@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { DocumentoLegalVista } from '@/components/legal/documento';
 import { MarcaCorexa } from '@/components/marca';
 import { PieDevQuad } from '@/components/pie-devquad';
+import { SinConexion } from '@/components/sin-conexion';
 import { Boton } from '@/components/ui/boton';
 import { Casilla } from '@/components/ui/campo';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
@@ -31,7 +32,11 @@ export default function AceptarTerminos() {
     error: errorCarga,
     cargando,
     recargar,
-  } = useConsulta(() => pedir('/v1/terminos', { esquema: esquemaTerminos }), 'terminos');
+    // Se vuelve a pedir cuando la sesión se recupera.
+  } = useConsulta(
+    () => pedir('/v1/terminos', { esquema: esquemaTerminos }),
+    `terminos-${String(estado === 'autenticado')}`,
+  );
 
   useEffect(() => {
     document.title = 'Términos de uso · Corexa Gym';
@@ -51,6 +56,14 @@ export default function AceptarTerminos() {
       setError(error_ instanceof Error ? error_.message : 'Ocurrió un error inesperado.');
       setEnviando(false);
     }
+  }
+
+  if (estado === 'sin_conexion') {
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-10">
+        <SinConexion />
+      </main>
+    );
   }
 
   return (
