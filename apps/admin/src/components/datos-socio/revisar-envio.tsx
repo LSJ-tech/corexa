@@ -118,13 +118,15 @@ export function RevisarEnvio({
       setErrores(faltan);
       return;
     }
-    const distintos = compararDatos(envio, socio)
-      .filter((c) => c.estado === 'distinto')
-      .map((c) => c.campo);
+    const distintos = new Set(
+      compararDatos(envio, socio)
+        .filter((c) => c.estado === 'distinto')
+        .map((c) => c.campo),
+    );
     const resultado = validar(esquemaAprobarEnvio, {
       veces: envio.veces,
       socioId: socio.id,
-      cambiar: cambiar.filter((campo) => distintos.includes(campo)),
+      cambiar: cambiar.filter((campo) => distintos.has(campo)),
       ...(conPlan ? { membresia: plan } : {}),
     });
     if (!resultado.ok) {
@@ -138,7 +140,8 @@ export function RevisarEnvio({
         cuerpo: resultado.datos,
         esquema: esquemaEnvioAprobado,
       });
-      avisar(`Se actualizó la ficha de ${`${guardado.nombre} ${guardado.apellido}`.trim()}.`);
+      const nombre = `${guardado.nombre} ${guardado.apellido}`.trim();
+      avisar(`Se actualizó la ficha de ${nombre}.`);
       alResolver();
     } catch (error_) {
       setOcupado(false);
