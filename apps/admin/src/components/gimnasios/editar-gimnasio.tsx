@@ -37,6 +37,7 @@ function Formulario({
     adminEmail: admin?.email ?? '',
   });
   const [listaRescate, setListaRescate] = useState(gimnasio.listaRescate);
+  const [actualizarDatos, setActualizarDatos] = useState(gimnasio.actualizarDatos);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -56,6 +57,7 @@ function Formulario({
       admin: { nombre: datos.adminNombre, email: datos.adminEmail },
       // Solo si cambió: una API más antigua rechaza el campo.
       ...(listaRescate === gimnasio.listaRescate ? {} : { listaRescate }),
+      ...(actualizarDatos === gimnasio.actualizarDatos ? {} : { actualizarDatos }),
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -115,6 +117,14 @@ function Formulario({
         checked={listaRescate}
         onChange={(e) => {
           setListaRescate(e.target.checked);
+        }}
+      />
+      <Casilla
+        etiqueta="Actualiza tus datos"
+        descripcion="Enciéndela solo con la revisión legal del aviso de privacidad."
+        checked={actualizarDatos}
+        onChange={(e) => {
+          setActualizarDatos(e.target.checked);
         }}
       />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

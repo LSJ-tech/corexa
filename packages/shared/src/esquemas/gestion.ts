@@ -51,6 +51,7 @@ export const esquemaGimnasio = z.object({
   creadoEn: z.string(),
   /** Con valor por defecto: el panel puede publicarse antes que la API sin romper Gimnasios. */
   listaRescate: z.boolean().default(false),
+  actualizarDatos: z.boolean().default(false),
 });
 
 /** Corrección de datos por el superadmin: se envía el formulario completo. */
@@ -61,6 +62,8 @@ export const esquemaEditarGimnasio = z.strictObject({
   admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmail }),
   /** Interruptor de la lista de rescate. Sin él, no cambia. */
   listaRescate: z.boolean().optional(),
+  /** Interruptor de "Actualiza tus datos". Sin él, no cambia. */
+  actualizarDatos: z.boolean().optional(),
 });
 
 // --- Usuarios del gimnasio --------------------------------------------------

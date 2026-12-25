@@ -50,8 +50,9 @@ async function encender({ superadmin, nombre }: Gimnasio): Promise<void> {
   await superadmin.getByRole('link', { name: `Abrir ${nombre}` }).click();
   await superadmin.getByRole('button', { name: 'Editar datos' }).click();
   const formulario = superadmin.getByRole('dialog', { name: 'Editar gimnasio' });
-  await expect(formulario.getByText(AYUDA_INTERRUPTOR)).toBeVisible();
   const casilla = formulario.getByRole('checkbox', { name: /Lista de rescate/ });
+  // Otros interruptores repiten la ayuda: se mira la de esta casilla.
+  await expect(casilla).toHaveAccessibleName(`Lista de rescate ${AYUDA_INTERRUPTOR}`);
   await expect(casilla).not.toBeChecked();
   await casilla.check();
   await formulario.getByRole('button', { name: 'Guardar cambios' }).click();

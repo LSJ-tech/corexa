@@ -1,0 +1,135 @@
+'use client';
+
+import { esquemaEnviarDatos, esquemaRespuestaEnviarDatos } from '@corexa/shared';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type SubmitEvent } from 'react';
+import { Boton } from '@/components/ui/boton';
+import { Casilla, Entrada } from '@/components/ui/campo';
+import { AlertaFormulario } from '@/components/ui/estados';
+import { pedir } from '@/lib/api';
+import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+
+const VACIO = { nombre: '', apellido: '', rut: '', telefono: '', email: '' };
+type Clave = keyof typeof VACIO;
+
+/** En el orden de la pantalla, con el teclado y el autocompletado de cada uno. */
+const CAMPOS: ({ clave: Clave; etiqueta: string } & InputHTMLAttributes<HTMLInputElement>)[] = [
+  { clave: 'nombre', etiqueta: 'Nombre', autoComplete: 'given-name', autoCapitalize: 'words' },
+  { clave: 'apellido', etiqueta: 'Apellido', autoComplete: 'family-name', autoCapitalize: 'words' },
+  // Sin autocompletado: el RUT no queda guardado en el celular.
+  {
+    clave: 'rut',
+    etiqueta: 'RUT',
+    autoComplete: 'off',
+    autoCapitalize: 'characters',
+    placeholder: '12.345.678-5',
+  },
+  {
+    clave: 'telefono',
+    etiqueta: 'Celular',
+    type: 'tel',
+    inputMode: 'tel',
+    autoComplete: 'tel',
+    placeholder: '+56 9 1234 5678',
+  },
+  {
+    clave: 'email',
+    etiqueta: 'Correo (opcional)',
+    type: 'email',
+    inputMode: 'email',
+    autoComplete: 'email',
+  },
+];
+
+/** Lo que el socio escribe en su celular para que recepción lo revise. */
+export function FormularioMisDatos({ codigo }: Readonly<{ codigo: string }>) {
+  const [datos, setDatos] = useState(VACIO);
+  const [aceptaWhatsapp, setAceptaWhatsapp] = useState(false);
+  const [aceptaCorreo, setAceptaCorreo] = useState(false);
+  const [errores, setErrores] = useState<ErroresCampos>({});
+  const [general, setGeneral] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [listo, setListo] = useState<string | null>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+
+  // Con los errores ya a la vista, el foco va al primer campo que hay que corregir.
+  useEffect(() => {
+    formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errores]);
+
+  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setGeneral(null);
+    const resultado = validar(esquemaEnviarDatos, {
+      ...datos,
+      email: datos.email.trim() === '' ? null : datos.email,
+      aceptaWhatsapp,
+      aceptaCorreo,
+    });
+    if (!resultado.ok) {
+      setErrores(resultado.errores);
+      return;
+    }
+    setErrores({});
+    setEnviando(true);
+    try {
+      const respuesta = await pedir(`/v1/mis-datos/${encodeURIComponent(codigo)}`, {
+        metodo: 'POST',
+        cuerpo: resultado.datos,
+        esquema: esquemaRespuestaEnviarDatos,
+      });
+      setListo(respuesta.mensaje);
+    } catch (error_) {
+      const { campos, general: mensaje } = erroresDeApi(error_);
+      setErrores(campos);
+      setGeneral(mensaje);
+      setEnviando(false);
+    }
+  }
+
+  if (listo !== null) {
+    return <output className="block text-lg font-semibold text-text-titulo">{listo}</output>;
+  }
+
+  return (
+    <form
+      ref={formulario}
+      onSubmit={(e) => void enviar(e)}
+      className="flex flex-col gap-4 text-left"
+      noValidate
+    >
+      {CAMPOS.map(({ clave, etiqueta, ...entrada }) => (
+        <Entrada
+          key={clave}
+          {...entrada}
+          etiqueta={etiqueta}
+          value={datos[clave]}
+          error={errores[clave]}
+          onChange={(e) => {
+            const { value } = e.target;
+            setDatos((actuales) => ({ ...actuales, [clave]: value }));
+          }}
+        />
+      ))}
+      <div className="flex flex-col">
+        <Casilla
+          etiqueta="Quiero recibir avisos por WhatsApp"
+          checked={aceptaWhatsapp}
+          onChange={(e) => {
+            setAceptaWhatsapp(e.target.checked);
+          }}
+        />
+        <Casilla
+          etiqueta="Quiero recibir avisos por correo"
+          checked={aceptaCorreo}
+          onChange={(e) => {
+            setAceptaCorreo(e.target.checked);
+          }}
+        />
+      </div>
+      <AlertaFormulario mensaje={general} />
+      <Boton type="submit" cargando={enviando} anchoCompleto>
+        Enviar
+      </Boton>
+    </form>
+  );
+}

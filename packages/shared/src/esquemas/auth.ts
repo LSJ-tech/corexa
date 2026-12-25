@@ -57,6 +57,7 @@ export const esquemaUsuarioSesion = z.object({
       nombre: z.string(),
       /** Si falta (una API más antigua durante un despliegue), la función está apagada. */
       listaRescate: z.boolean().default(false),
+      actualizarDatos: z.boolean().default(false),
     })
     .nullable(),
   /** El superadmin entrando a un gimnasio para dar soporte. */
