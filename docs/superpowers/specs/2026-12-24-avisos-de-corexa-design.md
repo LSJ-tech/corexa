@@ -1,6 +1,6 @@
 # Avisos de COREXA
 
-Diseño del 2026-12-24, **aprobado por el usuario el mismo día**, con los agregados de la §10. Plan: `docs/superpowers/plans/2026-12-24-avisos-de-corexa.md`.
+Diseño del 2026-12-24, **aprobado por el usuario el mismo día**, con los agregados de la §10; lo que quedó distinto al construirlo está en la §11. Plan: `docs/superpowers/plans/2026-12-24-avisos-de-corexa.md`.
 
 Correos que hoy no existen: a cada gimnasio, antes de que venza su mensualidad de COREXA; y al superadmin, cuando algo falla o espera su respuesta.
 
@@ -111,6 +111,8 @@ Correo para alertas  [ nombre@ejemplo.cl          ]  [ Guardar ]
 - Anular un pago devuelve el vencimiento anterior, pero no repite el aviso que ya se envió para esa fecha.
 - Si un gimnasio pagó por un medio que Mercado Pago aprueba después, puede recibir el aviso igual. Por eso el correo dice que no haga nada si ya pagó.
 - Las alertas cubren la API y la tarea diaria. Una falla que ocurra solo en el panel (en el navegador o en su servidor) no llega.
+- Si no se sabe si el resumen de la mañana salió (el proveedor no respondió o la tarea se cortó justo después de enviarlo), la siguiente ejecución lo manda otra vez.
+- Lo que la API anote en los pocos segundos entre que el resumen se arma y la ejecución se cierra no sale en ningún resumen.
 
 ## 8. Pruebas
 
@@ -134,3 +136,13 @@ Van más allá de lo conversado; el usuario los aprobó junto con el plan:
 3. Incluir en el resumen las transferencias avisadas y los pedidos de Pro (§4).
 4. Terminar la tarea en falla si el resumen no se pudo enviar (§4).
 5. Mostrar el último aviso en la ficha del gimnasio (§5).
+
+## 11. Lo que quedó distinto al construirlo
+
+1. Los pagos de COREXA por revisar se cuentan de cualquier gimnasio, también suspendido o cancelado: esa plata ya llegó. Las transferencias y los pedidos de Pro, solo de gimnasios activos.
+2. Una cuenta de Mercado Pago que perdió la autorización se informa una vez por conexión, aunque la tarea la reintente cada día.
+3. Si se agota el cupo de correos, el aviso sale en la siguiente ejecución con cupo, que puede ser del mismo día.
+4. La muestra manda un aviso de vencimiento y un resumen (la §5 decía "una alerta").
+5. Si el superadmin cambia el correo para alertas, el siguiente error avisa al instante a la dirección nueva. El aviso de la tarea detenida sigue siendo uno por día: si ya salió, la dirección nueva lo recibe al día siguiente.
+6. La alerta de la tarea diaria no cuenta como terminada una ejecución fuera del horario de envío. Cada día hay una o dos antes de las 9:00, que solo revisan cobros: contarlas escondería que las demás se están cortando.
+7. El correo con los errores de la hora muestra los 10 más repetidos y dice cuántos más hubo.
