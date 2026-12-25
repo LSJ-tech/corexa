@@ -177,6 +177,13 @@ test('el entrenador usa Rescate, sin Reportes, y avisa si otra persona ya lo con
   ).toBeVisible();
   await expect(gimnasio.admin.getByRole('heading', { name: '2 por contactar' })).toBeVisible();
 
+  // Con todos contactados no se dice que nadie falta: solo que no queda a quién escribirle.
+  await contactar(gimnasio.admin, 'Ana Ejemplo').click();
+  await expect(gimnasio.admin.getByRole('heading', { name: '1 por contactar' })).toBeVisible();
+  await contactar(gimnasio.admin, 'Luis Muestra').click();
+  await expect(gimnasio.admin.getByText('No queda nadie por contactar.')).toBeVisible();
+  await expect(gimnasio.admin.getByText('Nadie lleva 7 días sin venir.')).toHaveCount(0);
+
   // Sin ingresos recientes no se lista a nadie, pero los contactos se siguen viendo.
   await sinIngresosRecientes(gimnasio.correo);
   await entrenadora.reload();

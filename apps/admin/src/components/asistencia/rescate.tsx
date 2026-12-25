@@ -129,17 +129,26 @@ function FilaContactado({
 /** Los grupos con alguien, del más recuperable al más antiguo. */
 function Grupos({
   socios,
+  hayContactados,
   gimnasio,
   ocupado,
   alContactar,
 }: Readonly<{
   socios: SocioRescate[];
+  hayContactados: boolean;
   gimnasio: string;
   ocupado: boolean;
   alContactar: (socio: SocioRescate) => void;
 }>) {
   const idAyuda = useId();
-  if (socios.length === 0) return <EstadoVacio titulo="Nadie lleva 7 días sin venir." />;
+  if (socios.length === 0) {
+    // Con contactados recientes puede haber ausentes: solo que ya se les escribió.
+    return (
+      <EstadoVacio
+        titulo={hayContactados ? 'No queda nadie por contactar.' : 'Nadie lleva 7 días sin venir.'}
+      />
+    );
+  }
   const grupos = GRUPOS_RESCATE.map((grupo) => ({
     grupo,
     socios: socios.filter((s) => s.grupo === grupo),
@@ -192,6 +201,7 @@ function PorContactar({
           <h2 className="cifras text-xl font-bold">{lista.porContactar.length} por contactar</h2>
           <Grupos
             socios={lista.porContactar}
+            hayContactados={lista.contactados.length > 0}
             gimnasio={gimnasio}
             ocupado={ocupado}
             alContactar={alContactar}
