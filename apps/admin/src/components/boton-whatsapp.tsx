@@ -25,6 +25,20 @@ const PLANTILLAS: Partial<Record<NonNullable<SocioDetalle['estadoCobranza']>, Ti
   };
 
 /**
+ * El número al que se le puede escribir a mano: el de un socio activo, con celular y
+ * consentimiento registrado (Ley 21.719). Si no corresponde, null.
+ */
+export function celularParaWhatsapp(
+  socio: Pick<SocioDetalle, 'telefono' | 'aceptaWhatsapp' | 'activo'>,
+): string | null {
+  const { telefono } = socio;
+  if (!socio.activo || !socio.aceptaWhatsapp || telefono === null || !esCelular(telefono)) {
+    return null;
+  }
+  return telefono;
+}
+
+/**
  * WhatsApp manual (CLAUDE.md §13): abre el mensaje listo y la persona decide si lo envía.
  * Solo para socios activos, vencidos o morosos, con celular y consentimiento registrado
  * (Ley 21.719). Si no corresponde, no muestra nada. Con `urlPago`, el mensaje incluye el
@@ -48,15 +62,9 @@ export function BotonWhatsapp({
   // de pantalla y el botón es secundario.
   const idAyuda = useId();
   const tipo = socio.estadoCobranza === null ? undefined : PLANTILLAS[socio.estadoCobranza];
-  const { membresia, telefono } = socio;
-  if (
-    tipo === undefined ||
-    membresia === null ||
-    !socio.activo ||
-    !socio.aceptaWhatsapp ||
-    telefono === null ||
-    !esCelular(telefono)
-  ) {
+  const { membresia } = socio;
+  const telefono = celularParaWhatsapp(socio);
+  if (tipo === undefined || membresia === null || telefono === null) {
     return null;
   }
   const texto = textoWhatsappManual(tipo, {

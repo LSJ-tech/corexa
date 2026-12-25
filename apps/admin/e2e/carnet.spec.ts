@@ -6,6 +6,7 @@ import {
   formatearFecha,
   hoyEnChile,
   sumarDias,
+  textoWhatsappCarnet,
   type FechaISO,
 } from '@corexa/shared';
 import {
@@ -13,11 +14,13 @@ import {
   test,
   type Browser,
   type BrowserContextOptions,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { URL_API, URL_PANEL } from '../playwright.config';
-import { entrar, irAlMenu, sinDesborde } from './datos';
+import { ADMIN_COSMOS, entrar, entrarComoAdmin, irAlMenu, sinDesborde } from './datos';
+import { usuarioConSesion } from './entrenador';
 import { comoMigrador } from './sembrar-rescate';
 
 /**
@@ -38,6 +41,12 @@ const PASOS_IPHONE =
 const AGENTE_IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const TELEFONO = { width: 360, height: 740 } as const;
+const COPIADO = 'Enlace copiado.';
+const NO_COPIADO = 'No pudimos copiar el enlace. Selecciónalo y cópialo a mano.';
+const AVISO_CAMBIO =
+  'El código, la tarjeta y el enlace anteriores dejarán de servir de inmediato. El socio necesitará el enlace nuevo.';
+const AVISO_CAMBIO_SIN_CARNET =
+  'El código y la tarjeta anteriores dejarán de servir de inmediato. Hazlo si el socio los perdió o los prestó.';
 
 // Se copia a un buffer propio: el que entrega Node puede venir compartido con otros datos.
 const wasm = readFileSync(
@@ -46,6 +55,7 @@ const wasm = readFileSync(
 prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
 
 interface Socio {
+  id: string;
   nombre: string;
   codigoCarnet: string;
   codigoAcceso: string;
@@ -115,21 +125,64 @@ const ofrecerInstalacion = (page: Page) =>
     window.dispatchEvent(evento);
   });
 
-/** Tres socios con plan (al día, moroso e inactivo) y otro al que se le cambia el código. */
+/**
+ * Socios con plan: al día, moroso, inactivo y dos a quienes se les cambia el código. Ana María y
+ * Diego aceptaron WhatsApp; Berta tiene celular pero no lo aceptó; Pedro lo aceptó, pero está
+ * inactivo.
+ */
 async function sembrarSocios(): Promise<void> {
   const hoy = hoyEnChile();
+  const alDia = sumarDias(hoy, 40);
   const lista = [
-    { nombre: 'Ana María', apellido: 'Ejemplo', vencimiento: sumarDias(hoy, 40), activo: true },
-    { nombre: 'Berta', apellido: 'Muestra', vencimiento: sumarDias(hoy, -45), activo: true },
-    { nombre: 'Pedro', apellido: 'Inactivo', vencimiento: sumarDias(hoy, 40), activo: false },
-    { nombre: 'Camila', apellido: 'Ficticia', vencimiento: sumarDias(hoy, 40), activo: true },
+    {
+      nombre: 'Ana María',
+      apellido: 'Ejemplo',
+      vencimiento: alDia,
+      activo: true,
+      telefono: '+56911111111',
+      whatsapp: true,
+    },
+    {
+      nombre: 'Berta',
+      apellido: 'Muestra',
+      vencimiento: sumarDias(hoy, -45),
+      activo: true,
+      telefono: '+56922222222',
+      whatsapp: false,
+    },
+    {
+      nombre: 'Pedro',
+      apellido: 'Inactivo',
+      vencimiento: alDia,
+      activo: false,
+      telefono: '+56933333333',
+      whatsapp: true,
+    },
+    {
+      nombre: 'Camila',
+      apellido: 'Ficticia',
+      vencimiento: alDia,
+      activo: true,
+      telefono: null,
+      whatsapp: false,
+    },
+    {
+      nombre: 'Diego',
+      apellido: 'Prueba',
+      vencimiento: alDia,
+      activo: true,
+      telefono: '+56944444444',
+      whatsapp: true,
+    },
   ];
   await comoMigrador(async (cliente) => {
     for (const [indice, s] of lista.entries()) {
       const cuerpo = String(43_000_001 + indice);
       const { rows } = await cliente.query(
-        `INSERT INTO socios (gimnasio_id, rut, nombre, apellido, activo)
-         VALUES ((SELECT gimnasio_id FROM usuarios WHERE email = $1), $2, $3, $4, $5)
+        `INSERT INTO socios (gimnasio_id, rut, nombre, apellido, activo, telefono,
+                             acepta_whatsapp, acepta_whatsapp_en)
+         VALUES ((SELECT gimnasio_id FROM usuarios WHERE email = $1), $2, $3, $4, $5, $6, $7,
+                 CASE WHEN $7 THEN now() END)
          RETURNING id, codigo_carnet AS "codigoCarnet", codigo_acceso AS "codigoAcceso"`,
         [
           correoAdmin,
@@ -137,9 +190,11 @@ async function sembrarSocios(): Promise<void> {
           s.nombre,
           s.apellido,
           s.activo,
+          s.telefono,
+          s.whatsapp,
         ],
       );
-      const fila = rows[0] as unknown as Socio & { id: string };
+      const fila = rows[0] as unknown as Socio;
       await cliente.query(
         `INSERT INTO membresias
            (gimnasio_id, socio_id, plan_id, inicio, vencimiento, dia_pago, creado_por)
@@ -469,4 +524,145 @@ test('ya instalado no ofrece instalar', async ({ browser }) => {
   await expect(page.getByText(AGREGAR)).toHaveCount(0);
   await expect(page.getByText(PASOS_IPHONE)).toHaveCount(0);
   await page.context().close();
+});
+
+/** La tarjeta del código en la ficha, según su título. */
+const tarjetaDe = (page: Page, titulo: string) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: titulo, exact: true }) });
+
+const copiarEnlace = (tarjeta: Locator) => tarjeta.getByRole('button', { name: 'Copiar enlace' });
+const porWhatsapp = (tarjeta: Locator) =>
+  tarjeta.getByRole('link', { name: /Enviar por WhatsApp/ });
+const enlaceDe = (nombre: string) => `${URL_PANEL}${rutaDe(nombre)}`;
+
+async function abrirFicha(page: Page, nombre: string): Promise<Locator> {
+  await page.goto(`/socios/${socio(nombre).id}`);
+  const tarjeta = tarjetaDe(page, 'Mi carnet');
+  await expect(tarjeta.getByRole('img', { name: 'Código QR de acceso' })).toBeVisible();
+  return tarjeta;
+}
+
+/** Copia con el botón y entrega lo que quedó en el portapapeles. */
+async function copiado(page: Page, tarjeta: Locator): Promise<string> {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await copiarEnlace(tarjeta).click();
+  await expect(page.getByText(COPIADO)).toBeVisible();
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+const mensajeDe = (nombre: string, url: string) => textoWhatsappCarnet({ nombre, gimnasio, url });
+
+async function esperarWhatsapp(tarjeta: Locator, telefono: string, texto: string): Promise<void> {
+  const enlace = porWhatsapp(tarjeta);
+  await expect(enlace).toHaveAttribute(
+    'href',
+    `https://wa.me/${telefono}?text=${encodeURIComponent(texto)}`,
+  );
+  await expect(enlace).toHaveAttribute('target', '_blank');
+  await expect(enlace).toHaveAttribute('rel', 'noopener noreferrer');
+}
+
+async function abreElCarnet(browser: Browser, url: string, saludo: string): Promise<void> {
+  const contexto = await browser.newContext({ viewport: TELEFONO });
+  const page = await contexto.newPage();
+  await page.goto(url);
+  await expect(page.getByText(saludo, { exact: true })).toBeVisible();
+  await expect(qr(page)).toBeVisible();
+  await contexto.close();
+}
+
+test('desde la ficha se copia el enlace y abre el carnet del socio', async ({ browser, page }) => {
+  await entrar(page, correoAdmin, CLAVE_ADMIN);
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  const tarjeta = await abrirFicha(page, 'Ana María');
+  await expect(page.getByRole('heading', { name: 'Código de acceso' })).toHaveCount(0);
+  // A la vista y seleccionable, para copiarlo a mano.
+  await expect(tarjeta.getByText(enlaceDe('Ana María'), { exact: true })).toBeVisible();
+  const url = await copiado(page, tarjeta);
+  expect(url).toBe(enlaceDe('Ana María'));
+  await abreElCarnet(browser, url, 'Hola, Ana');
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('sin permiso'));
+  });
+  await copiarEnlace(tarjeta).click();
+  await expect(page.getByText(NO_COPIADO)).toBeVisible();
+
+  await sinDesborde(page);
+  await captura(page, 'ficha-mi-carnet');
+  await page.setViewportSize(TELEFONO);
+  await sinDesborde(page);
+  await captura(page, 'ficha-mi-carnet-360');
+});
+
+test('WhatsApp lleva el mensaje listo, solo a quien lo aceptó y está activo', async ({ page }) => {
+  await entrar(page, correoAdmin, CLAVE_ADMIN);
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  const tarjeta = await abrirFicha(page, 'Ana María');
+  await esperarWhatsapp(tarjeta, '56911111111', mensajeDe('Ana María', enlaceDe('Ana María')));
+
+  for (const nombre of ['Berta', 'Pedro', 'Camila']) {
+    const otra = await abrirFicha(page, nombre);
+    await expect(copiarEnlace(otra)).toBeVisible();
+    await expect(porWhatsapp(otra)).toHaveCount(0);
+  }
+});
+
+test('un entrenador cambia el código: el enlace nuevo reemplaza al anterior', async ({
+  browser,
+  page,
+}) => {
+  await entrar(page, correoAdmin, CLAVE_ADMIN);
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  const entrenador = await usuarioConSesion(page, browser, 'entrenador', 'Entrenadora de Prueba');
+  const tarjeta = await abrirFicha(entrenador, 'Diego');
+  const anterior = await copiado(entrenador, tarjeta);
+  expect(anterior).toBe(enlaceDe('Diego'));
+
+  await tarjeta.getByRole('button', { name: 'Cambiar código' }).click();
+  const dialogo = entrenador.getByRole('dialog', { name: '¿Cambiar el código?' });
+  await expect(dialogo.getByText(AVISO_CAMBIO, { exact: true })).toBeVisible();
+  await dialogo.getByRole('button', { name: 'Sí, cambiar el código' }).click();
+  await expect(entrenador.getByText('Código cambiado. El anterior ya no sirve.')).toBeVisible();
+  await expect(tarjeta.getByText(anterior, { exact: true })).toHaveCount(0);
+
+  const nuevo = await copiado(entrenador, tarjeta);
+  expect(nuevo).not.toBe(anterior);
+  expect(nuevo).toMatch(new RegExp(`^${URL_PANEL}/carnet/`));
+  await expect(tarjeta.getByText(nuevo, { exact: true })).toBeVisible();
+  await esperarWhatsapp(tarjeta, '56944444444', mensajeDe('Diego', nuevo));
+  await abreElCarnet(browser, nuevo, 'Hola, Diego');
+
+  const viejo = await browser.newPage();
+  await viejo.goto(anterior);
+  await expect(viejo.getByText(NO_DISPONIBLE)).toBeVisible();
+  await viejo.context().close();
+  await entrenador.context().close();
+});
+
+test('con Mi carnet apagado la ficha queda como antes', async ({ page }) => {
+  // Un socio del seed que podría recibir WhatsApp: la ausencia del botón es por la función.
+  let id = '';
+  await comoMigrador(async (cliente) => {
+    const { rows } = await cliente.query(
+      `SELECT s.id FROM socios s
+        WHERE s.gimnasio_id = (SELECT gimnasio_id FROM usuarios WHERE email = $1)
+          AND s.activo AND s.eliminado_en IS NULL AND s.acepta_whatsapp
+          AND s.telefono LIKE '+569%'
+        ORDER BY s.id LIMIT 1`,
+      [ADMIN_COSMOS],
+    );
+    id = (rows[0] as unknown as { id: string }).id;
+  });
+  await entrarComoAdmin(page);
+  await page.goto(`/socios/${id}`);
+  const tarjeta = tarjetaDe(page, 'Código de acceso');
+  await expect(tarjeta.getByRole('img', { name: 'Código QR de acceso' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mi carnet' })).toHaveCount(0);
+  await expect(tarjeta.getByRole('link', { name: 'Imprimir tarjeta' })).toBeVisible();
+  await expect(tarjeta.getByRole('button')).toHaveText(['Enviar por correo', 'Cambiar código']);
+  await expect(porWhatsapp(tarjeta)).toHaveCount(0);
+  await expect(tarjeta.getByText('/carnet/')).toHaveCount(0);
+  await tarjeta.getByRole('button', { name: 'Cambiar código' }).click();
+  await expect(page.getByText(AVISO_CAMBIO_SIN_CARNET, { exact: true })).toBeVisible();
 });
