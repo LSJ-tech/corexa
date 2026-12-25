@@ -103,9 +103,13 @@ function aSocioRescate(fila: FilaConPlan, dias: number): SocioRescate {
 
 /**
  * El último contacto vigente de cada socio en el plazo de "Contactados", del más nuevo al más
- * antiguo, con el día de su primer ingreso posterior.
+ * antiguo, con el día de su primer ingreso posterior. Con `socioId`, solo el de ese socio.
  */
-async function contactosRecientes(tx: ClienteTx, hoy: FechaISO): Promise<ContactadoRescate[]> {
+export async function contactosRecientes(
+  tx: ClienteTx,
+  hoy: FechaISO,
+  socioId: string | null = null,
+): Promise<ContactadoRescate[]> {
   const filas = await tx.$queryRaw<
     {
       id: string;
@@ -121,6 +125,7 @@ async function contactosRecientes(tx: ClienteTx, hoy: FechaISO): Promise<Contact
       SELECT DISTINCT ON (socio_id) id, socio_id, usuario_id, creado_en
       FROM contactos_rescate
       WHERE anulado_en IS NULL
+        AND (${socioId}::uuid IS NULL OR socio_id = ${socioId}::uuid)
         AND (creado_en AT TIME ZONE 'America/Santiago')::date
             > ${sumarDias(hoy, -DIAS_CONTACTADOS)}::date
       ORDER BY socio_id, creado_en DESC, id DESC
@@ -145,6 +150,12 @@ async function contactosRecientes(tx: ClienteTx, hoy: FechaISO): Promise<Contact
   }));
 }
 
+/** Si el contacto todavía saca al socio de "por contactar". */
+export function sigueOculto(contacto: ContactadoRescate, hoy: FechaISO): boolean {
+  const dias = diferenciaEnDias(hoy, hoyEnChile(new Date(contacto.contactadoEn)));
+  return dias < DIAS_OCULTO_TRAS_CONTACTO;
+}
+
 export async function listaDeRescate(
   tx: ClienteTx,
   reglas: ReglasDeCobranza,
@@ -155,14 +166,7 @@ export async function listaDeRescate(
   const socios = await conPlanSinMora(tx, hoy, reglas);
   const contactados = await contactosRecientes(tx, hoy);
 
-  const ocultos = new Set(
-    contactados
-      .filter(
-        (c) =>
-          diferenciaEnDias(hoy, hoyEnChile(new Date(c.contactadoEn))) < DIAS_OCULTO_TRAS_CONTACTO,
-      )
-      .map((c) => c.socioId),
-  );
+  const ocultos = new Set(contactados.filter((c) => sigueOculto(c, hoy)).map((c) => c.socioId));
   const porContactar = socios
     .filter((f) => f.haMarcado && !ocultos.has(f.socioId))
     .map((f) => aSocioRescate(f, diferenciaEnDias(hoy, dateAFecha(f.desde))))

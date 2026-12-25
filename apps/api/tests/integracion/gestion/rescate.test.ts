@@ -1,14 +1,16 @@
 import {
+  ACCIONES_AUDITORIA,
   fechaADate,
   hoyEnChile,
   sumarDias,
   type FechaISO,
   type ListaRescate,
 } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashearPassword } from '../../../src/lib/password.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { exigirListaRescate, listaDeRescate } from '../../../src/modules/rescate/consultas.js';
+import { deshacerContacto, marcarContactado } from '../../../src/modules/rescate/contactos.js';
 import {
   accessTokenDe,
   conToken,
@@ -436,21 +438,21 @@ describe('fechas de Chile', () => {
   });
 });
 
+/** Un gimnasio con sesión iniciada; los datos van con la hora de la prueba, porque la ruta usa la del reloj. */
+async function conSesion(rol: 'admin' | 'staff' | 'entrenador', encendida = true) {
+  const { gimnasio: creado, usuario } = await crearUsuarioConPassword(migrador.prisma, { rol });
+  await migrador.prisma.gimnasio.update({
+    where: { id: creado.id },
+    data: { listaRescate: encendida },
+  });
+  return {
+    id: creado.id,
+    adminId: usuario.id,
+    plan: await crearPlan(migrador.prisma, creado.id),
+    token: accessTokenDe(await login(prueba.app, usuario.email)),
+  };
+}
 describe('GET /v1/rescate', () => {
-  /** Un gimnasio con sesión iniciada; los datos son de hoy, porque la ruta usa la hora real. */
-  async function conSesion(rol: 'admin' | 'staff' | 'entrenador', encendida = true) {
-    const { gimnasio: creado, usuario } = await crearUsuarioConPassword(migrador.prisma, { rol });
-    await migrador.prisma.gimnasio.update({
-      where: { id: creado.id },
-      data: { listaRescate: encendida },
-    });
-    return {
-      id: creado.id,
-      adminId: usuario.id,
-      plan: await crearPlan(migrador.prisma, creado.id),
-      token: accessTokenDe(await login(prueba.app, usuario.email)),
-    };
-  }
   const pedir = (token?: string) =>
     prueba.app.inject({
       method: 'GET',
@@ -531,5 +533,359 @@ describe('GET /v1/rescate', () => {
 
   it('sin sesión responde 401', async () => {
     expect((await pedir()).statusCode).toBe(401);
+  });
+});
+
+const marcar = (g: Gimnasio, socioId: string, ahora = AHORA, usuarioId = g.adminId) =>
+  enContexto(bdApp.prisma, contextoDe(usuarioId, g.id), (tx) =>
+    marcarContactado(tx, { gimnasioId: g.id, socioId, usuarioId, ahora }),
+  );
+
+const deshacer = (g: Gimnasio, id: string, ahora = AHORA) =>
+  enContexto(bdApp.prisma, contextoDe(g.adminId, g.id), (tx) =>
+    deshacerContacto(tx, { gimnasioId: g.id, id, usuarioId: g.adminId, ahora }),
+  );
+
+const contactosDe = (g: Gimnasio) =>
+  migrador.prisma.contactoRescate.findMany({
+    where: { gimnasioId: g.id },
+    orderBy: { creadoEn: 'asc' },
+  });
+
+const auditoriaDe = (g: Gimnasio) =>
+  migrador.prisma.auditoria.findMany({
+    where: {
+      gimnasioId: g.id,
+      accion: {
+        in: [ACCIONES_AUDITORIA.RESCATE_CONTACTAR, ACCIONES_AUDITORIA.RESCATE_ANULAR_CONTACTO],
+      },
+    },
+    orderBy: { creadoEn: 'asc' },
+    select: { usuarioId: true, accion: true, entidad: true, entidadId: true, datos: true },
+  });
+
+/**
+ * Retiene una fila mientras parten dos operaciones y la suelta cuando ambas están esperando: así
+ * compiten de verdad y no una después de la otra.
+ */
+async function aLaVez<T>(
+  tabla: 'socios' | 'contactos_rescate',
+  id: string,
+  operacion: () => Promise<T>,
+): Promise<PromiseSettledResult<T>[]> {
+  const partieron = await migrador.prisma.$transaction(async (tx) => {
+    await tx.$queryRawUnsafe(`SELECT 1 FROM ${tabla} WHERE id = $1::uuid FOR UPDATE`, id);
+    const resultados = Promise.allSettled([operacion(), operacion()]);
+    await esperarBloqueos(2);
+    // Envuelto: devolver la promesa sola haría que la transacción la esperara sin soltar la fila.
+    return { resultados };
+  });
+  return partieron.resultados;
+}
+
+async function esperarBloqueos(cuantos: number): Promise<void> {
+  for (let intento = 0; intento < 120; intento += 1) {
+    const [fila] = await migrador.prisma.$queryRaw<{ total: number }[]>`
+      SELECT count(*)::int AS total FROM pg_locks WHERE NOT granted`;
+    if ((fila?.total ?? 0) >= cuantos) return;
+    await new Promise((resolver) => setTimeout(resolver, 25));
+  }
+  throw new Error('Las operaciones no llegaron a esperar el bloqueo.');
+}
+
+describe('marcar como contactado', () => {
+  it('crea el contacto y el socio pasa de por contactar a contactados', async () => {
+    const g = await gimnasio();
+    await alguienVino(g);
+    const s = await socio(g, 'Ausente', { ingresos: [dia(-10)] });
+
+    const r = await marcar(g, s.id);
+
+    const [guardado, ...resto] = await contactosDe(g);
+    expect(resto).toEqual([]);
+    expect(guardado).toMatchObject({
+      socioId: s.id,
+      usuarioId: g.adminId,
+      creadoEn: AHORA,
+      anuladoEn: null,
+    });
+    expect(r).toEqual({
+      repetido: false,
+      contacto: {
+        id: guardado?.id,
+        socioId: s.id,
+        nombre: 'Socia',
+        apellido: 'Ausente',
+        contactadoPor: 'Usuario de prueba',
+        contactadoEn: AHORA.toISOString(),
+        volvioEl: null,
+        sePuedeDeshacer: true,
+      },
+    });
+    const despues = await lista(g);
+    expect(despues.porContactar).toEqual([]);
+    expect(despues.contactados).toEqual([r.contacto]);
+  });
+
+  it('con uno de hace 13 días devuelve ese, con quien lo hizo, y no audita', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, 'Ausente', { ingresos: [dia(-40)] });
+    const previo = await contacto(g, s.id, mediodia(dia(-13)));
+    const otra = await crearUsuario(migrador.prisma, { gimnasioId: g.id, rol: 'entrenador' });
+
+    const r = await marcar(g, s.id, AHORA, otra.id);
+
+    expect(r.repetido).toBe(true);
+    expect(r.contacto).toMatchObject({
+      id: previo.id,
+      contactadoPor: 'Usuario de prueba',
+      sePuedeDeshacer: false,
+    });
+    expect(await contactosDe(g)).toHaveLength(1);
+    expect(await auditoriaDe(g)).toEqual([]);
+  });
+
+  it.each([
+    ['de hace 14 días', mediodia(dia(-14)), undefined],
+    ['anulado', mediodia(dia(-1)), AHORA],
+  ])('con un contacto %s crea uno nuevo', async (_caso, creadoEn, anuladoEn) => {
+    const g = await gimnasio();
+    const s = await socio(g, 'Ausente', { ingresos: [dia(-40)] });
+    const previo = await contacto(g, s.id, creadoEn, anuladoEn);
+
+    const r = await marcar(g, s.id);
+
+    expect(r.repetido).toBe(false);
+    expect(r.contacto.id).not.toBe(previo.id);
+    expect(await contactosDe(g)).toHaveLength(2);
+  });
+
+  it('los 14 días se cuentan en fechas de Chile', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, 'Ausente', { ingresos: [dia(-40)] });
+    // 27-05 a las 23:30 en Chile (UTC-4), que en UTC ya es 28.
+    await contacto(g, s.id, new Date('2026-05-28T03:30:00Z'));
+
+    // 09-06 a las 23:30: van 13 días.
+    expect((await marcar(g, s.id, new Date('2026-06-10T03:30:00Z'))).repetido).toBe(true);
+    // 10-06 a las 00:30: 14.
+    expect((await marcar(g, s.id, new Date('2026-06-10T04:30:00Z'))).repetido).toBe(false);
+  });
+
+  it('dos a la vez dejan un solo contacto y una sola auditoría', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, 'Ausente', { ingresos: [dia(-10)] });
+
+    const resultados = await aLaVez('socios', s.id, () => marcar(g, s.id));
+
+    // Si alguna fallara, faltaría su valor.
+    const repetidos = resultados.map((r) => (r.status === 'fulfilled' ? r.value.repetido : null));
+    expect(repetidos.sort()).toEqual([false, true]);
+    expect(await contactosDe(g)).toHaveLength(1);
+    expect(await auditoriaDe(g)).toHaveLength(1);
+  });
+
+  it('no exige que siga cumpliendo las condiciones de la lista', async () => {
+    const g = await gimnasio();
+    // Marcó ingreso hoy mientras le escribían, y su plan quedó congelado.
+    const s = await socio(g, 'Volvio', { estado: 'congelada', ingresos: [HOY] });
+
+    expect((await marcar(g, s.id)).repetido).toBe(false);
+  });
+
+  it('un socio inactivo, inexistente o de otro gimnasio responde 404', async () => {
+    const g = await gimnasio();
+    const otro = await gimnasio();
+    const inactivo = await socio(g, 'Inactivo', { activo: false });
+    const ajeno = await socio(otro, 'Ajeno');
+
+    for (const id of [inactivo.id, ajeno.id, g.adminId]) {
+      await expect(marcar(g, id)).rejects.toMatchObject({ estadoHttp: 404 });
+    }
+    expect(await contactosDe(g)).toEqual([]);
+    expect(await contactosDe(otro)).toEqual([]);
+    expect(await auditoriaDe(g)).toEqual([]);
+  });
+});
+
+describe('deshacer un contacto', () => {
+  it('el mismo día lo anula sin borrarlo y el socio vuelve a la lista', async () => {
+    const g = await gimnasio();
+    await alguienVino(g);
+    const s = await socio(g, 'Ausente', { ingresos: [dia(-10)] });
+    const { contacto: creado } = await marcar(g, s.id);
+
+    await deshacer(g, creado.id);
+
+    expect(await contactosDe(g)).toMatchObject([{ id: creado.id, anuladoEn: AHORA }]);
+    const r = await lista(g);
+    expect(r.porContactar.map((x) => x.apellido)).toEqual(['Ausente']);
+    expect(r.contactados).toEqual([]);
+  });
+
+  it('el día se mide en Chile: hasta la medianoche sí, después 409', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, 'Ausente');
+    // 10-06 a las 00:30 y a las 23:30 en Chile; en UTC son días distintos.
+    const temprano = await contacto(g, s.id, new Date('2026-06-10T04:30:00Z'));
+    await deshacer(g, temprano.id, new Date('2026-06-11T03:30:00Z'));
+
+    const tarde = await contacto(g, s.id, new Date('2026-06-11T03:30:00Z'));
+    await expect(deshacer(g, tarde.id, new Date('2026-06-11T04:30:00Z'))).rejects.toMatchObject({
+      estadoHttp: 409,
+      message: 'Solo puedes deshacer un contacto el mismo día en que lo marcaste.',
+    });
+    expect((await contactosDe(g)).map((c) => c.anuladoEn === null)).toEqual([false, true]);
+    expect(await auditoriaDe(g)).toHaveLength(1);
+  });
+
+  it('inexistente, de otro gimnasio o ya anulado responde 404', async () => {
+    const g = await gimnasio();
+    const otro = await gimnasio();
+    const s = await socio(g, 'Ausente');
+    const ajeno = await contacto(otro, (await socio(otro, 'Ajeno')).id, AHORA);
+    const anulado = await contacto(g, s.id, AHORA, AHORA);
+
+    for (const id of [g.adminId, ajeno.id, anulado.id]) {
+      await expect(deshacer(g, id)).rejects.toMatchObject({ estadoHttp: 404 });
+    }
+    expect(await contactosDe(otro)).toMatchObject([{ anuladoEn: null }]);
+    expect(await auditoriaDe(g)).toEqual([]);
+    expect(await auditoriaDe(otro)).toEqual([]);
+  });
+
+  it('dos a la vez: una anula y la otra recibe 404, con una sola auditoría', async () => {
+    const g = await gimnasio();
+    const s = await socio(g, 'Ausente');
+    const creado = await contacto(g, s.id, AHORA);
+
+    const resultados = await aLaVez('contactos_rescate', creado.id, () => deshacer(g, creado.id));
+
+    expect(resultados.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(resultados.find((r) => r.status === 'rejected')?.reason).toMatchObject({
+      estadoHttp: 404,
+    });
+    expect(await auditoriaDe(g)).toHaveLength(1);
+  });
+});
+
+it('audita marcar y deshacer con ids y sin datos personales', async () => {
+  const g = await gimnasio();
+  const s = await socio(g, 'Ausente', { aceptaWhatsapp: true });
+
+  const { contacto: creado } = await marcar(g, s.id);
+  await deshacer(g, creado.id);
+
+  const comun = {
+    usuarioId: g.adminId,
+    entidad: 'contacto_rescate',
+    entidadId: creado.id,
+    datos: { socioId: s.id, contactoId: creado.id },
+  };
+  expect(await auditoriaDe(g)).toEqual([
+    { ...comun, accion: ACCIONES_AUDITORIA.RESCATE_CONTACTAR },
+    { ...comun, accion: ACCIONES_AUDITORIA.RESCATE_ANULAR_CONTACTO },
+  ]);
+});
+
+describe('POST y DELETE de /v1/rescate', () => {
+  // El reloj queda quieto, a segundos de la medianoche de Chile: así la ruta no depende de la
+  // hora a la que corren las pruebas.
+  const CASI_MEDIANOCHE = new Date('2026-06-11T03:59:50Z');
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: CASI_MEDIANOCHE });
+  });
+  afterEach(() => {
+    vi.setSystemTime(CASI_MEDIANOCHE);
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  const headers = (token?: string) => (token === undefined ? {} : conToken(token));
+  const postear = (socioId: string, token?: string) =>
+    prueba.app.inject({
+      method: 'POST',
+      url: `/v1/rescate/${socioId}/contactos`,
+      headers: headers(token),
+    });
+  const borrar = (id: string, token?: string) =>
+    prueba.app.inject({
+      method: 'DELETE',
+      url: `/v1/rescate/contactos/${id}`,
+      headers: headers(token),
+    });
+
+  it.each(['admin', 'staff', 'entrenador'] as const)(
+    '%s marca (201), repite (200) y deshace (204)',
+    async (rol) => {
+      const g = await conSesion(rol);
+      const s = await socio(g, 'Ausente');
+
+      const creado = await postear(s.id, g.token);
+      expect(creado.statusCode).toBe(201);
+      const [guardado] = await contactosDe(g);
+      expect(creado.json()).toEqual({
+        id: guardado?.id,
+        socioId: s.id,
+        nombre: 'Socia',
+        apellido: 'Ausente',
+        contactadoPor: 'Usuario de prueba',
+        contactadoEn: CASI_MEDIANOCHE.toISOString(),
+        volvioEl: null,
+        sePuedeDeshacer: true,
+      });
+
+      const repetido = await postear(s.id, g.token);
+      expect(repetido.statusCode).toBe(200);
+      expect(repetido.json()).toEqual(creado.json());
+
+      const anulado = await borrar(guardado?.id ?? '', g.token);
+      expect(anulado.statusCode).toBe(204);
+      expect(await contactosDe(g)).toMatchObject([{ anuladoEn: CASI_MEDIANOCHE }]);
+    },
+  );
+
+  it('pasada la medianoche responde 409 y lo explica', async () => {
+    const g = await conSesion('staff');
+    const s = await socio(g, 'Ausente');
+    const creado = (await postear(s.id, g.token)).json<{ id: string }>();
+    vi.setSystemTime(new Date('2026-06-11T04:00:10Z'));
+
+    const respuesta = await borrar(creado.id, g.token);
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(respuesta.json()).toMatchObject({
+      error: { mensaje: 'Solo puedes deshacer un contacto el mismo día en que lo marcaste.' },
+    });
+  });
+
+  it('otro gimnasio no marca ni deshace', async () => {
+    const otro = await gimnasio();
+    const ajeno = await socio(otro, 'Ajeno');
+    const suyo = await contacto(otro, ajeno.id, CASI_MEDIANOCHE);
+    const g = await conSesion('admin');
+
+    expect((await postear(ajeno.id, g.token)).statusCode).toBe(404);
+    expect((await borrar(suyo.id, g.token)).statusCode).toBe(404);
+    expect(await contactosDe(otro)).toMatchObject([{ id: suyo.id, anuladoEn: null }]);
+  });
+
+  it('con la función apagada responden 403 y no cambian nada', async () => {
+    const g = await conSesion('admin', false);
+    const s = await socio(g, 'Ausente');
+    const previo = await contacto(g, s.id, CASI_MEDIANOCHE);
+
+    expect((await postear(s.id, g.token)).statusCode).toBe(403);
+    expect((await borrar(previo.id, g.token)).statusCode).toBe(403);
+    expect(await contactosDe(g)).toMatchObject([{ id: previo.id, anuladoEn: null }]);
+  });
+
+  it('sin sesión responden 401', async () => {
+    const g = await gimnasio();
+
+    expect((await postear(g.adminId)).statusCode).toBe(401);
+    expect((await borrar(g.adminId)).statusCode).toBe(401);
   });
 });
