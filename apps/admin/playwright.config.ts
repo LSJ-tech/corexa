@@ -36,7 +36,7 @@ export default defineConfig({
       name: 'celular',
       use: { ...devices['Pixel 7'] },
       testMatch:
-        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|cobro-automatico|pedir-pro|pagar-corexa)\.spec/,
+        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|cobro-automatico|pedir-pro|pagar-corexa|avisos-corexa)\.spec/,
     },
   ],
   webServer: [
@@ -60,6 +60,8 @@ export default defineConfig({
         // Nunca se envía nada real, aunque el .env local diga otra cosa.
         CORREO_MODO: 'fake',
         WHATSAPP_MODO: 'fake',
+        // Sin lista de destinatarios, aunque el .env local la traiga: la muestra respondería 409.
+        CORREO_SOLO_A: '',
         // Cobro en línea simulado: no se llama a Mercado Pago. La clave es de prueba y no
         // protege nada real. Las direcciones se fijan para no heredar las del .env local.
         PAGOS_MODO: 'fake',

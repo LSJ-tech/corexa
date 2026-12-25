@@ -10,6 +10,7 @@ import {
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
+import { AvisosCorreo } from '@/components/plataforma/avisos-correo';
 import { DatosProveedor, DatosTransferencia } from '@/components/plataforma/datos-transferencia';
 import { leerPesos, plural } from '@/components/plataforma/formato';
 import { PagosCorexa } from '@/components/plataforma/pagos-corexa';
@@ -255,6 +256,7 @@ export default function PaginaPlanesComerciales() {
         </ul>
       )}
       <PagosCorexa />
+      <AvisosCorreo />
       <DatosTransferencia />
       <DatosProveedor />
       <Dialogo

@@ -10,6 +10,7 @@ import { Boton } from '@/components/ui/boton';
 import { Casilla } from '@/components/ui/campo';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
+import { destinoRecordado } from '@/lib/destino';
 import { rutaInicial } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
@@ -37,7 +38,7 @@ export default function AceptarTerminos() {
     if (estado === 'anonimo') router.replace('/login');
     // Quien no necesita aceptar (staff, superadmin o ya aceptado) no tiene nada que hacer aquí.
     if (estado === 'autenticado' && usuario !== null && !usuario.terminosPendientes) {
-      router.replace(rutaInicial(usuario));
+      router.replace(rutaInicial(usuario, destinoRecordado()));
     }
   }, [estado, usuario, router]);
 

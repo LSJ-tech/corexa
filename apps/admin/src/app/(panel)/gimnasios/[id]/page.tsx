@@ -145,7 +145,7 @@ export default function PaginaDetalleGimnasio() {
     );
   }
 
-  const { administrador, pagos, referidos } = detalle.datos;
+  const { administrador, pagos, referidos, ultimoAviso } = detalle.datos;
   const { gimnasio, suscripcion, uso, pasos, aviso, solicitudPlan } = detalle.datos.fila;
   // El aviso de transferencia ya tiene su propia tarjeta con los botones: no se repite aquí.
   const alertas = detalle.datos.fila.alertas.filter((alerta) => alerta.clave !== 'aviso_pago');
@@ -342,6 +342,7 @@ export default function PaginaDetalleGimnasio() {
           )}
           <TarjetaSuscripcion
             suscripcion={suscripcion}
+            ultimoAviso={ultimoAviso}
             hoy={hoy}
             acciones={{
               alEditar: () => {

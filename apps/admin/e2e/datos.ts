@@ -27,6 +27,16 @@ export async function entrar(
   password = PASSWORD_SEED_E2E,
 ): Promise<void> {
   await page.goto('/login');
+  await ingresar(page, email, password);
+}
+
+/** Llena el ingreso al que llevó la redirección: ir a /login perdería la página que se pidió. */
+export async function ingresar(
+  page: Page,
+  email: string,
+  password = PASSWORD_SEED_E2E,
+): Promise<void> {
+  await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
@@ -55,4 +65,13 @@ export async function irAlMenu(page: Page, enlace: string): Promise<void> {
     .getByRole('navigation', { name: 'Principal' })
     .getByRole('link', { name: enlace, exact: true })
     .click();
+}
+
+/** Que la página no se ensanche más que la pantalla. */
+export async function sinDesborde(page: Page): Promise<void> {
+  const ancho = await page.evaluate(() => ({
+    contenido: document.documentElement.scrollWidth,
+    pantalla: document.documentElement.clientWidth,
+  }));
+  expect(ancho.contenido).toBeLessThanOrEqual(ancho.pantalla);
 }

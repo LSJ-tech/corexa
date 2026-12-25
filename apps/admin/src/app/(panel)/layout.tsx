@@ -3,7 +3,7 @@
 import { tienePermiso } from '@corexa/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { InstalarApp } from '@/components/instalar-app';
 import { MarcaCorexa } from '@/components/marca';
 import { MenuLateral } from '@/components/menu-lateral';
@@ -13,6 +13,7 @@ import { Encabezado } from '@/components/panel/encabezado';
 import { MenuCelular } from '@/components/panel/menu-celular';
 import { Esqueleto } from '@/components/ui/estados';
 import { salirDelSoporteEnApi } from '@/lib/api';
+import { olvidarDestino, recordarDestino } from '@/lib/destino';
 import { MENU, RUTA_COBROS } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
 import { useTotalCobros } from '@/lib/usar-total-cobros';
@@ -28,13 +29,14 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
   const router = useRouter();
   const ruta = usePathname();
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const conContador =
+  // Con sesión y sin nada obligatorio pendiente: se muestra la página.
+  const enElPanel =
     estado === 'autenticado' &&
     usuario !== null &&
-    usuario.gimnasio !== null &&
     !usuario.debeCambiarPassword &&
-    !usuario.terminosPendientes &&
-    tienePermiso(usuario.rol, 'socios.gestionar');
+    !usuario.terminosPendientes;
+  const conContador =
+    enElPanel && usuario.gimnasio !== null && tienePermiso(usuario.rol, 'socios.gestionar');
   const morosos = useTotalMorosos(conContador, ruta);
   const porAprobar = useTotalSolicitudes(
     conContador && tienePermiso(usuario.rol, 'solicitudes.resolver'),
@@ -50,18 +52,27 @@ export default function LayoutPanel({ children }: Readonly<{ children: ReactNode
     [RUTA_COBROS]: { cantidad: cobros.total, descripcion: 'por revisar' },
   };
 
+  // Solo se recuerda la página si este marco vio que al abrirla no había sesión: quien cierra
+  // sesión, la pierde o vuelve atrás después de salir entra a la página de siempre.
+  const estadoAnterior = useRef(estado);
+  useEffect(() => {
+    if (estadoAnterior.current === 'cargando' && estado === 'anonimo') recordarDestino(ruta);
+    estadoAnterior.current = estado;
+  }, [estado, ruta]);
+
+  // Al mostrar una página el destino ya cumplió. Las pantallas de entrada no lo borran, porque el
+  // ingreso redirige dos veces.
+  useEffect(() => {
+    if (enElPanel) olvidarDestino();
+  }, [enElPanel]);
+
   useEffect(() => {
     if (estado === 'anonimo') router.replace('/login');
     if (usuario?.debeCambiarPassword === true) router.replace('/cambiar-password');
     else if (usuario?.terminosPendientes === true) router.replace('/aceptar-terminos');
   }, [estado, usuario, router]);
 
-  if (
-    estado !== 'autenticado' ||
-    usuario === null ||
-    usuario.debeCambiarPassword ||
-    usuario.terminosPendientes
-  ) {
+  if (!enElPanel) {
     return (
       <div className="mx-auto max-w-3xl p-6">
         <Esqueleto filas={3} />

@@ -18,6 +18,7 @@ import {
   renovarSesion,
 } from './api';
 import { darDeBajaAlSalir } from './avisos-push';
+import { olvidarDestino } from './destino';
 import './instalacion';
 
 type EstadoSesion = 'cargando' | 'anonimo' | 'autenticado';
@@ -100,6 +101,7 @@ export function ProveedorSesion({ children }: Readonly<{ children: ReactNode }>)
         // Antes de salir: la baja del aparato necesita la sesión abierta. Nunca frena la salida.
         await darDeBajaAlSalir();
         await cerrarSesionEnApi();
+        olvidarDestino();
         limpiar();
       },
       async cambiarPassword(passwordActual, passwordNueva) {
