@@ -46,6 +46,7 @@ interface Edicion {
     rut: string | null;
     listaRescate: boolean;
     actualizarDatos: boolean;
+    carnetSocio: boolean;
   };
   admin: { nombre: string; email: string };
   passwordTemporal: string | null;
@@ -177,6 +178,7 @@ describe('editar un gimnasio y su administrador', () => {
 describe.each([
   { campo: 'listaRescate', funcion: 'la lista de rescate' },
   { campo: 'actualizarDatos', funcion: '"Actualiza tus datos"' },
+  { campo: 'carnetSocio', funcion: 'Mi carnet' },
 ] as const)('interruptor de $funcion', ({ campo }) => {
   const enBase = async (id: string) =>
     (await migrador.prisma.gimnasio.findUniqueOrThrow({ where: { id } }))[campo];
