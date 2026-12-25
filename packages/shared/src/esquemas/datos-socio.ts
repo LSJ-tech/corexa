@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { CAMPOS_DATOS } from '../datos-socio.js';
 import { esCelular } from '../telefono.js';
-import { esquemaTelefono } from './campos.js';
-import { esquemaCrearSocio } from './gestion.js';
+import { esquemaFecha, esquemaTelefono } from './campos.js';
+import { esquemaCrearSocio, esquemaSocioDetalle } from './gestion.js';
 
 /**
  * Esquemas de "Actualiza tus datos" (diseño 2026-12-25): el socio envía sus datos desde un QR y
@@ -45,5 +46,59 @@ export const esquemaCodigoDatos = z.object({
 });
 export const esquemaCodigoDatosActual = z.object({ codigo: esquemaCodigoDatos.nullable() });
 
+// --- Revisión en el panel ---------------------------------------------------
+
+const id = z.uuid({ error: 'Identificador inválido.' });
+const veces = z.number().int().min(1);
+
+export const esquemaEnvioDatos = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  apellido: z.string(),
+  rut: z.string(),
+  telefono: z.string(),
+  email: z.string().nullable(),
+  aceptaWhatsapp: z.boolean(),
+  aceptaCorreo: z.boolean(),
+  /** Cuántas veces lo envió antes de que lo revisaran. */
+  veces: z.number(),
+  enviadoEn: z.string(),
+  /** La ficha que parece ser la suya, si hay una sola. */
+  propuesta: z
+    .object({ socioId: z.string(), por: z.enum(['rut', 'telefono', 'nombre']) })
+    .nullable(),
+});
+
+export const esquemaListaEnvios = z.object({
+  /** Socios activos con la ficha incompleta. */
+  incompletas: z.number(),
+  activos: z.number(),
+  envios: z.array(esquemaEnvioDatos),
+});
+
+export const esquemaAprobarEnvio = z.strictObject({
+  /** Las que mostró la pantalla: si el socio reenvió, no se aprueba. */
+  veces,
+  socioId: id,
+  /** Lo distinto que se elige cambiar; lo vacío se completa siempre. */
+  cambiar: z
+    .array(z.enum(CAMPOS_DATOS))
+    .refine((campos) => new Set(campos).size === campos.length, { error: 'Hay campos repetidos.' })
+    .default([]),
+  /** Solo para quien no tiene plan. */
+  membresia: z.strictObject({ planId: id, vencimiento: esquemaFecha }).optional(),
+});
+
+/** Va en la dirección, por eso llega como texto. */
+export const esquemaDescartarEnvio = z.strictObject({
+  veces: z.coerce.number({ error: 'Falta cuántas veces se envió.' }).pipe(veces),
+});
+
+export const esquemaEnvioAprobado = z.object({ socio: esquemaSocioDetalle });
+
+export type EnvioDatos = z.infer<typeof esquemaEnvioDatos>;
+export type ListaEnvios = z.infer<typeof esquemaListaEnvios>;
+export type PropuestaDeSocio = NonNullable<EnvioDatos['propuesta']>;
+export type DatosAprobarEnvio = z.infer<typeof esquemaAprobarEnvio>;
 export type DatosEnviados = z.infer<typeof esquemaEnviarDatos>;
 export type CodigoDatos = z.infer<typeof esquemaCodigoDatos>;

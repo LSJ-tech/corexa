@@ -14,6 +14,7 @@ import {
   type DuracionPlan,
   textoDuracion,
   validarFechaPago,
+  inicioDesdeVencimiento,
   vencimientoInicial,
 } from './pagos.js';
 import { diaDe } from './periodos.js';
@@ -466,5 +467,23 @@ describe('mismaDuracion', () => {
     ['30 días y 1 mes', dias(30), meses(1), false],
   ])('%s', (_caso, a, b, esperado) => {
     expect(mismaDuracion(a, b)).toBe(esperado);
+  });
+});
+
+describe('inicioDesdeVencimiento', () => {
+  const fecha = (texto: string): FechaISO => {
+    const valida = parsearFechaISO(texto);
+    if (valida === null) throw new Error(texto);
+    return valida;
+  };
+
+  it.each([
+    ['2027-01-15', { duracionDias: 30, duracionMeses: 1 }, '2026-12-15'],
+    ['2027-01-15', { duracionDias: 90, duracionMeses: 3 }, '2026-10-15'],
+    ['2027-03-31', { duracionDias: 30, duracionMeses: 1 }, '2027-02-28'],
+    ['2027-01-15', { duracionDias: 30 }, '2026-12-16'],
+    ['2027-01-15', { duracionDias: 7, duracionMeses: null }, '2027-01-08'],
+  ])('el periodo que vence el %s parte según el plan', (vencimiento, plan, inicio) => {
+    expect(inicioDesdeVencimiento(fecha(vencimiento), plan)).toBe(inicio);
   });
 });

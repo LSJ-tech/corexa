@@ -40,7 +40,7 @@ import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 import { eliminarDatosDeSocio } from './eliminar-datos.js';
 
-const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
+export const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
 
 /** En la edición, el RUT es obligatorio salvo mientras está pendiente, y entonces no se acepta. */
 function exigirRutDeEdicion(pendiente: boolean, rut: string | undefined): void {
@@ -66,12 +66,13 @@ function exigirDatosDeEdicion(
 }
 
 /** Fecha del consentimiento: se conserva si sigue vigente, se fija si es nuevo y se borra si se retira. */
-function fechaConsentimiento(
+export function fechaConsentimiento(
   acepta: boolean,
   antes: { acepta: boolean; en: Date | null },
+  ahora = new Date(),
 ): Date | null {
   if (!acepta) return null;
-  return antes.acepta && antes.en !== null ? antes.en : new Date();
+  return antes.acepta && antes.en !== null ? antes.en : ahora;
 }
 
 /** La invitación del alta nunca la hace fallar: cualquier error es "fallida". */

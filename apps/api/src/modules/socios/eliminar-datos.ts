@@ -10,6 +10,7 @@ import type { ClienteTx } from '../../lib/db/index.js';
 import { ErrorApp, noEncontrado } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { revocarEnlaces } from '../cobro-en-linea/enlaces.js';
+import { bloquearDatosSocio } from '../datos-socio/codigos.js';
 
 const MENSAJE_RUT = 'El RUT no coincide con el del socio.';
 const MENSAJE_NOMBRE = 'El nombre no coincide con el del socio.';
@@ -42,6 +43,9 @@ export async function eliminarDatosDeSocio(
   tx: ClienteTx,
   p: { socioId: string; confirmacion: DatosEliminarSocio; gimnasioId: string; usuarioId: string },
 ): Promise<ResultadoEliminarDatos['resultado']> {
+  // La función SQL bloquea al socio y después borra sus envíos, al revés que quien aprueba un
+  // envío: este turno, que aprobar también toma, evita que se traben.
+  await bloquearDatosSocio(tx, p.gimnasioId);
   const socio = await tx.socio.findUnique({
     where: { id: p.socioId, eliminadoEn: null },
     select: { rut: true, rutPendiente: true, nombre: true, apellido: true },
