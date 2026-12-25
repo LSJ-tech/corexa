@@ -20,6 +20,7 @@ import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
 import {
   crearCobroCorexa,
+  crearCuentaCobro,
   crearCuentaCorexa,
   crearPlan,
   crearSocio,
@@ -75,9 +76,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await migrador.prisma.$executeRawUnsafe(
-    'DROP TRIGGER IF EXISTS prueba_romper_recordatorio ON recordatorios',
-  );
+  await arreglarRecordatorios();
   await migrador.prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS prueba_romper_recordatorio()');
 });
 
@@ -182,6 +181,43 @@ const ejecucionAnterior = (terminadoEn: Date, fallas: Falla[]) =>
     },
   });
 
+/** La cuenta de cobro del gimnasio, conectada en ese momento y apagada como tras un rechazo. */
+async function cuentaConectada(g: Gimnasio, conectadaEn: Date) {
+  const { id } = await crearCuentaCobro(migrador.prisma, g.id, {
+    conectada: true,
+    encendido: false,
+  });
+  await migrador.prisma.cuentaCobro.update({ where: { id }, data: { conectadaEn } });
+}
+
+/** Mercado Pago rechazó renovar la autorización del gimnasio. */
+const rechazoDeRenovacion = (g: Gimnasio, creadoEn: Date) =>
+  migrador.prisma.auditoria.create({
+    data: {
+      gimnasioId: g.id,
+      accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
+      entidad: 'cuenta_cobro',
+      creadoEn,
+    },
+  });
+
+/** Hace fallar la base al generar los recordatorios del gimnasio, hasta `arreglarRecordatorios`. */
+async function romperRecordatorios(gimnasioId: string) {
+  await migrador.prisma.$executeRawUnsafe(
+    `CREATE FUNCTION prueba_romper_recordatorio() RETURNS trigger LANGUAGE plpgsql AS
+     $$ BEGIN RAISE EXCEPTION 'dato privado'; END $$`,
+  );
+  await migrador.prisma.$executeRawUnsafe(
+    `CREATE TRIGGER prueba_romper_recordatorio BEFORE INSERT ON recordatorios FOR EACH ROW
+     WHEN (NEW.gimnasio_id = '${gimnasioId}') EXECUTE FUNCTION prueba_romper_recordatorio()`,
+  );
+}
+
+const arreglarRecordatorios = () =>
+  migrador.prisma.$executeRawUnsafe(
+    'DROP TRIGGER IF EXISTS prueba_romper_recordatorio ON recordatorios',
+  );
+
 const consultaAProveedor = () => vi.spyOn(prueba.pagos, 'buscarPorReferencia');
 const LINEA_PAGO_COREXA = 'Falló la revisión del pago de COREXA de Gimnasio Ejemplo';
 
@@ -226,19 +262,10 @@ describe('cuándo sale', () => {
   it('una falla interna se cuenta una vez y no al día siguiente', async () => {
     const g = await gimnasio();
     await socioPorVencer(g);
-    await migrador.prisma.$executeRawUnsafe(
-      `CREATE FUNCTION prueba_romper_recordatorio() RETURNS trigger LANGUAGE plpgsql AS
-       $$ BEGIN RAISE EXCEPTION 'dato privado'; END $$`,
-    );
-    await migrador.prisma.$executeRawUnsafe(
-      `CREATE TRIGGER prueba_romper_recordatorio BEFORE INSERT ON recordatorios FOR EACH ROW
-       WHEN (NEW.gimnasio_id = '${g.id}') EXECUTE FUNCTION prueba_romper_recordatorio()`,
-    );
+    await romperRecordatorios(g.id);
 
     const primera = await ejecutar();
-    await migrador.prisma.$executeRawUnsafe(
-      'DROP TRIGGER prueba_romper_recordatorio ON recordatorios',
-    );
+    await arreglarRecordatorios();
 
     expect(primera.estado).toBe('fallida');
     expect(lineas()).toEqual([
@@ -286,6 +313,29 @@ describe('cuándo sale', () => {
     await ejecutar(A_LAS_9, conPagos());
 
     expect(lineas()).toEqual([`${LINEA_PAGO_COREXA} (Error).`]);
+  });
+
+  it('lo que falla después del resumen de hoy sale en el de mañana, una sola vez', async () => {
+    const g = await gimnasio();
+    await avisarTransferencia(g);
+    await ejecutar(A_LAS_9);
+    await socioPorVencer(g);
+    await romperRecordatorios(g.id);
+    await ejecutar(A_LAS_10);
+    await arreglarRecordatorios();
+    expect(resumenes()).toHaveLength(1);
+
+    await ejecutar(instante(1, -180));
+
+    expect(lineas()).toEqual([
+      'Gimnasio Ejemplo avisó que transfirió $39.990.',
+      expect.stringMatching(/^Fallaron los recordatorios de Gimnasio Ejemplo \(.+\)\.$/),
+    ]);
+
+    await ejecutar(instante(2, -180));
+
+    expect(resumenes()).toHaveLength(3);
+    expect(lineas()).toEqual(['Gimnasio Ejemplo avisó que transfirió $39.990.']);
   });
 
   it('si lo primero aparece a las 10:00, sale a las 10:00', async () => {
@@ -470,14 +520,8 @@ describe('qué cuenta', () => {
         actualizadoEn: instante(0, -60),
       },
     });
-    await migrador.prisma.auditoria.create({
-      data: {
-        gimnasioId: g.id,
-        accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
-        entidad: 'cuenta_cobro',
-        creadoEn: instante(0, -60),
-      },
-    });
+    await cuentaConectada(g, instante(-3));
+    await rechazoDeRenovacion(g, instante(0, -60));
     await crearCuentaCorexa(migrador.prisma, { encendido: false });
     await migrador.prisma.cuentaCorexa.update({
       where: { id: 1 },
@@ -499,6 +543,59 @@ describe('qué cuenta', () => {
 
     expect(resumenes()).toHaveLength(2);
     expect(lineas()).toEqual(['Gimnasio Ejemplo: 1 recordatorio no salió.']);
+  });
+
+  const LINEA_RETIRADA = 'Mercado Pago retiró la autorización de Gimnasio Ejemplo.';
+
+  it('el primer rechazo desde que se conectó la cuenta sale, aunque haya otros antes y después', async () => {
+    const g = await gimnasio();
+    // Este es de una conexión anterior.
+    await rechazoDeRenovacion(g, instante(-5));
+    await cuentaConectada(g, instante(-3));
+    await rechazoDeRenovacion(g, instante(0, -120));
+    await rechazoDeRenovacion(g, instante(0, -60));
+
+    await ejecutar();
+
+    expect(lineas()).toEqual([LINEA_RETIRADA]);
+  });
+
+  it('un rechazo repetido de una autorización que ya se contó no vuelve a salir', async () => {
+    const g = await gimnasio();
+    await cuentaConectada(g, instante(-3));
+    await rechazoDeRenovacion(g, instante(-1, -60));
+    await migrador.prisma.ejecucionJob.create({
+      data: {
+        nombre: 'recordatorios',
+        iniciadoEn: instante(-1),
+        terminadoEn: instante(-1),
+        estado: 'completada',
+        resumen: { resumenEnviado: true, fallas: [] },
+      },
+    });
+    await rechazoDeRenovacion(g, instante(0, -60));
+
+    await ejecutar();
+
+    expect(resumenes()).toHaveLength(0);
+  });
+
+  it('si reconectaron después del rechazo, no sale', async () => {
+    const g = await gimnasio();
+    await rechazoDeRenovacion(g, instante(0, -120));
+    await cuentaConectada(g, instante(0, -60));
+
+    await ejecutar();
+
+    expect(resumenes()).toHaveLength(0);
+  });
+
+  it('sin cuenta conectada no sale', async () => {
+    await rechazoDeRenovacion(await gimnasio(), instante(0, -60));
+
+    await ejecutar();
+
+    expect(resumenes()).toHaveLength(0);
   });
 
   it('el correo no lleva datos del socio cuyo recordatorio falló', async () => {
@@ -550,7 +647,7 @@ describe('cuando no se puede mandar', () => {
 
     expect(primera.estado).toBe('fallida');
     expect(primera.resumen).toMatchObject({ errores: 1, enviados: 1 });
-    expect(eventos).toContainEqual({ evento: 'error_resumen_corexa', error: 'Error' });
+    expect(eventos).toContainEqual({ evento: 'error_resumen_corexa', error: 'Error rechazado' });
     expect(JSON.stringify(eventos)).not.toContain(ALERTAS);
     const [guardada] = await ejecuciones();
     expect(guardada?.resumen).toMatchObject({ resumenEnviado: false });
@@ -562,4 +659,20 @@ describe('cuando no se puede mandar', () => {
     // La falla del propio resumen no se cuenta.
     expect(lineas()).toEqual(['Gimnasio Ejemplo avisó que transfirió $39.990.']);
   });
+
+  it.each([
+    ['sin_cupo', { sinCupo: true, reintentable: true }],
+    ['incierto', { incierto: true, reintentable: true }],
+  ])(
+    'el registro dice por qué no salió (%s), sin el texto del proveedor',
+    async (codigo, fallo) => {
+      await avisarTransferencia(await gimnasio());
+      canales.correo.programarFallo({ error: 'texto del proveedor', ...fallo });
+
+      await ejecutar();
+
+      expect(eventos).toContainEqual({ evento: 'error_resumen_corexa', error: `Error ${codigo}` });
+      expect(JSON.stringify(eventos)).not.toContain('texto del proveedor');
+    },
+  );
 });

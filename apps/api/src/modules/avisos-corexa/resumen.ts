@@ -1,7 +1,13 @@
 import { ACCIONES_AUDITORIA, formatearPesos, hoyEnChile } from '@corexa/shared';
 import { z } from 'zod';
-import { enContexto, gimnasiosParaJob, type ClienteBD } from '../../lib/db/index.js';
+import {
+  enContexto,
+  gimnasiosParaJob,
+  type ClienteBD,
+  type ClienteTx,
+} from '../../lib/db/index.js';
 import { cadaUnoEnSerie } from '../../lib/serie.js';
+import type { EnvioFallido } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { contextoDeCorexa } from '../pago-corexa/contexto.js';
 import { NOMBRE_JOB, type FallaTarea } from '../recordatorios/fallas.js';
@@ -50,6 +56,29 @@ async function ejecucionesAnteriores(prisma: ClienteBD, ejecucionId: string, lim
   });
 }
 
+/**
+ * Si el gimnasio perdió la autorización de Mercado Pago después de `desde`. La tarea vuelve a
+ * intentar renovarla y cada rechazo se audita: cuenta solo el primero desde que se conectó.
+ */
+async function perdioAutorizacion(tx: ClienteTx, gimnasioId: string, desde: Date) {
+  const cuenta = await tx.cuentaCobro.findFirst({
+    where: { gimnasioId },
+    select: { conectadaEn: true },
+  });
+  const conectadaEn = cuenta?.conectadaEn ?? null;
+  if (conectadaEn === null) return false;
+  const primero = await tx.auditoria.findFirst({
+    where: {
+      gimnasioId,
+      accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
+      creadoEn: { gt: conectadaEn },
+    },
+    select: { creadoEn: true },
+    orderBy: { creadoEn: 'asc' },
+  });
+  return primero !== null && primero.creadoEn > desde;
+}
+
 /** Lo de un gimnasio que entra al resumen: lo pendiente y lo que falló después de `desde`. */
 function leerGimnasio(prisma: ClienteBD, gimnasioId: string, desde: Date) {
   return enContexto(prisma, contextoDeCorexa(gimnasioId), async (tx) => {
@@ -72,13 +101,7 @@ function leerGimnasio(prisma: ClienteBD, gimnasioId: string, desde: Date) {
       }),
       recordatorios: await tx.recordatorio.count({ where: definitivo }),
       avisos: await tx.avisoCorexa.count({ where: definitivo }),
-      autorizacionesPerdidas: await tx.auditoria.count({
-        where: {
-          gimnasioId,
-          accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
-          creadoEn: { gt: desde },
-        },
-      }),
+      sinAutorizacion: await perdioAutorizacion(tx, gimnasioId, desde),
     };
   });
 }
@@ -228,11 +251,18 @@ async function lineasDeAutorizaciones(prisma: ClienteBD, gimnasios: Gimnasio[], 
     tx.cuentaCorexa.findUnique({ where: { id: 1 }, select: { renovacionFallidaEn: true } }),
   );
   const nombres = gimnasios
-    .filter(({ autorizacionesPerdidas }) => autorizacionesPerdidas > 0)
+    .filter(({ sinAutorizacion }) => sinAutorizacion)
     .map(({ nombre }) => nombre);
   const fallidaEn = cuenta?.renovacionFallidaEn ?? null;
   if (fallidaEn !== null && fallidaEn > desde) nombres.push('COREXA');
   return nombres.map((nombre) => `Mercado Pago retiró la autorización de ${nombre}.`);
+}
+
+/** Por qué no salió, para el registro: nunca el texto del proveedor. */
+function codigoDeEnvio({ sinCupo, incierto }: EnvioFallido): string {
+  if (sinCupo === true) return 'sin_cupo';
+  if (incierto === true) return 'incierto';
+  return 'rechazado';
 }
 
 /** Lanza si había algo que contar y el correo no se pudo enviar. */
@@ -275,6 +305,9 @@ export async function enviarResumen(
     ...correo,
     claveIdempotencia: `resumen-corexa-${p.ejecucionId}`,
   });
-  if (!resultado.ok) throw new Error('No se pudo enviar el resumen.');
+  if (!resultado.ok) {
+    const error = new Error('No se pudo enviar el resumen.');
+    throw Object.assign(error, { code: codigoDeEnvio(resultado) });
+  }
   return 'enviado';
 }
