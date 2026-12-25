@@ -13,7 +13,7 @@ export interface BienvenidaSocio {
   /** Código de acceso: el correo lleva su QR. */
   codigo: string;
   /** Con Mi carnet encendido, el enlace a su carnet. */
-  enlaceCarnet?: string | undefined;
+  enlaceCarnet?: string;
 }
 
 /**

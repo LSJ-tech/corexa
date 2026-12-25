@@ -17,7 +17,7 @@ export interface DatosCorreoQr {
   parrafos: string[];
   claveIdempotencia: string;
   /** Con Mi carnet encendido: suma el botón para abrirlo y su dirección en el texto. */
-  enlaceCarnet?: string | undefined;
+  enlaceCarnet?: string;
   /** Lo que muestra el diseño. */
   carnet: {
     gimnasio: string;

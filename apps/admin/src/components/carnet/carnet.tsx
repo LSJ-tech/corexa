@@ -74,10 +74,10 @@ function useCarnet(codigo: string) {
         (nuevo) => {
           if (turno === ultimo) setCarnet(nuevo);
         },
-        (causa: unknown) => {
+        (error_: unknown) => {
           if (turno === ultimo)
             // Otro tipo de error traería un detalle técnico: al socio no se le muestra.
-            setError(causa instanceof ErrorApi ? causa.message : TEXTO_ERROR);
+            setError(error_ instanceof ErrorApi ? error_.message : TEXTO_ERROR);
         },
       );
     };
