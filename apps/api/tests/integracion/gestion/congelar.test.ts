@@ -102,6 +102,7 @@ describe('congelar y reactivar una membresía', () => {
   it('al reactivar, el vencimiento se corre los días congelados', async () => {
     const e = await escenario(20);
     await congelar(e, { desde: dia(-7) });
+    expect((await guardada(e)).reactivadaEl).toBeNull();
 
     const respuesta = await reactivar(e);
 
@@ -110,6 +111,7 @@ describe('congelar y reactivar una membresía', () => {
       vencimiento: dia(27),
       membresia: { estado: 'activa', congelamiento: null },
     });
+    expect((await guardada(e)).reactivadaEl).toEqual(fechaADate(hoyEnChile()));
     const auditoria = await migrador.prisma.auditoria.findFirst({
       where: { gimnasioId: e.gimnasio.id, accion: ACCIONES_AUDITORIA.MEMBRESIA_REACTIVAR },
     });

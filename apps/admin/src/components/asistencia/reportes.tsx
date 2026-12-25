@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { EtiquetaAlerta } from '@/components/asistencia/alerta';
 import { useAvisos } from '@/components/ui/avisos';
-import { Boton } from '@/components/ui/boton';
+import { Boton, clasesBoton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta } from '@/components/ui/tarjeta';
@@ -113,7 +113,22 @@ function Lista({
   );
 }
 
-function Contenido({ r }: Readonly<{ r: ReporteAsistencia }>) {
+/** Con la lista de rescate encendida, quienes dejaron de venir se ven allí (una sola regla). */
+function EnlaceRescate() {
+  return (
+    <Tarjeta className="flex min-w-0 flex-col items-start gap-3">
+      <h2 className="text-base font-bold">Dejaron de venir</h2>
+      <p className="text-sm text-text-strong">
+        En Rescate ves a quienes llevan 7 días o más sin venir y puedes escribirles.
+      </p>
+      <Link href="/asistencia?vista=rescate" className={clasesBoton('secundario')}>
+        Ir a Rescate
+      </Link>
+    </Tarjeta>
+  );
+}
+
+function Contenido({ r, conRescate }: Readonly<{ r: ReporteAsistencia; conRescate: boolean }>) {
   const conIngresos = r.porHora.filter((h) => h.promedio > 0).map((h) => h.hora);
   // De 6 a 22 horas, o más si hubo ingresos fuera de ese horario.
   const desde = Math.min(6, ...conIngresos);
@@ -130,16 +145,20 @@ function Contenido({ r }: Readonly<{ r: ReporteAsistencia }>) {
           .slice(desde, hasta + 1)
           .map((h) => ({ etiqueta: `${String(h.hora)} h`, valor: h.promedio }))}
       />
-      <Lista
-        titulo="Dejaron de venir (15 días o más)"
-        vacio="Nadie lleva 15 días sin venir."
-        filas={r.sinVenir.map((s) => ({
-          clave: s.socioId,
-          socioId: s.socioId,
-          nombre: `${s.nombre} ${s.apellido}`,
-          detalle: s.ultima === null ? 'Sin visitas' : `Última: ${dia(s.ultima)}`,
-        }))}
-      />
+      {conRescate ? (
+        <EnlaceRescate />
+      ) : (
+        <Lista
+          titulo="Dejaron de venir (15 días o más)"
+          vacio="Nadie lleva 15 días sin venir."
+          filas={r.sinVenir.map((s) => ({
+            clave: s.socioId,
+            socioId: s.socioId,
+            nombre: `${s.nombre} ${s.apellido}`,
+            detalle: s.ultima === null ? 'Sin visitas' : `Última: ${dia(s.ultima)}`,
+          }))}
+        />
+      )}
       <Lista
         titulo="Excedieron su plan"
         vacio="Nadie vino más veces de las que cubre su plan."
@@ -179,7 +198,7 @@ function Contenido({ r }: Readonly<{ r: ReporteAsistencia }>) {
 }
 
 /** Reportes de asistencia de un rango de fechas, con descarga en Excel. */
-export function Reportes() {
+export function Reportes({ conRescate }: Readonly<{ conRescate: boolean }>) {
   const { avisar } = useAvisos();
   const hoy = hoyEnChile();
   const [desde, setDesde] = useState<string>(sumarDias(hoy, -29));
@@ -231,7 +250,7 @@ export function Reportes() {
       </div>
       {cargando && <Esqueleto filas={5} />}
       {error !== null && <ErrorCarga mensaje={error.message} reintentar={recargar} />}
-      {datos !== null && !cargando && <Contenido r={datos} />}
+      {datos !== null && !cargando && <Contenido r={datos} conRescate={conRescate} />}
     </>
   );
 }

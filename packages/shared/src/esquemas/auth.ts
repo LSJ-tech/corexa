@@ -51,7 +51,14 @@ export const esquemaUsuarioSesion = z.object({
   email: z.string(),
   rol: z.enum(ROLES),
   debeCambiarPassword: z.boolean(),
-  gimnasio: z.object({ id: z.string(), nombre: z.string() }).nullable(),
+  gimnasio: z
+    .object({
+      id: z.string(),
+      nombre: z.string(),
+      /** Si falta (una API más antigua durante un despliegue), la función está apagada. */
+      listaRescate: z.boolean().default(false),
+    })
+    .nullable(),
   /** El superadmin entrando a un gimnasio para dar soporte. */
   soporte: z.boolean(),
   /**

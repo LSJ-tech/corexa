@@ -166,6 +166,8 @@ export async function reactivarMembresia(
       ...(dias === 0 ? {} : { diaPago: diaDe(vencimientoDespues) }),
       congeladaDesde: null,
       motivoCongelamiento: null,
+      // La lista de rescate cuenta la ausencia desde aquí, no desde antes de congelar.
+      reactivadaEl: fechaADate(p.hoy),
     },
   });
   await alinearMembresia(tx, membresia.id, 'reactivar', new Date());

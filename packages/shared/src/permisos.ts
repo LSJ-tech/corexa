@@ -54,6 +54,8 @@ export const PERMISOS = {
   'asistencia.dispositivos': ['admin', 'staff'],
   /** Autorizar el ingreso de quien no está habilitado (deuda, sin plan o inactivo). */
   'asistencia.autorizar': ['admin', 'staff'],
+  /** Ver quién dejó de venir y anotar que se le contactó (lista de rescate). */
+  'rescate.gestionar': ['admin', 'staff', 'entrenador'],
   /** Aceptar los términos de uso y el acuerdo de tratamiento de datos en nombre del gimnasio. */
   'terminos.aceptar': ['admin'],
   /** Pedir al administrador que apruebe una acción delicada (el entrenador no la hace directo). */

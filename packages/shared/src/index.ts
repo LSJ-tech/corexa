@@ -15,6 +15,7 @@ export * from './esquemas/legal.js';
 export * from './esquemas/pago-corexa.js';
 export * from './esquemas/pagos.js';
 export * from './esquemas/plataforma.js';
+export * from './esquemas/rescate.js';
 export * from './esquemas/solicitudes.js';
 export * from './fechas.js';
 export * from './funciones.js';

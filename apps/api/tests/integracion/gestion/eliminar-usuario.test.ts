@@ -117,6 +117,20 @@ describe('eliminar un usuario staff sin actividad', () => {
     ).toBe(0);
   });
 
+  it('quien contactó a un socio no se borra', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+    const socio = await crearSocio(migrador.prisma, gimnasio.id);
+    await migrador.prisma.contactoRescate.create({
+      data: { gimnasioId: gimnasio.id, socioId: socio.id, usuarioId: staff.id },
+    });
+
+    const respuesta = await eliminar(gimnasio.id, staff.id);
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(await existe(staff.id)).toBe(1);
+  });
+
   it('también borra a un entrenador que no ha hecho nada', async () => {
     const gimnasio = await crearGimnasio(migrador.prisma);
     const entrenador = await crearUsuario(migrador.prisma, {

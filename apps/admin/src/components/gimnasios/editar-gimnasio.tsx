@@ -8,7 +8,7 @@ import {
 import { useState, type SubmitEvent } from 'react';
 import type { z } from 'zod';
 import { Boton } from '@/components/ui/boton';
-import { Entrada } from '@/components/ui/campo';
+import { Casilla, Entrada } from '@/components/ui/campo';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
@@ -36,6 +36,7 @@ function Formulario({
     adminNombre: admin?.nombre ?? '',
     adminEmail: admin?.email ?? '',
   });
+  const [listaRescate, setListaRescate] = useState(gimnasio.listaRescate);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -53,6 +54,8 @@ function Formulario({
       telefono: datos.telefono,
       rut: datos.rut.trim() === '' ? null : datos.rut,
       admin: { nombre: datos.adminNombre, email: datos.adminEmail },
+      // Solo si cambió: una API más antigua rechaza el campo.
+      ...(listaRescate === gimnasio.listaRescate ? {} : { listaRescate }),
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -106,6 +109,14 @@ function Formulario({
           </p>
         )}
       </fieldset>
+      <Casilla
+        etiqueta="Lista de rescate"
+        descripcion="Enciéndela solo con la revisión legal del aviso de privacidad."
+        checked={listaRescate}
+        onChange={(e) => {
+          setListaRescate(e.target.checked);
+        }}
+      />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton variante="secundario" onClick={alCancelar}>
           Cancelar

@@ -15,6 +15,21 @@ export const MINUTOS_ANTIRREBOTE_CARTEL = 180;
 /** Días sin venir para aparecer en "socios que dejaron de venir". */
 export const DIAS_SIN_VENIR = 15;
 
+/** Lista de rescate: días sin venir para aparecer. */
+export const DIAS_RESCATE = 7;
+/** Un contacto saca al socio de la lista por este plazo. */
+export const DIAS_OCULTO_TRAS_CONTACTO = 14;
+/** Hasta cuándo se ve un contacto en "Contactados". */
+export const DIAS_CONTACTADOS = 30;
+
+export const GRUPOS_RESCATE = ['7_14', '15_29', '30_mas'] as const;
+export type GrupoRescate = (typeof GRUPOS_RESCATE)[number];
+
+export function grupoDeRescate(dias: number): GrupoRescate {
+  if (dias >= 30) return '30_mas';
+  return dias >= 15 ? '15_29' : '7_14';
+}
+
 export const ORIGENES_ASISTENCIA = ['tablet', 'recepcion', 'cartel'] as const;
 export type OrigenAsistencia = (typeof ORIGENES_ASISTENCIA)[number];
 

@@ -67,7 +67,7 @@ async function usuarioDeSesion(tx: ClienteTx, usuarioId: string): Promise<Usuari
       email: true,
       rol: true,
       debeCambiarPassword: true,
-      gimnasio: { select: { id: true, nombre: true } },
+      gimnasio: { select: { id: true, nombre: true, listaRescate: true } },
       soporteDeId: true,
     },
   });

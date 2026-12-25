@@ -163,12 +163,21 @@ async function conSesion(ruta: string, metodo: string, cuerpo?: unknown): Promis
   return respuesta;
 }
 
+/** Como `pedir`, y además dice con qué estado respondió la API (200 o 201, por ejemplo). */
+export async function pedirConEstado<T>(
+  ruta: string,
+  opciones: OpcionesPedido<T> = {},
+): Promise<{ estado: number; datos: T }> {
+  const respuesta = await conSesion(ruta, opciones.metodo ?? 'GET', opciones.cuerpo);
+  const estado = respuesta.status;
+  if (estado === 204) return { estado, datos: undefined as T };
+  const datos: unknown = await respuesta.json();
+  return { estado, datos: opciones.esquema ? opciones.esquema.parse(datos) : (datos as T) };
+}
+
 /** Llama a la API y devuelve su respuesta JSON. */
 export async function pedir<T>(ruta: string, opciones: OpcionesPedido<T> = {}): Promise<T> {
-  const respuesta = await conSesion(ruta, opciones.metodo ?? 'GET', opciones.cuerpo);
-  if (respuesta.status === 204) return undefined as T;
-  const datos: unknown = await respuesta.json();
-  return opciones.esquema ? opciones.esquema.parse(datos) : (datos as T);
+  return (await pedirConEstado(ruta, opciones)).datos;
 }
 
 /** Descarga un archivo protegido: un enlace simple no lleva el access token. */
