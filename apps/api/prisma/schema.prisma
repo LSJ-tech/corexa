@@ -96,6 +96,8 @@ model Gimnasio {
   diasGracia              Int      @default(5) @map("dias_gracia") @db.SmallInt
   /// No registrar el ingreso a quien tiene deuda, no tiene plan o está inactivo (cartel y recepción).
   bloquearIngresoConDeuda Boolean  @default(false) @map("bloquear_ingreso_con_deuda")
+  /// Lista de rescate. Solo la enciende el superadmin.
+  listaRescate            Boolean  @default(false) @map("lista_rescate")
   activo                  Boolean  @default(true)
   creadoEn                DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn           DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
@@ -113,6 +115,7 @@ model Gimnasio {
   suscripcionesPush     SuscripcionPush[]
   avisosCorexa          AvisoCorexa[]
   asistencias           Asistencia[]
+  contactosRescate      ContactoRescate[]
 
   suscripcion          Suscripcion?           @relation("SuscripcionDelGimnasio")
   referidos            Suscripcion[]          @relation("ReferidoPor")
@@ -173,6 +176,7 @@ model Usuario {
   solicitudesResueltas         SolicitudAprobacion[]   @relation("SolicitudResueltaPor")
   suscripcionesPush            SuscripcionPush[]
   avisosCorexa                 AvisoCorexa[]
+  contactosRescate             ContactoRescate[]
   aceptacionesTerminos         AceptacionTerminos[]
   ajustesEditados              AjustePlataforma[]
   cuentasCobroConectadas       CuentaCobro[]           @relation("CuentaConectadaPor")
@@ -283,6 +287,8 @@ model Socio {
   asistencias Asistencia[]
   enlacesPago EnlacePago[]
 
+  contactosRescate ContactoRescate[]
+
   @@unique([gimnasioId, rut])
   @@unique([gimnasioId, id])
   @@map("socios")
@@ -325,6 +331,8 @@ model Membresia {
   motivoCongelamiento  String?         @map("motivo_congelamiento") @db.VarChar(120)
   /// Día del mes en que vence (planes por meses). Sin valor, el del vencimiento.
   diaPago              Int?            @map("dia_pago") @db.SmallInt
+  /// Último día en que se reactivó tras un congelamiento.
+  reactivadaEl         DateTime?       @map("reactivada_el") @db.Date
 
   gimnasio           Gimnasio           @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socio              Socio              @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -998,4 +1006,22 @@ model AvisoCorexa {
   @@unique([usuarioId, tipo, fecha])
   @@index([gimnasioId, id])
   @@map("avisos_corexa")
+}
+
+/// Un contacto a un socio que dejó de venir. No se borra: deshacerlo es anularlo.
+model ContactoRescate {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId String    @map("gimnasio_id") @db.Uuid
+  socioId    String    @map("socio_id") @db.Uuid
+  usuarioId  String    @map("usuario_id") @db.Uuid
+  creadoEn   DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  anuladoEn  DateTime? @map("anulado_en") @db.Timestamptz(6)
+
+  gimnasio Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  socio    Socio    @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, socioId, creadoEn(sort: Desc)])
+  @@index([gimnasioId, creadoEn(sort: Desc)])
+  @@map("contactos_rescate")
 }

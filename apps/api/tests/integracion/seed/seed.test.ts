@@ -170,6 +170,13 @@ describe('seed de desarrollo', () => {
           anuladoEn: new Date(),
         },
       });
+      await migrador.prisma.contactoRescate.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          socioId: membresia.socioId,
+          usuarioId: gimnasio.staff.id,
+        },
+      });
       await migrador.prisma.importacion.create({
         data: {
           gimnasioId: gimnasio.id,

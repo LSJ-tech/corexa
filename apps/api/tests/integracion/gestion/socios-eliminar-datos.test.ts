@@ -263,6 +263,21 @@ describe('POST /v1/socios/:id/eliminar-datos', () => {
     expect(edicion.statusCode).toBe(404);
   });
 
+  it.each([
+    ['con historial', true, 'anonimizado'],
+    ['sin historial', false, 'borrado'],
+  ])('borra los contactos de rescate del socio %s', async (_caso, conPago, resultado) => {
+    const e = await escenario(conPago);
+    await migrador.prisma.contactoRescate.create({
+      data: { gimnasioId: e.gimnasio.id, socioId: e.socio.id, usuarioId: e.admin.id },
+    });
+
+    const respuesta = await eliminar(e.tokenAdmin, e.socio.id, e.socio.rut);
+
+    expect(respuesta.json()).toEqual({ resultado });
+    expect(await migrador.prisma.contactoRescate.count({ where: { socioId: e.socio.id } })).toBe(0);
+  });
+
   it('audita sin datos personales', async () => {
     const e = await escenario();
 
