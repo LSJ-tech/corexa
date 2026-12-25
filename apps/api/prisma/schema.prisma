@@ -98,6 +98,8 @@ model Gimnasio {
   bloquearIngresoConDeuda Boolean  @default(false) @map("bloquear_ingreso_con_deuda")
   /// Lista de rescate. Solo la enciende el superadmin.
   listaRescate            Boolean  @default(false) @map("lista_rescate")
+  /// "Actualiza tus datos" (QR). Solo la enciende el superadmin.
+  actualizarDatos         Boolean  @default(false) @map("actualizar_datos")
   activo                  Boolean  @default(true)
   creadoEn                DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn           DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
@@ -116,6 +118,8 @@ model Gimnasio {
   avisosCorexa          AvisoCorexa[]
   asistencias           Asistencia[]
   contactosRescate      ContactoRescate[]
+  codigosDatos          CodigoDatos[]
+  enviosDatos           EnvioDatos[]
 
   suscripcion          Suscripcion?           @relation("SuscripcionDelGimnasio")
   referidos            Suscripcion[]          @relation("ReferidoPor")
@@ -177,6 +181,8 @@ model Usuario {
   suscripcionesPush            SuscripcionPush[]
   avisosCorexa                 AvisoCorexa[]
   contactosRescate             ContactoRescate[]
+  codigosDatosCreados          CodigoDatos[]           @relation("CodigoDatosCreadoPor")
+  codigosDatosDesactivados     CodigoDatos[]           @relation("CodigoDatosDesactivadoPor")
   aceptacionesTerminos         AceptacionTerminos[]
   ajustesEditados              AjustePlataforma[]
   cuentasCobroConectadas       CuentaCobro[]           @relation("CuentaConectadaPor")
@@ -1024,4 +1030,45 @@ model ContactoRescate {
   @@index([gimnasioId, socioId, creadoEn(sort: Desc)])
   @@index([gimnasioId, creadoEn(sort: Desc)])
   @@map("contactos_rescate")
+}
+
+/// El código del QR de "Actualiza tus datos". No se borra: se desactiva.
+model CodigoDatos {
+  id               String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId       String    @map("gimnasio_id") @db.Uuid
+  codigo           String    @unique @db.Char(22)
+  creadoPorId      String    @map("creado_por") @db.Uuid
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  desactivadoEn    DateTime? @map("desactivado_en") @db.Timestamptz(6)
+  desactivadoPorId String?   @map("desactivado_por") @db.Uuid
+
+  gimnasio       Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor      Usuario  @relation("CodigoDatosCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  desactivadoPor Usuario? @relation("CodigoDatosDesactivadoPor", fields: [desactivadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("codigos_datos")
+}
+
+/// Datos que envió un socio y nadie ha revisado: se borran al aprobar, al descartar o a los 30
+/// días del último envío. No sabe de qué socio son.
+model EnvioDatos {
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId     String   @map("gimnasio_id") @db.Uuid
+  rut            String   @db.VarChar(10)
+  nombre         String   @db.VarChar(80)
+  apellido       String   @db.VarChar(80)
+  telefono       String   @db.VarChar(16)
+  email          String?  @db.VarChar(254)
+  aceptaWhatsapp Boolean  @map("acepta_whatsapp")
+  aceptaCorreo   Boolean  @map("acepta_correo")
+  veces          Int      @default(1)
+  /// Del primer envío.
+  creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  /// Del último envío.
+  enviadoEn      DateTime @default(now()) @map("enviado_en") @db.Timestamptz(6)
+
+  gimnasio Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([gimnasioId, rut])
+  @@map("envios_datos")
 }

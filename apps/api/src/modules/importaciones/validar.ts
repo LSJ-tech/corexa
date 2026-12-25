@@ -73,7 +73,7 @@ export function esLaMismaPersona(a: Persona, b: Persona): boolean {
  * Busca entre `elementos` los que son la misma persona. No sirve una clave única porque la
  * comparación no es transitiva: se agrupa por nombre y se compara dentro del grupo.
  */
-function buscadorDePersonas<T>(
+export function buscadorDePersonas<T>(
   elementos: T[],
   personaDe: (elemento: T) => Persona | null,
 ): (persona: Persona | null) => T[] {

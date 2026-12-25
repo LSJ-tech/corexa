@@ -278,6 +278,95 @@ describe('POST /v1/socios/:id/eliminar-datos', () => {
     expect(await migrador.prisma.contactoRescate.count({ where: { socioId: e.socio.id } })).toBe(0);
   });
 
+  /** Envíos de "Actualiza tus datos": de quién son se sabe por RUT o por teléfono y nombre. */
+  describe('borra los envíos de datos del socio', () => {
+    const TELEFONO = '+56987654321';
+
+    async function conEnvios(conPago: boolean, socio: { apellido?: string; telefono?: null } = {}) {
+      const e = await escenario(conPago);
+      await migrador.prisma.socio.update({
+        where: { id: e.socio.id },
+        data: { nombre: 'José', apellido: 'Muñoz Peña', telefono: TELEFONO, ...socio },
+      });
+      const enviar = async (datos: {
+        rut?: string;
+        nombre?: string;
+        apellido?: string;
+        telefono?: string;
+        gimnasioId?: string;
+      }) =>
+        (
+          await migrador.prisma.envioDatos.create({
+            data: {
+              gimnasioId: e.gimnasio.id,
+              rut: rutFicticio(),
+              nombre: 'Otra',
+              apellido: 'Persona',
+              telefono: '+56911112222',
+              aceptaWhatsapp: false,
+              aceptaCorreo: false,
+              ...datos,
+            },
+          })
+        ).id;
+      return { e, enviar };
+    }
+
+    const quedan = async (ids: string[]) =>
+      (await migrador.prisma.envioDatos.findMany({ where: { id: { in: ids } } }))
+        .map((envio) => envio.id)
+        .sort();
+
+    it.each([
+      ['con historial', true, 'anonimizado'],
+      ['sin historial', false, 'borrado'],
+    ])('%s: por RUT, o por teléfono y nombre', async (_caso, conPago, resultado) => {
+      const { e, enviar } = await conEnvios(conPago);
+      const porRut = await enviar({ rut: e.socio.rut });
+      // Sin distinguir mayúsculas, tildes ni espacios repetidos.
+      const porNombre = await enviar({
+        nombre: 'JOSE',
+        apellido: 'munoz  pena',
+        telefono: TELEFONO,
+      });
+      const familiar = await enviar({
+        nombre: 'Ana',
+        apellido: 'Muñoz Peña',
+        telefono: TELEFONO,
+      });
+      const otroApellido = await enviar({ nombre: 'José', apellido: 'Soto', telefono: TELEFONO });
+      const otroTelefono = await enviar({ nombre: 'José', apellido: 'Muñoz Peña' });
+      const otro = await crearUsuarioConPassword(migrador.prisma, { rol: 'admin' });
+      const deOtroGimnasio = await enviar({ rut: e.socio.rut, gimnasioId: otro.gimnasio.id });
+
+      const respuesta = await eliminar(e.tokenAdmin, e.socio.id, e.socio.rut);
+
+      expect(respuesta.json()).toEqual({ resultado });
+      expect(
+        await quedan([porRut, porNombre, familiar, otroApellido, otroTelefono, deOtroGimnasio]),
+      ).toEqual([familiar, otroApellido, otroTelefono, deOtroGimnasio].sort());
+    });
+
+    it('a un socio sin apellido lo reconoce por teléfono y nombre', async () => {
+      const { e, enviar } = await conEnvios(true, { apellido: '' });
+      const suyo = await enviar({ nombre: 'José', apellido: 'Muñoz', telefono: TELEFONO });
+
+      await eliminar(e.tokenAdmin, e.socio.id, e.socio.rut);
+
+      expect(await quedan([suyo])).toEqual([]);
+    });
+
+    it('sin teléfono en la ficha solo coincide el RUT', async () => {
+      const { e, enviar } = await conEnvios(true, { telefono: null });
+      const porRut = await enviar({ rut: e.socio.rut });
+      const mismoNombre = await enviar({ nombre: 'José', apellido: 'Muñoz Peña' });
+
+      await eliminar(e.tokenAdmin, e.socio.id, e.socio.rut);
+
+      expect(await quedan([porRut, mismoNombre])).toEqual([mismoNombre]);
+    });
+  });
+
   it('audita sin datos personales', async () => {
     const e = await escenario();
 

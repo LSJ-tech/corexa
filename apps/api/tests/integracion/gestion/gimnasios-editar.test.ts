@@ -40,7 +40,13 @@ interface Alta {
   passwordTemporal: string;
 }
 interface Edicion {
-  gimnasio: { nombre: string; telefono: string; rut: string | null; listaRescate: boolean };
+  gimnasio: {
+    nombre: string;
+    telefono: string;
+    rut: string | null;
+    listaRescate: boolean;
+    actualizarDatos: boolean;
+  };
   admin: { nombre: string; email: string };
   passwordTemporal: string | null;
   correo: string | null;
@@ -168,15 +174,18 @@ describe('editar un gimnasio y su administrador', () => {
   });
 });
 
-describe('interruptor de la lista de rescate', () => {
+describe.each([
+  { campo: 'listaRescate', funcion: 'la lista de rescate' },
+  { campo: 'actualizarDatos', funcion: '"Actualiza tus datos"' },
+] as const)('interruptor de $funcion', ({ campo }) => {
   const enBase = async (id: string) =>
-    (await migrador.prisma.gimnasio.findUniqueOrThrow({ where: { id } })).listaRescate;
+    (await migrador.prisma.gimnasio.findUniqueOrThrow({ where: { id } }))[campo];
   const auditado = async (gimnasioId: string) => {
     const filas = await migrador.prisma.auditoria.findMany({
       where: { gimnasioId, accion: ACCIONES_AUDITORIA.GIMNASIO_EDITAR },
       orderBy: { id: 'asc' },
     });
-    return filas.map((f) => f.datos as { listaRescate?: unknown });
+    return filas.map((f) => f.datos as Record<string, unknown>);
   };
 
   it('nace apagada, se enciende y se apaga, y queda auditado con antes y después', async () => {
@@ -184,16 +193,16 @@ describe('interruptor de la lista de rescate', () => {
     const { id } = alta.gimnasio;
     expect(await enBase(id)).toBe(false);
 
-    const encendida = await editar(id, { ...datos(alta.email), listaRescate: true });
+    const encendida = await editar(id, { ...datos(alta.email), [campo]: true });
     expect(encendida.statusCode).toBe(200);
-    expect(encendida.json<Edicion>().gimnasio.listaRescate).toBe(true);
+    expect(encendida.json<Edicion>().gimnasio[campo]).toBe(true);
     expect(await enBase(id)).toBe(true);
 
-    const apagada = await editar(id, { ...datos(alta.email), listaRescate: false });
-    expect(apagada.json<Edicion>().gimnasio.listaRescate).toBe(false);
+    const apagada = await editar(id, { ...datos(alta.email), [campo]: false });
+    expect(apagada.json<Edicion>().gimnasio[campo]).toBe(false);
     expect(await enBase(id)).toBe(false);
 
-    expect((await auditado(id)).map((d) => d.listaRescate)).toEqual([
+    expect((await auditado(id)).map((d) => d[campo])).toEqual([
       { antes: false, despues: true },
       { antes: true, despues: false },
     ]);
@@ -202,14 +211,14 @@ describe('interruptor de la lista de rescate', () => {
   it('sin el campo (un panel anterior) no cambia ni se audita', async () => {
     const alta = await crear();
     const { id } = alta.gimnasio;
-    await migrador.prisma.gimnasio.update({ where: { id }, data: { listaRescate: true } });
+    await migrador.prisma.gimnasio.update({ where: { id }, data: { [campo]: true } });
 
     const respuesta = await editar(id, datos(alta.email));
 
     expect(respuesta.statusCode).toBe(200);
-    expect(respuesta.json<Edicion>().gimnasio.listaRescate).toBe(true);
+    expect(respuesta.json<Edicion>().gimnasio[campo]).toBe(true);
     expect(await enBase(id)).toBe(true);
-    expect((await auditado(id))[0]).not.toHaveProperty('listaRescate');
+    expect((await auditado(id))[0]).not.toHaveProperty(campo);
   });
 
   it.each(['admin', 'staff', 'entrenador'] as const)(
@@ -220,7 +229,7 @@ describe('interruptor de la lista de rescate', () => {
 
       const respuesta = await editar(
         gimnasio.id,
-        { ...datos(usuario.email), listaRescate: true },
+        { ...datos(usuario.email), [campo]: true },
         suToken,
       );
 

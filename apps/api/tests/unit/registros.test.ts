@@ -48,7 +48,8 @@ describe('la dirección en los registros', () => {
     await expect(urlRegistrada('/prueba/buscar?q=Ana+Perez%2012.345.678-5')).resolves.toBe(
       '/prueba/buscar',
     );
-    expect(lineasLog.join('')).not.toMatch(/Ana|345|q=/);
+    // El RUT completo: "345" solo puede salir por azar en la hora o en la duración.
+    expect(lineasLog.join('')).not.toMatch(/Ana|Perez|12\.345\.678|q=/);
   });
 
   it('muestra el nombre del parámetro en vez del código', async () => {

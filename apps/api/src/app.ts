@@ -10,6 +10,9 @@ import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
 import { crearAlertas } from './modules/avisos-corexa/alertas-api.js';
 import { rutasConfiguracion } from './modules/configuracion/rutas.js';
+import { rutasCodigoDatos } from './modules/datos-socio/codigos.js';
+import { rutasMisDatos } from './modules/datos-socio/rutas-publicas.js';
+import { rutasDatosSocio } from './modules/datos-socio/rutas.js';
 import { rutasCodigo } from './modules/asistencia/rutas-codigo.js';
 import { rutasCarteles } from './modules/asistencia/carteles.js';
 import { rutasDispositivos } from './modules/asistencia/dispositivos.js';
@@ -246,6 +249,9 @@ export async function construirApp({
   await app.register(rutasTablet(prisma, opciones.config), { prefix: '/v1/asistencia/tablet' });
   await app.register(rutasCartel(prisma, opciones.config), { prefix: '/v1/asistencia/cartel' });
   await app.register(rutasCarteles(prisma), { prefix: '/v1/asistencia/carteles' });
+  await app.register(rutasMisDatos(prisma, opciones.config), { prefix: '/v1/mis-datos' });
+  await app.register(rutasCodigoDatos(prisma), { prefix: '/v1/datos-socio/codigo' });
+  await app.register(rutasDatosSocio(prisma), { prefix: '/v1/datos-socio' });
   await app.register(rutasCodigo({ prisma, canales, config: opciones.config, segundoPlano }), {
     prefix: '/v1',
   });

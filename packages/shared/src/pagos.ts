@@ -26,6 +26,13 @@ export function vencimientoInicial(inicio: FechaISO, plan: DuracionPlan): FechaI
     : sumarDias(inicio, plan.duracionDias);
 }
 
+/** Cuándo partió el periodo que termina en `vencimiento`. */
+export function inicioDesdeVencimiento(vencimiento: FechaISO, plan: DuracionPlan): FechaISO {
+  return plan.duracionMeses
+    ? sumarMesesConDia(vencimiento, -plan.duracionMeses, diaDe(vencimiento))
+    : sumarDias(vencimiento, -plan.duracionDias);
+}
+
 /**
  * El día de pago que queda guardado en la membresía. En un plan por meses es el elegido
  * (un mes corto no lo cambia); en uno por días, el del vencimiento, para que sirva si

@@ -4,8 +4,8 @@ import type { ClienteTx } from './transaccion.js';
 /**
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
- * tarea de recordatorios, la tablet de entrada, el cartel de ingreso, el enlace de pago y los
- * avisos de Mercado Pago, que no tienen usuario. Usan funciones SECURITY DEFINER que devuelven
+ * tarea de recordatorios, la tablet de entrada, el cartel de ingreso, el QR de datos del socio,
+ * el enlace de pago y los avisos de Mercado Pago, que no tienen usuario. Usan funciones SECURITY DEFINER que devuelven
  * solo lo necesario. Cualquier otra consulta va por `enContexto`.
  */
 
@@ -83,6 +83,23 @@ export async function buscarCartelPorCodigo(
     SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId",
            gimnasio AS "gimnasio"
     FROM cartel_por_codigo(${codigo})`;
+  return filas[0] ?? null;
+}
+
+/**
+ * El código activo de "Actualiza tus datos", con su gimnasio, o null. Tampoco resuelve con la
+ * función apagada ni con el gimnasio inactivo.
+ */
+export async function buscarCodigoDatos(
+  prisma: PrismaClient,
+  codigo: string,
+): Promise<{ id: string; gimnasioId: string; creadoPorId: string; gimnasio: string } | null> {
+  const filas = await prisma.$queryRaw<
+    { id: string; gimnasioId: string; creadoPorId: string; gimnasio: string }[]
+  >`
+    SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId",
+           gimnasio AS "gimnasio"
+    FROM codigo_datos_por_codigo(${codigo})`;
   return filas[0] ?? null;
 }
 
@@ -175,5 +192,15 @@ export async function consumirTokenRecuperacion(
 export async function purgarPapeleraSocios(prisma: PrismaClient): Promise<number> {
   const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
     SELECT purgar_papelera_socios()::int AS "cantidad"`;
+  return fila?.cantidad ?? 0;
+}
+
+/**
+ * Borra los envíos de "Actualiza tus datos" que nadie revisó en 30 días y deja la huella en la
+ * auditoría. La usan la tarea programada y el servidor; no hay ruta que la exponga.
+ */
+export async function purgarEnviosDatos(prisma: PrismaClient): Promise<number> {
+  const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
+    SELECT purgar_envios_datos()::int AS "cantidad"`;
   return fila?.cantidad ?? 0;
 }

@@ -6,14 +6,12 @@ import {
   esquemaImportacionRealizada,
   esquemaVistaPreviaImportacion,
   fechaADate,
+  inicioDesdeVencimiento,
   parsearFechaISO,
-  sumarDias,
   type DatosFilaImportacion,
   type VistaPreviaImportacion,
   diaDe,
-  sumarMesesConDia,
   type DuracionPlan,
-  type FechaISO,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
@@ -140,13 +138,6 @@ const resumenDe = (revision: Awaited<ReturnType<typeof revisar>>): Resumen => ({
   existentes: revision.existentes.length,
 });
 
-/** Cuándo partió el período que termina en `vencimiento`. */
-function inicioDe(vencimiento: FechaISO, plan: DuracionPlan): FechaISO {
-  return plan.duracionMeses
-    ? sumarMesesConDia(vencimiento, -plan.duracionMeses, diaDe(vencimiento))
-    : sumarDias(vencimiento, -plan.duracionDias);
-}
-
 /** Un RUT provisorio de la base por cada fila que venía sin RUT. */
 async function ponerRutProvisorio(tx: ClienteTx, filas: DatosFilaImportacion[]) {
   const faltan = filas.filter((fila) => fila.rut === null).length;
@@ -217,7 +208,7 @@ async function crearSocios(
         socioId,
         planId,
         creadoPorId: usuarioId,
-        inicio: fechaADate(inicioDe(vencimiento, plan)),
+        inicio: fechaADate(inicioDesdeVencimiento(vencimiento, plan)),
         vencimiento: fechaADate(vencimiento),
         diaPago: diaDe(vencimiento),
       };

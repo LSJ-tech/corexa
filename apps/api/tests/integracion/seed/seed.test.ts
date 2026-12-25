@@ -177,6 +177,24 @@ describe('seed de desarrollo', () => {
           usuarioId: gimnasio.staff.id,
         },
       });
+      await migrador.prisma.codigoDatos.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          codigo: gimnasio.id.replaceAll('-', '').slice(-22),
+          creadoPorId: gimnasio.admin.id,
+        },
+      });
+      await migrador.prisma.envioDatos.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          rut: '11111111-1',
+          nombre: 'Persona',
+          apellido: 'De Prueba',
+          telefono: '+56987654321',
+          aceptaWhatsapp: false,
+          aceptaCorreo: false,
+        },
+      });
       await migrador.prisma.importacion.create({
         data: {
           gimnasioId: gimnasio.id,
@@ -234,6 +252,7 @@ describe('seed de desarrollo', () => {
     await expect(migrador.prisma.importacion.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.asistencia.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.cobroCorexa.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.envioDatos.count(deLosGimnasios)).resolves.toBe(0);
   }, 120_000);
 
   it('los datos del seed quedan aislados por gimnasio (RLS)', async () => {

@@ -90,6 +90,11 @@ export const ACCIONES_AUDITORIA = {
   PAGO_COREXA_RESOLVER: 'pago_corexa.resolver',
   RESCATE_CONTACTAR: 'rescate.contactar',
   RESCATE_ANULAR_CONTACTO: 'rescate.anular_contacto',
+  DATOS_SOCIO_APROBAR: 'datos_socio.aprobar',
+  DATOS_SOCIO_DESCARTAR: 'datos_socio.descartar',
+  DATOS_SOCIO_CREAR_CODIGO: 'datos_socio.crear_codigo',
+  DATOS_SOCIO_DESACTIVAR_CODIGO: 'datos_socio.desactivar_codigo',
+  DATOS_SOCIO_PURGAR: 'datos_socio.purgar',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

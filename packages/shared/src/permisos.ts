@@ -56,6 +56,10 @@ export const PERMISOS = {
   'asistencia.autorizar': ['admin', 'staff'],
   /** Ver quién dejó de venir y anotar que se le contactó (lista de rescate). */
   'rescate.gestionar': ['admin', 'staff', 'entrenador'],
+  /** Ver los datos que envían los socios ("Actualiza tus datos") y aprobarlos o descartarlos. */
+  'datos_socio.revisar': ['admin', 'staff', 'entrenador'],
+  /** Crear, cambiar y desactivar el código del QR de "Actualiza tus datos". */
+  'datos_socio.codigo': ['admin', 'staff'],
   /** Aceptar los términos de uso y el acuerdo de tratamiento de datos en nombre del gimnasio. */
   'terminos.aceptar': ['admin'],
   /** Pedir al administrador que apruebe una acción delicada (el entrenador no la hace directo). */

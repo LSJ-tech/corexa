@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { z } from 'zod';
+import { EnlaceDatosPorAprobar } from '@/components/datos-socio/enlace';
 import { BotonExportar } from '@/components/socios/boton-exportar';
 import { CompletarRut } from '@/components/socios/completar-rut';
 import { FiltroEstado } from '@/components/socios/filtro-estado';
@@ -262,6 +263,7 @@ function ListaSocios() {
         descripcion="Busca por nombre, apellido, RUT o teléfono."
         acciones={
           <>
+            <EnlaceDatosPorAprobar />
             <BotonExportar />
             <Link href="/socios/nuevo" className={clasesBoton('primario')}>
               Nuevo socio

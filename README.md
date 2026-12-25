@@ -923,6 +923,43 @@ Apagada, la pestaña no aparece y la API responde 403.
 vencimiento. Frase propuesta: "Escribirte si dejas de venir, solo si aceptaste recibir avisos por
 WhatsApp o correo." Falta saber si basta con esa frase o si hay que pedir el permiso de nuevo.
 
+## Actualiza tus datos
+
+El socio completa sus propios datos desde un QR o un enlace, y recepción solo los aprueba. Sirve para
+las fichas que se importaron incompletas. Diseño en
+`docs/superpowers/specs/2026-12-25-actualiza-tus-datos-design.md`.
+
+**Encenderla:** nace apagada en todos los gimnasios. Solo el superadmin la enciende, en la página del
+gimnasio → "Editar datos" → "Actualiza tus datos". Quien ya tiene el panel abierto la ve al recargar.
+Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de servir.
+
+- **El QR:** en Socios → **Datos por aprobar**, el administrador o el staff lo crean, copian el enlace
+  e imprimen el cartel. Es distinto al del cartel de ingreso. Al cambiarlo o desactivarlo, el anterior
+  deja de servir.
+- **El socio** abre `/mis-datos/<código>` y envía nombre, apellido, RUT, celular y, si quiere, correo y
+  permisos de aviso. La respuesta es siempre la misma: nunca dice si es socio ni muestra lo guardado.
+- **Recepción** (administrador, staff y entrenador, `datos_socio.revisar`) ve los envíos del más antiguo
+  al más nuevo. COREXA propone la ficha por RUT o, si a la ficha le falta el RUT, por nombre y teléfono.
+  Si no está segura, se busca a mano. **Nada se aprueba solo.**
+- **Al aprobar**, lo vacío se completa y lo distinto se cambia solo si se elige. A quien no tiene plan se
+  le puede dar uno con su vencimiento, y se ve la deuda antes de guardar. No registra ningún pago.
+- **No se puede aprobar** si el RUT enviado ya es de otra ficha, ni si el socio volvió a enviar sus datos
+  mientras se revisaban: hay que mirarlos de nuevo.
+- **Quien no está en Socios** se descarta y se inscribe con "Nuevo socio".
+- **Límites:** 5 envíos por hora para un mismo RUT, 40 RUT distintos cada 15 minutos por conexión y 500
+  envíos sin revisar por gimnasio.
+- **Lo enviado se borra** al aprobar o descartar, a los 30 días si nadie lo revisa y al eliminar los
+  datos del socio. La auditoría guarda ids y nombres de campos, nunca los datos. Si la ficha eliminada
+  no tenía RUT ni teléfono, COREXA no puede reconocer su envío y hay que descartarlo a mano.
+
+**Antes de encenderla, revisión legal:**
+
+1. Frase propuesta para el aviso de privacidad: "Si actualizas tus datos con el QR o el enlace del
+   gimnasio, quedan guardados hasta que el gimnasio los revise, y a lo más 30 días."
+2. Qué hacer cuando quien envía es menor de edad. Hoy la página no pregunta la edad.
+3. Si un socio ya aceptaba avisos y recepción cambia su número o correo por el nuevo, el permiso sigue
+   vigente aunque no haya marcado la casilla, igual que hoy al editar la ficha.
+
 ## Alta y baja de gimnasios
 
 Solo el superadmin.

@@ -1,0 +1,284 @@
+import {
+  ACCIONES_AUDITORIA,
+  compararDatos,
+  diaDe,
+  fechaADate,
+  inicioDesdeVencimiento,
+  permisosNuevos,
+  type CampoDatos,
+  type DatosAprobarEnvio,
+  type ListaEnvios,
+  type PropuestaDeSocio,
+} from '@corexa/shared';
+import type { ClienteTx } from '../../lib/db/index.js';
+import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
+import { registrarAuditoria } from '../auditoria/registrar.js';
+import { buscadorDePersonas } from '../importaciones/validar.js';
+import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
+import { fechaConsentimiento } from '../socios/rutas.js';
+import { bloquearDatosSocio } from './codigos.js';
+
+/**
+ * Lo que hace recepción con los envíos: verlos, aprobarlos o descartarlos. RLS limita todo al
+ * gimnasio del contexto. Nada se aprueba solo.
+ */
+
+const MENSAJE_REVISADO = 'Este envío ya fue revisado.';
+const MENSAJE_CAMBIO = 'Este envío cambió. Revísalo de nuevo.';
+const MENSAJE_SIN_SOCIO = 'No encontramos ese socio.';
+const MENSAJE_CON_PLAN = 'Este socio ya tiene un plan vigente.';
+
+interface Quien {
+  gimnasioId: string;
+  usuarioId: string;
+}
+
+/** Las fichas que se pueden proponer: por RUT y, entre las que no lo tienen, por persona. */
+async function buscadorDeFichas(tx: ClienteTx, ruts: string[]) {
+  const [conRut, sinRut] = await Promise.all([
+    tx.socio.findMany({
+      where: { eliminadoEn: null, rutPendiente: false, rut: { in: ruts } },
+      select: { id: true, rut: true },
+    }),
+    tx.socio.findMany({
+      where: { eliminadoEn: null, rutPendiente: true },
+      select: { id: true, nombre: true, apellido: true, telefono: true },
+    }),
+  ]);
+  const porRut = new Map(conRut.map((socio) => [socio.rut, socio.id]));
+  const mismasPersonas = buscadorDePersonas(sinRut, (socio) => socio);
+
+  return (envio: {
+    rut: string;
+    nombre: string;
+    apellido: string;
+    telefono: string;
+  }): PropuestaDeSocio | null => {
+    const socioId = porRut.get(envio.rut);
+    if (socioId !== undefined) return { socioId, por: 'rut' };
+    const [ficha, otra] = mismasPersonas(envio);
+    if (ficha === undefined || otra !== undefined) return null;
+    return { socioId: ficha.id, por: ficha.telefono === envio.telefono ? 'telefono' : 'nombre' };
+  };
+}
+
+/** Los envíos por revisar, del más antiguo al más nuevo, y cuántas fichas faltan. */
+export async function listaDeEnvios(tx: ClienteTx): Promise<ListaEnvios> {
+  const activo = { activo: true, eliminadoEn: null };
+  const [activos, incompletas, envios] = await Promise.all([
+    tx.socio.count({ where: activo }),
+    tx.socio.count({
+      where: {
+        ...activo,
+        OR: [
+          { apellido: '' },
+          { rutPendiente: true },
+          { telefono: null },
+          { membresias: { none: { estado: { not: 'terminada' } } } },
+        ],
+      },
+    }),
+    tx.envioDatos.findMany({ orderBy: [{ enviadoEn: 'asc' }, { id: 'asc' }] }),
+  ]);
+  const proponer = await buscadorDeFichas(
+    tx,
+    envios.map((envio) => envio.rut),
+  );
+  return {
+    activos,
+    incompletas,
+    envios: envios.map((envio) => ({
+      ...envio,
+      enviadoEn: envio.enviadoEn.toISOString(),
+      propuesta: proponer(envio),
+    })),
+  };
+}
+
+/** Cuántos envíos esperan revisión, sin leer ninguno. */
+export async function cantidadPorAprobar(tx: ClienteTx): Promise<{ porAprobar: number }> {
+  return { porAprobar: await tx.envioDatos.count() };
+}
+
+/**
+ * Toma el envío para revisarlo: primero el turno del gimnasio (así no se cruza con un reenvío ni
+ * con otra revisión) y después la fila. Falla si ya no está o si cambió desde que se mostró.
+ */
+async function tomarEnvio(tx: ClienteTx, gimnasioId: string, id: string, veces: number) {
+  await bloquearDatosSocio(tx, gimnasioId);
+  await tx.$queryRaw`SELECT id FROM envios_datos WHERE id = ${id}::uuid FOR UPDATE`;
+  const envio = await tx.envioDatos.findUnique({ where: { id } });
+  if (envio === null) throw noEncontrado(MENSAJE_REVISADO);
+  if (envio.veces !== veces) throw conflicto(MENSAJE_CAMBIO);
+  return envio;
+}
+
+type Envio = Awaited<ReturnType<typeof tomarEnvio>>;
+
+/** La ficha, tomada hasta que termine la transacción. */
+async function tomarSocio(tx: ClienteTx, id: string) {
+  await tx.$queryRaw`
+    SELECT id FROM socios WHERE id = ${id}::uuid AND eliminado_en IS NULL FOR UPDATE`;
+  const socio = await tx.socio.findUnique({ where: { id, eliminadoEn: null } });
+  if (socio === null) throw noEncontrado(MENSAJE_SIN_SOCIO);
+  return socio;
+}
+
+type Ficha = Awaited<ReturnType<typeof tomarSocio>>;
+
+async function exigirRutLibre(tx: ClienteTx, rut: string, socioId: string): Promise<void> {
+  const otra = await tx.socio.findFirst({
+    where: { rut, rutPendiente: false, eliminadoEn: null, id: { not: socioId } },
+    select: { nombre: true, apellido: true, activo: true },
+  });
+  if (otra === null) return;
+  const nombre = `${otra.nombre} ${otra.apellido}`.trim();
+  const inactivo = otra.activo ? '' : ' (inactivo)';
+  throw conflicto(`Ese RUT ya es de ${nombre}${inactivo}. Revisa esa ficha.`);
+}
+
+/** Lo vacío de la ficha y, de lo distinto, solo lo elegido. */
+function camposAAplicar(envio: Envio, ficha: Ficha, cambiar: CampoDatos[]): CampoDatos[] {
+  return compararDatos(envio, ficha)
+    .filter(
+      ({ campo, estado }) =>
+        estado === 'completa' || (estado === 'distinto' && cambiar.includes(campo)),
+    )
+    .map(({ campo }) => campo);
+}
+
+/** Los permisos que se anotan, con la fecha en que el socio marcó la casilla. */
+function permisosDe(envio: Envio, ficha: Ficha, final: Pick<Ficha, 'telefono' | 'email'>) {
+  const dados = permisosNuevos(envio, final);
+  // Uno anterior conserva su fecha solo si era para este mismo número o correo.
+  const whatsappEn = fechaConsentimiento(
+    dados.whatsapp,
+    {
+      acepta: ficha.aceptaWhatsapp && ficha.telefono === envio.telefono,
+      en: ficha.aceptaWhatsappEn,
+    },
+    envio.enviadoEn,
+  );
+  const correoEn = fechaConsentimiento(
+    dados.correo,
+    { acepta: ficha.aceptaCorreo && ficha.email === envio.email, en: ficha.aceptaCorreoEn },
+    envio.enviadoEn,
+  );
+  const nuevos = [
+    ...(dados.whatsapp && !ficha.aceptaWhatsapp ? ['whatsapp'] : []),
+    ...(dados.correo && !ficha.aceptaCorreo ? ['correo'] : []),
+  ];
+  return {
+    nuevos,
+    datos: {
+      ...(whatsappEn === null ? {} : { aceptaWhatsapp: true, aceptaWhatsappEn: whatsappEn }),
+      ...(correoEn === null ? {} : { aceptaCorreo: true, aceptaCorreoEn: correoEn }),
+    },
+  };
+}
+
+/** Pasa a la ficha los campos y permisos que corresponden y dice cuáles fueron. */
+async function completarFicha(
+  tx: ClienteTx,
+  envio: Envio,
+  ficha: Ficha,
+  cambiar: CampoDatos[],
+): Promise<{ campos: CampoDatos[]; permisos: string[] }> {
+  const campos = camposAAplicar(envio, ficha, cambiar);
+  const cambios = {
+    ...Object.fromEntries(campos.map((campo) => [campo, envio[campo]])),
+    ...(campos.includes('rut') ? { rutPendiente: false } : {}),
+  };
+  const permisos = permisosDe(envio, ficha, { ...ficha, ...cambios });
+  await tx.socio.update({ where: { id: ficha.id }, data: { ...cambios, ...permisos.datos } });
+  return { campos, permisos: permisos.nuevos };
+}
+
+/** El plan de quien no tenía, como lo deja la importación: sin pagos ni avisos. */
+async function darPlan(
+  tx: ClienteTx,
+  { gimnasioId, usuarioId }: Quien,
+  socioId: string,
+  { planId, vencimiento }: NonNullable<DatosAprobarEnvio['membresia']>,
+): Promise<void> {
+  const vigente = await tx.membresia.findFirst({
+    where: { socioId, estado: { not: 'terminada' } },
+    select: { id: true },
+  });
+  if (vigente !== null) throw conflicto(MENSAJE_CON_PLAN);
+  const plan = await tx.plan.findUnique({ where: { id: planId } });
+  if (plan === null || !plan.activo) {
+    throw errorDeValidacion([{ campo: 'membresia.planId', mensaje: 'Elige un plan activo.' }]);
+  }
+  const inicio = inicioDesdeVencimiento(vencimiento, plan);
+  const nueva = await tx.membresia.create({
+    data: {
+      gimnasioId,
+      socioId,
+      planId,
+      creadoPorId: usuarioId,
+      inicio: fechaADate(inicio),
+      vencimiento: fechaADate(vencimiento),
+      diaPago: diaDe(vencimiento),
+    },
+  });
+  await registrarAuditoria(tx, {
+    gimnasioId,
+    usuarioId,
+    accion: ACCIONES_AUDITORIA.MEMBRESIA_CREAR,
+    entidad: 'membresia',
+    entidadId: nueva.id,
+    datos: { socioId, planId, inicio, vencimiento },
+  });
+}
+
+/**
+ * Aplica el envío a la ficha elegida y lo borra, todo en la transacción. La comparación se hace
+ * de nuevo aquí, con la ficha tomada: lo que se llenó mientras tanto se conserva.
+ */
+export async function aprobarEnvio(
+  tx: ClienteTx,
+  quien: Quien,
+  envioId: string,
+  { veces, socioId, cambiar, membresia }: DatosAprobarEnvio,
+  ahora: Date,
+): Promise<void> {
+  const envio = await tomarEnvio(tx, quien.gimnasioId, envioId, veces);
+  const ficha = await tomarSocio(tx, socioId);
+  await exigirRutLibre(tx, envio.rut, socioId);
+  const { campos, permisos } = await completarFicha(tx, envio, ficha, cambiar);
+  if (membresia !== undefined) await darPlan(tx, quien, socioId, membresia);
+  // Un canal nuevo permite enviar el aviso que se omitió por no tener ninguno.
+  const repuestos = permisos.length > 0 ? await reponerAvisoOmitido(tx, socioId, ahora) : 0;
+  await tx.envioDatos.delete({ where: { id: envioId } });
+  await registrarAuditoria(tx, {
+    ...quien,
+    accion: ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR,
+    entidad: 'socio',
+    entidadId: socioId,
+    // Solo ids y nombres de campos: nunca lo que envió.
+    datos: {
+      envioId,
+      campos,
+      permisos,
+      ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
+    },
+  });
+}
+
+export async function descartarEnvio(
+  tx: ClienteTx,
+  quien: Quien,
+  envioId: string,
+  veces: number,
+): Promise<void> {
+  await tomarEnvio(tx, quien.gimnasioId, envioId, veces);
+  await tx.envioDatos.delete({ where: { id: envioId } });
+  await registrarAuditoria(tx, {
+    ...quien,
+    accion: ACCIONES_AUDITORIA.DATOS_SOCIO_DESCARTAR,
+    entidad: 'envio_datos',
+    entidadId: envioId,
+    datos: {},
+  });
+}

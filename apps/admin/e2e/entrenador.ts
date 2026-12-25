@@ -5,14 +5,24 @@ import { entrar } from './datos';
 export const CLAVE_ENTRENADOR = 'una-clave-nueva-y-larga-123';
 
 /** El administrador crea un entrenador y este entra, ya con su propia contraseña. */
-export async function entrenadorConSesion(admin: Page, browser: Browser): Promise<Page> {
-  const correo = `entrenador.prueba.${Date.now()}@example.com`;
+export function entrenadorConSesion(admin: Page, browser: Browser): Promise<Page> {
+  return usuarioConSesion(admin, browser, 'entrenador', 'Entrenadora de Prueba');
+}
+
+/** Lo mismo para cualquiera de los roles que crea el administrador. */
+export async function usuarioConSesion(
+  admin: Page,
+  browser: Browser,
+  rol: 'staff' | 'entrenador',
+  nombre: string,
+): Promise<Page> {
+  const correo = `${rol}.prueba.${Date.now()}@example.com`;
   await admin.goto('/usuarios');
   await admin.getByRole('button', { name: 'Nuevo usuario' }).click();
   const formulario = admin.getByRole('dialog', { name: 'Nuevo usuario' });
-  await formulario.getByLabel('Nombre').fill('Entrenadora de Prueba');
+  await formulario.getByLabel('Nombre').fill(nombre);
   await formulario.getByLabel('Correo').fill(correo);
-  await formulario.getByLabel('Rol').selectOption('entrenador');
+  await formulario.getByLabel('Rol').selectOption(rol);
   await formulario.getByRole('button', { name: 'Crear usuario' }).click();
   const respaldo = admin.getByRole('dialog', { name: 'Contraseña temporal' });
   const temporal = (await respaldo.locator('p.select-all').innerText()).trim();
