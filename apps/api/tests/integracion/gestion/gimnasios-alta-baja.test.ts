@@ -96,7 +96,8 @@ describe('correo de bienvenida al administrador', () => {
     });
     const horas = (guardado.expiraEn.getTime() - Date.now()) / 3_600_000;
     expect(horas).toBeGreaterThan(71.9);
-    expect(horas).toBeLessThanOrEqual(72);
+    // Un segundo de holgura: el vencimiento lo fija el reloj de la base, que puede ir adelantado.
+    expect(horas).toBeLessThanOrEqual(72 + 1 / 3600);
 
     const elegir = () =>
       prueba.app.inject({
@@ -143,6 +144,43 @@ describe('eliminar un gimnasio', () => {
         ACCIONES_AUDITORIA.GIMNASIO_ELIMINAR,
       ]),
     );
+  });
+
+  it('borra también sus avisos al celular y solicitudes, sin tocar los de otro gimnasio', async () => {
+    const propio = await crearPorApi();
+    const ajeno = await crearPorApi();
+    for (const { cuerpo } of [propio, ajeno]) {
+      const gimnasioId = cuerpo.gimnasio.id;
+      await migrador.prisma.suscripcionPush.create({
+        data: {
+          gimnasioId,
+          usuarioId: cuerpo.admin.id,
+          endpoint: `https://push.example.com/${randomUUID()}`,
+          p256dh: 'clave-publica-de-prueba',
+          auth: 'secreto-de-prueba',
+        },
+      });
+      await migrador.prisma.solicitudAprobacion.create({
+        data: {
+          gimnasioId,
+          tipo: 'anular_pago',
+          entidadId: randomUUID(),
+          motivo: 'Solicitud de prueba',
+          solicitanteId: cuerpo.admin.id,
+          expiraEn: new Date(Date.now() + 3_600_000),
+        },
+      });
+    }
+    const filasDe = async (gimnasioId: string) => [
+      await migrador.prisma.suscripcionPush.count({ where: { gimnasioId } }),
+      await migrador.prisma.solicitudAprobacion.count({ where: { gimnasioId } }),
+    ];
+
+    const respuesta = await eliminar(propio.cuerpo.gimnasio.id);
+
+    expect(respuesta.statusCode).toBe(204);
+    expect(await filasDe(propio.cuerpo.gimnasio.id)).toEqual([0, 0]);
+    expect(await filasDe(ajeno.cuerpo.gimnasio.id)).toEqual([1, 1]);
   });
 
   it('con socios responde 409 y no borra nada', async () => {
