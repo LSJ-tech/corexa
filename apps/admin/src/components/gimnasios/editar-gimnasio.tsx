@@ -38,6 +38,7 @@ function Formulario({
   });
   const [listaRescate, setListaRescate] = useState(gimnasio.listaRescate);
   const [actualizarDatos, setActualizarDatos] = useState(gimnasio.actualizarDatos);
+  const [carnetSocio, setCarnetSocio] = useState(gimnasio.carnetSocio);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -58,6 +59,7 @@ function Formulario({
       // Solo si cambió: una API más antigua rechaza el campo.
       ...(listaRescate === gimnasio.listaRescate ? {} : { listaRescate }),
       ...(actualizarDatos === gimnasio.actualizarDatos ? {} : { actualizarDatos }),
+      ...(carnetSocio === gimnasio.carnetSocio ? {} : { carnetSocio }),
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -125,6 +127,14 @@ function Formulario({
         checked={actualizarDatos}
         onChange={(e) => {
           setActualizarDatos(e.target.checked);
+        }}
+      />
+      <Casilla
+        etiqueta="Mi carnet"
+        descripcion="Enciéndela solo si el gimnasio usa la tablet en la entrada."
+        checked={carnetSocio}
+        onChange={(e) => {
+          setCarnetSocio(e.target.checked);
         }}
       />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -116,10 +116,11 @@ export function Tablets() {
       <Tarjeta>
         <h2 className="mb-2 text-base font-bold">Códigos de los socios</h2>
         <p className="mb-4 text-sm text-text-strong">
-          Envía su código QR a los socios activos que autorizaron correo y todavía no lo reciben.
+          Envía su código QR a los socios activos que autorizaron correo y tienen el envío
+          pendiente.
         </p>
         <Boton variante="secundario" cargando={ocupado} onClick={() => void enviarCodigos()}>
-          Enviar a quienes no lo han recibido
+          Enviar los pendientes
         </Boton>
       </Tarjeta>
       <CartelDeEntrada />

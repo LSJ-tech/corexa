@@ -17,6 +17,7 @@ import { rutasCodigo } from './modules/asistencia/rutas-codigo.js';
 import { rutasCarteles } from './modules/asistencia/carteles.js';
 import { rutasDispositivos } from './modules/asistencia/dispositivos.js';
 import { rutasCartel } from './modules/asistencia/rutas-cartel.js';
+import { rutasCarnetPublicas } from './modules/carnet/rutas-publicas.js';
 import { rutasTablet } from './modules/asistencia/rutas-tablet.js';
 import { rutasAsistencia } from './modules/asistencia/rutas.js';
 import { rutasExportaciones } from './modules/exportaciones/rutas.js';
@@ -226,6 +227,9 @@ export async function construirApp({
   });
   await app.register(rutasPagarPublicas(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/pagar',
+  });
+  await app.register(rutasCarnetPublicas(prisma, proveedorPagos, opciones.config), {
+    prefix: '/v1/carnet',
   });
   // Solo para los E2E: fuera de NODE_ENV=test con el cobro simulado, la ruta no existe.
   if (

@@ -11,10 +11,10 @@ export interface CobroEnAvisos {
 }
 
 /**
- * El enlace de pago para el correo de un aviso de cobranza, o `undefined` si no corresponde (la
- * misma condición de la página de pago). Corre dentro de la transacción que toma el aviso y no la
- * puede hacer fallar: ante cualquier error deshace solo lo suyo (SAVEPOINT) y el aviso sale sin
- * botón.
+ * El enlace de pago para el correo de un aviso de cobranza (y para el botón de Mi carnet), o
+ * `undefined` si no corresponde (la misma condición de la página de pago). Corre dentro de la
+ * transacción de quien lo pide y no la puede hacer fallar: ante cualquier error deshace solo lo
+ * suyo (SAVEPOINT) y el aviso o el carnet salen sin botón.
  */
 export async function urlPagoParaAviso(
   tx: ClienteTx,

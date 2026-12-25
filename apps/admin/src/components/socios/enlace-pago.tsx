@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
+import { TextoEnlace, useCopiarEnlace } from '@/components/ui/enlace-copiable';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta } from '@/components/ui/tarjeta';
 import { ErrorApi, pedir } from '@/lib/api';
@@ -49,20 +50,12 @@ export function EnlaceDePago({
   const [cambiando, setCambiando] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
   const { consulta, enlace, reemplazar } = estado;
+  const copiar = useCopiarEnlace();
 
   const sinFuncion =
     consulta.error instanceof ErrorApi &&
     consulta.error.codigo === CODIGOS_ERROR.FUNCION_NO_INCLUIDA;
   if (sinFuncion || (enlace !== null && !enlace.encendido)) return null;
-
-  async function copiar(url: string) {
-    try {
-      await navigator.clipboard.writeText(url);
-      avisar('Enlace copiado.');
-    } catch {
-      avisar('No pudimos copiar el enlace. Selecciónalo y cópialo a mano.', 'error');
-    }
-  }
 
   async function regenerar() {
     setRegenerando(true);
@@ -93,9 +86,7 @@ export function EnlaceDePago({
       )}
       {enlace !== null && (
         <div className="flex flex-col items-start gap-3">
-          <p className="cifras w-full text-sm break-all text-text-strong select-all">
-            {enlace.url}
-          </p>
+          <TextoEnlace url={enlace.url} />
           <div className="flex flex-wrap gap-2">
             <Boton
               variante="secundario"

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, type FechaISO } from './fechas.js';
-import { enlaceWhatsapp, textoWhatsappManual, textoWhatsappRescate } from './whatsapp.js';
+import {
+  enlaceWhatsapp,
+  textoWhatsappCarnet,
+  textoWhatsappManual,
+  textoWhatsappRescate,
+} from './whatsapp.js';
 
 const vencimiento = parsearFechaISO('2026-12-05') as FechaISO;
 const datos = { nombre: 'Camila', gimnasio: 'Gimnasio Cosmos', vencimiento };
@@ -35,6 +40,15 @@ describe('textoWhatsappRescate', () => {
   it('saluda sin mencionar días, plan ni deuda', () => {
     expect(textoWhatsappRescate({ nombre: 'Camila', gimnasio: 'Gimnasio Cosmos' })).toBe(
       'Hola Camila, te echamos de menos en Gimnasio Cosmos. ¿Todo bien? Si necesitas ayuda para retomar, cuéntanos. ¡Te esperamos!',
+    );
+  });
+});
+
+describe('textoWhatsappCarnet', () => {
+  it('lleva el nombre, el gimnasio y el enlace', () => {
+    const url = 'https://app.example.com/carnet/abc';
+    expect(textoWhatsappCarnet({ nombre: 'Ana', gimnasio: 'Gimnasio Ejemplo', url })).toBe(
+      `Hola Ana, este es tu carnet de Gimnasio Ejemplo: ${url}. Ábrelo y agrégalo a tu pantalla de inicio para mostrarlo en la entrada.`,
     );
   });
 });

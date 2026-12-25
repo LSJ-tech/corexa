@@ -28,6 +28,7 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { tipoDeError, type SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
+import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
@@ -257,7 +258,7 @@ export function rutasSocios(
               });
               const gimnasio = await tx.gimnasio.findUniqueOrThrow({
                 where: { id: gimnasioId },
-                select: { nombre: true },
+                select: { nombre: true, carnetSocio: true },
               });
               return {
                 avisoDePago: avisoId,
@@ -273,6 +274,10 @@ export function rutasSocios(
                         plan: plan.nombre,
                         vencimiento,
                         codigo: creado.codigoAcceso,
+                        codigoCarnet: creado.codigoCarnet,
+                        enlaceCarnet: gimnasio.carnetSocio
+                          ? urlDeCarnet(pagos.config, creado.codigoCarnet)
+                          : undefined,
                       }
                     : null,
               };
@@ -301,11 +306,13 @@ export function rutasSocios(
               if (resultado === 'fallido') avisar('envío fallido');
               if (resultado !== 'enviado') return;
               // El socio ya tiene su QR: el envío masivo no se lo repite.
+              const { codigo, codigoCarnet, enlaceCarnet } = bienvenida;
               await enContexto(prisma, contextoDe(identidad), (tx) =>
-                tx.socio.update({
-                  where: { id: socioId },
-                  data: { codigoAccesoEnviadoEn: new Date() },
-                }),
+                marcarCodigoEnviado(
+                  tx,
+                  { id: socioId, codigoAcceso: codigo, codigoCarnet },
+                  enlaceCarnet !== undefined,
+                ),
               );
             }, avisar);
           }

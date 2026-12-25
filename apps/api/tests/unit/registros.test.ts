@@ -29,6 +29,13 @@ beforeEach(async () => {
     },
     { prefix: '/v1/asistencia' },
   );
+  await app.register(
+    (instancia, _opciones, listo) => {
+      instancia.get('/:codigo', responder);
+      listo();
+    },
+    { prefix: '/v1/carnet' },
+  );
 });
 
 afterEach(async () => {
@@ -72,6 +79,11 @@ describe('la dirección en los registros', () => {
     await expect(urlRegistrada(`/v1/asistencia/cartel/${CODIGO}`)).resolves.toBe(
       '/v1/asistencia/cartel/:codigo',
     );
+    expect(lineasLog.join('')).not.toContain(CODIGO);
+  });
+
+  it('el código del carnet no queda registrado', async () => {
+    await expect(urlRegistrada(`/v1/carnet/${CODIGO}`)).resolves.toBe('/v1/carnet/:codigo');
     expect(lineasLog.join('')).not.toContain(CODIGO);
   });
 

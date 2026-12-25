@@ -8,6 +8,7 @@ export * from './esquemas/asistencia.js';
 export * from './esquemas/avisos.js';
 export * from './esquemas/auth.js';
 export * from './esquemas/campos.js';
+export * from './esquemas/carnet.js';
 export * from './esquemas/cobro-automatico.js';
 export * from './esquemas/cobro-en-linea.js';
 export * from './esquemas/datos-socio.js';

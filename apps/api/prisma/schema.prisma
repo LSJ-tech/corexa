@@ -100,6 +100,8 @@ model Gimnasio {
   listaRescate            Boolean  @default(false) @map("lista_rescate")
   /// "Actualiza tus datos" (QR). Solo la enciende el superadmin.
   actualizarDatos         Boolean  @default(false) @map("actualizar_datos")
+  /// "Mi carnet" (enlace personal del socio). Solo la enciende el superadmin.
+  carnetSocio             Boolean  @default(false) @map("carnet_socio")
   activo                  Boolean  @default(true)
   creadoEn                DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn           DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
@@ -285,6 +287,9 @@ model Socio {
   codigoAcceso          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_acceso") @db.VarChar(22)
   codigoAccesoCreadoEn  DateTime  @default(now()) @map("codigo_acceso_creado_en") @db.Timestamptz(6)
   codigoAccesoEnviadoEn DateTime? @map("codigo_acceso_enviado_en") @db.Timestamptz(6)
+  /// Código secreto del enlace de "Mi carnet", distinto del QR. No sale en respuestas ni auditoría.
+  codigoCarnet          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_carnet") @db.VarChar(22)
+  carnetEnviadoEn       DateTime? @map("carnet_enviado_en") @db.Timestamptz(6)
   /// Datos personales eliminados (Ley 21.719): sin valor mientras el socio exista con sus datos.
   eliminadoEn           DateTime? @map("eliminado_en") @db.Timestamptz(6)
 

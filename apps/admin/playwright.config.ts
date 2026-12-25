@@ -36,7 +36,7 @@ export default defineConfig({
       name: 'celular',
       use: { ...devices['Pixel 7'] },
       testMatch:
-        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|cobro-automatico|pedir-pro|pagar-corexa|avisos-corexa|rescate|datos-socio)\.spec/,
+        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|cobro-automatico|pedir-pro|pagar-corexa|avisos-corexa|rescate|datos-socio|carnet)\.spec/,
     },
   ],
   webServer: [

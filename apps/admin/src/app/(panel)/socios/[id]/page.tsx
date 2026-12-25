@@ -475,7 +475,7 @@ function FichaSocio() {
                   <TarjetaDatos socio={socio} />
                   {puedeRegistrar && <EnlaceDePago socioId={id} estado={enlacePago} />}
                   {puedeRegistrar && <InvitarCobroAutomatico socio={socio} />}
-                  <CodigoDeAcceso socioId={id} />
+                  <CodigoDeAcceso socio={socio} />
                   <EliminarDatosSocio
                     socio={socio}
                     alEliminar={() => {

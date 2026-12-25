@@ -1,12 +1,21 @@
 'use client';
 
-import { esquemaCodigoEnviado, esquemaCodigoSocio, type CodigoSocio } from '@corexa/shared';
+import {
+  enlaceWhatsapp,
+  esquemaCodigoEnviado,
+  esquemaCodigoSocio,
+  textoWhatsappCarnet,
+  type CodigoSocio,
+  type SocioDetalle,
+} from '@corexa/shared';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { celularParaWhatsapp } from '@/components/boton-whatsapp';
 import { ImagenQr } from '@/components/socios/qr';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton, clasesBoton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
+import { TextoEnlace, useCopiarEnlace } from '@/components/ui/enlace-copiable';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
@@ -20,8 +29,56 @@ const AVISO = {
   fallido: 'No pudimos enviar el correo.',
 } as const;
 
-/** Código QR del socio en su ficha: verlo, imprimirlo, enviarlo o cambiarlo. */
-export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
+/** Copiar el enlace de Mi carnet o mandarlo a mano por WhatsApp. */
+function AccionesCarnet({
+  socio,
+  gimnasio,
+  url,
+  idAyuda,
+}: Readonly<{ socio: SocioDeLaTarjeta; gimnasio: string; url: string; idAyuda: string }>) {
+  const copiar = useCopiarEnlace();
+  const telefono = celularParaWhatsapp(socio);
+  return (
+    <>
+      <Boton
+        variante="secundario"
+        onClick={() => {
+          void copiar(url);
+        }}
+      >
+        Copiar enlace
+      </Boton>
+      {telefono !== null && (
+        <a
+          href={enlaceWhatsapp(
+            telefono,
+            textoWhatsappCarnet({ nombre: socio.nombre, gimnasio, url }),
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-describedby={idAyuda}
+          className={clasesBoton('secundario')}
+        >
+          <span>Enviar por WhatsApp</span>
+          <span className="sr-only"> (se abre en una pestaña nueva)</span>
+        </a>
+      )}
+    </>
+  );
+}
+
+type SocioDeLaTarjeta = Pick<
+  SocioDetalle,
+  'id' | 'nombre' | 'telefono' | 'aceptaWhatsapp' | 'activo'
+>;
+
+/**
+ * Código QR del socio en su ficha: verlo, imprimirlo, enviarlo o cambiarlo. Con Mi carnet
+ * encendido la tarjeta suma el enlace personal del socio (diseño 2026-12-25).
+ */
+export function CodigoDeAcceso({ socio }: Readonly<{ socio: SocioDeLaTarjeta }>) {
+  const socioId = socio.id;
+  const idAyuda = useId();
   const { avisar } = useAvisos();
   const [cambiando, setCambiando] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -31,6 +88,8 @@ export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
     `codigo-${socioId}`,
   );
   const codigo = nuevo?.de === socioId ? nuevo.codigo : consulta.datos;
+  // Null con la función apagada: la tarjeta queda como siempre.
+  const enlace = codigo?.enlaceCarnet ?? null;
 
   async function enviar() {
     setEnviando(true);
@@ -64,7 +123,9 @@ export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
 
   return (
     <Tarjeta>
-      <h2 className="mb-3 text-base font-bold">Código de acceso</h2>
+      <h2 className="mb-3 text-base font-bold">
+        {enlace === null ? 'Código de acceso' : 'Mi carnet'}
+      </h2>
       {consulta.cargando && <Esqueleto filas={2} />}
       {consulta.error !== null && (
         <ErrorCarga mensaje={consulta.error.message} reintentar={consulta.recargar} />
@@ -72,6 +133,7 @@ export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
       {codigo !== null && (
         <div className="flex flex-col items-start gap-3">
           <ImagenQr contenido={codigo.contenido} className="w-44" />
+          {enlace !== null && <TextoEnlace url={enlace} />}
           <div className="flex flex-wrap gap-2">
             <Link href={`/socios/${socioId}/tarjeta`} className={clasesBoton('secundario')}>
               Imprimir tarjeta
@@ -79,6 +141,14 @@ export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
             <Boton variante="secundario" cargando={enviando} onClick={() => void enviar()}>
               Enviar por correo
             </Boton>
+            {enlace !== null && (
+              <AccionesCarnet
+                socio={socio}
+                gimnasio={codigo.gimnasio}
+                url={enlace}
+                idAyuda={idAyuda}
+              />
+            )}
             <Boton
               variante="fantasma"
               onClick={() => {
@@ -88,6 +158,11 @@ export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
               Cambiar código
             </Boton>
           </div>
+          {enlace !== null && celularParaWhatsapp(socio) !== null && (
+            <p id={idAyuda} className="text-sm text-text-muted">
+              Se abrirá WhatsApp con el mensaje listo; revísalo y envíalo tú.
+            </p>
+          )}
         </div>
       )}
       <Dialogo
@@ -98,8 +173,9 @@ export function CodigoDeAcceso({ socioId }: Readonly<{ socioId: string }>) {
         }}
       >
         <p className="mb-6 text-text-strong">
-          El código y la tarjeta anteriores dejarán de servir de inmediato. Hazlo si el socio los
-          perdió o los prestó.
+          {enlace === null
+            ? 'El código y la tarjeta anteriores dejarán de servir de inmediato. Hazlo si el socio los perdió o los prestó.'
+            : 'El código, la tarjeta y el enlace anteriores dejarán de servir de inmediato. El socio necesitará el enlace nuevo.'}
         </p>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Boton

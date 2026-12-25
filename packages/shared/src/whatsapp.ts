@@ -24,6 +24,11 @@ export function textoWhatsappRescate(d: { nombre: string; gimnasio: string }): s
   return `Hola ${d.nombre}, te echamos de menos en ${d.gimnasio}. ¿Todo bien? Si necesitas ayuda para retomar, cuéntanos. ¡Te esperamos!`;
 }
 
+/** Para mandar a mano el enlace de Mi carnet (diseño 2026-12-25). */
+export function textoWhatsappCarnet(d: { nombre: string; gimnasio: string; url: string }): string {
+  return `Hola ${d.nombre}, este es tu carnet de ${d.gimnasio}: ${d.url}. Ábrelo y agrégalo a tu pantalla de inicio para mostrarlo en la entrada.`;
+}
+
 /** Enlace wa.me: el teléfono va en E.164 sin el "+", y el texto codificado. */
 export function enlaceWhatsapp(telefono: string, texto: string): string {
   return `https://wa.me/${telefono.replace('+', '')}?text=${encodeURIComponent(texto)}`;
