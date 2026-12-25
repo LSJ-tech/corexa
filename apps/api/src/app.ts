@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { advertenciasDeMensajeria, type Config } from './config/env.js';
 import type { ClienteBD } from './lib/db/index.js';
 import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
-import { crearSegundoPlano, type SegundoPlano } from './lib/segundo-plano.js';
+import { crearSegundoPlano, tipoDeError, type SegundoPlano } from './lib/segundo-plano.js';
 import { crearServicioRecuperacion } from './modules/auth/recuperacion.js';
 import { rutasRecuperacion } from './modules/auth/rutas-recuperacion.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
+import { crearAlertas } from './modules/avisos-corexa/alertas-api.js';
 import { rutasConfiguracion } from './modules/configuracion/rutas.js';
 import { rutasCodigo } from './modules/asistencia/rutas-codigo.js';
 import { rutasCarteles } from './modules/asistencia/carteles.js';
@@ -58,6 +59,8 @@ import { configurarZod } from './plugins/zod.js';
 export interface OpcionesAppBase {
   config: Config;
   destinoLogs?: DestinoLogs;
+  /** Se entera de cada error que se responde con un 500. */
+  alErrorInterno?: (error: unknown, request: FastifyRequest) => void;
 }
 
 export interface OpcionesApp extends OpcionesAppBase {
@@ -76,6 +79,7 @@ export interface OpcionesApp extends OpcionesAppBase {
 export async function construirAppBase({
   config,
   destinoLogs,
+  alErrorInterno,
 }: OpcionesAppBase): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opcionesLogger(config, destinoLogs),
@@ -91,7 +95,7 @@ export async function construirAppBase({
   for (const advertencia of advertenciasDeMensajeria(config)) app.log.warn(advertencia);
 
   configurarZod(app);
-  registrarManejoErrores(app);
+  registrarManejoErrores(app, alErrorInterno);
   await registrarSeguridad(app, config);
   rutasSaludBasica(app);
 
@@ -109,9 +113,24 @@ export async function construirApp({
   const canales = canalesDados ?? crearCanales(opciones.config);
   const proveedorPagos =
     proveedorPagosDado === undefined ? crearProveedorPagos(opciones.config) : proveedorPagosDado;
-  const app = await construirAppBase(opciones);
+  const app: FastifyInstance = await construirAppBase({
+    ...opciones,
+    // Las alertas necesitan `app.log`: se buscan recién cuando ocurre el error.
+    alErrorInterno: (error, request) => {
+      app.alertasCorexa.anotarError({
+        metodo: request.method,
+        ruta: request.routeOptions.url ?? 'desconocida',
+        tipo: tipoDeError(error),
+        solicitud: request.id,
+      });
+    },
+  });
+  app.decorate('alertasCorexa', crearAlertas({ prisma, canales, segundoPlano, log: app.log }));
   // Al cerrar, se termina lo que quedó enviándose antes de soltar la base.
-  app.addHook('onClose', () => segundoPlano.esperar());
+  app.addHook('onClose', () => {
+    app.alertasCorexa.cerrar();
+    return segundoPlano.esperar();
+  });
   await registrarAutenticacion(app, opciones.config, prisma);
   decorarSincronizacion(app, {
     prisma,

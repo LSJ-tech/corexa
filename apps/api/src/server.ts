@@ -58,12 +58,21 @@ async function purgarPapelera(): Promise<void> {
     app.log.error({ error: tipoDeError(error) }, 'no se pudo purgar la papelera de socios');
   }
 }
-const temporizadorPapelera = setInterval(() => void purgarPapelera(), CADA_HORA);
-temporizadorPapelera.unref();
+
+// Alertas al superadmin: se relee el correo y se mira si la tarea diaria sigue corriendo.
+async function revisarAlertas(): Promise<void> {
+  await app.alertasCorexa.recargar();
+  await app.alertasCorexa.revisarTarea(new Date());
+}
+
+// Ninguna de las dos lanza: una falla en una no impide la otra.
+const cadaHora = () => Promise.all([purgarPapelera(), revisarAlertas()]);
+const temporizadorHorario = setInterval(() => void cadaHora(), CADA_HORA);
+temporizadorHorario.unref();
 
 async function cerrar(senal: NodeJS.Signals): Promise<void> {
   app.log.info({ senal }, 'cerrando el servidor');
-  clearInterval(temporizadorPapelera);
+  clearInterval(temporizadorHorario);
   await app.close();
   await bd.cerrar();
   process.exit(0);
@@ -73,4 +82,4 @@ process.once('SIGTERM', (senal) => void cerrar(senal));
 process.once('SIGINT', (senal) => void cerrar(senal));
 
 await app.listen({ host: config.HOST, port: config.PORT });
-await purgarPapelera();
+await cadaHora();

@@ -3,12 +3,14 @@ import {
   diaDe,
   formatearFecha,
   formatearPesos,
+  hoyEnChile,
   sumarDias,
   sumarMesesConDia,
+  ZONA_HORARIA_CHILE,
   type FechaISO,
   type TipoAvisoCorexa,
 } from '@corexa/shared';
-import { boton, datos, lista, logoDe, nota, paginaCorreo } from '../mensajeria/diseno.js';
+import { boton, datos, lista, logoDe, nota, paginaCorreo, parrafo } from '../mensajeria/diseno.js';
 
 /** Los correos de los avisos de COREXA (diseño 2026-12-24). Ninguno lleva datos de socios. */
 export interface Correo {
@@ -21,6 +23,15 @@ const CIERRE =
   'Si ya pagaste, no tienes que hacer nada. COREXA nunca te pide contraseñas ni datos de tu ' +
   'tarjeta por correo.';
 const MAXIMO_LINEAS = 20;
+const MAXIMO_LINEAS_ERRORES = 10;
+const COMO_BUSCAR = 'Búscala por ese número en los registros de la API, en Render.';
+const SIN_TAREA = 'Mientras tanto no salen recordatorios ni avisos.';
+const horaEnChile = new Intl.DateTimeFormat('es-CL', {
+  timeZone: ZONA_HORARIA_CHILE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 interface DatosAviso {
   tipo: TipoAvisoCorexa;
@@ -113,6 +124,64 @@ export function correoDeResumen(d: { espera: string[]; fallas: string[] }, appUr
       ],
     ),
   };
+}
+
+interface FallaApi {
+  metodo: string;
+  ruta: string;
+  tipo: string;
+  veces: number;
+}
+
+const vecesEnTexto = (veces: number) => (veces === 1 ? '1 vez' : `${String(veces)} veces`);
+
+/** El asunto y las líneas de los errores que se juntaron durante una hora. */
+function erroresDeLaHora(fallas: readonly FallaApi[]) {
+  const total = fallas.reduce((suma, { veces }) => suma + veces, 0);
+  const cuantos = total === 1 ? '1 error' : `${String(total)} errores`;
+  return {
+    asunto: `COREXA: ${cuantos} más en la última hora`,
+    lineas: fallas
+      .toSorted((a, b) => b.veces - a.veces)
+      .slice(0, MAXIMO_LINEAS_ERRORES)
+      .map((f) => `${f.metodo} ${f.ruta} · ${f.tipo} · ${vecesEnTexto(f.veces)}`),
+  };
+}
+
+/** Sin botón ni logo: las alertas no llevan enlaces. */
+function correoDeAlerta(asunto: string, [bajada = '', ...resto]: string[], texto: string): Correo {
+  return {
+    asunto,
+    texto,
+    html: paginaCorreo({ gimnasio: null, titular: asunto, bajada }, resto.map(parrafo)),
+  };
+}
+
+export function correoDeErrores(d: {
+  fallas: FallaApi[];
+  solicitud: string;
+  primero: boolean;
+}): Correo {
+  const { asunto, lineas } = d.primero
+    ? {
+        asunto: 'COREXA está dando errores',
+        lineas: d.fallas.flatMap((f) => [`${f.metodo} ${f.ruta}`, f.tipo]),
+      }
+    : erroresDeLaHora(d.fallas);
+  const completas = [...lineas, `Solicitud ${d.solicitud}`, COMO_BUSCAR];
+  return correoDeAlerta(asunto, completas, completas.join('\n'));
+}
+
+export function correoDeTareaDetenida(ultima: Date | null): Correo {
+  const desde =
+    ultima === null
+      ? 'No hay registro de que haya terminado alguna vez.'
+      : `No termina desde el ${formatearFecha(hoyEnChile(ultima))} a las ${horaEnChile.format(ultima)}.`;
+  return correoDeAlerta(
+    'La tarea diaria de COREXA no está corriendo',
+    [desde, SIN_TAREA],
+    `${desde} ${SIN_TAREA}`,
+  );
 }
 
 /** Un aviso de vencimiento y un resumen con datos inventados, para probar el correo. */

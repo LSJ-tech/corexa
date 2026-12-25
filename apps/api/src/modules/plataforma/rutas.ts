@@ -842,6 +842,8 @@ export function rutasPlataforma(
             return tx.ajustePlataforma.findMany();
           },
         );
+        // El correo para alertas pudo cambiar: la API lo tiene en memoria.
+        await app.alertasCorexa.recargar();
         return aAjustes(ajustes);
       },
     );

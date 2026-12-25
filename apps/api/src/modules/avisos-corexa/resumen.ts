@@ -259,7 +259,7 @@ async function lineasDeAutorizaciones(prisma: ClienteBD, gimnasios: Gimnasio[], 
 }
 
 /** Por qué no salió, para el registro: nunca el texto del proveedor. */
-function codigoDeEnvio({ sinCupo, incierto }: EnvioFallido): string {
+export function codigoDeEnvio({ sinCupo, incierto }: EnvioFallido): string {
   if (sinCupo === true) return 'sin_cupo';
   if (incierto === true) return 'incierto';
   return 'rechazado';
