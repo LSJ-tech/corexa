@@ -201,6 +201,21 @@ const rechazoDeRenovacion = (g: Gimnasio, creadoEn: Date) =>
     },
   });
 
+/** Un aviso de vencimiento que no salió: su último intento y cuándo quedó cerrado. */
+const avisoFallido = (g: Gimnasio, intentadoEl: FechaISO, actualizadoEn: Date) =>
+  migrador.prisma.avisoCorexa.create({
+    data: {
+      gimnasioId: g.id,
+      usuarioId: g.admin.id,
+      tipo: 'por_vencer',
+      fecha: fechaADate(dia(5)),
+      estado: 'fallido',
+      intentos: 1,
+      intentadoEl: fechaADate(intentadoEl),
+      actualizadoEn,
+    },
+  });
+
 /** Hace fallar la base al generar los recordatorios del gimnasio, hasta `arreglarRecordatorios`. */
 async function romperRecordatorios(gimnasioId: string) {
   await migrador.prisma.$executeRawUnsafe(
@@ -336,6 +351,20 @@ describe('cuándo sale', () => {
 
     expect(resumenes()).toHaveLength(3);
     expect(lineas()).toEqual(['Gimnasio Ejemplo avisó que transfirió $39.990.']);
+  });
+
+  it('un aviso que termina de fallar después del resumen de hoy sale en el de mañana', async () => {
+    const g = await gimnasio();
+    await avisarTransferencia(g);
+    await ejecutar(A_LAS_9);
+    await avisoFallido(g, HOY, A_LAS_10);
+
+    await ejecutar(instante(1, -180));
+
+    expect(lineas()).toEqual([
+      'Gimnasio Ejemplo avisó que transfirió $39.990.',
+      'El aviso de vencimiento a Gimnasio Ejemplo no salió.',
+    ]);
   });
 
   it('si lo primero aparece a las 10:00, sale a las 10:00', async () => {
@@ -508,18 +537,7 @@ describe('qué cuenta', () => {
     await recordatorio(3, false, instante(0, -60));
     // Recién intentado: todavía se va a reintentar.
     await recordatorio(1, true, instante());
-    await migrador.prisma.avisoCorexa.create({
-      data: {
-        gimnasioId: g.id,
-        usuarioId: g.admin.id,
-        tipo: 'por_vencer',
-        fecha: fechaADate(dia(5)),
-        estado: 'fallido',
-        intentos: 1,
-        intentadoEl: fechaADate(HOY),
-        actualizadoEn: instante(0, -60),
-      },
-    });
+    await avisoFallido(g, HOY, instante(0, -60));
     await cuentaConectada(g, instante(-3));
     await rechazoDeRenovacion(g, instante(0, -60));
     await crearCuentaCorexa(migrador.prisma, { encendido: false });
@@ -543,6 +561,17 @@ describe('qué cuenta', () => {
 
     expect(resumenes()).toHaveLength(2);
     expect(lineas()).toEqual(['Gimnasio Ejemplo: 1 recordatorio no salió.']);
+  });
+
+  it('un aviso intentado hace semanas que recién se cierra no se cuenta', async () => {
+    const viejo = await gimnasio('Gimnasio Antiguo');
+    const reciente = await gimnasio('Gimnasio Reciente');
+    await avisoFallido(viejo, dia(-21), instante(0, -60));
+    await avisoFallido(reciente, dia(-1), instante(0, -60));
+
+    await ejecutar();
+
+    expect(lineas()).toEqual(['El aviso de vencimiento a Gimnasio Reciente no salió.']);
   });
 
   const LINEA_RETIRADA = 'Mercado Pago retiró la autorización de Gimnasio Ejemplo.';

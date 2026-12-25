@@ -133,6 +133,63 @@ describe('los ajustes de los avisos', () => {
     expect(mia.statusCode, mia.body).toBe(200);
     expect(mia.body).not.toContain(correo);
   });
+
+  const filasDeAjustes = () =>
+    migrador.prisma.auditoria.findMany({
+      where: { accion: ACCIONES_AUDITORIA.AJUSTE_PLATAFORMA_EDITAR },
+      orderBy: { id: 'desc' },
+    });
+
+  it('lo que no cambió no se guarda ni se audita', async () => {
+    const correo = direccion();
+    await guardar({ correoAlertas: correo });
+    const antes = (await filasDeAjustes()).length;
+    const ambos = { avisosVencimiento: true, correoAlertas: correo };
+
+    expect((await guardar(ambos)).statusCode).toBe(200);
+
+    const conUno = await filasDeAjustes();
+    expect(conUno).toHaveLength(antes + 1);
+    expect(conUno[0]?.datos).toEqual({ clave: 'avisos_vencimiento', antes: false, despues: true });
+
+    const repetido = await guardar(ambos);
+
+    expect(repetido.statusCode, repetido.body).toBe(200);
+    expect(repetido.json()).toMatchObject(ambos);
+    expect(await filasDeAjustes()).toHaveLength(antes + 1);
+
+    // El interruptor llega igual y va primero: no puede impedir que se guarde lo que sí cambió.
+    const conOtra = { avisosVencimiento: true, correoAlertas: direccion() };
+    const cambiado = await guardar(conOtra);
+
+    expect(cambiado.json()).toMatchObject(conOtra);
+    const conDos = await filasDeAjustes();
+    expect(conDos).toHaveLength(antes + 2);
+    expect(conDos[0]?.datos).toEqual({ clave: 'correo_alertas', definido: true });
+  });
+
+  // El panel manda siempre los dos campos, y la primera vez ninguno tiene fila.
+  it.each([
+    [
+      'el correo',
+      { avisosVencimiento: false, correoAlertas: direccion() },
+      { clave: 'correo_alertas', definido: true },
+    ],
+    [
+      'el interruptor',
+      { avisosVencimiento: true, correoAlertas: null },
+      { clave: 'avisos_vencimiento', antes: false, despues: true },
+    ],
+  ])('la primera vez, cambiar solo %s anota solo eso', async (_cual, cambios, datos) => {
+    const antes = (await filasDeAjustes()).length;
+
+    const guardado = await guardar(cambios);
+
+    expect(guardado.json()).toMatchObject(cambios);
+    const despues = await filasDeAjustes();
+    expect(despues).toHaveLength(antes + 1);
+    expect(despues[0]?.datos).toEqual(datos);
+  });
 });
 
 describe('la muestra', () => {
@@ -205,15 +262,31 @@ describe('la muestra', () => {
     }
   });
 
-  it('si el proveedor no lo acepta responde 503', async () => {
-    await guardar({ correoAlertas: direccion() });
-    prueba.canales.correo.programarFallo({ error: 'rechazado', reintentable: false });
+  it.each([
+    ['rechazado', { reintentable: false }],
+    ['sin_cupo', { reintentable: true, sinCupo: true }],
+  ])(
+    'si el proveedor no lo acepta (%s) responde 503 y registra la causa',
+    async (codigo, fallo) => {
+      const correo = direccion();
+      await guardar({ correoAlertas: correo });
+      // Una sola falla: si siguiera con el segundo correo, ese sí saldría.
+      const delProveedor = `texto del proveedor sobre ${correo}`;
+      prueba.canales.correo.programarFallo({ error: delProveedor, ...fallo });
+      const antes = prueba.lineasLog.length;
 
-    const respuesta = await muestra();
+      const respuesta = await muestra();
 
-    expect(respuesta.statusCode).toBe(503);
-    expect(respuesta.body).toContain(
-      'No pudimos enviar la muestra. Revisa el correo e intenta de nuevo.',
-    );
-  });
+      expect(respuesta.statusCode).toBe(503);
+      expect(respuesta.body).toContain(
+        'No pudimos enviar la muestra. Revisa el correo e intenta de nuevo.',
+      );
+      expect(prueba.canales.correo.correos).toHaveLength(0);
+      const registrado = prueba.lineasLog.slice(antes).join('');
+      expect(registrado).toContain('no se pudo enviar la muestra');
+      expect(registrado).toContain(`"error":"${codigo}"`);
+      expect(registrado).not.toContain(correo);
+      expect(registrado).not.toContain('texto del proveedor');
+    },
+  );
 });

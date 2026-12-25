@@ -175,6 +175,8 @@ export function crearCobroCorexa(
     monto?: number;
     estado?: 'creado' | 'aplicado' | 'rechazado' | 'vencido' | 'por_revisar' | 'resuelto';
     pagoId?: string;
+    urlPago?: string;
+    expiraEn?: Date;
   },
 ) {
   const hoy = hoyEnChile();
@@ -187,7 +189,8 @@ export function crearCobroCorexa(
       cubreHasta: fechaADate(sumarDias(hoy, 30)),
       estado: datos.estado ?? 'creado',
       pagoId: datos.pagoId ?? null,
-      expiraEn: new Date(Date.now() + 3_600_000),
+      urlPago: datos.urlPago ?? null,
+      expiraEn: datos.expiraEn ?? new Date(Date.now() + 3_600_000),
     },
   });
 }

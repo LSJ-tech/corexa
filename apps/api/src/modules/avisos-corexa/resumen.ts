@@ -1,4 +1,4 @@
-import { ACCIONES_AUDITORIA, formatearPesos, hoyEnChile } from '@corexa/shared';
+import { ACCIONES_AUDITORIA, fechaADate, formatearPesos, hoyEnChile } from '@corexa/shared';
 import { z } from 'zod';
 import {
   enContexto,
@@ -100,7 +100,10 @@ function leerGimnasio(prisma: ClienteBD, gimnasioId: string, desde: Date) {
         select: { planPedido: { select: { nombre: true } } },
       }),
       recordatorios: await tx.recordatorio.count({ where: definitivo }),
-      avisos: await tx.avisoCorexa.count({ where: definitivo }),
+      // Uno intentado antes puede cerrarse recién ahora (avisos apagados un tiempo): no es nuevo.
+      avisos: await tx.avisoCorexa.count({
+        where: { ...definitivo, intentadoEl: { gte: fechaADate(hoyEnChile(desde)) } },
+      }),
       sinAutorizacion: await perdioAutorizacion(tx, gimnasioId, desde),
     };
   });

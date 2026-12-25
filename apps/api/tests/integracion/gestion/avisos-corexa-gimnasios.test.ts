@@ -9,6 +9,7 @@ import {
 } from '@corexa/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAVE_AVISOS_VENCIMIENTO } from '../../../src/modules/avisos-corexa/ajustes.js';
+import { ErrorProveedorPagos } from '../../../src/modules/cobro-en-linea/proveedor.js';
 import {
   ejecutarRecordatorios,
   type OpcionesJob,
@@ -18,6 +19,7 @@ import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
 import { crearCobroCorexa, crearPlan, crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
 import {
+  conectarCuentaCorexa,
   crearGimnasioConSuscripcion,
   iniciarSesion,
   PRECIO_COREXA,
@@ -74,6 +76,7 @@ afterEach(() => {
 afterAll(async () => {
   await apagar();
   await migrador.prisma.cobroCorexa.deleteMany();
+  await migrador.prisma.cuentaCorexa.deleteMany();
   await prueba.cerrar();
   await app.cerrar();
   await migrador.cerrar();
@@ -290,6 +293,20 @@ const avisarTransferencia = (g: Gimnasio) =>
     },
   });
 
+/** Un cobro de COREXA del gimnasio con su página de pago creada. */
+const cobroEnLinea = (
+  g: Gimnasio,
+  expiraEn: Date,
+  datos: { estado?: 'creado' | 'vencido' | 'rechazado'; urlPago?: string } = {},
+) =>
+  crearCobroCorexa(migrador.prisma, {
+    gimnasioId: g.id,
+    creadoPorId: g.admin.id,
+    urlPago: 'https://pagos.example.com/cobro',
+    expiraEn,
+    ...datos,
+  });
+
 describe('cuándo no sale', () => {
   const casos: [string, (g: Gimnasio) => Promise<unknown>][] = [
     ['el interruptor está apagado', () => apagar()],
@@ -314,6 +331,11 @@ describe('cuándo no sale', () => {
         }),
     ],
     ['hay una transferencia avisada', avisarTransferencia],
+    ['hay un pago en línea abierto', (g) => cobroEnLinea(g, instante(0, 60))],
+    [
+      'un pago en línea sin resolver expiró hace casi 48 horas',
+      (g) => cobroEnLinea(g, instante(-2, 1)),
+    ],
     [
       'hay un pago de COREXA por revisar',
       (g) =>
@@ -352,6 +374,69 @@ describe('cuándo no sale', () => {
     expect(estado).toBe('completada');
     expect(canales.correo.correos).toHaveLength(0);
     expect(await filas(g.id)).toHaveLength(0);
+  });
+
+  const noLoDetienen: [string, (g: Gimnasio) => Promise<unknown>][] = [
+    [
+      'un cobro sin página de pago',
+      (g) =>
+        crearCobroCorexa(migrador.prisma, {
+          gimnasioId: g.id,
+          creadoPorId: g.admin.id,
+          expiraEn: instante(0, 60),
+        }),
+    ],
+    ['un cobro que expiró hace más de 48 horas', (g) => cobroEnLinea(g, instante(-2, -1))],
+    ['un cobro vencido', (g) => cobroEnLinea(g, instante(0, 60), { estado: 'vencido' })],
+    ['un cobro rechazado', (g) => cobroEnLinea(g, instante(0, 60), { estado: 'rechazado' })],
+    [
+      'un cobro abierto de otro gimnasio',
+      async () => {
+        const otro = await gimnasio();
+        await cobroEnLinea(otro, instante(0, 60));
+        await migrador.prisma.gimnasio.update({
+          where: { id: otro.id },
+          data: { activo: false },
+        });
+      },
+    ],
+  ];
+
+  it.each(noLoDetienen)('%s no lo detiene', async (_caso, preparar) => {
+    const g = await gimnasio();
+    await preparar(g);
+
+    await ejecutar();
+
+    expect(destinos()).toEqual([g.email]);
+  });
+
+  it('si no se pudo consultar un pago en línea, espera a que se resuelva', async () => {
+    // La tarea consulta los cobros abiertos de todos: aquí solo interesa este.
+    await migrador.prisma.cobroCorexa.deleteMany();
+    await conectarCuentaCorexa(migrador.prisma, prueba.pagos.vendedorId);
+    await migrador.prisma.cuentaCorexa.update({
+      where: { id: 1 },
+      data: { tokenExpiraEn: instante(90) },
+    });
+    const g = await gimnasio();
+    const cobro = await cobroEnLinea(g, instante(0, -180));
+    vi.spyOn(prueba.pagos, 'buscarPorReferencia').mockRejectedValueOnce(
+      new ErrorProveedorPagos(true),
+    );
+    const conPagos = { pagos: { proveedor: prueba.pagos, config: prueba.config } };
+
+    await ejecutar(instante(), conPagos);
+
+    expect(canales.correo.correos).toHaveLength(0);
+    expect(await filas(g.id)).toHaveLength(0);
+
+    await ejecutar(instante(0, 60), conPagos);
+
+    expect(
+      await migrador.prisma.cobroCorexa.findUniqueOrThrow({ where: { id: cobro.id } }),
+    ).toMatchObject({ estado: 'vencido' });
+    expect(destinos()).toEqual([g.email]);
   });
 
   it('al rechazar la transferencia, sale al día siguiente', async () => {

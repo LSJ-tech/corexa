@@ -176,15 +176,63 @@ describe('los errores de la API', () => {
       () => vi.spyOn(canales.correo, 'enviarCorreo').mockRejectedValueOnce(new TypeError(CORREO)),
       'TypeError',
     ],
-  ])('si el proveedor %s no lanza ni se reintenta', async (_caso, romper, anotado) => {
+  ])('si el proveedor %s, ese error sale en el de la hora', async (_caso, romper, anotado) => {
     romper();
 
     await anotar();
-    await avanzar(HORA * 3);
-
     expect(correos()).toHaveLength(0);
     expect(registro).toHaveBeenCalledExactlyOnceWith({ error: anotado }, expect.any(String));
     expect(JSON.stringify(registro.mock.calls)).not.toContain(CORREO);
+
+    await avanzar(HORA);
+
+    expect(correos()).toHaveLength(1);
+    expect(correos()[0]).toMatchObject({
+      asunto: 'COREXA: 1 error más en la última hora',
+      texto: ['GET /v1/socios/:id · TypeError · 1 vez', 'Solicitud solicitud-1', BUSCAR].join('\n'),
+    });
+
+    await avanzar(HORA * 2);
+
+    expect(correos()).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const rechazar = () => {
+    canales.correo.programarFallo({ error: 'x', reintentable: true });
+  };
+
+  it('si el primero falla y llegan dos más en la hora, el correo dice 3', async () => {
+    rechazar();
+    alertas.anotarError(falla());
+    alertas.anotarError(falla({ solicitud: 'solicitud-2' }));
+    alertas.anotarError(falla({ solicitud: 'solicitud-3' }));
+
+    await avanzar(HORA);
+
+    expect(correos()).toHaveLength(1);
+    expect(correos()[0]).toMatchObject({
+      asunto: 'COREXA: 3 errores más en la última hora',
+      texto: ['GET /v1/socios/:id · TypeError · 3 veces', 'Solicitud solicitud-3', BUSCAR].join(
+        '\n',
+      ),
+    });
+  });
+
+  it('si la dirección cambia antes de que el primero falle, no pasa a la hora de la nueva', async () => {
+    rechazar();
+    alertas.anotarError(falla());
+    guardado('otro@example.com');
+    await alertas.recargar();
+    // La hora de la dirección nueva ya está abierta cuando el primero falla.
+    alertas.anotarError(falla({ solicitud: 'solicitud-2' }));
+    await avanzar();
+    await avanzar(HORA);
+
+    expect(registro).toHaveBeenCalledOnce();
+    expect(correos().map((c) => [c.destino, c.asunto])).toEqual([
+      ['otro@example.com', 'COREXA está dando errores'],
+    ]);
   });
 
   const romperArmado = () =>
@@ -192,7 +240,7 @@ describe('los errores de la API', () => {
       throw new RangeError('plantilla rota');
     });
 
-  it('si armar el correo lanza, anotar el error no lanza y queda anotado el tipo', async () => {
+  it('si armar el correo lanza, anotar el error no lanza y sale en el de la hora', async () => {
     romperArmado();
 
     expect(() => {
@@ -202,6 +250,10 @@ describe('los errores de la API', () => {
 
     expect(correos()).toHaveLength(0);
     expect(registro).toHaveBeenCalledExactlyOnceWith({ error: 'RangeError' }, expect.any(String));
+
+    await avanzar(HORA);
+
+    expect(correos().map((c) => c.asunto)).toEqual(['COREXA: 1 error más en la última hora']);
   });
 
   it('si armar el correo de la hora lanza, queda anotado el tipo y no se cae', async () => {
@@ -213,6 +265,11 @@ describe('los errores de la API', () => {
 
     expect(correos()).toHaveLength(1);
     expect(registro).toHaveBeenCalledExactlyOnceWith({ error: 'RangeError' }, expect.any(String));
+
+    await avanzar(HORA);
+
+    expect(correos()).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('con otra dirección se olvida la hora y el siguiente error le llega al instante', async () => {

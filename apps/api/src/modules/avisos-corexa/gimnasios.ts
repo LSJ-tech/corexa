@@ -16,7 +16,7 @@ import { tipoDeError } from '../../lib/segundo-plano.js';
 import { enSerie } from '../../lib/serie.js';
 import type { CorreoSimple, ResultadoEnvio } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
-import { mensualidadPorCobrar } from '../pago-corexa/cobros.js';
+import { hayPagoAbierto, mensualidadPorCobrar } from '../pago-corexa/cobros.js';
 import { contextoDeCorexa } from '../pago-corexa/contexto.js';
 import type { Registrar } from '../recordatorios/ejecutar.js';
 import type { Reloj } from '../recordatorios/enviar.js';
@@ -93,7 +93,8 @@ function destinatarios(paso: Paso, gimnasioId: string) {
 }
 
 /** Qué aviso corresponde hoy, con el monto que se le cobraría; nulo si ninguno. */
-async function avisoDeHoy(tx: ClienteTx, gimnasioId: string, hoy: FechaISO) {
+async function avisoDeHoy(tx: ClienteTx, gimnasioId: string, ahora: Date) {
+  const hoy = hoyEnChile(ahora);
   const porCobrar = await mensualidadPorCobrar(tx, { gimnasioId, hoy });
   if (porCobrar === null) return null;
   const { suscripcion, cobro } = porCobrar;
@@ -105,6 +106,8 @@ async function avisoDeHoy(tx: ClienteTx, gimnasioId: string, hoy: FechaISO) {
     hoy,
   });
   if (aviso === null) return null;
+  // Con un pago a medio confirmar no se avisa: sale en otra ejecución, si no se aplica.
+  if (await hayPagoAbierto(tx, { gimnasioId, ahora })) return null;
   return {
     ...aviso,
     plan: suscripcion.plan.nombre,
@@ -159,7 +162,7 @@ function preparar(paso: Paso, gimnasioId: string, usuarioId: string): Promise<To
       select: { nombre: true, email: true },
     });
     if (!gimnasio?.activo || !usuario || !paso.canales.correoPermitido(usuario.email)) return null;
-    const aviso = await avisoDeHoy(tx, gimnasioId, hoy);
+    const aviso = await avisoDeHoy(tx, gimnasioId, ahora);
     if (aviso === null) return null;
 
     const { tipo, fecha } = aviso;

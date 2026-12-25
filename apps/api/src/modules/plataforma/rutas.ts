@@ -45,6 +45,7 @@ import { registrarAuditoria, type EventoAuditoria } from '../auditoria/registrar
 import {
   ajusteDeAvisos,
   ajusteDeCorreo,
+  AJUSTES_SIN_FILA,
   avisosDeAjuste,
   CLAVE_AVISOS_VENCIMIENTO,
   CLAVE_CORREO_ALERTAS,
@@ -53,6 +54,7 @@ import {
 } from '../avisos-corexa/ajustes.js';
 import { correosDeMuestra } from '../avisos-corexa/textos.js';
 import { aGimnasio, contextoSuperadmin } from '../gimnasios/rutas.js';
+import { codigoDeEnvio } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { aSolicitudPlan } from '../suscripcion/oferta-pro.js';
 import {
@@ -824,6 +826,8 @@ export function rutasPlataforma(
           async (tx) => {
             await enSerie(cambios, async ({ clave, valor }) => {
               const anterior = await tx.ajustePlataforma.findUnique({ where: { clave } });
+              // Lo que no cambió no se guarda: la auditoría solo anota cambios reales.
+              if ((anterior?.valor ?? AJUSTES_SIN_FILA[clave]) === valor) return true;
               await tx.ajustePlataforma.upsert({
                 where: { clave },
                 create: { clave, valor, actualizadoPorId: identidad.usuarioId },
@@ -871,7 +875,12 @@ export function rutasPlataforma(
           destino: correoAlertas,
           claveIdempotencia: `muestra-corexa-${randomUUID()}`,
         });
-        if (resultado.ok) enviados += 1;
+        if (resultado.ok) {
+          enviados += 1;
+        } else {
+          // El 503 no queda en los registros: sin esto no se sabe por qué no salió.
+          request.log.error({ error: codigoDeEnvio(resultado) }, 'no se pudo enviar la muestra');
+        }
         return resultado.ok;
       });
       if (enviados < muestras.length) {

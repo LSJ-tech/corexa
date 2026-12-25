@@ -74,10 +74,20 @@ export function crearAlertas(deps: {
   }
 
   /** El correo se arma dentro de la tarea: si fallara, no llega al cliente ni bota el proceso. */
-  const enviarDespues = (destino: string, datos: Parameters<typeof correoDeErrores>[0]) => {
+  const enviarDespues = (
+    destino: string,
+    datos: Parameters<typeof correoDeErrores>[0],
+    siNoSale?: () => void,
+  ) => {
     segundoPlano.lanzar(
-      () => enviar(destino, correoDeErrores(datos), `errores-${randomUUID()}`),
-      anotarFalla,
+      async () => {
+        const salio = await enviar(destino, correoDeErrores(datos), `errores-${randomUUID()}`);
+        if (!salio) siNoSale?.();
+      },
+      (tipo) => {
+        anotarFalla(tipo);
+        siNoSale?.();
+      },
     );
   };
 
@@ -106,6 +116,18 @@ export function crearAlertas(deps: {
     const veces = (cuenta.get(clave)?.veces ?? 0) + 1;
     cuenta.set(clave, { ...falla, veces });
     ultimaSolicitud = solicitud;
+  }
+
+  /**
+   * El primer error cuyo correo no salió va en el de la hora, para que no quede solo en los
+   * registros. No si entretanto cambió la dirección o se cerró la API.
+   */
+  function sumarALaHora(destino: string, falla: Falla): void {
+    if (hora === null || destino !== correoAlertas) return;
+    // El número de solicitud sigue siendo el del último error, no el de este.
+    const posterior = cuenta.size > 0 ? ultimaSolicitud : falla.solicitud;
+    contar(falla);
+    ultimaSolicitud = posterior;
   }
 
   /** La última ejecución que llegó al final, aunque haya sido con errores. */
@@ -146,7 +168,13 @@ export function crearAlertas(deps: {
       }
       abrirHora();
       const primera = { ...falla, veces: 1 };
-      enviarDespues(destino, { fallas: [primera], solicitud: falla.solicitud, primero: true });
+      enviarDespues(
+        destino,
+        { fallas: [primera], solicitud: falla.solicitud, primero: true },
+        () => {
+          sumarALaHora(destino, falla);
+        },
+      );
     },
     async recargar() {
       try {

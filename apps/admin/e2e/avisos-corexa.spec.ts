@@ -180,9 +180,10 @@ test('la ficha del gimnasio muestra el último aviso enviado', async ({ page }) 
   const dato = page.getByText('Último aviso por correo').locator('..');
   await expect(dato).toContainText('Todavía no se le ha enviado ninguno');
 
-  await dejarAvisoEnviado(gimnasio, 'vencimiento', '2027-01-20T15:00:00Z');
+  // En UTC ya es 20, pero en Chile son las 23:00 del 19: la ficha muestra la fecha de Chile.
+  await dejarAvisoEnviado(gimnasio, 'vencimiento', '2027-01-20T02:00:00Z');
   await page.reload();
-  await expect(dato).toContainText('Aviso de vencimiento enviado el 20-01-2027');
+  await expect(dato).toContainText('Aviso de vencimiento enviado el 19-01-2027');
 
   await dejarAvisoEnviado(gimnasio, 'prueba', '2027-02-03T15:00:00Z');
   await page.reload();

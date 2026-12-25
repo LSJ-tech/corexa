@@ -38,6 +38,33 @@ export async function hayPagoEnRevision(tx: ClienteTx, gimnasioId: string): Prom
 }
 
 /**
+ * La tarea deja `vencido` un cobro sin pago dos horas después de que expira, si pudo
+ * consultarlo. Si Mercado Pago o la cuenta siguen sin responder, a los dos días se deja de
+ * esperar: el aviso ya dice que no haga nada quien ya pagó.
+ */
+const MS_ESPERA_DE_UN_PAGO = 48 * 3_600_000;
+
+/**
+ * El gimnasio tiene un pago en línea sin resolver, que quizás ya hizo. Sin dirección de pago
+ * nadie pudo pagarlo.
+ */
+export async function hayPagoAbierto(
+  tx: ClienteTx,
+  p: { gimnasioId: string; ahora: Date },
+): Promise<boolean> {
+  const cobro = await tx.cobroCorexa.findFirst({
+    where: {
+      gimnasioId: p.gimnasioId,
+      estado: 'creado',
+      urlPago: { not: null },
+      expiraEn: { gt: new Date(p.ahora.getTime() - MS_ESPERA_DE_UN_PAGO) },
+    },
+    select: { id: true },
+  });
+  return cobro !== null;
+}
+
+/**
  * El mes que el gimnasio debería pagar hoy; nulo si no hay nada que cobrar, está suspendida o
  * cancelada, o hay un pago, un aviso o un pedido sin resolver.
  */

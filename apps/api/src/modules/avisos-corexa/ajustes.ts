@@ -16,6 +16,12 @@ export const correoDeAjuste = (valor: string | null | undefined): string | null 
   valor === null || valor === undefined || valor === '' ? null : valor;
 export const ajusteDeCorreo = (correo: string | null): string => correo ?? '';
 
+/** Lo que vale cada ajuste sin fila: el primer guardado también puede no cambiar nada. */
+export const AJUSTES_SIN_FILA: Readonly<Record<string, string>> = {
+  [CLAVE_AVISOS_VENCIMIENTO]: ajusteDeAvisos(false),
+  [CLAVE_CORREO_ALERTAS]: ajusteDeCorreo(null),
+};
+
 export async function leerAjustesAvisos(
   prisma: ClienteBD,
 ): Promise<{ avisosVencimiento: boolean; correoAlertas: string | null }> {
