@@ -1,4 +1,9 @@
+import { formatearFecha, hoyEnChile, ZONA_HORARIA_CHILE, type FechaISO } from './fechas.js';
+import { agruparMiles } from './internos/miles.js';
+import { formatearPesos } from './moneda.js';
 import { normalizarNombre } from './nombres.js';
+import { diaDe } from './periodos.js';
+import { deudaDeMembresia, type DuracionPlan } from './pagos.js';
 
 /**
  * Comparación entre lo que envió el socio y su ficha ("Actualiza tus datos", diseño 2026-12-25).
@@ -66,4 +71,58 @@ export function permisosNuevos(
     whatsapp: envio.aceptaWhatsapp && fichaFinal.telefono === envio.telefono,
     correo: envio.aceptaCorreo && envio.email !== null && fichaFinal.email === envio.email,
   };
+}
+
+// --- Textos de "Datos por aprobar" --------------------------------------------
+
+export function textoFichasPorCompletar(incompletas: number, activos: number): string {
+  if (incompletas === 0) return 'Todas las fichas están completas.';
+  const falta = incompletas === 1 ? 'Falta' : 'Faltan';
+  const fichas = activos === 1 ? 'ficha' : 'fichas';
+  return `${falta} ${agruparMiles(incompletas)} de ${agruparMiles(activos)} ${fichas} por completar`;
+}
+
+export function textoPorAprobar(envios: number): string {
+  return `${agruparMiles(envios)} por aprobar`;
+}
+
+const horaDeChile = new Intl.DateTimeFormat('es-CL', {
+  timeZone: ZONA_HORARIA_CHILE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Cuándo lo envió el socio, con el día y la hora de Chile. */
+export function textoEnviado(enviadoEn: Date, ahora: Date): string {
+  const dia = hoyEnChile(enviadoEn);
+  const hora = horaDeChile.format(enviadoEn);
+  return dia === hoyEnChile(ahora)
+    ? `enviado hoy ${hora}`
+    : `enviado el ${formatearFecha(dia)} ${hora}`;
+}
+
+/**
+ * Cómo quedará quien recibe un plan al aprobar, con ese vencimiento: sin pagos ni precio
+ * especial, y con el día de pago igual al del vencimiento, como lo guarda la API.
+ */
+export function textoDeudaAlAprobar(p: {
+  vencimiento: FechaISO;
+  hoy: FechaISO;
+  plan: DuracionPlan & { precio: number };
+}): string {
+  const { periodos, total } = deudaDeMembresia({
+    vencimiento: p.vencimiento,
+    hoy: p.hoy,
+    plan: p.plan,
+    diaPago: diaDe(p.vencimiento),
+    estado: null,
+    precioPlan: p.plan.precio,
+    precioEspecial: null,
+  });
+  if (periodos === 0) return 'Queda al día';
+  // Solo en un plan mensual los periodos son meses.
+  if (p.plan.duracionMeses !== 1) return `Queda debiendo: ${formatearPesos(total)}`;
+  const meses = periodos === 1 ? '1 mes' : `${String(periodos)} meses`;
+  return `Queda debiendo ${meses}: ${formatearPesos(total)}`;
 }

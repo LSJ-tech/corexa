@@ -1,6 +1,16 @@
+import { formatearRut, hoyEnChile, sumarDias } from '@corexa/shared';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { entrar, rutUnico, sinDesborde } from './datos';
 import { entrenadorConSesion, usuarioConSesion } from './entrenador';
+import {
+  darPlan,
+  enviarDatos,
+  fichaGuardada,
+  reenviar,
+  RUT,
+  sembrarDatos,
+  yaRevisado,
+} from './sembrar-datos';
 
 const CLAVE_ADMIN = 'una-clave-del-gimnasio-datos-123';
 const AYUDA_INTERRUPTOR = 'Enciéndela solo con la revisión legal del aviso de privacidad.';
@@ -10,6 +20,7 @@ const SIN_CONEXION = 'No pudimos conectar con el servidor. Revisa tu conexión.'
 
 interface Gimnasio {
   nombre: string;
+  correo: string;
   superadmin: Page;
   admin: Page;
 }
@@ -38,7 +49,7 @@ async function gimnasioPropio(superadmin: Page, browser: Browser): Promise<Gimna
   await admin.getByLabel('Repite la contraseña nueva').fill(CLAVE_ADMIN);
   await admin.getByRole('button', { name: 'Guardar contraseña' }).click();
   await expect(admin).not.toHaveURL(/cambiar-password/);
-  return { nombre, superadmin, admin };
+  return { nombre, correo, superadmin, admin };
 }
 
 /** Desde la página del gimnasio, en "Editar datos". El administrador recarga su sesión. */
@@ -302,4 +313,282 @@ test('al cambiar o desactivar el QR, el enlace anterior deja de servir', async (
   await abierto.goto(nuevo);
   await expect(abierto.getByText(INACTIVO)).toBeVisible();
   await expect(enviar(abierto)).toHaveCount(0);
+});
+
+// --- Datos por aprobar ------------------------------------------------------
+
+const enlaceSocios = (page: Page) => page.getByRole('link', { name: /^Datos por aprobar/ });
+const cabecera = (page: Page, nombre: string) =>
+  page.getByRole('button', { name: new RegExp(`^${nombre}.*enviado`) });
+const tarjeta = (page: Page, nombre: string) =>
+  page.getByRole('listitem').filter({ has: cabecera(page, nombre) });
+const dato = (page: Page, etiqueta: string) =>
+  page.getByRole('listitem').filter({ hasText: new RegExp(`^${etiqueta}`) });
+const aprobar = (page: Page) => page.getByRole('button', { name: 'Aprobar', exact: true });
+const alerta = (page: Page, texto: string) => page.getByRole('alert').filter({ hasText: texto });
+const vence = (page: Page) => page.getByLabel('Vence el');
+const elegirPlan = (page: Page) => page.getByLabel('Plan', { exact: true });
+const resultado = (page: Page, nombre: string) =>
+  page.getByRole('button', { name: new RegExp(`^${nombre}`) }).filter({ hasNotText: 'enviado' });
+
+/** Un gimnasio con fichas incompletas, tres envíos y la función encendida. */
+async function gimnasioConEnvios(superadmin: Page, browser: Browser): Promise<Gimnasio> {
+  const gimnasio = await gimnasioPropio(superadmin, browser);
+  await sembrarDatos(gimnasio.correo);
+  await encender(gimnasio);
+  return gimnasio;
+}
+
+async function buscar(page: Page, texto: string): Promise<void> {
+  await page.getByLabel('Busca al socio').fill(texto);
+  await page.getByLabel('Busca al socio').press('Enter');
+}
+
+async function descartar(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Descartar', exact: true }).click();
+  const dialogo = page.getByRole('dialog', { name: '¿Descartar estos datos?' });
+  await expect(dialogo).toContainText('la ficha no cambia');
+  await dialogo.getByRole('button', { name: 'Descartar', exact: true }).click();
+}
+
+test('recepción completa fichas, ve la deuda antes de guardar y descarta lo que no es de nadie', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+
+  await admin.goto('/socios');
+  await expect(enlaceSocios(admin)).toHaveAccessibleName('Datos por aprobar 3');
+  await sinDesborde(admin);
+  await captura(admin, 'socios-enlace');
+  await enlaceSocios(admin).click();
+
+  await expect(admin.getByText('Faltan 2 de 3 fichas por completar')).toBeVisible();
+  await expect(admin.getByText('3 por aprobar')).toBeVisible();
+
+  // El primero abierto; los demás cerrados.
+  await expect(cabecera(admin, 'Ana Ejemplo')).toHaveAttribute('aria-expanded', 'true');
+  await expect(cabecera(admin, 'Ana Ejemplo')).not.toBeFocused();
+  await expect(cabecera(admin, 'Ana Ejemplo')).toContainText('Enviado 2 veces');
+  await expect(cabecera(admin, 'Luis Muestra')).toHaveAttribute('aria-expanded', 'false');
+  await expect(cabecera(admin, 'Luis Muestra')).not.toContainText('veces');
+  await expect(cabecera(admin, 'Luis Muestra')).toContainText(
+    /enviado (hoy|el \d{2}-\d{2}-\d{4}) \d{2}:\d{2}/,
+  );
+
+  const ana = tarjeta(admin, 'Ana Ejemplo');
+  await expect(ana.getByText('Parece ser: Ana Ejemplo (coincide el nombre)')).toBeVisible();
+  const ficha = ana.getByRole('link', { name: /Ver ficha/ });
+  await expect(ficha).toHaveAttribute('href', /\/socios\/[\w-]+$/);
+  await expect(ficha).toHaveAttribute('target', '_blank');
+  await expect(dato(admin, 'RUT')).toContainText(`pendiente → ${formatearRut(RUT.ana)}`);
+  await expect(dato(admin, 'Teléfono')).toContainText('pendiente → +56 9 1111 2222');
+  await expect(dato(admin, 'Correo')).toContainText('pendiente → ana@ejemplo.cl');
+  await expect(dato(admin, 'WhatsApp')).toContainText('no → sí');
+  await expect(dato(admin, 'Nombre')).toHaveCount(0);
+
+  // Se puede elegir otra ficha y volver a la propuesta.
+  await ana.getByRole('button', { name: 'Es otra persona' }).click();
+  await expect(admin.getByLabel('Busca al socio')).toBeFocused();
+  await expect(aprobar(admin)).toBeDisabled();
+  await buscar(admin, 'Pedro');
+  await expect(resultado(admin, 'Pedro Inactivo')).toContainText('RUT pendiente');
+  await expect(resultado(admin, 'Pedro Inactivo')).toContainText('Sin teléfono');
+  await expect(resultado(admin, 'Pedro Inactivo')).toContainText('· Inactivo');
+  await buscar(admin, 'Marta');
+  await expect(resultado(admin, 'Marta Ficticia')).toContainText(formatearRut(RUT.marta));
+  await expect(resultado(admin, 'Marta Ficticia')).toContainText('+56 9 5555 6666');
+  await sinDesborde(admin);
+  await captura(admin, 'buscar-otra');
+  await resultado(admin, 'Marta Ficticia').click();
+  await expect(ana.getByText('Ficha elegida: Marta Ficticia')).toBeVisible();
+  await expect(dato(admin, 'Nombre')).toContainText('Marta → Ana');
+  await ana.getByRole('button', { name: 'Volver a la propuesta' }).click();
+  await expect(ana.getByText('Parece ser: Ana Ejemplo (coincide el nombre)')).toBeVisible();
+
+  // Plan y vencimiento van juntos.
+  await elegirPlan(admin).selectOption({ label: 'Mensual · $25.000 · 1 mes' });
+  await aprobar(admin).click();
+  await expect(vence(admin)).toHaveAttribute('aria-invalid', 'true');
+  await expect(vence(admin)).toHaveAccessibleDescription('Indica cuándo vence.');
+  await elegirPlan(admin).selectOption('');
+  await vence(admin).fill(sumarDias(hoyEnChile(), 10));
+  await aprobar(admin).click();
+  await expect(elegirPlan(admin)).toHaveAccessibleDescription('Elige un plan.');
+  await elegirPlan(admin).selectOption({ label: 'Mensual · $25.000 · 1 mes' });
+  // Al corregirlo, el error no se queda a la vista.
+  await expect(elegirPlan(admin)).toHaveAttribute('aria-invalid', 'false');
+  await expect(admin.getByText('Queda al día')).toBeVisible();
+  await vence(admin).fill(sumarDias(hoyEnChile(), -40));
+  await expect(admin.getByText('Queda debiendo 2 meses: $50.000')).toBeVisible();
+  await expect(admin.getByText('No se registra ningún pago.')).toBeVisible();
+  await sinDesborde(admin);
+  await captura(admin, 'diferencias-con-deuda');
+
+  let aprobaciones = 0;
+  admin.on('request', (pedido) => {
+    if (pedido.method() === 'POST' && pedido.url().endsWith('/aprobar')) aprobaciones += 1;
+  });
+  await aprobar(admin).dblclick();
+  await expect(admin.getByText('Se actualizó la ficha de Ana Ejemplo.')).toBeVisible();
+  await expect(admin.getByText('2 por aprobar')).toBeVisible();
+  await expect(admin.getByText('Falta 1 de 3 fichas por completar')).toBeVisible();
+  await expect(cabecera(admin, 'Ana Ejemplo')).toHaveCount(0);
+  await expect(cabecera(admin, 'Luis Muestra')).toHaveAttribute('aria-expanded', 'true');
+  await expect(cabecera(admin, 'Luis Muestra')).toBeFocused();
+  expect(aprobaciones).toBe(1);
+
+  // Lo distinto parte en "Dejar", y el permiso sigue a lo elegido.
+  const luis = tarjeta(admin, 'Luis Muestra');
+  await expect(luis.getByText('Parece ser: Luis Muestra (coincide el RUT)')).toBeVisible();
+  const telefono = dato(admin, 'Teléfono');
+  await expect(telefono).toContainText('+56 9 3333 4444 → +56 9 9999 8888');
+  await expect(telefono.getByRole('radio', { name: 'Dejar' })).toBeChecked();
+  const sinPermiso = 'El permiso de WhatsApp no se anotará, porque la ficha conserva otro número.';
+  await expect(luis.getByText(sinPermiso)).toBeVisible();
+  await expect(dato(admin, 'WhatsApp')).toHaveCount(0);
+  await expect(elegirPlan(admin)).toHaveCount(0);
+  await telefono.getByRole('radio', { name: 'Cambiar' }).check();
+  await expect(dato(admin, 'WhatsApp')).toContainText('no → sí');
+  await expect(luis.getByText(sinPermiso)).toHaveCount(0);
+  await telefono.getByRole('radio', { name: 'Dejar' }).check();
+  await expect(luis.getByText(sinPermiso)).toBeVisible();
+  await sinDesborde(admin);
+  await captura(admin, 'dato-distinto');
+  await aprobar(admin).click();
+  await expect(admin.getByText('Se actualizó la ficha de Luis Muestra.')).toBeVisible();
+  expect(await fichaGuardada(correo, 'Luis')).toEqual({
+    telefono: '+56933334444',
+    whatsapp: false,
+  });
+
+  // Sin propuesta: directo a buscar. Descartar pide confirmación.
+  const marcela = tarjeta(admin, 'Marcela Desconocida');
+  await expect(cabecera(admin, 'Marcela Desconocida')).toBeFocused();
+  await expect(marcela.getByLabel('Busca al socio')).toBeVisible();
+  await expect(
+    marcela.getByText('Si no está en Socios, descártalo e inscríbelo con "Nuevo socio".'),
+  ).toBeVisible();
+  await expect(aprobar(admin)).toBeDisabled();
+  await buscar(admin, 'Nadie');
+  await expect(marcela.getByText('No encontramos socios con esa búsqueda.')).toBeVisible();
+  await marcela.getByRole('button', { name: 'Descartar', exact: true }).click();
+  await admin.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  await expect(cabecera(admin, 'Marcela Desconocida')).toBeVisible();
+  const borrado = admin.waitForRequest((pedido) => pedido.method() === 'DELETE');
+  await descartar(admin);
+  expect((await borrado).url()).toMatch(/\?veces=1$/);
+  await expect(admin.getByText('No hay datos por aprobar.')).toBeVisible();
+  await expect(admin.getByText('Falta 1 de 3 fichas por completar')).toBeVisible();
+  await expect(admin.getByRole('heading', { name: 'QR para actualizar datos' })).toBeVisible();
+  await sinDesborde(admin);
+  await captura(admin, 'vacio');
+});
+
+test('lo que cambió o no se puede aprobar queda a la vista, sin perder lo elegido', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  await yaRevisado(correo, RUT.marcela);
+  // Con el RUT de Marta a nombre de otra persona: no se puede pasar a la ficha de Ana.
+  await yaRevisado(correo, RUT.ana);
+  await enviarDatos(correo, {
+    rut: RUT.marta,
+    nombre: 'Ana',
+    apellido: 'Ejemplo',
+    telefono: '+56911112222',
+    haceHoras: 3,
+  });
+
+  await abrirDatos(admin);
+  const ana = tarjeta(admin, 'Ana Ejemplo');
+  await expect(ana.getByText('Parece ser: Marta Ficticia (coincide el RUT)')).toBeVisible();
+  await ana.getByRole('button', { name: 'Es otra persona' }).click();
+  await buscar(admin, 'Ana Ejemplo');
+  await resultado(admin, 'Ana Ejemplo').click();
+  await aprobar(admin).click();
+  await expect(alerta(admin, 'Ese RUT ya es de Marta Ficticia. Revisa esa ficha.')).toBeVisible();
+  await expect(ana.getByText('Ficha elegida: Ana Ejemplo')).toBeVisible();
+
+  // El socio reenvía mientras se revisa: al descartar se avisa y hay que mirarlo de nuevo.
+  await reenviar(correo, RUT.marta);
+  await descartar(admin);
+  await expect(alerta(admin, 'Este envío cambió. Revísalo de nuevo.')).toBeVisible();
+  await expect(cabecera(admin, 'Ana Ejemplo')).toContainText('Enviado 2 veces');
+  await expect(ana.getByText('Parece ser: Marta Ficticia (coincide el RUT)')).toBeVisible();
+
+  // Ya lo revisó otra persona: se avisa arriba y la lista sigue con el siguiente.
+  await yaRevisado(correo, RUT.marta);
+  await aprobar(admin).click();
+  await expect(alerta(admin, 'Este envío ya fue revisado.')).toBeVisible();
+  await expect(cabecera(admin, 'Ana Ejemplo')).toHaveCount(0);
+  await expect(cabecera(admin, 'Luis Muestra')).toHaveAttribute('aria-expanded', 'true');
+
+  // Sin conexión no se pierde lo elegido.
+  const telefono = dato(admin, 'Teléfono');
+  await telefono.getByRole('radio', { name: 'Cambiar' }).check();
+  await admin.context().setOffline(true);
+  await aprobar(admin).click();
+  await expect(alerta(admin, SIN_CONEXION)).toBeVisible();
+  await expect(telefono.getByRole('radio', { name: 'Cambiar' })).toBeChecked();
+  await admin.context().setOffline(false);
+
+  // Se aprueba, pero la lista no vuelve a cargar: el error es de la carga, no de la aprobación.
+  await admin.route(/\/v1\/datos-socio\/?$/, (ruta) => ruta.abort());
+  await aprobar(admin).click();
+  await expect(admin.getByText('Se actualizó la ficha de Luis Muestra.')).toBeVisible();
+  await expect(alerta(admin, SIN_CONEXION)).toBeVisible();
+  await expect(admin.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  await admin.unroute(/\/v1\/datos-socio\/?$/);
+  await admin.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(admin.getByText('No hay datos por aprobar.')).toBeVisible();
+  expect(await fichaGuardada(correo, 'Luis')).toEqual({
+    telefono: '+56999998888',
+    whatsapp: true,
+  });
+});
+
+test('el enlace de Socios sale solo con la función encendida, y el entrenador también aprueba', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const gimnasio = await gimnasioPropio(page, browser);
+  const { admin, correo } = gimnasio;
+  await sembrarDatos(correo);
+
+  await admin.goto('/socios');
+  await expect(admin.getByRole('link', { name: 'Nuevo socio' })).toBeVisible();
+  await expect(enlaceSocios(admin)).toHaveCount(0);
+
+  await encender(gimnasio);
+  const entrenadora = await entrenadorConSesion(admin, browser);
+
+  // Si el contador no carga, el enlace queda sin número.
+  await entrenadora.route(/\/v1\/datos-socio\/?$/, (ruta) => ruta.abort());
+  await entrenadora.goto('/socios');
+  await expect(enlaceSocios(entrenadora)).toHaveAccessibleName('Datos por aprobar');
+  await entrenadora.unroute(/\/v1\/datos-socio\/?$/);
+  await enlaceSocios(entrenadora).click();
+
+  // Otra persona le da un plan mientras elige uno: el mensaje queda y ya no se ofrece.
+  await elegirPlan(entrenadora).selectOption({ label: 'Mensual · $25.000 · 1 mes' });
+  await vence(entrenadora).fill(sumarDias(hoyEnChile(), 20));
+  await darPlan(correo, 'Ana');
+  await aprobar(entrenadora).click();
+  await expect(alerta(entrenadora, 'Este socio ya tiene un plan vigente.')).toBeVisible();
+  await expect(elegirPlan(entrenadora)).toHaveCount(0);
+  await aprobar(entrenadora).click();
+  await expect(entrenadora.getByText('Se actualizó la ficha de Ana Ejemplo.')).toBeVisible();
+
+  // Un envío cerrado se abre con su botón.
+  await cabecera(entrenadora, 'Marcela Desconocida').click();
+  await expect(cabecera(entrenadora, 'Marcela Desconocida')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(cabecera(entrenadora, 'Luis Muestra')).toHaveAttribute('aria-expanded', 'false');
 });

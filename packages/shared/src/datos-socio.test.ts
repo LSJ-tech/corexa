@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { compararDatos, permisosNuevos } from './datos-socio.js';
+import {
+  compararDatos,
+  permisosNuevos,
+  textoDeudaAlAprobar,
+  textoEnviado,
+  textoFichasPorCompletar,
+  textoPorAprobar,
+} from './datos-socio.js';
+import type { FechaISO } from './fechas.js';
+import type { DuracionPlan } from './pagos.js';
 
 const ENVIO = {
   nombre: 'Ana',
@@ -86,5 +95,72 @@ describe('permisosNuevos', () => {
 
   it('sin correo enviado no hay permiso de correo', () => {
     expect(permisosNuevos({ ...ENVIO, email: null }, { ...FICHA, email: null }).correo).toBe(false);
+  });
+});
+
+describe('textoFichasPorCompletar', () => {
+  it('cuenta las que faltan, con separador de miles', () => {
+    expect(textoFichasPorCompletar(214, 327)).toBe('Faltan 214 de 327 fichas por completar');
+    expect(textoFichasPorCompletar(1200, 2500)).toBe('Faltan 1.200 de 2.500 fichas por completar');
+  });
+
+  it('usa el singular', () => {
+    expect(textoFichasPorCompletar(1, 327)).toBe('Falta 1 de 327 fichas por completar');
+    expect(textoFichasPorCompletar(1, 1)).toBe('Falta 1 de 1 ficha por completar');
+  });
+
+  it('dice que están todas completas', () => {
+    expect(textoFichasPorCompletar(0, 327)).toBe('Todas las fichas están completas.');
+  });
+});
+
+describe('textoPorAprobar', () => {
+  it('cuenta los envíos', () => {
+    expect(textoPorAprobar(12)).toBe('12 por aprobar');
+    expect(textoPorAprobar(1)).toBe('1 por aprobar');
+    expect(textoPorAprobar(1500)).toBe('1.500 por aprobar');
+  });
+});
+
+describe('textoEnviado', () => {
+  const ahora = new Date('2027-01-15T15:00:00Z');
+
+  it('lo de hoy en Chile muestra solo la hora', () => {
+    expect(textoEnviado(new Date('2027-01-15T12:05:00Z'), ahora)).toBe('enviado hoy 09:05');
+  });
+
+  it('lo de otro día muestra la fecha, según el día en Chile y no en UTC', () => {
+    // 02:00 UTC del 15 todavía es el 14 en Chile.
+    expect(textoEnviado(new Date('2027-01-15T02:00:00Z'), ahora)).toBe(
+      'enviado el 14-01-2027 23:00',
+    );
+  });
+});
+
+describe('textoDeudaAlAprobar', () => {
+  const hoy = '2027-03-20' as FechaISO;
+  const mensual = { duracionDias: 30, duracionMeses: 1, precio: 25_000 };
+  const porDias = { duracionDias: 30, duracionMeses: null, precio: 20_000 };
+  const texto = (vencimiento: string, plan: DuracionPlan & { precio: number }) =>
+    textoDeudaAlAprobar({ vencimiento: vencimiento as FechaISO, hoy, plan });
+
+  it('queda al día hasta el mismo día del vencimiento', () => {
+    expect(texto('2027-03-20', mensual)).toBe('Queda al día');
+    expect(texto('2027-04-15', porDias)).toBe('Queda al día');
+  });
+
+  it('dice los meses y el monto que debe', () => {
+    expect(texto('2027-03-19', mensual)).toBe('Queda debiendo 1 mes: $25.000');
+    expect(texto('2027-02-10', mensual)).toBe('Queda debiendo 2 meses: $50.000');
+  });
+
+  it('un plan de varios meses muestra solo el monto: sus periodos no son meses', () => {
+    const trimestral = { duracionDias: 90, duracionMeses: 3, precio: 60_000 };
+    expect(texto('2027-03-19', trimestral)).toBe('Queda debiendo: $60.000');
+    expect(texto('2026-12-10', trimestral)).toBe('Queda debiendo: $120.000');
+  });
+
+  it('un plan por días vencido debe un periodo, sin contar meses', () => {
+    expect(texto('2027-01-01', porDias)).toBe('Queda debiendo: $20.000');
   });
 });

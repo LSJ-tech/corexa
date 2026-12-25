@@ -20,7 +20,7 @@ const requerirDeLaApi = createRequire(
   fileURLToPath(new URL('../../api/package.json', import.meta.url)),
 );
 
-async function comoMigrador(trabajo: (cliente: Cliente) => Promise<void>): Promise<void> {
+export async function comoMigrador(trabajo: (cliente: Cliente) => Promise<void>): Promise<void> {
   const url = process.env.TEST_DATABASE_MIGRATION_URL ?? '';
   if (!URL.canParse(url) || !new URL(url).pathname.includes('test')) {
     throw new Error('Por seguridad, solo se modifica una base de tests.');

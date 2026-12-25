@@ -4,6 +4,7 @@ import { tienePermiso } from '@corexa/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { QrDeDatos } from '@/components/datos-socio/codigo';
+import { RevisarDatos } from '@/components/datos-socio/revisar';
 import { EncabezadoPagina } from '@/components/ui/tarjeta';
 import { useSesion } from '@/lib/sesion';
 
@@ -28,7 +29,10 @@ export default function PaginaDatosPorAprobar() {
   return (
     <>
       <EncabezadoPagina titulo="Datos por aprobar" />
-      {tienePermiso(usuario.rol, 'datos_socio.codigo') && <QrDeDatos />}
+      <div className="flex flex-col gap-6">
+        <RevisarDatos />
+        {tienePermiso(usuario.rol, 'datos_socio.codigo') && <QrDeDatos />}
+      </div>
     </>
   );
 }
