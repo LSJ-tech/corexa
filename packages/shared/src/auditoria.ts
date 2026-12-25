@@ -27,6 +27,7 @@ export const ACCIONES_AUDITORIA = {
   SOLICITUD_PLAN_CONFIRMAR: 'plataforma.solicitud_plan_confirmar',
   SOLICITUD_PLAN_RECHAZAR: 'plataforma.solicitud_plan_rechazar',
   AJUSTE_PLATAFORMA_EDITAR: 'plataforma.ajuste_editar',
+  AVISOS_COREXA_MUESTRA: 'plataforma.avisos_muestra',
   USUARIO_CREAR: 'usuario.crear',
   USUARIO_EDITAR: 'usuario.editar',
   USUARIO_ELIMINAR: 'usuario.eliminar',

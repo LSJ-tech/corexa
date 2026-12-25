@@ -138,3 +138,37 @@ export async function reiniciarPagosCorexa(): Promise<void> {
     await cliente.query('UPDATE cobros_corexa SET proveedor_pago_id = NULL', []);
   });
 }
+
+/**
+ * Anota un correo de vencimiento ya enviado al administrador del gimnasio, como lo dejaría la
+ * tarea diaria, para verlo en la ficha sin esperar a que corresponda enviarlo.
+ */
+export async function dejarAvisoEnviado(
+  nombreGimnasio: string,
+  tipo: 'por_vencer' | 'vencimiento' | 'prueba',
+  enviadoEn: string,
+): Promise<void> {
+  await conBaseDeTests(async (cliente) => {
+    await cliente.query(
+      `INSERT INTO avisos_corexa (gimnasio_id, usuario_id, tipo, fecha, estado, enviado_en)
+       SELECT g.id, u.id, $2::text, ($3::timestamptz)::date, 'enviado', $3::timestamptz
+         FROM gimnasios g
+         JOIN usuarios u ON u.gimnasio_id = g.id AND u.rol = 'admin' AND u.soporte_de IS NULL
+        WHERE g.nombre = $1`,
+      [nombreGimnasio, tipo, enviadoEn],
+    );
+  });
+}
+
+/**
+ * Deja los avisos de COREXA como parten: apagados y sin correo para alertas. Son ajustes de toda
+ * la plataforma, así que la prueba que los toca los devuelve así.
+ */
+export async function reiniciarAvisosCorexa(): Promise<void> {
+  await conBaseDeTests(async (cliente) => {
+    await cliente.query(
+      `DELETE FROM ajustes_plataforma WHERE clave IN ('avisos_vencimiento', 'correo_alertas')`,
+      [],
+    );
+  });
+}

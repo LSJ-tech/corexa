@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { FUNCIONES_PLAN } from '../funciones.js';
-import { ESTADOS_SUSCRIPCION } from '../suscripciones.js';
-import { esquemaFecha, esquemaPesos } from './campos.js';
+import { ESTADOS_SUSCRIPCION, TIPOS_AVISO_COREXA } from '../suscripciones.js';
+import { esquemaEmail, esquemaFecha, esquemaPesos } from './campos.js';
 import { esquemaGimnasio } from './gestion.js';
 
 /**
@@ -339,6 +339,11 @@ export const esquemaDetalleGimnasioPlataforma = z.object({
   pagos: z.array(esquemaPagoSuscripcion),
   /** Gimnasios que este recomendó. */
   referidos: z.array(z.object({ id: z.string(), nombre: z.string() })),
+  /** El último correo de vencimiento que salió a sus administradores. */
+  ultimoAviso: z
+    .object({ tipo: z.enum(TIPOS_AVISO_COREXA), enviadoEn: z.string() })
+    .nullable()
+    .default(null),
 });
 export type DetalleGimnasioPlataforma = z.infer<typeof esquemaDetalleGimnasioPlataforma>;
 
@@ -350,9 +355,13 @@ export const esquemaAjustesPlataforma = z.object({
   datosProveedor: z.string().nullable(),
   /** Día del mes en que vence la mensualidad de los gimnasios nuevos. */
   diaCobro: z.number(),
+  /** Si salen los correos a los gimnasios antes de que venza su mensualidad. */
+  avisosVencimiento: z.boolean().default(false),
+  /** A quién alertar de las fallas; solo lo ve el superadmin. */
+  correoAlertas: z.string().nullable().default(null),
 });
 
-/** Se edita uno o los dos; lo que no viene no cambia. */
+/** Se edita uno o varios; lo que no viene no cambia. `correoAlertas: null` lo quita. */
 export const esquemaEditarAjustes = z
   .strictObject({
     datosTransferencia: texto(1, 1000, 'Los datos para transferir').optional(),
@@ -363,12 +372,16 @@ export const esquemaEditarAjustes = z
       .min(1, { error: 'El día de cobro va del 1 al 28.' })
       .max(28, { error: 'El día de cobro va del 1 al 28.' })
       .optional(),
+    avisosVencimiento: z.boolean().optional(),
+    correoAlertas: esquemaEmail.nullable().optional(),
   })
   .refine(
     (v) =>
       v.datosTransferencia !== undefined ||
       v.datosProveedor !== undefined ||
-      v.diaCobro !== undefined,
+      v.diaCobro !== undefined ||
+      v.avisosVencimiento !== undefined ||
+      v.correoAlertas !== undefined,
     { error: 'No hay nada que guardar.' },
   );
 

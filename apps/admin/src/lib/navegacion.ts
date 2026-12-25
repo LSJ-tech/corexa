@@ -86,9 +86,14 @@ export const MENU: readonly ItemMenu[] = ENTRADAS.map(([ruta, texto, grupo, icon
   visible: (rol) => [permiso].flat().some((uno) => tienePermiso(rol, uno)),
 }));
 
-/** A dónde va cada usuario al entrar. */
-export function rutaInicial(usuario: UsuarioSesion): string {
+/**
+ * A dónde va cada usuario al entrar. Primero lo obligatorio; después la página que pidió sin
+ * sesión (`destino`), solo si es una entrada del menú que su rol puede ver.
+ */
+export function rutaInicial(usuario: UsuarioSesion, destino?: string | null): string {
   if (usuario.debeCambiarPassword) return '/cambiar-password';
   if (usuario.terminosPendientes) return '/aceptar-terminos';
+  const pedida = MENU.find((item) => item.ruta === destino && item.visible(usuario.rol));
+  if (pedida !== undefined) return pedida.ruta;
   return usuario.rol === 'superadmin' ? '/gimnasios' : '/';
 }

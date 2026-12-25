@@ -10,6 +10,7 @@ import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { ErrorApi } from '@/lib/api';
+import { destinoRecordado } from '@/lib/destino';
 import { rutaInicial } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
 
@@ -41,7 +42,10 @@ export default function CambiarPassword() {
     try {
       await cambiarPassword(actual, nueva);
       avisar('Contraseña actualizada.');
-      if (usuario !== null) router.replace(rutaInicial({ ...usuario, debeCambiarPassword: false }));
+      if (usuario !== null) {
+        const conClaveNueva = { ...usuario, debeCambiarPassword: false };
+        router.replace(rutaInicial(conClaveNueva, destinoRecordado()));
+      }
     } catch (error_) {
       setError(
         error_ instanceof ErrorApi

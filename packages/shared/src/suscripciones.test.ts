@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FechaISO } from './fechas.js';
 import {
   alertasDeGimnasio,
+  avisoDeSuscripcion,
   calcularEstadoSuscripcion,
   cobroDeSuscripcion,
   cobroParaPasarAPro,
@@ -65,6 +66,54 @@ describe('calcularEstadoSuscripcion', () => {
     expect(calcularEstadoSuscripcion({ ...pagado, suspendida: true, cancelada: true })).toBe(
       'cancelada',
     );
+  });
+});
+
+describe('avisoDeSuscripcion', () => {
+  // HOY es 2026-12-10.
+  const pagado = (vigenteHasta: string) =>
+    avisoDeSuscripcion({ ...base, vigenteHasta: f(vigenteHasta) });
+  const enPrueba = (pruebaHasta: string) =>
+    avisoDeSuscripcion({ ...base, pruebaHasta: f(pruebaHasta) });
+
+  it('avisa que está por vencer de 5 días antes a 1', () => {
+    expect(pagado('2026-12-16')).toBeNull(); // faltan 6
+    expect(pagado('2026-12-15')).toEqual({ tipo: 'por_vencer', fecha: '2026-12-15' }); // faltan 5
+    expect(pagado('2026-12-11')).toEqual({ tipo: 'por_vencer', fecha: '2026-12-11' }); // falta 1
+  });
+
+  it('avisa el vencimiento desde el día en que vence hasta 7 días después', () => {
+    expect(pagado('2026-12-10')).toEqual({ tipo: 'vencimiento', fecha: '2026-12-10' }); // hoy
+    expect(pagado('2026-12-09')).toEqual({ tipo: 'vencimiento', fecha: '2026-12-09' }); // ayer
+    expect(pagado('2026-12-03')).toEqual({ tipo: 'vencimiento', fecha: '2026-12-03' }); // hace 7
+    expect(pagado('2026-12-02')).toBeNull(); // hace 8
+  });
+
+  it('sin pago avisa el fin de la prueba de 3 días antes al último día', () => {
+    expect(enPrueba('2026-12-14')).toBeNull(); // faltan 4
+    expect(enPrueba('2026-12-13')).toEqual({ tipo: 'prueba', fecha: '2026-12-13' }); // faltan 3
+    expect(enPrueba('2026-12-10')).toEqual({ tipo: 'prueba', fecha: '2026-12-10' }); // hoy
+    expect(enPrueba('2026-12-09')).toBeNull(); // terminó ayer
+  });
+
+  it('sin prueba ni pago no avisa', () => {
+    expect(avisoDeSuscripcion(base)).toBeNull();
+  });
+
+  it('con un período pagado manda el pago, no la prueba', () => {
+    const datos = { ...base, pruebaHasta: f('2026-12-11') };
+    expect(avisoDeSuscripcion({ ...datos, vigenteHasta: f('2026-12-12') })).toEqual({
+      tipo: 'por_vencer',
+      fecha: '2026-12-12',
+    });
+    expect(avisoDeSuscripcion({ ...datos, vigenteHasta: f('2027-01-25') })).toBeNull();
+  });
+
+  it('suspendida o cancelada no recibe avisos', () => {
+    for (const marca of [{ suspendida: true }, { cancelada: true }]) {
+      expect(avisoDeSuscripcion({ ...base, ...marca, vigenteHasta: f('2026-12-11') })).toBeNull();
+      expect(avisoDeSuscripcion({ ...base, ...marca, pruebaHasta: f('2026-12-11') })).toBeNull();
+    }
   });
 });
 

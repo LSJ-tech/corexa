@@ -345,6 +345,20 @@ describe('refresh', () => {
     });
     expect(vigentes).toBe(0);
   });
+
+  it('limita las renovaciones por IP: 60 por minuto, y más solo en los tests', async () => {
+    const limite = async ({ app }: AppDePrueba) =>
+      (await refresh(app, undefined)).headers['x-ratelimit-limit'];
+    expect(await limite(prueba)).toBe('60');
+
+    // Los E2E recargan muchas páginas desde una sola IP: su factor también cubre esto.
+    const conFactor = await crearAppDePrueba(undefined, { FACTOR_LIMITES_AUTH: '2' });
+    try {
+      expect(await limite(conFactor)).toBe('120');
+    } finally {
+      await conFactor.cerrar();
+    }
+  });
 });
 
 describe('logout', () => {

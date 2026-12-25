@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_COSMOS, entrar, entrarComoAdmin, irAlMenu } from './datos';
+import { ADMIN_COSMOS, entrar, entrarComoAdmin, ingresar, irAlMenu } from './datos';
 import { restablecerTerminos } from './restablecer-terminos';
 
 /**
@@ -32,8 +32,9 @@ test('el administrador acepta los términos una vez y los socios ven el aviso de
   await page.getByRole('button', { name: 'Guardar datos' }).last().click();
   await expect(page.getByText('Los datos del proveedor se guardaron.')).toBeVisible();
 
-  // Ahora el administrador debe aceptar antes de usar el panel.
-  await entrar(admin, ADMIN_COSMOS);
+  // Ahora el administrador debe aceptar antes de usar el panel, aunque venga de un enlace.
+  await admin.goto('/suscripcion');
+  await ingresar(admin, ADMIN_COSMOS);
   await expect(admin).toHaveURL(/\/aceptar-terminos$/);
   await expect(
     admin.getByRole('heading', { name: 'Términos de uso y acuerdo de tratamiento de datos' }),
@@ -43,11 +44,12 @@ test('el administrador acepta los términos una vez y los socios ven el aviso de
   await expect(aceptar).toBeDisabled();
   await admin.getByLabel(/Leí y acepto/).check();
   await aceptar.click();
-  await expect(admin.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  const miSuscripcion = admin.getByRole('heading', { name: 'Mi suscripción', level: 1 });
+  await expect(miSuscripcion).toBeVisible();
 
   // Ya aceptó esta versión: recargar no lo vuelve a pedir.
   await admin.reload();
-  await expect(admin.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  await expect(miSuscripcion).toBeVisible();
 
   // El socio llega al aviso de privacidad desde el cartel de ingreso.
   await irAlMenu(admin, 'Asistencia');

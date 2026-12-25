@@ -9,6 +9,7 @@ import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { ErrorApi } from '@/lib/api';
+import { destinoRecordado } from '@/lib/destino';
 import { rutaInicial } from '@/lib/navegacion';
 import { useSesion } from '@/lib/sesion';
 
@@ -25,7 +26,8 @@ export default function Login() {
   }, []);
 
   useEffect(() => {
-    if (estado === 'autenticado' && usuario !== null) router.replace(rutaInicial(usuario));
+    if (estado === 'autenticado' && usuario !== null)
+      router.replace(rutaInicial(usuario, destinoRecordado()));
   }, [estado, usuario, router]);
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
@@ -34,7 +36,7 @@ export default function Login() {
     setEnviando(true);
     try {
       const usuarioSesion = await iniciarSesion(email, password);
-      router.replace(rutaInicial(usuarioSesion));
+      router.replace(rutaInicial(usuarioSesion, destinoRecordado()));
     } catch (error_) {
       setError(
         error_ instanceof ErrorApi

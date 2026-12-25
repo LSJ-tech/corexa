@@ -90,7 +90,7 @@ En `.env`, la clave de `DATABASE_ADMIN_URL` debe ser la misma de `POSTGRES_SUPER
 
 La API expone `GET /salud` para verificar que está viva.
 
-Los E2E levantan la API con `FACTOR_LIMITES_AUTH=10`, que multiplica los límites por IP de login y recuperación para que un reintento no reciba 429. La API solo acepta esa variable con `NODE_ENV=test`: en cualquier otro caso no arranca.
+Los E2E levantan la API con `FACTOR_LIMITES_AUTH=30`, que multiplica los límites por IP (menos el de la tablet de entrada): todas las pruebas salen de la misma IP y sin eso reciben 429. La API solo acepta esa variable con `NODE_ENV=test`: en cualquier otro caso no arranca.
 
 ## Datos de desarrollo (seed)
 
@@ -160,6 +160,7 @@ Las políticas, los permisos y las restricciones que Prisma no modela (CHECK y e
 - **Toda ruta es protegida por defecto.** Las públicas se marcan con `config: { publica: true }`. Los permisos por rol salen de [packages/shared/src/permisos.ts](packages/shared/src/permisos.ts), la tabla de la sección 7 del CLAUDE.md, y se exigen con `requierePermiso(...)`.
 - **Contraseñas:** Argon2id, de 10 a 128 caracteres. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos y queda en la auditoría. El mensaje de error es siempre el mismo, para no revelar si una cuenta existe.
 - **Contraseña temporal:** con `debeCambiarPassword`, solo se puede usar `/yo`, `/cambiar-password` y `/logout`. Las demás rutas responden 403 `CAMBIO_PASSWORD_REQUERIDO`.
+- **Página pedida sin sesión:** quien abre una página del panel sin haber entrado (por ejemplo, desde el botón de un correo) llega a ella después de ingresar, si es una entrada del menú que su rol puede ver; si no, a su página de siempre. Se recuerda solo en esa pestaña, nunca en la dirección, y no se salta el cambio de contraseña ni los términos.
 - **Al arrancar,** la API verifica que su rol de base de datos no pueda saltarse RLS. Si puede, no arranca.
 
 Prueba rápida con `curl`, con la API en `pnpm dev` y el seed cargado:
@@ -547,6 +548,69 @@ Desde el **primer pago de COREXA en línea** la API ya no se puede volver a una 
 3. Revisar los requisitos tributarios y los documentos de estos pagos.
 4. Revisar si los términos de uso deben mencionar esta forma de pago.
 
+## Avisos de COREXA
+
+Correos que COREXA manda sola: a cada gimnasio, antes de que venza **su mensualidad de COREXA**; y al superadmin, cuando algo falla o espera su respuesta. Diseño: [2026-12-24-avisos-de-corexa-design.md](docs/superpowers/specs/2026-12-24-avisos-de-corexa-design.md).
+
+**No confundir con los [recordatorios](#recordatorios-y-mensajería)**, que van a los socios de cada gimnasio, ni con los [avisos al celular](#avisos-al-celular-etapa-2) de las solicitudes.
+
+Se manejan en **Planes comerciales**, tarjeta **Avisos por correo**, sin variables de entorno. Son dos ajustes independientes: el **interruptor** de los correos a los gimnasios, que nace apagado, y el **correo para alertas** del superadmin, que parte vacío. La migración `20261224000100_avisos_corexa` la aplica la API al arrancar.
+
+### Qué recibe el gimnasio
+
+Con el interruptor encendido, cada administrador activo (nunca el acceso de soporte) recibe, entre las 09:00 y las 20:59 de Chile:
+
+| Aviso            | Cuándo                                          | Si ese día no salió, se recupera hasta |
+| ---------------- | ----------------------------------------------- | -------------------------------------- |
+| Por vencer       | 5 días antes del vencimiento                    | El día anterior al vencimiento         |
+| Vencimiento      | El día que vence, si sigue sin pagar            | 7 días después                         |
+| Fin de la prueba | 3 días antes de que termine, si nunca ha pagado | El último día de la prueba             |
+
+- **Una sola vez** por fecha y por administrador. Si se anula un pago y el vencimiento vuelve atrás, no se repite.
+- **No sale** si el gimnasio está desactivado, suspendido o cancelado, si no hay nada que cobrar, o si hay una transferencia avisada, un pago de COREXA en línea abierto o por revisar, o un pedido de Pro sin resolver. Se revisa justo antes de enviar.
+- El monto y la fecha son los de **Mi suscripción**. No lleva datos bancarios. El botón abre **Mi suscripción**; sin sesión, pide entrar y después lleva ahí.
+- La página del gimnasio muestra el último que se envió.
+
+Los manda la [tarea de recordatorios](#tarea-de-recordatorios), antes que los avisos a los socios. Cada uno queda en la tabla `avisos_corexa`, que el gimnasio no puede leer. Si falla, se intenta hasta 3 veces ese mismo día; si se agota el cupo de Resend, queda pendiente y sale en la siguiente ejecución con cupo.
+
+### Qué recibe el superadmin
+
+Todo llega al correo para alertas; sin esa dirección no sale nada. No depende del interruptor de los gimnasios y nunca lleva datos de socios.
+
+| Asunto                                        | Cuándo                                                                           |
+| --------------------------------------------- | -------------------------------------------------------------------------------- |
+| `COREXA: 3 cosas que revisar`                 | En la mañana, con la tarea diaria: uno por día como máximo y solo si hay algo    |
+| `COREXA está dando errores`                   | Con el primer error 500 de la API                                                |
+| `COREXA: 37 errores más en la última hora`    | Al cumplirse la hora, solo si hubo más                                           |
+| `La tarea diaria de COREXA no está corriendo` | Si en 26 horas no terminó ninguna ejecución de las 9:00 en adelante; uno por día |
+
+El **resumen de la mañana** tiene dos partes:
+
+- **Espera tu respuesta:** transferencias avisadas, pedidos de Pro y pagos de COREXA por revisar (también los de un gimnasio suspendido). Se repite cada día hasta que se resuelve.
+- **Falló desde el último resumen:** errores de la tarea, recordatorios y avisos que no salieron, cupo de correos agotado, una ejecución que se cortó o una cuenta de Mercado Pago que perdió la autorización. Se cuenta una vez. Una falla de Mercado Pago que ya se arregló sola no se cuenta.
+
+Los **correos de error** traen la ruta (sin códigos ni ids), el tipo de error y el **número de solicitud**: con él se busca el detalle en Render, `corexa-api` → Logs. El de la hora junta los iguales y muestra los 10 más repetidos. Si el primero no se pudo enviar, ese error va en el de la hora.
+
+La alerta de la **tarea diaria** no cuenta las ejecuciones de antes de las 9:00 (una o dos por día, según el horario de Chile): solo revisan cobros, así que terminan bien aunque las que envían los avisos se estén cortando.
+
+**Cuántos pueden ser.** En el peor día, con la API fallando sin parar, los de error son hasta 25 en 24 horas: uno al empezar y uno por hora. Usan el mismo cupo de Resend que los recordatorios a los socios.
+
+### Antes de encenderlos
+
+1. En Render, Integrations → Notifications, dejar **Only failure notifications**.
+2. Guardar el correo para alertas y pulsar **Enviarme una muestra**: llegan un aviso de vencimiento y un resumen con datos inventados. Comprobar que no caigan en spam.
+3. Mirar en **Gimnasios** quién vence dentro de 5 días, venció hace 7 o menos, o termina su prueba dentro de 3: a esos les llega en la próxima ejecución de la tarea, esa misma mañana o la siguiente.
+4. Encender el interruptor y confirmar el primer aviso real con el gimnasio de prueba.
+
+Encenderlo no envía nada en el momento. Apagarlo detiene los avisos a los gimnasios; las alertas siguen mientras haya un correo guardado.
+
+### Lo que COREXA no puede avisar sola
+
+- **Que la API esté caída o que el correo no funcione.** Eso lo avisa Render, con su propio correo. Si había algo que contar y el resumen no se pudo enviar, la tarea termina en falla a propósito, para que Render lo note.
+- **Una falla que ocurra solo en el panel**, en el navegador o en su servidor.
+
+Y puede llegar un correo de más: el conteo de errores vive en la memoria de la API y parte de cero si se reinicia; y si no se supo si el resumen salió (el proveedor no respondió o la tarea se cortó), la siguiente ejecución lo manda otra vez.
+
 ## WhatsApp manual
 
 Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
@@ -607,9 +671,11 @@ pnpm --filter @corexa/api job:recordatorios   # local, con las variables de .env
 cd apps/api && node --env-file=../../.env dist/jobs/recordatorios.js   # compilada, tras pnpm build
 ```
 
-Se ejecuta una vez y termina (código 1 si hubo fallas internas). Solo envía entre las **09:00 y las 20:59 de Chile**; fuera de esa ventana registra la ejecución y no envía. Repetirla el mismo día no envía nada nuevo y dos a la vez no duplican. Cada ejecución queda en `ejecuciones_job` y el log es una línea JSON por evento, sin datos personales. Antes de correrla contra una base con datos, revisa que los modos de `.env` sean los que quieres (el primer evento, `job_iniciado`, los muestra).
+Se ejecuta una vez y termina (código 1 si hubo fallas internas, o si no pudo enviar el resumen al superadmin). Solo envía entre las **09:00 y las 20:59 de Chile**; fuera de esa ventana registra la ejecución y no envía. Repetirla el mismo día no envía nada nuevo y dos a la vez no duplican. Cada ejecución queda en `ejecuciones_job` y el log es una línea JSON por evento, sin datos personales. Antes de correrla contra una base con datos, revisa que los modos de `.env` sean los que quieres (el primer evento, `job_iniciado`, los muestra).
 
-**En la demo no está activada** (los Cron Jobs de Render son de pago): no salen avisos preventivos, de vencido ni de moroso. Sí salen `pago_recibido` y el correo de recuperación (con `CORREO_MODO=real`). Para activarla, crear en Render un Cron Job:
+Dentro de la ventana hace, en orden: los avisos a los gimnasios por su mensualidad de COREXA, los recordatorios a los socios y, una vez al día, el resumen para el superadmin (el primero y el último, en [Avisos de COREXA](#avisos-de-corexa)).
+
+**En producción** es el Cron Job `corexa-recordatorios` de [render.yaml](render.yaml), encendido como dice [Encender los avisos en Render](#encender-los-avisos-en-render). Para crearla en otro ambiente, un Cron Job en Render con:
 
 - Mismo repositorio, región y `buildCommand` que `corexa-api`.
 - Horario: `0 11-15 * * *` (cada hora de 11:00 a 15:00 UTC; cubre el horario de verano y el de invierno de Chile).

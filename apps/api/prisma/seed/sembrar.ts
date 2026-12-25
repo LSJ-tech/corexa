@@ -116,6 +116,8 @@ async function borrarSeedAnterior(tx: ClienteTx): Promise<void> {
   await tx.solicitudAprobacion.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   // Los aparatos de avisos también apuntan a usuarios y gimnasios (RESTRICT).
   await tx.suscripcionPush.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
+  // Los avisos de COREXA, igual.
+  await tx.avisoCorexa.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.membresia.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.socio.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.plan.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });

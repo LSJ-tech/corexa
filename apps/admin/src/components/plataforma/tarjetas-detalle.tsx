@@ -2,6 +2,8 @@ import {
   describirVigencia,
   formatearFecha,
   formatearPesos,
+  hoyEnChile,
+  type DetalleGimnasioPlataforma,
   type FechaISO,
   type FilaPlataforma,
   type PagoSuscripcion,
@@ -22,6 +24,22 @@ function Dato({ titulo, children }: Readonly<{ titulo: string; children: ReactNo
   );
 }
 
+type UltimoAviso = DetalleGimnasioPlataforma['ultimoAviso'];
+
+/** Qué correo de vencimiento salió último. La fecha no se corta en sus guiones. */
+function TextoUltimoAviso({ aviso }: Readonly<{ aviso: UltimoAviso }>) {
+  if (aviso === null) return 'Todavía no se le ha enviado ninguno';
+  const de = aviso.tipo === 'prueba' ? 'fin de la prueba' : 'vencimiento';
+  return (
+    <>
+      Aviso de {de} enviado el{' '}
+      <span className="whitespace-nowrap">
+        {formatearFecha(hoyEnChile(new Date(aviso.enviadoEn)))}
+      </span>
+    </>
+  );
+}
+
 interface AccionesSuscripcion {
   alEditar: () => void;
   alPagar: () => void;
@@ -33,9 +51,15 @@ interface AccionesSuscripcion {
 /** El plan del gimnasio, hasta cuándo está pagado y lo que se puede hacer con su suscripción. */
 export function TarjetaSuscripcion({
   suscripcion,
+  ultimoAviso,
   hoy,
   acciones,
-}: Readonly<{ suscripcion: Suscripcion | null; hoy: FechaISO; acciones: AccionesSuscripcion }>) {
+}: Readonly<{
+  suscripcion: Suscripcion | null;
+  ultimoAviso: UltimoAviso;
+  hoy: FechaISO;
+  acciones: AccionesSuscripcion;
+}>) {
   if (suscripcion === null) {
     return (
       <Tarjeta>
@@ -81,6 +105,9 @@ export function TarjetaSuscripcion({
           {suscripcion.diaCobro === null
             ? 'Se fija con el primer pago'
             : `El ${suscripcion.diaCobro} de cada mes`}
+        </Dato>
+        <Dato titulo="Último aviso por correo">
+          <TextoUltimoAviso aviso={ultimoAviso} />
         </Dato>
         {suscripcion.pruebaHasta !== null && (
           <Dato titulo="Prueba gratis hasta">

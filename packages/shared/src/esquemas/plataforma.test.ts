@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { esquemaMiSuscripcion, esquemaPagoSuscripcion } from './plataforma.js';
+import {
+  esquemaAjustesPlataforma,
+  esquemaDetalleGimnasioPlataforma,
+  esquemaMiSuscripcion,
+  esquemaPagoSuscripcion,
+} from './plataforma.js';
 
 // El panel y la API se despliegan por separado: el panel puede llegar antes.
 describe('panel nuevo con una API anterior', () => {
@@ -44,5 +49,19 @@ describe('panel nuevo con una API anterior', () => {
     });
     expect(datos.pagos[0]?.enLinea).toBe(false);
     expect(datos.pagoEnLinea).toEqual({ puede: false, enRevision: false });
+  });
+
+  it('la ficha sin el último aviso se lee sin ninguno', () => {
+    expect(esquemaDetalleGimnasioPlataforma.shape.ultimoAviso.parse(undefined)).toBeNull();
+  });
+
+  it('los ajustes sin los de avisos se leen apagados y sin correo', () => {
+    const ajustes = esquemaAjustesPlataforma.parse({
+      datosTransferencia: null,
+      datosProveedor: null,
+      diaCobro: 25,
+    });
+    expect(ajustes.avisosVencimiento).toBe(false);
+    expect(ajustes.correoAlertas).toBeNull();
   });
 });

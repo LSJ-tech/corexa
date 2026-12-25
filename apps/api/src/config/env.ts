@@ -122,7 +122,7 @@ const esquemaEnv = z
       .string()
       .regex(/^[a-z0-9-]+$/, { error: 'nombre de cabecera en minúsculas' })
       .optional(),
-    /** Multiplica los límites por IP de login y recuperación. Solo con NODE_ENV=test (E2E). */
+    /** Multiplica los límites por IP, para los E2E. Solo con NODE_ENV=test. */
     FACTOR_LIMITES_AUTH: z.coerce.number().int().min(1).max(100).default(1),
 
     /** Si falta, es el primer origen de CORS_ORIGINS (el panel). */

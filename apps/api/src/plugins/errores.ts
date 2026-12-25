@@ -4,7 +4,7 @@ import {
   type DetalleCampo,
   type RespuestaError,
 } from '@corexa/shared';
-import type { FastifyError, FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyRequest } from 'fastify';
 import { ErrorApp } from '../lib/errores.js';
 import { ErrorValidacion } from './zod.js';
 
@@ -39,8 +39,12 @@ function cuerpo(codigo: CodigoError, mensaje: string, detalles?: DetalleCampo[])
 /**
  * Manejo centralizado de errores: todas las respuestas de error tienen la misma forma
  * y nunca exponen stack traces ni mensajes internos.
+ * `alErrorInterno` se entera de los que se responden con un 500.
  */
-export function registrarManejoErrores(app: FastifyInstance): void {
+export function registrarManejoErrores(
+  app: FastifyInstance,
+  alErrorInterno?: (error: unknown, request: FastifyRequest) => void,
+): void {
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error instanceof ErrorApp) {
       return reply
@@ -63,6 +67,7 @@ export function registrarManejoErrores(app: FastifyInstance): void {
     }
 
     request.log.error({ err: error }, 'error no controlado');
+    alErrorInterno?.(error, request);
     return reply.status(500).send(cuerpo(CODIGOS_ERROR.ERROR_INTERNO, MENSAJE_INTERNO));
   });
 

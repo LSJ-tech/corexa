@@ -33,6 +33,13 @@ export interface EnvioFallido {
 
 export type ResultadoEnvio = { ok: true; proveedorId: string } | EnvioFallido;
 
+/** Por qué no salió, para el registro: nunca el texto del proveedor. */
+export function codigoDeEnvio({ sinCupo, incierto }: EnvioFallido): string {
+  if (sinCupo === true) return 'sin_cupo';
+  if (incierto === true) return 'incierto';
+  return 'rechazado';
+}
+
 export interface CanalMensajeria {
   readonly canal: NombreCanal;
   /** No lanza por fallas del proveedor: las devuelve en el resultado. */
