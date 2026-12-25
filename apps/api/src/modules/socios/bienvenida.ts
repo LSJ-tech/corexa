@@ -12,6 +12,8 @@ export interface BienvenidaSocio {
   vencimiento: FechaISO;
   /** Código de acceso: el correo lleva su QR. */
   codigo: string;
+  /** Con Mi carnet encendido, el enlace a su carnet. */
+  enlaceCarnet?: string | undefined;
 }
 
 /**
@@ -30,6 +32,7 @@ export async function enviarBienvenidaSocio(
   const correo = await correoConQr({
     email: datos.email,
     codigo: datos.codigo,
+    enlaceCarnet: datos.enlaceCarnet,
     asunto: `Te damos la bienvenida a ${datos.gimnasio}`,
     parrafos: [
       `Hola ${datos.nombre}, te damos la bienvenida a ${datos.gimnasio}. ` +

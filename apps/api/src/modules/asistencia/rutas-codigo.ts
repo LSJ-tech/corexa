@@ -19,6 +19,7 @@ import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { correoConQr, INSTRUCCIONES_QR } from './qr.js';
 
@@ -34,7 +35,8 @@ const SELECCION = {
   activo: true,
   codigoAcceso: true,
   codigoAccesoEnviadoEn: true,
-  gimnasio: { select: { nombre: true } },
+  codigoCarnet: true,
+  gimnasio: { select: { nombre: true, carnetSocio: true } },
 } as const;
 
 async function socioConCodigo(tx: ClienteTx, id: string) {
@@ -47,24 +49,30 @@ async function socioConCodigo(tx: ClienteTx, id: string) {
 }
 type SocioConCodigo = Awaited<ReturnType<typeof socioConCodigo>>;
 
-const aCodigoSocio = (socio: SocioConCodigo) => ({
+/** El enlace del carnet del socio, o `undefined` con la función apagada. */
+const enlaceDe = (config: Pick<Config, 'APP_URL'>, socio: SocioConCodigo) =>
+  socio.gimnasio.carnetSocio ? urlDeCarnet(config, socio.codigoCarnet) : undefined;
+
+const aCodigoSocio = (config: Pick<Config, 'APP_URL'>, socio: SocioConCodigo) => ({
   contenido: contenidoQr(socio.codigoAcceso),
   nombre: socio.nombre,
   apellido: socio.apellido,
   gimnasio: socio.gimnasio.nombre,
   enviadoEn: socio.codigoAccesoEnviadoEn?.toISOString() ?? null,
+  enlaceCarnet: enlaceDe(config, socio) ?? null,
 });
 
 interface Dependencias {
   prisma: ClienteBD;
   canales: Canales;
-  config: Pick<Config, 'CORREO_MODO' | 'NODE_ENV'>;
+  config: Pick<Config, 'APP_URL' | 'CORREO_MODO' | 'NODE_ENV'>;
   segundoPlano: SegundoPlano;
 }
 
 /**
  * El QR de cada socio: verlo, cambiarlo y enviarlo por correo (solo a quien aceptó
- * correo). El código es un secreto: no va en la auditoría ni en los registros.
+ * correo), con el enlace de su carnet si la función está encendida. Los códigos son secretos:
+ * no van en la auditoría ni en los registros.
  */
 export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependencias) {
   const auditar = (
@@ -82,12 +90,14 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
   ): Promise<EnvioBienvenida> {
     const email = socio.email ?? '';
     if (!canales.correoPermitido(email)) return 'no_permitido';
+    const enlaceCarnet = enlaceDe(config, socio);
     const correo = await correoConQr({
       email,
       codigo: socio.codigoAcceso,
       asunto: `Tu código de acceso a ${socio.gimnasio.nombre}`,
       parrafos: [`Hola ${socio.nombre},`, INSTRUCCIONES_QR],
       claveIdempotencia,
+      enlaceCarnet,
       carnet: {
         gimnasio: socio.gimnasio.nombre,
         nombre: `${socio.nombre} ${socio.apellido}`,
@@ -98,7 +108,7 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
     const resultado = await canales.correo.enviarCorreo(correo);
     if (!resultado.ok) return 'fallido';
     await enContexto(prisma, contexto, (tx) =>
-      tx.socio.update({ where: { id: socio.id }, data: { codigoAccesoEnviadoEn: new Date() } }),
+      marcarCodigoEnviado(tx, socio, enlaceCarnet !== undefined),
     );
     return config.CORREO_MODO === 'fake' ? 'simulado' : 'enviado';
   }
@@ -115,9 +125,13 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
     const pausa = config.NODE_ENV === 'test' ? 0 : PAUSA_ENTRE_ENVIOS_MS;
     const cuenta = { encolados: pendientes.length, enviados: 0, fallidos: 0 };
     await enSerie(pendientes, async (socio) => {
-      // La misma clave por código: dos clics seguidos no duplican el correo.
-      const huella = createHash('sha256').update(socio.codigoAcceso).digest('hex');
-      const clave = `qr:${socio.id}:${huella.slice(0, 16)}`;
+      // La misma clave por código: dos clics seguidos no duplican el correo. El que lleva el
+      // carnet usa otra, para que el proveedor no lo descarte por el enviado antes sin enlace.
+      const [tipo, codigo] = socio.gimnasio.carnetSocio
+        ? ['carnet', socio.codigoCarnet]
+        : ['qr', socio.codigoAcceso];
+      const huella = createHash('sha256').update(codigo).digest('hex');
+      const clave = `${tipo}:${socio.id}:${huella.slice(0, 16)}`;
       const resultado = await enviarCodigo(contexto, socio, clave).catch(() => 'fallido' as const);
       if (resultado === 'fallido') cuenta.fallidos += 1;
       else if (resultado !== 'no_permitido') cuenta.enviados += 1;
@@ -143,7 +157,7 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
       { preHandler: registrar, schema: { ...parametros, response: { 200: esquemaCodigoSocio } } },
       async (request) =>
         enContexto(prisma, contextoDe(identidadDe(request)), async (tx) =>
-          aCodigoSocio(await socioConCodigo(tx, request.params.id)),
+          aCodigoSocio(config, await socioConCodigo(tx, request.params.id)),
         ),
     );
 
@@ -157,10 +171,13 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
         const { id } = request.params;
         return enContexto(prisma, contextoDe(identidad), async (tx) => {
           await socioConCodigo(tx, id);
+          // El QR y el enlace del carnet cambian juntos: quien tenga el enlace viejo vería el
+          // QR nuevo.
           await tx.$executeRaw`
             UPDATE socios
             SET codigo_acceso = generar_codigo_acceso(), codigo_acceso_creado_en = now(),
-                codigo_acceso_enviado_en = NULL
+                codigo_acceso_enviado_en = NULL,
+                codigo_carnet = generar_codigo_acceso(), carnet_enviado_en = NULL
             WHERE id = ${id}::uuid`;
           await auditar(
             tx,
@@ -168,7 +185,7 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
             ACCIONES_AUDITORIA.ASISTENCIA_REGENERAR_CODIGO,
             { entidad: 'socio', entidadId: id },
           );
-          return aCodigoSocio(await socioConCodigo(tx, id));
+          return aCodigoSocio(config, await socioConCodigo(tx, id));
         });
       },
     );
@@ -216,18 +233,23 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
         const contexto = contextoDe(identidad);
-        const pendientes = await enContexto(prisma, contexto, (tx) =>
-          tx.socio.findMany({
+        const pendientes = await enContexto(prisma, contexto, async (tx) => {
+          const { carnetSocio } = await tx.gimnasio.findUniqueOrThrow({
+            where: { id: gimnasioId },
+            select: { carnetSocio: true },
+          });
+          return tx.socio.findMany({
             where: {
               activo: true,
               aceptaCorreo: true,
               email: { not: null },
-              codigoAccesoEnviadoEn: null,
+              // Con Mi carnet, también quien ya recibió el QR pero todavía no su enlace.
+              ...(carnetSocio ? { carnetEnviadoEn: null } : { codigoAccesoEnviadoEn: null }),
             },
             select: SELECCION,
             orderBy: { id: 'asc' },
-          }),
-        );
+          });
+        });
         segundoPlano.lanzar(
           () => enviarATodos({ gimnasioId, usuarioId }, contexto, pendientes),
           (error) => {

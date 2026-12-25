@@ -1,7 +1,7 @@
 import { contenidoQr } from '@corexa/shared';
 import QRCode from 'qrcode';
 import type { CorreoSimple } from '../mensajeria/canal.js';
-import { carnet, nota, paginaCorreo } from '../mensajeria/diseno.js';
+import { boton, carnet, nota, paginaCorreo } from '../mensajeria/diseno.js';
 
 /** Nombre con que el HTML del correo referencia la imagen adjunta. */
 const ID_IMAGEN = 'codigo-qr';
@@ -16,6 +16,8 @@ export interface DatosCorreoQr {
   /** El texto plano, párrafo por párrafo. */
   parrafos: string[];
   claveIdempotencia: string;
+  /** Con Mi carnet encendido: suma el botón para abrirlo y su dirección en el texto. */
+  enlaceCarnet?: string | undefined;
   /** Lo que muestra el diseño. */
   carnet: {
     gimnasio: string;
@@ -34,12 +36,21 @@ export async function correoConQr(datos: DatosCorreoQr): Promise<CorreoSimple> {
     errorCorrectionLevel: 'M',
   });
   const { gimnasio, titular, bajada } = datos.carnet;
+  const { enlaceCarnet } = datos;
+  const conEnlace =
+    enlaceCarnet === undefined
+      ? { parrafos: [], botones: [] }
+      : {
+          parrafos: [`Abrir mi carnet: ${enlaceCarnet}`],
+          botones: [boton('Abrir mi carnet', enlaceCarnet)],
+        };
   return {
     destino: datos.email,
     asunto: datos.asunto,
-    texto: datos.parrafos.join('\n\n'),
+    texto: [...datos.parrafos, ...conEnlace.parrafos].join('\n\n'),
     html: paginaCorreo({ gimnasio, titular, bajada }, [
       carnet({ ...datos.carnet, idImagen: ID_IMAGEN }),
+      ...conEnlace.botones,
       nota(INSTRUCCIONES_QR),
     ]),
     adjuntos: [

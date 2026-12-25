@@ -119,6 +119,8 @@ export const esquemaCodigoSocio = z.object({
   apellido: z.string(),
   gimnasio: z.string(),
   enviadoEn: z.string().nullable(),
+  /** `null` con Mi carnet apagado. El valor por defecto tolera a una API anterior. */
+  enlaceCarnet: z.string().nullable().default(null),
 });
 
 export const esquemaCodigoEnviado = z.object({ correo: z.enum(ENVIOS_BIENVENIDA) });
