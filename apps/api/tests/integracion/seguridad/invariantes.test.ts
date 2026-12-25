@@ -86,10 +86,12 @@ describe('estructura de seguridad', () => {
         'carteles_asistencia',
         'cobros_corexa',
         'cobros_en_linea',
+        'codigos_datos',
         'contactos_rescate',
         'cuentas_cobro',
         'dispositivos_asistencia',
         'enlaces_pago',
+        'envios_datos',
         'importaciones',
         'membresias',
         'pagos',
@@ -112,14 +114,17 @@ describe('estructura de seguridad', () => {
     }
   });
 
-  it('la aplicación no puede borrar filas ni vaciar tablas', async () => {
+  it('la aplicación solo borra los envíos de datos (de paso) y no vacía ninguna tabla', async () => {
     const conPermiso = await app.prisma.$queryRaw<{ tabla: string }[]>`
       SELECT c.relname AS tabla
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND (has_table_privilege(current_user, c.oid, 'DELETE')
              OR has_table_privilege(current_user, c.oid, 'TRUNCATE'))`;
-    expect(conPermiso).toEqual([]);
+    expect(conPermiso).toEqual([{ tabla: 'envios_datos' }]);
+    const [envios] = await app.prisma.$queryRaw<{ puede: boolean }[]>`
+      SELECT has_table_privilege(current_user, 'public.envios_datos', 'TRUNCATE') AS puede`;
+    expect(envios?.puede).toBe(false);
   });
 
   it('la aplicación no puede modificar gimnasio_id en ninguna tabla', async () => {
@@ -131,7 +136,7 @@ describe('estructura de seguridad', () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND a.attname = 'gimnasio_id' AND NOT a.attisdropped`;
-    expect(columnas).toHaveLength(26);
+    expect(columnas).toHaveLength(28);
     expect(columnas.filter((c) => c.puede).map((c) => c.tabla)).toEqual([]);
   });
 

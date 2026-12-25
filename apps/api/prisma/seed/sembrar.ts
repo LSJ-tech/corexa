@@ -120,6 +120,9 @@ async function borrarSeedAnterior(tx: ClienteTx): Promise<void> {
   await tx.avisoCorexa.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   // Los contactos de rescate apuntan a socios y usuarios (RESTRICT).
   await tx.contactoRescate.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
+  // Los códigos de "Actualiza tus datos" apuntan a usuarios, y los envíos al gimnasio.
+  await tx.codigoDatos.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
+  await tx.envioDatos.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.membresia.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.socio.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.plan.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
