@@ -115,3 +115,12 @@ Aprobadas las recomendaciones 2, 3 y 4 el 2026-12-25. La 1 se revisa por gimnasi
 1. El código del enlace es una columna de `socios`, no una tabla nueva: todos tienen enlace desde el primer día y "Cambiar código" cambia los dos de una sola vez.
 2. Con la función encendida, el envío masivo también llega a quienes ya recibieron el QR y todavía no su enlace.
 3. Si el socio no tiene enlace de pago y corresponde mostrar el botón, se crea al abrir el carnet.
+
+## 13. Precisiones de la construcción (2026-12-25)
+
+1. **Pagar no aparece a quien tiene el cobro automático activo y el plan vigente:** pagaría dos veces. Es la misma regla del aviso preventivo. Vencido sí aparece, porque el cargo falló.
+2. El envío a todos usa una clave distinta a la del QR, para que el proveedor de correo no descarte el mensaje nuevo como repetido.
+3. Si cambian el código mientras un correo está saliendo, ese envío no queda anotado: el socio recibió uno que ya no sirve.
+4. En Asistencia, el envío a todos dice "tienen el envío pendiente" y "Enviar los pendientes", con la función encendida o apagada. El texto anterior ("todavía no lo reciben") sería falso para quien ya tiene el QR.
+5. Al volver a la página, el carnet se pide de nuevo sin borrar el que se ve. Si no hay conexión, queda el QR que ya estaba en pantalla; nada se guarda en el celular.
+6. En iPhone, "Guardar imagen" abre la hoja de compartir, desde donde se guarda en Fotos.
