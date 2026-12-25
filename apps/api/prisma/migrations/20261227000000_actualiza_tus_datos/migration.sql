@@ -127,7 +127,9 @@ DECLARE
   v_n integer;
 BEGIN
   WITH borrados AS (
-    DELETE FROM public.envios_datos WHERE enviado_en <= now() - interval '30 days'
+    -- Vence una hora antes: el servidor purga cada hora y el plazo es "a lo más 30 días".
+    DELETE FROM public.envios_datos
+    WHERE enviado_en <= now() - (interval '30 days' - interval '1 hour')
     RETURNING gimnasio_id, id
   ), huellas AS (
     INSERT INTO public.auditoria (gimnasio_id, usuario_id, accion, entidad, entidad_id)

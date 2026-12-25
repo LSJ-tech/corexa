@@ -1,5 +1,6 @@
 import {
   esquemaAprobarEnvio,
+  esquemaCantidadEnvios,
   esquemaDescartarEnvio,
   esquemaEnvioAprobado,
   esquemaListaEnvios,
@@ -19,7 +20,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { detalleExistente } from '../socios/detalle.js';
 import { MENSAJE_RUT_REPETIDO } from '../socios/rutas.js';
 import { exigirActualizarDatos } from './codigos.js';
-import { aprobarEnvio, descartarEnvio, listaDeEnvios } from './revision.js';
+import { aprobarEnvio, cantidadPorAprobar, descartarEnvio, listaDeEnvios } from './revision.js';
 
 /** Los datos que envían los socios: recepción los revisa, aprueba o descarta. */
 export function rutasDatosSocio(prisma: ClienteBD) {
@@ -45,6 +46,12 @@ export function rutasDatosSocio(prisma: ClienteBD) {
       '/',
       { preHandler: permiso, schema: { response: { 200: esquemaListaEnvios } } },
       (request) => enSuGimnasio(request, (tx) => listaDeEnvios(tx)),
+    );
+
+    app.get(
+      '/cantidad',
+      { preHandler: permiso, schema: { response: { 200: esquemaCantidadEnvios } } },
+      (request) => enSuGimnasio(request, (tx) => cantidadPorAprobar(tx)),
     );
 
     app.post(

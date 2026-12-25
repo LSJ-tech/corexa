@@ -15,14 +15,27 @@ export const MENSAJE_DATOS_ENVIADOS = 'Listo. El gimnasio revisará tus datos.';
 const socio = esquemaCrearSocio.shape;
 
 /**
+ * El nombre o apellido del alta, para una ruta sin sesión: rechaza los caracteres de control (la
+ * base no admite el nulo) y revisa el largo de nuevo, porque la mayúscula inicial puede alargarlo.
+ */
+function nombreDelSocio(esquema: typeof socio.nombre, campo: 'El nombre' | 'El apellido') {
+  return z
+    .string()
+    .trim()
+    .refine((valor) => !/\p{Cc}/u.test(valor), { error: `${campo} tiene caracteres no válidos.` })
+    .pipe(esquema)
+    .refine((valor) => valor.length <= 80, { error: `${campo} es demasiado largo.` });
+}
+
+/**
  * Lo que envía el socio. No es estricto: lo que mande el celular sobre el gimnasio o el socio
  * se descarta.
  */
 export const esquemaEnviarDatos = z
   .object({
     rut: socio.rut,
-    nombre: socio.nombre,
-    apellido: socio.apellido,
+    nombre: nombreDelSocio(socio.nombre, 'El nombre'),
+    apellido: nombreDelSocio(socio.apellido, 'El apellido'),
     /** Solo celular: es lo que sirve para WhatsApp. */
     telefono: esquemaTelefono.refine(esCelular, {
       error: 'Ingresa un celular, por ejemplo +56 9 1234 5678.',
@@ -75,6 +88,9 @@ export const esquemaListaEnvios = z.object({
   activos: z.number(),
   envios: z.array(esquemaEnvioDatos),
 });
+
+/** Para el contador de Socios: sin los datos de nadie. */
+export const esquemaCantidadEnvios = z.object({ porAprobar: z.number() });
 
 export const esquemaAprobarEnvio = z.strictObject({
   /** Las que mostró la pantalla: si el socio reenvió, no se aprueba. */

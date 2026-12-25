@@ -95,6 +95,11 @@ export async function listaDeEnvios(tx: ClienteTx): Promise<ListaEnvios> {
   };
 }
 
+/** Cuántos envíos esperan revisión, sin leer ninguno. */
+export async function cantidadPorAprobar(tx: ClienteTx): Promise<{ porAprobar: number }> {
+  return { porAprobar: await tx.envioDatos.count() };
+}
+
 /**
  * Toma el envío para revisarlo: primero el turno del gimnasio (así no se cruza con un reenvío ni
  * con otra revisión) y después la fila. Falla si ya no está o si cambió desde que se mostró.

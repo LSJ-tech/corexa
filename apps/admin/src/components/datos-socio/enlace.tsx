@@ -1,6 +1,6 @@
 'use client';
 
-import { esquemaListaEnvios, tienePermiso } from '@corexa/shared';
+import { esquemaCantidadEnvios, tienePermiso } from '@corexa/shared';
 import Link from 'next/link';
 import { clasesBoton } from '@/components/ui/boton';
 import { pedir } from '@/lib/api';
@@ -10,7 +10,7 @@ import { useConsulta } from '@/lib/usar-consulta';
 function EnlaceConContador() {
   // Si el contador no carga, el enlace queda sin número.
   const { datos } = useConsulta(
-    () => pedir('/v1/datos-socio', { esquema: esquemaListaEnvios }),
+    () => pedir('/v1/datos-socio/cantidad', { esquema: esquemaCantidadEnvios }),
     'datos-por-aprobar',
   );
   return (
@@ -19,7 +19,7 @@ function EnlaceConContador() {
       <span>Datos por aprobar</span>{' '}
       {datos !== null && (
         <span className="cifras rounded-full bg-brand-tinte px-2 py-0.5 text-xs text-brand-primary">
-          {datos.envios.length}
+          {datos.porAprobar}
         </span>
       )}
     </Link>

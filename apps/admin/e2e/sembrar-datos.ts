@@ -13,6 +13,7 @@ export const RUT = {
   luis: rutDe(42_000_002),
   marta: rutDe(42_000_003),
   marcela: rutDe(42_000_004),
+  otraAna: rutDe(42_000_005),
 };
 
 const GIMNASIO = '(SELECT gimnasio_id FROM usuarios WHERE email = $1)';
@@ -101,6 +102,20 @@ export async function enviarDatos(correoAdmin: string, envio: Envio): Promise<vo
         envio.veces ?? 1,
         envio.haceHoras ?? 0,
       ],
+    );
+  });
+}
+
+/** Le anota el teléfono a una ficha que no lo tenía. */
+export async function ponerTelefono(
+  correoAdmin: string,
+  nombre: string,
+  telefono: string,
+): Promise<void> {
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      `UPDATE socios SET telefono = $3 WHERE gimnasio_id = ${GIMNASIO} AND nombre = $2`,
+      [correoAdmin, nombre, telefono],
     );
   });
 }

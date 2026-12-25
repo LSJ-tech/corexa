@@ -165,6 +165,7 @@ const aprobar = (
 const descartar = (g: Gimnasio, envioId: string, veces = 1, token = g.token) =>
   pedir(token, 'DELETE', `/${envioId}?veces=${String(veces)}`);
 
+const cantidad = (g: Gimnasio, token = g.token) => pedir(token, 'GET', '/cantidad');
 const lista = async (g: Gimnasio) => {
   const respuesta = await listar(g);
   expect(respuesta.statusCode).toBe(200);
@@ -733,17 +734,19 @@ describe('acceso', () => {
       const socio = await fichaSinRut(g);
       const [uno, dos] = [await envio(g), await envio(g)];
       expect((await listar(g, token)).statusCode).toBe(200);
+      expect((await cantidad(g, token)).json()).toEqual({ porAprobar: 2 });
       expect((await aprobar(g, uno.id, { socioId: socio.id }, token)).statusCode).toBe(200);
       expect((await descartar(g, dos.id, 1, token)).statusCode).toBe(204);
     }
   });
 
-  it('apagada responde 403 en las tres rutas', async () => {
+  it('apagada responde 403 en las cuatro rutas', async () => {
     const g = await gimnasio(false);
     const socio = await fichaSinRut(g);
     const enviado = await envio(g);
     for (const respuesta of [
       await listar(g),
+      await cantidad(g),
       await aprobar(g, enviado.id, { socioId: socio.id }),
       await descartar(g, enviado.id),
     ]) {
@@ -773,6 +776,15 @@ describe('acceso', () => {
     }
     expect(await envioEnBase(enviado.id)).not.toBeNull();
     expect((await socioEnBase(socio.id)).rutPendiente).toBe(true);
+  });
+
+  it('la cantidad cuenta solo lo del propio gimnasio y no lleva datos', async () => {
+    const g = await gimnasio();
+    const otro = await gimnasio();
+    await Promise.all([envio(g), envio(g), envio(otro)]);
+
+    expect((await cantidad(g)).json()).toEqual({ porAprobar: 2 });
+    expect((await cantidad(otro)).json()).toEqual({ porAprobar: 1 });
   });
 
   it('ni la auditoría ni los registros llevan los datos', async () => {

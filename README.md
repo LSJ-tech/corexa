@@ -949,7 +949,8 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
 - **Límites:** 5 envíos por hora para un mismo RUT, 40 RUT distintos cada 15 minutos por conexión y 500
   envíos sin revisar por gimnasio.
 - **Lo enviado se borra** al aprobar o descartar, a los 30 días si nadie lo revisa y al eliminar los
-  datos del socio. La auditoría guarda ids y nombres de campos, nunca los datos.
+  datos del socio. La auditoría guarda ids y nombres de campos, nunca los datos. Si la ficha eliminada
+  no tenía RUT ni teléfono, COREXA no puede reconocer su envío y hay que descartarlo a mano.
 
 **Antes de encenderla, revisión legal:**
 

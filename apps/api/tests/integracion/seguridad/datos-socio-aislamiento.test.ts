@@ -268,12 +268,13 @@ describe('codigo_datos_por_codigo', () => {
   });
 });
 
-/** Un envío que llegó hace `dias` días según el reloj de la base. */
-async function envioDeHace(dias: number) {
+/** Un envío que llegó hace ese tiempo según el reloj de la base. */
+async function envioDeHace(dias: number, horas = 0, minutos = 0) {
   const g = await crearGimnasioCompleto(migrador.prisma);
   const envio = await migrador.prisma.envioDatos.create({ data: datosEnvio(g.gimnasio.id) });
   await migrador.prisma.$executeRaw`
-    UPDATE envios_datos SET enviado_en = now() - make_interval(days => ${dias}::int)
+    UPDATE envios_datos SET enviado_en = now() - make_interval(
+      days => ${dias}::int, hours => ${horas}::int, mins => ${minutos}::int)
     WHERE id = ${envio.id}::uuid`;
   return envio;
 }
@@ -284,6 +285,8 @@ const huellasDe = (id: string) => migrador.prisma.auditoria.findMany({ where: { 
 describe('purgar_envios_datos', () => {
   it('borra a los 30 días del último envío, no a los 29, y deja solo ids', async () => {
     const vencido = await envioDeHace(30);
+    // Se purga cada hora: vence una hora antes para no pasar nunca de los 30 días.
+    const porVencer = await envioDeHace(29, 23, 30);
     const vigente = await envioDeHace(29);
     // Cuenta el último envío, no el primero.
     const reenviado = await envioDeHace(0);
@@ -294,6 +297,7 @@ describe('purgar_envios_datos', () => {
     await expect(purgarEnviosDatos(app.prisma)).resolves.toBeGreaterThanOrEqual(1);
 
     expect(await quedan(vencido.id)).toBe(0);
+    expect(await quedan(porVencer.id)).toBe(0);
     expect(await quedan(vigente.id)).toBe(1);
     expect(await quedan(reenviado.id)).toBe(1);
     const huellas = await huellasDe(vencido.id);

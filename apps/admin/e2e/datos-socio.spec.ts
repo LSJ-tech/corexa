@@ -6,6 +6,7 @@ import {
   darPlan,
   enviarDatos,
   fichaGuardada,
+  ponerTelefono,
   reenviar,
   RUT,
   sembrarDatos,
@@ -551,6 +552,39 @@ test('lo que cambió o no se puede aprobar queda a la vista, sin perder lo elegi
   });
 });
 
+test('si al resolver cambia la propuesta del siguiente, no queda elegida la anterior', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  // La ficha de Ana, sin RUT, y un segundo envío igual al primero salvo el RUT.
+  await ponerTelefono(correo, 'Ana', '+56911112222');
+  await enviarDatos(correo, {
+    rut: RUT.otraAna,
+    nombre: 'Ana',
+    apellido: 'Ejemplo',
+    telefono: '+56911112222',
+    haceHoras: 3,
+  });
+
+  await abrirDatos(admin);
+  const propuesta = admin.getByText('Parece ser: Ana Ejemplo (coinciden nombre y teléfono)');
+  await expect(propuesta).toBeVisible();
+  await aprobar(admin).click();
+  await expect(admin.getByText('Se actualizó la ficha de Ana Ejemplo.')).toBeVisible();
+  await expect(admin.getByText('3 por aprobar')).toBeVisible();
+
+  // La ficha ya tiene RUT: el segundo envío queda abierto y sin nadie elegido.
+  const segundo = tarjeta(admin, 'Ana Ejemplo');
+  await expect(cabecera(admin, 'Ana Ejemplo')).toHaveAttribute('aria-expanded', 'true');
+  await expect(cabecera(admin, 'Ana Ejemplo')).toBeFocused();
+  await expect(segundo.getByLabel('Busca al socio')).toBeVisible();
+  await expect(segundo.getByText(/Ficha elegida|Parece ser/)).toHaveCount(0);
+  await expect(aprobar(admin)).toBeDisabled();
+  await sinDesborde(admin);
+});
+
 test('el enlace de Socios sale solo con la función encendida, y el entrenador también aprueba', async ({
   page,
   browser,
@@ -568,10 +602,10 @@ test('el enlace de Socios sale solo con la función encendida, y el entrenador t
   const entrenadora = await entrenadorConSesion(admin, browser);
 
   // Si el contador no carga, el enlace queda sin número.
-  await entrenadora.route(/\/v1\/datos-socio\/?$/, (ruta) => ruta.abort());
+  await entrenadora.route(/\/v1\/datos-socio\/cantidad$/, (ruta) => ruta.abort());
   await entrenadora.goto('/socios');
   await expect(enlaceSocios(entrenadora)).toHaveAccessibleName('Datos por aprobar');
-  await entrenadora.unroute(/\/v1\/datos-socio\/?$/);
+  await entrenadora.unroute(/\/v1\/datos-socio\/cantidad$/);
   await enlaceSocios(entrenadora).click();
 
   // Otra persona le da un plan mientras elige uno: el mensaje queda y ya no se ofrece.

@@ -71,8 +71,8 @@ export function RevisarDatos() {
         <ul className={CLASE_LISTA}>
           {envios.map((envio) => (
             <Envio
-              // Si el socio reenvió, lo elegido parte de nuevo.
-              key={`${envio.id}-${String(envio.veces)}`}
+              // Si el socio reenvió o cambió la ficha propuesta, lo elegido parte de nuevo.
+              key={`${envio.id}-${String(envio.veces)}-${envio.propuesta?.socioId ?? ''}`}
               envio={envio}
               abierto={envio.id === abierto}
               enfocar={seleccion.enfocar && envio.id === abierto}

@@ -73,6 +73,22 @@ describe('lo que envía el socio', () => {
     expect(errores({ [campo]: valor }).map((e) => e.campo)).toContain(campo);
   });
 
+  it.each([
+    ['nombre', 'Ana\u0000', 'El nombre tiene caracteres no válidos.'],
+    ['nombre', 'Ana\nMaría', 'El nombre tiene caracteres no válidos.'],
+    ['apellido', 'Ejemplo\tPrueba', 'El apellido tiene caracteres no válidos.'],
+    // Con mayúscula inicial, "ß" pasa a ser "SS": 81 caracteres para una columna de 80.
+    ['nombre', `ß${'a'.repeat(79)}`, 'El nombre es demasiado largo.'],
+    ['apellido', `ß${'a'.repeat(79)}`, 'El apellido es demasiado largo.'],
+  ])('rechaza en la ruta pública %s = %j', (campo, valor, mensaje) => {
+    expect(errores({ [campo]: valor })).toEqual([{ campo, mensaje }]);
+  });
+
+  it('los espacios y saltos de los extremos se recortan', () => {
+    const datos = esquemaEnviarDatos.parse({ ...ENVIO, nombre: '\t ana \n', apellido: ' paz\r\n' });
+    expect(datos).toMatchObject({ nombre: 'Ana', apellido: 'Paz' });
+  });
+
   it('la respuesta es una sola', () => {
     expect(MENSAJE_DATOS_ENVIADOS).toBe('Listo. El gimnasio revisará tus datos.');
   });
