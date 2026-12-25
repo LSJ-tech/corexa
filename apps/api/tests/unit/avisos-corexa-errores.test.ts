@@ -5,10 +5,16 @@ import { crearSegundoPlano, type SegundoPlano } from '../../src/lib/segundo-plan
 import { leerAjustesAvisos } from '../../src/modules/avisos-corexa/ajustes.js';
 import { crearAlertas } from '../../src/modules/avisos-corexa/alertas-api.js';
 import { correoDeErrores, correoDeTareaDetenida } from '../../src/modules/avisos-corexa/textos.js';
+import type * as Textos from '../../src/modules/avisos-corexa/textos.js';
 import { canalesFake, type CanalesFake } from '../apoyo/canales.js';
 
 /** Las alertas de errores de la API, con reloj simulado y sin base de datos. */
 vi.mock('../../src/modules/avisos-corexa/ajustes.js', () => ({ leerAjustesAvisos: vi.fn() }));
+// Los textos reales; `correoDeErrores` queda además espiado, para poder hacerlo fallar.
+vi.mock('../../src/modules/avisos-corexa/textos.js', async (importarReal) => {
+  const real = await importarReal<typeof Textos>();
+  return { ...real, correoDeErrores: vi.fn(real.correoDeErrores) };
+});
 
 const HORA = 60 * 60 * 1000;
 const CORREO = 'alertas@example.com';
@@ -181,6 +187,34 @@ describe('los errores de la API', () => {
     expect(JSON.stringify(registro.mock.calls)).not.toContain(CORREO);
   });
 
+  const romperArmado = () =>
+    vi.mocked(correoDeErrores).mockImplementationOnce(() => {
+      throw new RangeError('plantilla rota');
+    });
+
+  it('si armar el correo lanza, anotar el error no lanza y queda anotado el tipo', async () => {
+    romperArmado();
+
+    expect(() => {
+      alertas.anotarError(falla());
+    }).not.toThrow();
+    await avanzar();
+
+    expect(correos()).toHaveLength(0);
+    expect(registro).toHaveBeenCalledExactlyOnceWith({ error: 'RangeError' }, expect.any(String));
+  });
+
+  it('si armar el correo de la hora lanza, queda anotado el tipo y no se cae', async () => {
+    await anotar();
+    await anotar();
+    romperArmado();
+
+    await avanzar(HORA);
+
+    expect(correos()).toHaveLength(1);
+    expect(registro).toHaveBeenCalledExactlyOnceWith({ error: 'RangeError' }, expect.any(String));
+  });
+
   it('con otra dirección se olvida la hora y el siguiente error le llega al instante', async () => {
     await anotar();
     await anotar();
@@ -234,23 +268,35 @@ describe('los errores de la API', () => {
 });
 
 describe('los textos de las alertas', () => {
-  it('la hora ordena por cantidad y muestra hasta 10 líneas', () => {
-    const fallas = Array.from({ length: 12 }, (_, i) => ({
+  const distintas = (cuantas: number) =>
+    Array.from({ length: cuantas }, (_, i) => ({
       metodo: 'GET',
       ruta: `/v1/ruta-${String(i + 1)}`,
       tipo: 'Error',
       veces: i + 1,
     }));
 
+  it('la hora ordena por cantidad y muestra hasta 10 líneas y cuántas faltan', () => {
+    const fallas = distintas(12);
+
     const correo = correoDeErrores({ fallas, solicitud: 'abc', primero: false });
     const lineas = correo.texto.split('\n');
 
     expect(correo.asunto).toBe('COREXA: 78 errores más en la última hora');
-    expect(lineas).toHaveLength(12);
+    expect(lineas).toHaveLength(13);
     expect(lineas[0]).toBe('GET /v1/ruta-12 · Error · 12 veces');
     expect(lineas[9]).toBe('GET /v1/ruta-3 · Error · 3 veces');
-    expect(lineas.slice(10)).toEqual(['Solicitud abc', BUSCAR]);
+    expect(lineas.slice(10)).toEqual(['y 2 más', 'Solicitud abc', BUSCAR]);
+    expect(correo.html).toContain('y 2 más');
     expect(correo.html).not.toContain('<img');
+  });
+
+  it('con 10 combinaciones justas no dice que falten', () => {
+    const correo = correoDeErrores({ fallas: distintas(10), solicitud: 'abc', primero: false });
+    const lineas = correo.texto.split('\n');
+
+    expect(lineas).toHaveLength(12);
+    expect(lineas.slice(10)).toEqual(['Solicitud abc', BUSCAR]);
   });
 
   it.each([

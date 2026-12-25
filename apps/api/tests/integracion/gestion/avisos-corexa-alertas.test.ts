@@ -28,6 +28,7 @@ let prueba: AppDePrueba;
 let token: string;
 
 const INTERNO = 'mensaje interno con datos';
+const CABECERA_FALLA = 'x-prueba-falla';
 
 function rutasQueFallan(app: FastifyInstance) {
   const publica = { config: { publica: true } };
@@ -41,6 +42,10 @@ function rutasQueFallan(app: FastifyInstance) {
     throw new ErrorApp(503, CODIGOS_ERROR.ERROR_INTERNO, 'No disponible.');
   });
   app.get('/prueba/limitada', { config: { publica: true, rateLimit: { max: 1 } } }, () => ({}));
+  // Falla antes de llegar a una ruta, y solo si la prueba lo pide con la cabecera.
+  app.addHook('onRequest', (request, _reply, listo) => {
+    listo(request.headers[CABECERA_FALLA] === undefined ? undefined : new TypeError(INTERNO));
+  });
 }
 
 const borrarAjuste = () =>
@@ -119,6 +124,23 @@ describe('los errores de la API', () => {
     for (const secreto of ['codigo-secreto-del-socio', 'otro=dato', INTERNO]) {
       expect(enviado).not.toContain(secreto);
     }
+  });
+
+  it('un error en una dirección sin ruta se informa como desconocida', async () => {
+    await guardarDireccion();
+
+    const respuesta = await prueba.app.inject({
+      method: 'GET',
+      url: '/sin-ruta/codigo-secreto-del-socio',
+      remoteAddress: ipNueva(),
+      headers: { [CABECERA_FALLA]: 'si' },
+    });
+    await prueba.esperarSegundoPlano();
+
+    expect(respuesta.statusCode).toBe(500);
+    expect(correos()).toHaveLength(1);
+    expect(correos()[0]?.texto.split('\n')[0]).toBe('GET desconocida');
+    expect(JSON.stringify(correos()[0])).not.toContain('codigo-secreto-del-socio');
   });
 
   it('un 400, un 404, un 429 y un ErrorApp 503 no mandan nada', async () => {
@@ -268,14 +290,23 @@ describe('la tarea que no corre', () => {
     expect(enviados[0]?.texto).toContain('11-01-2027 a las 09:00');
   });
 
-  it.each(['fallida', 'fuera_de_ventana'] as const)(
-    'una %s con resumen sí cuenta',
-    async (estado) => {
-      await ejecucion(1, estado);
+  it('una fallida con resumen sí cuenta', async () => {
+    await ejecucion(1, 'fallida');
 
-      expect(await revisar(AHORA)).toHaveLength(0);
-    },
-  );
+    expect(await revisar(AHORA)).toHaveLength(0);
+  });
+
+  it('con las de la ventana cortadas, la de antes de las 9:00 no la da por corriendo', async () => {
+    await ejecucion(27, 'completada');
+    await ejecucion(3, 'fuera_de_ventana');
+    await ejecucion(2, 'fallida', {});
+    await ejecucion(1, 'en_curso', {});
+
+    const enviados = await revisar(AHORA);
+
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.texto).toContain('11-01-2027 a las 09:00');
+  });
 
   it('sin ninguna terminada lo dice', async () => {
     const enviados = await revisar(AHORA);

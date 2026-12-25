@@ -63,7 +63,7 @@ export interface OpcionesAppBase {
   alErrorInterno?: (error: unknown, request: FastifyRequest) => void;
 }
 
-export interface OpcionesApp extends OpcionesAppBase {
+export interface OpcionesApp extends Omit<OpcionesAppBase, 'alErrorInterno'> {
   prisma: ClienteBD;
   /** Por defecto, los que indica la configuración. Los tests pasan canales simulados. */
   canales?: Canales;

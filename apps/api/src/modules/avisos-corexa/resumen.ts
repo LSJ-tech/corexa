@@ -7,7 +7,7 @@ import {
   type ClienteTx,
 } from '../../lib/db/index.js';
 import { cadaUnoEnSerie } from '../../lib/serie.js';
-import type { EnvioFallido } from '../mensajeria/canal.js';
+import { codigoDeEnvio } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { contextoDeCorexa } from '../pago-corexa/contexto.js';
 import { NOMBRE_JOB, type FallaTarea } from '../recordatorios/fallas.js';
@@ -256,13 +256,6 @@ async function lineasDeAutorizaciones(prisma: ClienteBD, gimnasios: Gimnasio[], 
   const fallidaEn = cuenta?.renovacionFallidaEn ?? null;
   if (fallidaEn !== null && fallidaEn > desde) nombres.push('COREXA');
   return nombres.map((nombre) => `Mercado Pago retiró la autorización de ${nombre}.`);
-}
-
-/** Por qué no salió, para el registro: nunca el texto del proveedor. */
-export function codigoDeEnvio({ sinCupo, incierto }: EnvioFallido): string {
-  if (sinCupo === true) return 'sin_cupo';
-  if (incierto === true) return 'incierto';
-  return 'rechazado';
 }
 
 /** Lanza si había algo que contar y el correo no se pudo enviar. */

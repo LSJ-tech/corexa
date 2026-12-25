@@ -45,6 +45,13 @@ interface DatosAviso {
   cubreHasta: FechaISO;
 }
 
+/** Las primeras `maximo` líneas y, si sobran, cuántas quedaron fuera. */
+function recortar(lineas: readonly string[], maximo: number): string[] {
+  const sobran = lineas.length - maximo;
+  const resto = sobran > 0 ? [`y ${String(sobran)} más`] : [];
+  return [...lineas.slice(0, maximo), ...resto];
+}
+
 /** El asunto y la primera frase, según el aviso y si la fecha ya llegó o pasó. */
 function redaccion({ tipo, fecha, hoy, gimnasio }: DatosAviso) {
   const dia = formatearFecha(fecha);
@@ -99,11 +106,7 @@ export function correoDeResumen(d: { espera: string[]; fallas: string[] }, appUr
     { titulo: 'Falló desde el último resumen', lineas: d.fallas },
   ]
     .filter(({ lineas }) => lineas.length > 0)
-    .map(({ titulo, lineas }) => {
-      const sobran = lineas.length - MAXIMO_LINEAS;
-      const resto = sobran > 0 ? [`y ${String(sobran)} más`] : [];
-      return { titulo, lineas: [...lineas.slice(0, MAXIMO_LINEAS), ...resto] };
-    });
+    .map(({ titulo, lineas }) => ({ titulo, lineas: recortar(lineas, MAXIMO_LINEAS) }));
   const enlace = `${appUrl}/gimnasios`;
   return {
     asunto: `COREXA: ${cuantas} que revisar`,
@@ -139,12 +142,12 @@ const vecesEnTexto = (veces: number) => (veces === 1 ? '1 vez' : `${String(veces
 function erroresDeLaHora(fallas: readonly FallaApi[]) {
   const total = fallas.reduce((suma, { veces }) => suma + veces, 0);
   const cuantos = total === 1 ? '1 error' : `${String(total)} errores`;
+  const lineas = fallas
+    .toSorted((a, b) => b.veces - a.veces)
+    .map((f) => `${f.metodo} ${f.ruta} · ${f.tipo} · ${vecesEnTexto(f.veces)}`);
   return {
     asunto: `COREXA: ${cuantos} más en la última hora`,
-    lineas: fallas
-      .toSorted((a, b) => b.veces - a.veces)
-      .slice(0, MAXIMO_LINEAS_ERRORES)
-      .map((f) => `${f.metodo} ${f.ruta} · ${f.tipo} · ${vecesEnTexto(f.veces)}`),
+    lineas: recortar(lineas, MAXIMO_LINEAS_ERRORES),
   };
 }
 

@@ -3,10 +3,10 @@ import { hoyEnChile, type FechaISO } from '@corexa/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ClienteBD } from '../../lib/db/index.js';
 import { tipoDeError, type SegundoPlano } from '../../lib/segundo-plano.js';
+import { codigoDeEnvio } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { NOMBRE_JOB } from '../recordatorios/fallas.js';
 import { leerAjustesAvisos } from './ajustes.js';
-import { codigoDeEnvio } from './resumen.js';
 import { correoDeErrores, correoDeTareaDetenida, type Correo } from './textos.js';
 
 /**
@@ -73,8 +73,12 @@ export function crearAlertas(deps: {
     return resultado.ok;
   }
 
-  const enviarDespues = (destino: string, correo: Correo) => {
-    segundoPlano.lanzar(() => enviar(destino, correo, `errores-${randomUUID()}`), anotarFalla);
+  /** El correo se arma dentro de la tarea: si fallara, no llega al cliente ni bota el proceso. */
+  const enviarDespues = (destino: string, datos: Parameters<typeof correoDeErrores>[0]) => {
+    segundoPlano.lanzar(
+      () => enviar(destino, correoDeErrores(datos), `errores-${randomUUID()}`),
+      anotarFalla,
+    );
   };
 
   function cerrarHora(): void {
@@ -94,7 +98,7 @@ export function crearAlertas(deps: {
     const destino = destinatario();
     if (fallas.length === 0 || destino === null) return;
     abrirHora();
-    enviarDespues(destino, correoDeErrores({ fallas, solicitud: ultimaSolicitud, primero: false }));
+    enviarDespues(destino, { fallas, solicitud: ultimaSolicitud, primero: false });
   }
 
   function contar({ solicitud, ...falla }: Falla): void {
@@ -110,7 +114,8 @@ export function crearAlertas(deps: {
       where: {
         nombre: NOMBRE_JOB,
         terminadoEn: { not: null },
-        estado: { not: 'bloqueada' },
+        // Cada día hay una fuera de ventana, antes de las 9:00, que no envía nada.
+        estado: { notIn: ['bloqueada', 'fuera_de_ventana'] },
         // Una que se cortó queda con el resumen vacío.
         resumen: { not: {} },
       },
@@ -141,10 +146,7 @@ export function crearAlertas(deps: {
       }
       abrirHora();
       const primera = { ...falla, veces: 1 };
-      enviarDespues(
-        destino,
-        correoDeErrores({ fallas: [primera], solicitud: falla.solicitud, primero: true }),
-      );
+      enviarDespues(destino, { fallas: [primera], solicitud: falla.solicitud, primero: true });
     },
     async recargar() {
       try {
