@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { MarcaCorexa } from '@/components/marca';
 import { PieDevQuad } from '@/components/pie-devquad';
+import { SinConexion } from '@/components/sin-conexion';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
@@ -54,6 +55,14 @@ export default function CambiarPassword() {
       );
       setEnviando(false);
     }
+  }
+
+  if (estado === 'sin_conexion') {
+    return (
+      <main className="mx-auto max-w-sm px-4 py-10">
+        <SinConexion />
+      </main>
+    );
   }
 
   const temporal = usuario?.debeCambiarPassword === true;

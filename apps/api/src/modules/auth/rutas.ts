@@ -112,7 +112,8 @@ export function rutasAuth(servicio: ServicioAuth, config: Config) {
             await servicio.renovarSesion(token, dispositivoDe(request)),
           );
         } catch (error) {
-          borrarCookie(reply);
+          // Una falla pasajera (la base, por ejemplo) no cierra la sesión: la cookie sigue sirviendo.
+          if (sesionVencida(error)) borrarCookie(reply);
           throw error;
         }
       },

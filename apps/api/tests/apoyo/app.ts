@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { FastifyInstance, LightMyRequestResponse as RespuestaInject } from 'fastify';
 import { construirApp } from '../../src/app.js';
+import type { ClienteBD } from '../../src/lib/db/index.js';
 import { crearSegundoPlano } from '../../src/lib/segundo-plano.js';
 import { cargarConfig, type Config } from '../../src/config/env.js';
 import { hashearPassword } from '../../src/lib/password.js';
@@ -18,6 +19,8 @@ export const COOKIE_SOPORTE = 'corexa_rt_soporte';
 export interface AppDePrueba {
   app: FastifyInstance;
   config: Config;
+  /** El cliente de la base que usa la aplicación: sirve para provocar fallas. */
+  prisma: ClienteBD;
   lineasLog: string[];
   /** Canales simulados que usa la aplicación: aquí queda lo "enviado". */
   canales: CanalesFake;
@@ -64,6 +67,7 @@ export async function crearAppDePrueba(
   return {
     app,
     config,
+    prisma: bd.prisma,
     lineasLog,
     canales,
     pagos,
