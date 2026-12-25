@@ -57,8 +57,8 @@ async function ejecucionesAnteriores(prisma: ClienteBD, ejecucionId: string, lim
 }
 
 /**
- * Si el gimnasio perdió la autorización de Mercado Pago después de `desde`. La tarea vuelve a
- * intentar renovarla y cada rechazo se audita: cuenta solo el primero desde que se conectó.
+ * Si el gimnasio perdió la autorización de Mercado Pago después de `desde`. Puede haber más de un
+ * rechazo auditado desde que se conectó (si volvieron a encender el cobro): cuenta solo el primero.
  */
 async function perdioAutorizacion(tx: ClienteTx, gimnasioId: string, desde: Date) {
   const cuenta = await tx.cuentaCobro.findFirst({

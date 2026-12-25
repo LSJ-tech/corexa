@@ -418,8 +418,9 @@ export async function desconectarCuenta(
  * auditoría, quedan guardados aunque quien llama falle después. Desde una tarea sin usuario se
  * pasa `contextoDeSistema(gimnasioId)`.
  *
- * Si Mercado Pago rechaza la renovación, apaga el cobro, lo audita y devuelve `null`. Si falla
- * por algo pasajero (límite de uso, caída), el error sigue de largo y el cobro no se toca.
+ * Si Mercado Pago rechaza la renovación, apaga el cobro, lo audita (una vez por conexión, y otra
+ * si lo volvieron a encender) y devuelve `null`. Si falla por algo pasajero (límite de uso,
+ * caída), el error sigue de largo y el cobro no se toca.
  */
 export async function tokenVigente(
   prisma: ClienteBD,
@@ -429,6 +430,20 @@ export async function tokenVigente(
   opciones: { incluirApagada?: boolean } = {},
 ): Promise<{ token: string; vendedorId: string } | null> {
   return enContexto(prisma, contexto, (tx) => tokenVigenteEnTx(tx, proveedor, clave, opciones));
+}
+
+/** Si ya se anotó un rechazo de la renovación desde que se conectó esta cuenta. */
+async function rechazoAnotado(tx: ClienteTx, cuenta: Cuenta): Promise<boolean> {
+  const fila = await tx.auditoria.findFirst({
+    where: {
+      accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
+      entidad: 'cuenta_cobro',
+      entidadId: cuenta.id,
+      ...(cuenta.conectadaEn === null ? {} : { creadoEn: { gte: cuenta.conectadaEn } }),
+    },
+    select: { id: true },
+  });
+  return fila !== null;
 }
 
 async function tokenVigenteEnTx(
@@ -465,14 +480,17 @@ async function tokenVigenteEnTx(
       where: { id: cuenta.id },
       data: { encendido: false, automaticoEncendido: false },
     });
-    await registrarAuditoria(tx, {
-      gimnasioId: cuenta.gimnasioId,
-      usuarioId: null,
-      accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
-      entidad: 'cuenta_cobro',
-      entidadId: cuenta.id,
-      datos: { vendedorId: cuenta.vendedorId },
-    });
+    // Los reintentos de una cuenta ya apagada no repiten la fila.
+    if (cuenta.encendido || !(await rechazoAnotado(tx, cuenta))) {
+      await registrarAuditoria(tx, {
+        gimnasioId: cuenta.gimnasioId,
+        usuarioId: null,
+        accion: ACCIONES_AUDITORIA.COBRO_EN_LINEA_RENOVACION_FALLIDA,
+        entidad: 'cuenta_cobro',
+        entidadId: cuenta.id,
+        datos: { vendedorId: cuenta.vendedorId },
+      });
+    }
     return null;
   }
 
