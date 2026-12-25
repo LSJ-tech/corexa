@@ -99,3 +99,14 @@ Después de la lista de rescate y antes de Mi carnet, en su propia rama y PR.
 3. Por nombre solo se propone una ficha sin RUT. Si la ficha tiene otro RUT, recepción la busca a mano.
 4. Se pide un celular, no un teléfono fijo.
 5. Los envíos se borran de verdad: es la única tabla con datos de personas en que la aplicación puede borrar.
+
+## 12. Precisiones al construirla
+
+- El interruptor es una casilla dentro de "Editar datos" del gimnasio, igual que el de la lista de rescate. La lista y el QR comparten la página `/socios/datos`.
+- Descartar también exige haber visto el último envío: si el socio volvió a enviar, avisa y no borra nada.
+- Un RUT enviado que ya es de otra ficha impide aprobar siempre, aunque no se haya elegido cambiar el RUT.
+- Aprobar, descartar, recibir un envío y eliminar los datos de un socio toman turno por gimnasio, para que no se traben entre sí.
+- Al eliminar un socio se borran los envíos con su RUT, o con su teléfono y nombre. El apellido se compara solo si la ficha lo tiene.
+- La deuda se muestra en meses solo en el plan mensual; en los demás, solo el monto.
+- Si la ficha elegida está inactiva, se avisa y sigue inactiva al aprobar.
+- Para la revisión legal se suma un tercer punto: un permiso de avisos ya dado sigue vigente si recepción cambia el número o el correo por el que envió el socio, aunque no haya marcado la casilla, igual que hoy al editar la ficha.
