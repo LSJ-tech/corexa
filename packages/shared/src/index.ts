@@ -9,6 +9,7 @@ export * from './esquemas/auth.js';
 export * from './esquemas/campos.js';
 export * from './esquemas/cobro-automatico.js';
 export * from './esquemas/cobro-en-linea.js';
+export * from './esquemas/datos-socio.js';
 export * from './esquemas/gestion.js';
 export * from './esquemas/importaciones.js';
 export * from './esquemas/legal.js';
