@@ -5,6 +5,10 @@ import {
   contenidoQr,
   esCodigoCartel,
   decidirIngreso,
+  DIAS_CONTACTADOS,
+  DIAS_OCULTO_TRAS_CONTACTO,
+  DIAS_RESCATE,
+  grupoDeRescate,
   mensajeCartel,
   MENSAJES_INGRESO,
   ORIGENES_ASISTENCIA,
@@ -133,5 +137,22 @@ describe('mensajes del ingreso', () => {
       expect(texto.toLowerCase()).not.toContain('moroso');
       expect(texto).not.toContain('$');
     }
+  });
+});
+
+describe('lista de rescate', () => {
+  it('agrupa por días sin venir', () => {
+    expect([7, 14, 15, 29, 30, 200].map(grupoDeRescate)).toEqual([
+      '7_14',
+      '7_14',
+      '15_29',
+      '15_29',
+      '30_mas',
+      '30_mas',
+    ]);
+  });
+
+  it('usa los plazos acordados', () => {
+    expect([DIAS_RESCATE, DIAS_OCULTO_TRAS_CONTACTO, DIAS_CONTACTADOS]).toEqual([7, 14, 30]);
   });
 });

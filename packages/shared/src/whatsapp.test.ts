@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, type FechaISO } from './fechas.js';
-import { enlaceWhatsapp, textoWhatsappManual } from './whatsapp.js';
+import { enlaceWhatsapp, textoWhatsappManual, textoWhatsappRescate } from './whatsapp.js';
 
 const vencimiento = parsearFechaISO('2026-12-05') as FechaISO;
 const datos = { nombre: 'Camila', gimnasio: 'Gimnasio Cosmos', vencimiento };
@@ -28,6 +28,14 @@ describe('textoWhatsappManual', () => {
       );
       expect(textoWhatsappManual(tipo, { ...datos, urlPago: undefined })).toBe(sinEnlace);
     }
+  });
+});
+
+describe('textoWhatsappRescate', () => {
+  it('saluda sin mencionar días, plan ni deuda', () => {
+    expect(textoWhatsappRescate({ nombre: 'Camila', gimnasio: 'Gimnasio Cosmos' })).toBe(
+      'Hola Camila, te echamos de menos en Gimnasio Cosmos. ¿Todo bien? Si necesitas ayuda para retomar, cuéntanos. ¡Te esperamos!',
+    );
   });
 });
 

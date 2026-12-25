@@ -41,6 +41,7 @@ import { rutasPagoCorexaGimnasio } from './modules/pago-corexa/rutas-gimnasio.js
 import { rutasPagoCorexaPlataforma } from './modules/pago-corexa/rutas-plataforma.js';
 import { rutasPagos } from './modules/pagos/rutas.js';
 import { rutasPlanes } from './modules/planes/rutas.js';
+import { rutasRescate } from './modules/rescate/rutas.js';
 import { rutasDashboard } from './modules/dashboard/rutas.js';
 import { rutasAsignarPlan } from './modules/socios/asignar-plan.js';
 import { rutasCongelamiento } from './modules/socios/congelar.js';
@@ -234,6 +235,7 @@ export async function construirApp({
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });
+  await app.register(rutasRescate(prisma), { prefix: '/v1/rescate' });
   await app.register(rutasSolicitudes(prisma, { canales, segundoPlano, config: opciones.config }), {
     prefix: '/v1/solicitudes',
   });
