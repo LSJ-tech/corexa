@@ -73,3 +73,10 @@ Bordes de 6, 7, 14, 15, 29 y 30 días; cambio de hora de Chile; ingresos anulado
 ## 9. Decidido el 2026-12-25
 
 Camino B ("Ya lo contacté"), morosos fuera y el texto propuesto.
+
+## 10. Precisiones al construirla
+
+- El interruptor es una casilla dentro de "Editar datos" del gimnasio, no una tarjeta aparte.
+- Marcar a alguien que otra persona ya contactó no crea otro contacto: avisa quién lo hizo y cuándo.
+- "Contactados" muestra una fila por socio, la de su contacto más reciente. Los plazos de 14 y 30 días se cuentan en fechas de Chile: el día 14 el socio reaparece y el día 30 el contacto deja de verse.
+- Restaurar a un socio eliminado no recupera sus contactos.

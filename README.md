@@ -894,6 +894,35 @@ piden regularizar su situación. Diseño en `docs/superpowers/specs/2026-12-03-b
 - La tablet todavía no aplica este bloqueo.
 - Antes de encenderlo en un gimnasio, cargar los socios y revisar la lista de Morosos.
 
+## Lista de rescate
+
+Asistencia → **Rescate** muestra a los socios con plan que dejaron de venir, para escribirles antes
+de que no renueven. La usan el administrador, el staff y los entrenadores (`rescate.gestionar`).
+Diseño en `docs/superpowers/specs/2026-12-25-lista-de-rescate-design.md`.
+
+**Encenderla:** nace apagada en todos los gimnasios. Solo el superadmin la enciende, en la página del
+gimnasio → "Editar datos" → "Lista de rescate". Quien ya tiene el panel abierto la ve al recargar.
+Apagada, la pestaña no aparece y la API responde 403.
+
+- **Quién aparece:** socio activo, con membresía activa y no moroso, que marcó ingreso alguna vez y
+  lleva 7 días o más sin venir. El plazo parte en lo más reciente entre su último ingreso, el inicio
+  y la reactivación de su membresía.
+- **Quién no:** los congelados y los morosos (ya están en Morosos). De quienes nunca han marcado solo
+  se muestra la cantidad: puede que vengan y no marquen.
+- **WhatsApp:** abre el mensaje listo y la persona lo envía. Solo si el socio tiene celular y aceptó
+  WhatsApp. El mensaje no menciona días, plan ni deuda, y abrirlo no anota nada.
+- **"Ya lo contacté"** se marca a mano y se puede deshacer el mismo día. El socio sale de la lista por
+  14 días y pasa a "Contactados en los últimos 30 días", que dice si volvió.
+- **Si el gimnasio no registra ingresos hace 7 días o más**, la lista lo avisa y no muestra a nadie:
+  todos parecerían ausentes.
+- Encendida, reemplaza al recuadro "Dejaron de venir (15 días o más)" de Reportes.
+- Se guarda quién contactó a quién y cuándo (`contactos_rescate`), nunca el texto ni la respuesta.
+  Se borra al eliminar los datos del socio, y restaurarlo no lo recupera.
+
+**Antes de encenderla, revisión legal del aviso de privacidad:** hoy solo declara avisos de
+vencimiento. Frase propuesta: "Escribirte si dejas de venir, solo si aceptaste recibir avisos por
+WhatsApp o correo." Falta saber si basta con esa frase o si hay que pedir el permiso de nuevo.
+
 ## Alta y baja de gimnasios
 
 Solo el superadmin.
