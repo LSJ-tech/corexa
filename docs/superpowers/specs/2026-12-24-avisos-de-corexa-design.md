@@ -110,7 +110,7 @@ Correo para alertas  [ nombre@ejemplo.cl          ]  [ Guardar ]
 - Si el servidor se reinicia, el conteo de errores parte de cero y puede salir un correo de más.
 - Anular un pago devuelve el vencimiento anterior, pero no repite el aviso que ya se envió para esa fecha.
 - Si un pago en línea sigue sin resolverse dos días después de que venció su página de pago, el gimnasio recibe el aviso igual. Por eso el correo dice que no haga nada si ya pagó.
-- Si un gimnasio abre la página de pago y no paga, su aviso espera a que ese cobro venza: sale unas horas después o al día siguiente.
+- Si un gimnasio abre la página de pago y no paga, su aviso espera a que ese cobro venza: sale unas horas después o al día siguiente, si sigue dentro de su plazo. Si era el último día, ese aviso ya no sale.
 - Las alertas cubren la API y la tarea diaria. Una falla que ocurra solo en el panel (en el navegador o en su servidor) no llega.
 - Si no se sabe si el resumen de la mañana salió (el proveedor no respondió o la tarea se cortó justo después de enviarlo), la siguiente ejecución lo manda otra vez.
 - Lo que la API anote en los pocos segundos entre que el resumen se arma y la ejecución se cierra no sale en ningún resumen.
