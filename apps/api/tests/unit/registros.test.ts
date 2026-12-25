@@ -83,7 +83,7 @@ describe('la dirección en los registros', () => {
 
   it('no falla con una solicitud incompleta', () => {
     expect(urlParaRegistro({})).toBe('desconocida');
-    expect(urlParaRegistro({ routeOptions: {} })).toBe('desconocida');
+    expect(urlParaRegistro({ routeOptions: { url: undefined } })).toBe('desconocida');
     expect(urlParaRegistro({ routeOptions: { url: '/pagar/:codigo' } })).toBe('/pagar/:codigo');
     expect(urlParaRegistro({ routeOptions: { url: '/pagar/:codigo' }, params: null })).toBe(
       '/pagar/:codigo',

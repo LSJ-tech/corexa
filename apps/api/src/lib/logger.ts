@@ -39,7 +39,7 @@ const RUTAS_OCULTAS = [
 export interface SolicitudRegistrada {
   id?: string;
   method?: string;
-  routeOptions?: { url?: string | undefined } | null;
+  routeOptions?: { url: string | undefined } | null;
   params?: unknown;
 }
 
