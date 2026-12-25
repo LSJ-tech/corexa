@@ -1,0 +1,472 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import {
+  calcularDigitoVerificador,
+  diaDe,
+  formatearFecha,
+  hoyEnChile,
+  sumarDias,
+  type FechaISO,
+} from '@corexa/shared';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContextOptions,
+  type Page,
+} from '@playwright/test';
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
+import { URL_API, URL_PANEL } from '../playwright.config';
+import { entrar, irAlMenu, sinDesborde } from './datos';
+import { comoMigrador } from './sembrar-rescate';
+
+/**
+ * Mi carnet: la página que el socio abre en su celular. Usa un plan comercial y un gimnasio
+ * propios en cada ejecución (con cobro en línea simulado, para el botón de pagar). Los socios se
+ * escriben directo en la base de tests: todo es ficticio.
+ */
+
+test.describe.configure({ mode: 'serial' });
+
+const CLAVE_ADMIN = 'una-clave-del-gimnasio-carnet-123';
+const NO_DISPONIBLE = 'Este carnet no está disponible. Pide uno nuevo en recepción.';
+const RECEPCION = 'Pasa por recepción';
+const EN_LA_ENTRADA = 'Muéstralo en la entrada';
+const AGREGAR = 'Agregar a tu pantalla de inicio';
+const PASOS_IPHONE =
+  'Toca Compartir y luego "Agregar a inicio". Si no aparece, abre esta página en Safari.';
+const AGENTE_IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+const TELEFONO = { width: 360, height: 740 } as const;
+
+// Se copia a un buffer propio: el que entrega Node puede venir compartido con otros datos.
+const wasm = readFileSync(
+  createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm'),
+);
+prepareZXingModule({ overrides: { wasmBinary: new Uint8Array(wasm).buffer } });
+
+interface Socio {
+  nombre: string;
+  codigoCarnet: string;
+  codigoAcceso: string;
+  vencimiento: FechaISO;
+}
+
+let gimnasio = '';
+let correoAdmin = '';
+const socios = new Map<string, Socio>();
+
+const socio = (nombre: string): Socio => {
+  const encontrado = socios.get(nombre);
+  if (encontrado === undefined) throw new Error(`Falta sembrar a ${nombre}.`);
+  return encontrado;
+};
+const rutaDe = (nombre: string) => `/carnet/${socio(nombre).codigoCarnet}`;
+
+async function leerQr(png: Buffer): Promise<string[]> {
+  const leidos = await readBarcodes(new Uint8Array(png), { formats: ['QRCode'] });
+  return leidos.map((leido) => leido.text);
+}
+
+const qr = (page: Page) => page.getByRole('img', { name: 'Código QR de acceso' });
+const guardar = (page: Page) => page.getByRole('button', { name: 'Guardar imagen' });
+const agregar = (page: Page) => page.getByRole('button', { name: AGREGAR });
+
+async function captura(page: Page, nombre: string): Promise<void> {
+  if (process.env.DIR_CAPTURAS === undefined) return;
+  await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
+  const archivo = `${nombre}-${test.info().project.name}.png`;
+  await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/${archivo}`, fullPage: true });
+}
+
+/** El carnet en el celular del socio, sin sesión. `preparar` corre antes de cargar la página. */
+async function celular(
+  browser: Browser,
+  nombre: string,
+  opciones: BrowserContextOptions = {},
+  preparar?: () => void,
+): Promise<Page> {
+  const contexto = await browser.newContext({
+    baseURL: URL_PANEL,
+    viewport: TELEFONO,
+    ...opciones,
+  });
+  const page = await contexto.newPage();
+  if (preparar !== undefined) await page.addInitScript(preparar);
+  await page.goto(rutaDe(nombre));
+  return page;
+}
+
+const volverALaPagina = (page: Page) =>
+  page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+/** Simula el aviso con que Chrome ofrece instalar. */
+const ofrecerInstalacion = (page: Page) =>
+  page.evaluate(() => {
+    const evento = new Event('beforeinstallprompt', { cancelable: true });
+    Object.assign(evento, {
+      prompt: () => {
+        document.body.dataset.instalacionPedida = 'si';
+        return Promise.resolve();
+      },
+    });
+    window.dispatchEvent(evento);
+  });
+
+/** Tres socios con plan (al día, moroso e inactivo) y otro al que se le cambia el código. */
+async function sembrarSocios(): Promise<void> {
+  const hoy = hoyEnChile();
+  const lista = [
+    { nombre: 'Ana María', apellido: 'Ejemplo', vencimiento: sumarDias(hoy, 40), activo: true },
+    { nombre: 'Berta', apellido: 'Muestra', vencimiento: sumarDias(hoy, -45), activo: true },
+    { nombre: 'Pedro', apellido: 'Inactivo', vencimiento: sumarDias(hoy, 40), activo: false },
+    { nombre: 'Camila', apellido: 'Ficticia', vencimiento: sumarDias(hoy, 40), activo: true },
+  ];
+  await comoMigrador(async (cliente) => {
+    for (const [indice, s] of lista.entries()) {
+      const cuerpo = String(43_000_001 + indice);
+      const { rows } = await cliente.query(
+        `INSERT INTO socios (gimnasio_id, rut, nombre, apellido, activo)
+         VALUES ((SELECT gimnasio_id FROM usuarios WHERE email = $1), $2, $3, $4, $5)
+         RETURNING id, codigo_carnet AS "codigoCarnet", codigo_acceso AS "codigoAcceso"`,
+        [
+          correoAdmin,
+          `${cuerpo}-${calcularDigitoVerificador(cuerpo)}`,
+          s.nombre,
+          s.apellido,
+          s.activo,
+        ],
+      );
+      const fila = rows[0] as unknown as Socio & { id: string };
+      await cliente.query(
+        `INSERT INTO membresias
+           (gimnasio_id, socio_id, plan_id, inicio, vencimiento, dia_pago, creado_por)
+         SELECT u.gimnasio_id, $2, p.id, $3::date - 30, $3::date, $4, u.id
+           FROM usuarios u JOIN planes p ON p.gimnasio_id = u.gimnasio_id
+          WHERE u.email = $1`,
+        [correoAdmin, fila.id, s.vencimiento, diaDe(s.vencimiento)],
+      );
+      socios.set(s.nombre, { ...fila, nombre: s.nombre, vencimiento: s.vencimiento });
+    }
+  });
+}
+
+test('el superadmin enciende Mi carnet en un gimnasio con cobro en línea', async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const marca = `${String(Date.now())}-${test.info().project.name}`;
+  gimnasio = `Gimnasio Carnet ${marca}`;
+  correoAdmin = `admin.carnet.${marca}@example.com`;
+  const planComercial = `Plan Carnet ${marca}`;
+
+  await entrar(page, 'superadmin@example.com');
+  await expect(page.getByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
+  await irAlMenu(page, 'Planes comerciales');
+  await page.getByRole('button', { name: 'Nuevo plan' }).click();
+  const nuevoPlan = page.getByRole('dialog');
+  await nuevoPlan.getByLabel('Nombre del plan').fill(planComercial);
+  await nuevoPlan.getByLabel('Precio mensual').fill('49990');
+  await nuevoPlan.getByLabel('Cobro en línea (plan Pro)').check();
+  await nuevoPlan.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText(`${planComercial} se creó.`)).toBeVisible();
+
+  await irAlMenu(page, 'Gimnasios');
+  await page.getByRole('button', { name: 'Nuevo gimnasio' }).click();
+  const alta = page.getByRole('dialog');
+  await alta.getByLabel('Nombre del gimnasio').fill(gimnasio);
+  await alta.getByLabel('Teléfono').fill('2 2345 6789');
+  await alta.getByLabel('Nombre', { exact: true }).fill('Ana Admin');
+  await alta.getByLabel('Correo').fill(correoAdmin);
+  await alta.getByRole('button', { name: 'Crear gimnasio' }).click();
+  const respaldo = page.getByRole('dialog', { name: 'Contraseña temporal' });
+  const temporal = (await respaldo.locator('p.select-all').innerText()).trim();
+  await respaldo.getByRole('button', { name: 'Listo' }).click();
+
+  await page.getByRole('link', { name: `Abrir ${gimnasio}` }).click();
+  await page.getByRole('button', { name: 'Asignar plan' }).click();
+  const asignar = page.getByRole('dialog');
+  await asignar
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${planComercial} · $49.990 al mes` });
+  await asignar.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('La suscripción se guardó.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Editar datos' }).click();
+  const formulario = page.getByRole('dialog', { name: 'Editar gimnasio' });
+  await formulario.getByRole('checkbox', { name: /Mi carnet/ }).check();
+  await formulario.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText(`${gimnasio} se actualizó.`)).toBeVisible();
+
+  const contexto = await browser.newContext({ baseURL: URL_PANEL });
+  const admin = await contexto.newPage();
+  await entrar(admin, correoAdmin, temporal);
+  await admin.getByLabel('Contraseña temporal').fill(temporal);
+  await admin.getByLabel('Contraseña nueva', { exact: true }).fill(CLAVE_ADMIN);
+  await admin.getByLabel('Repite la contraseña nueva').fill(CLAVE_ADMIN);
+  await admin.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await expect(admin.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+
+  await irAlMenu(admin, 'Planes');
+  await admin.getByRole('button', { name: 'Nuevo plan' }).click();
+  const planDeSocios = admin.getByRole('dialog');
+  await planDeSocios.getByLabel('Nombre').fill('Mensual');
+  await planDeSocios.getByLabel('Precio').fill('25000');
+  await planDeSocios.getByRole('button', { name: 'Guardar' }).click();
+  await expect(admin.getByRole('listitem').filter({ hasText: 'Mensual' })).toBeVisible();
+
+  // Conecta su cuenta: la página de autorización de Mercado Pago es de mentira.
+  await admin.route('https://pago.simulado/autorizar**', (ruta) => {
+    const pedida = new URL(ruta.request().url());
+    const vuelta = new URL(pedida.searchParams.get('redirect_uri') ?? '');
+    vuelta.searchParams.set('code', 'codigo-simulado');
+    vuelta.searchParams.set('state', pedida.searchParams.get('state') ?? '');
+    return ruta.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<a href="${vuelta.href.replaceAll('&', '&amp;')}">Autorizar a Corexa</a>`,
+    });
+  });
+  await irAlMenu(admin, 'Configuración');
+  await admin.getByRole('button', { name: 'Conectar con Mercado Pago' }).click();
+  await admin.getByRole('link', { name: 'Autorizar a Corexa' }).click();
+  await expect(admin.getByText('Conectamos tu cuenta de Mercado Pago.')).toBeVisible();
+  await admin.getByRole('switch', { name: /Cobro en línea/ }).click();
+  await expect(admin.getByText('El cobro en línea quedó encendido.')).toBeVisible();
+  await contexto.close();
+
+  await sembrarSocios();
+});
+
+test('muestra el nombre de pila, el QR del socio y hasta cuándo vale su plan', async ({
+  browser,
+}) => {
+  const page = await celular(browser, 'Ana María');
+  const { codigoAcceso, vencimiento } = socio('Ana María');
+  await expect(page.getByRole('heading', { level: 1, name: gimnasio })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByText('Hola, Ana', { exact: true })).toBeVisible();
+  await expect(page.getByText('Ejemplo')).toHaveCount(0);
+  await expect(page.getByText(EN_LA_ENTRADA)).toBeVisible();
+  await expect(page.getByText(`Tu plan vence el ${formatearFecha(vencimiento)}`)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pagar' })).toHaveCount(0);
+  await expect(page).toHaveTitle('Mi carnet');
+
+  await expect(qr(page)).toBeVisible();
+  expect(await leerQr(await qr(page).screenshot())).toEqual([`CXA1:${codigoAcceso}`]);
+  expect((await qr(page).boundingBox())?.width).toBeGreaterThanOrEqual(240);
+  await sinDesborde(page);
+  await captura(page, 'carnet-al-dia');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sinDesborde(page);
+  await captura(page, 'carnet-al-dia-390');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await captura(page, 'carnet-al-dia-ancho');
+
+  // Nada del carnet queda guardado en el celular.
+  const guardado = await page.evaluate(async () =>
+    JSON.stringify([
+      Object.entries(localStorage),
+      Object.entries(sessionStorage),
+      await caches.keys(),
+    ]),
+  );
+  expect(guardado).toBe('[[],[],[]]');
+  await page.context().close();
+});
+
+test('el ícono abre el carnet y no el panel', async ({ page }) => {
+  const ruta = rutaDe('Ana María');
+  const respuesta = await page.request.get(ruta);
+  expect(respuesta.headers()['referrer-policy']).toBe('no-referrer');
+  expect(respuesta.headers()['x-robots-tag']).toContain('noindex');
+  expect(respuesta.headers()['cache-control']).toMatch(/no-store|no-cache/);
+  const html = await respuesta.text();
+  expect(html.match(/rel="manifest"/g)).toHaveLength(1);
+  expect(html).toMatch(/<meta name="robots" content="noindex, nofollow"/);
+  expect(html).toContain('<meta name="apple-mobile-web-app-title" content="Mi carnet"');
+
+  await page.goto(ruta);
+  await expect(qr(page)).toBeVisible();
+  const enlace = page.locator('link[rel="manifest"]');
+  await expect(enlace).toHaveCount(1);
+  await expect(enlace).toHaveAttribute('href', `${ruta}/manifest.webmanifest`);
+
+  const manifest = await page.request.get(`${ruta}/manifest.webmanifest`);
+  expect(manifest.status()).toBe(200);
+  expect(manifest.headers()['content-type']).toContain('application/manifest+json');
+  expect(manifest.headers()['cache-control']).toBe('no-store');
+  expect(manifest.headers()['x-robots-tag']).toContain('noindex');
+  expect(await manifest.json()).toMatchObject({
+    name: 'Mi carnet',
+    short_name: 'Mi carnet',
+    id: ruta,
+    start_url: ruta,
+    scope: ruta,
+    display: 'standalone',
+    icons: [{ sizes: '192x192' }, { sizes: '512x512' }],
+  });
+  expect((await page.request.get('/carnet/corto/manifest.webmanifest')).status()).toBe(404);
+
+  // El resto del panel sigue con el suyo.
+  await page.goto('/login');
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    'href',
+    '/manifest.webmanifest',
+  );
+  expect(await (await page.request.get('/manifest.webmanifest')).json()).toMatchObject({
+    name: 'Corexa Gym',
+    start_url: '/',
+  });
+});
+
+test('guardar la imagen descarga un PNG con el QR', async ({ browser }) => {
+  const page = await celular(browser, 'Ana María');
+  const descarga = page.waitForEvent('download');
+  await guardar(page).click();
+  const archivo = await descarga;
+  expect(archivo.suggestedFilename()).toBe('mi-carnet.png');
+  const png = readFileSync(await archivo.path());
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  // El ancho del PNG (bytes 16 a 19): nítido aunque se agrande.
+  expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(800);
+  expect(await leerQr(png)).toEqual([`CXA1:${socio('Ana María').codigoAcceso}`]);
+  await page.context().close();
+});
+
+test('en iPhone guarda con la hoja de compartir y cancelarla no muestra un error', async ({
+  browser,
+}) => {
+  const page = await celular(browser, 'Ana María', { userAgent: AGENTE_IPHONE }, () => {
+    Object.assign(navigator, {
+      canShare: () => true,
+      share: (datos: { files: File[] }) => {
+        document.body.dataset.compartido = datos.files.map((f) => `${f.name} ${f.type}`).join();
+        return Promise.reject(new DOMException('cancelado', 'AbortError'));
+      },
+    });
+  });
+  let descargas = 0;
+  const errores: string[] = [];
+  page.on('download', () => (descargas += 1));
+  page.on('pageerror', (error) => errores.push(error.message));
+  await guardar(page).click();
+  await expect(page.locator('body')).toHaveAttribute('data-compartido', 'mi-carnet.png image/png');
+  await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0);
+  await expect(qr(page)).toBeVisible();
+  expect(descargas).toBe(0);
+  expect(errores).toEqual([]);
+  await page.context().close();
+});
+
+test('a quien debe le dice cuándo venció y Pagar lleva a su enlace de pago', async ({
+  browser,
+}) => {
+  const page = await celular(browser, 'Berta');
+  const { vencimiento } = socio('Berta');
+  await expect(page.getByText(`Tu plan venció el ${formatearFecha(vencimiento)}`)).toBeVisible();
+  await expect(qr(page)).toBeVisible();
+  const pagar = page.getByRole('link', { name: 'Pagar' });
+  await expect(pagar).toHaveAttribute('href', new RegExp(`^${URL_PANEL}/pagar/[\\w-]{22}$`));
+  await expect(pagar).not.toHaveAttribute('target', /./);
+  await sinDesborde(page);
+  await captura(page, 'carnet-vencido');
+  await pagar.click();
+  await expect(page).toHaveURL(/\/pagar\//);
+  await expect(page.getByText('Hola, Berta.')).toBeVisible();
+  await page.context().close();
+});
+
+test('un socio inactivo pasa por recepción, sin QR', async ({ browser }) => {
+  const page = await celular(browser, 'Pedro');
+  await expect(page.getByText('Hola, Pedro', { exact: true })).toBeVisible();
+  await expect(page.getByText(RECEPCION)).toBeVisible();
+  await expect(qr(page)).toHaveCount(0);
+  await expect(guardar(page)).toHaveCount(0);
+  await captura(page, 'carnet-inactivo');
+  await page.context().close();
+});
+
+test('sin conexión ofrece reintentar, y al volver no borra el QR que ya se veía', async ({
+  browser,
+}) => {
+  const contexto = await browser.newContext({ baseURL: URL_PANEL, viewport: TELEFONO });
+  const page = await contexto.newPage();
+  const api = `${URL_API}/v1/carnet/*`;
+  await page.route(api, (ruta) => ruta.abort());
+  await page.goto(rutaDe('Ana María'));
+  await expect(page.getByRole('alert').filter({ hasText: 'No pudimos conectar' })).toBeVisible();
+  await captura(page, 'carnet-sin-conexion');
+  await page.unroute(api);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(qr(page)).toBeVisible();
+
+  await page.route(api, (ruta) => ruta.abort());
+  const fallo = page.waitForEvent('requestfailed');
+  await volverALaPagina(page);
+  await fallo;
+  await expect(qr(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
+  await contexto.close();
+});
+
+test('al cambiar el código, el enlace anterior deja de mostrar el QR', async ({ browser }) => {
+  const page = await celular(browser, 'Camila');
+  await expect(qr(page)).toBeVisible();
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      'UPDATE socios SET codigo_carnet = generar_codigo_acceso() WHERE codigo_carnet = $1',
+      [socio('Camila').codigoCarnet],
+    );
+  });
+  // Con la página abierta: al volver a ella se entera.
+  await volverALaPagina(page);
+  await expect(page.getByText(NO_DISPONIBLE)).toBeVisible();
+  await expect(qr(page)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText(NO_DISPONIBLE)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Mi carnet' })).toBeVisible();
+  await captura(page, 'carnet-no-disponible');
+  await page.context().close();
+});
+
+test('en Android ofrece agregarlo solo si el navegador lo permite', async ({ browser }) => {
+  const page = await celular(browser, 'Ana María');
+  // El "Ahora no" del panel no le importa al carnet.
+  await page.evaluate(() => {
+    localStorage.setItem('corexa-instalar-descartado', new Date().toDateString());
+  });
+  await page.reload();
+  await expect(qr(page)).toBeVisible();
+  await expect(agregar(page)).toHaveCount(0);
+  await ofrecerInstalacion(page);
+  await captura(page, 'carnet-instalar-android');
+  await agregar(page).click();
+  await expect(page.locator('body')).toHaveAttribute('data-instalacion-pedida', 'si');
+  await expect(agregar(page)).toHaveCount(0);
+  await page.context().close();
+});
+
+test('en iPhone muestra los pasos para agregarlo', async ({ browser }) => {
+  const page = await celular(browser, 'Ana María', { userAgent: AGENTE_IPHONE });
+  await expect(page.getByText(PASOS_IPHONE)).toBeVisible();
+  await expect(page.getByText(AGREGAR)).toBeVisible();
+  await expect(agregar(page)).toHaveCount(0);
+  await sinDesborde(page);
+  await captura(page, 'carnet-iphone');
+  await page.context().close();
+});
+
+test('ya instalado no ofrece instalar', async ({ browser }) => {
+  const page = await celular(browser, 'Ana María', { userAgent: AGENTE_IPHONE }, () => {
+    Object.defineProperty(navigator, 'standalone', { get: () => true });
+  });
+  await expect(qr(page)).toBeVisible();
+  await ofrecerInstalacion(page);
+  await expect(page.getByText(AGREGAR)).toHaveCount(0);
+  await expect(page.getByText(PASOS_IPHONE)).toHaveCount(0);
+  await page.context().close();
+});

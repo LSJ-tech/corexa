@@ -35,6 +35,16 @@ const CABECERA_CAMARA = [
 ];
 
 /**
+ * Mi carnet: la dirección lleva el código del socio. No se guarda, no aparece en buscadores y no
+ * viaja a otros sitios.
+ */
+const CABECERAS_CARNET = [
+  { key: 'Cache-Control', value: 'no-store' },
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+];
+
+/**
  * El service worker (avisos al celular) nunca se guarda en caché: el navegador debe pedirlo de
  * nuevo para enterarse de una versión nueva.
  */
@@ -52,6 +62,7 @@ const config: NextConfig = {
       { source: '/:ruta*', headers: CABECERAS_SEGURIDAD },
       { source: '/tablet', headers: CABECERA_CAMARA },
       { source: '/sw.js', headers: CABECERAS_SW },
+      { source: '/carnet/:ruta*', headers: CABECERAS_CARNET },
     ]),
 };
 

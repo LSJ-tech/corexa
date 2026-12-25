@@ -41,7 +41,7 @@ function instalada(): boolean {
 }
 
 /** El iPad se presenta como Mac: se distingue porque tiene pantalla táctil. */
-function esApple(): boolean {
+export function esApple(): boolean {
   const agente = navigator.userAgent;
   return (
     /iPhone|iPad|iPod/.test(agente) ||
@@ -59,10 +59,16 @@ function descartada(): boolean {
   }
 }
 
-export function sugerenciaActual(): Sugerencia {
-  if (instalada() || descartada()) return 'ninguna';
+/** Lo que se puede ofrecer en este aparato. La usa Mi carnet, que no tiene "Ahora no". */
+export function sugerenciaSinDescarte(): Sugerencia {
+  if (instalada()) return 'ninguna';
   if (pedido !== null) return 'boton';
   return esApple() ? 'pasos-iphone' : 'ninguna';
+}
+
+/** La del panel: además respeta su "Ahora no". */
+export function sugerenciaActual(): Sugerencia {
+  return descartada() ? 'ninguna' : sugerenciaSinDescarte();
 }
 
 export function suscribirse(oyente: () => void): () => void {
