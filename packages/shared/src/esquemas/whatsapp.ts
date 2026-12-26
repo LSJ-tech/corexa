@@ -11,9 +11,9 @@ export type EstadoPruebaWhatsapp = (typeof ESTADOS_PRUEBA_WHATSAPP)[number];
 const cantidad = z.number().int().min(0);
 
 export const esquemaEstadoWhatsapp = z.object({
-  /** El plan del gimnasio incluye la función (aunque el servicio no esté habilitado). */
+  /** El plan del gimnasio incluye la función (aunque el servicio esté apagado). */
   incluida: z.boolean(),
-  /** El plan la incluye y el servicio está configurado. */
+  /** El servicio está encendido en la instalación, sin mirar el plan. */
   disponible: z.boolean(),
   conectada: z.boolean(),
   /** El número visible, solo si está conectada. */

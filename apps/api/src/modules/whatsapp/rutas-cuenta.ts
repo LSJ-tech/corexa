@@ -93,7 +93,7 @@ export function rutasCuentaWhatsapp(prisma: ClienteBD, opciones: DependenciasCue
   const estadoDe = (request: FastifyRequest): Promise<EstadoWhatsapp> =>
     comoAdmin(request, false, async (tx, { gimnasioId }) => {
       const incluida = (await funcionesDelGimnasio(tx)).includes('whatsapp_automatico');
-      const disponible = incluida && whatsapp !== null;
+      const disponible = whatsapp !== null;
       return leerEstadoWhatsapp(tx, gimnasioId, { incluida, disponible }, new Date());
     });
 

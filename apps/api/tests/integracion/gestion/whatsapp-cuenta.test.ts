@@ -1001,13 +1001,36 @@ describe('quién puede', () => {
   it('sin la función en el plan: estado y apagar sí; conectar, probar y encender no', async () => {
     const g = await nuevoGimnasio({ funciones: [] });
 
-    expect(await estadoDe(g)).toMatchObject({ incluida: false, disponible: false });
+    // `disponible` habla de la instalación, no del plan.
+    expect(await estadoDe(g)).toMatchObject({ incluida: false, disponible: true });
     const [, conexion, vuelta, revisar, sinPrueba] = await rutas(g.admin.token);
     for (const respuesta of [conexion, vuelta, revisar, sinPrueba, await encender(g)]) {
       expect(respuesta.statusCode).toBe(403);
     }
     expect((await encender(g, false)).statusCode).toBe(200);
     expect((await desconectar(g)).statusCode).toBe(204);
+  });
+
+  it('con WhatsApp apagado en la instalación no está disponible, con o sin plan', async () => {
+    const con = await nuevoGimnasio();
+    const sin = await nuevoGimnasio({ funciones: [] });
+    const apagada = await crearAppDePrueba(undefined, { WHATSAPP_MODO: 'apagado' });
+    try {
+      for (const [g, incluida] of [
+        [con, true],
+        [sin, false],
+      ] as const) {
+        const respuesta = await apagada.app.inject({
+          method: 'GET',
+          url: '/v1/whatsapp/estado',
+          remoteAddress: ipNueva(),
+          headers: conToken(g.admin.token),
+        });
+        expect(respuesta.json()).toMatchObject({ incluida, disponible: false });
+      }
+    } finally {
+      await apagada.cerrar();
+    }
   });
 
   it('cada gimnasio ve solo lo suyo', async () => {

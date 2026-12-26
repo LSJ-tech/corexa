@@ -14,6 +14,8 @@ const PUERTO_API = 4100;
 const PUERTO_PANEL = 3100;
 export const URL_PANEL = `http://localhost:${String(PUERTO_PANEL)}`;
 export const URL_API = `http://localhost:${String(PUERTO_API)}`;
+/** Secreto ficticio con que las pruebas firman los avisos de Meta. */
+export const SECRETO_META_E2E = 'secreto-de-meta-solo-para-e2e';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -36,7 +38,7 @@ export default defineConfig({
       name: 'celular',
       use: { ...devices['Pixel 7'] },
       testMatch:
-        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|cobro-automatico|pedir-pro|pagar-corexa|avisos-corexa|rescate|datos-socio|carnet)\.spec/,
+        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|cobro-automatico|pedir-pro|pagar-corexa|avisos-corexa|rescate|datos-socio|carnet|whatsapp)\.spec/,
     },
   ],
   webServer: [
@@ -60,6 +62,11 @@ export default defineConfig({
         // Nunca se envía nada real, aunque el .env local diga otra cosa.
         CORREO_MODO: 'fake',
         WHATSAPP_MODO: 'fake',
+        // Meta simulado: claves de prueba que no protegen nada real.
+        META_APP_SECRET: SECRETO_META_E2E,
+        WHATSAPP_AVISOS_CLAVE: 'clave-de-avisos-solo-para-e2e',
+        WHATSAPP_CLAVE_CIFRADO: Buffer.from('clave-whatsapp-e2e-no-es-real!!!').toString('base64'),
+        CONECTAR_URL: 'https://conectar.corexa.cl',
         // Sin lista de destinatarios, aunque el .env local la traiga: la muestra respondería 409.
         CORREO_SOLO_A: '',
         // Cobro en línea simulado: no se llama a Mercado Pago. La clave es de prueba y no

@@ -6,6 +6,7 @@ dist/
 coverage/
 apps/api/src/generated/
 apps/sitio/publico/js/escena/
+apps/conectar/publico/js/
 
 # La especificación se mantiene tal como fue aprobada.
 CLAUDE.md
