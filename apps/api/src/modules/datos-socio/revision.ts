@@ -148,7 +148,11 @@ function camposAAplicar(envio: Envio, ficha: Ficha, cambiar: CampoDatos[]): Camp
 }
 
 /** Los permisos que se anotan, con la fecha en que el socio marcó la casilla. */
-function permisosDe(envio: Envio, ficha: Ficha, final: Pick<Ficha, 'telefono' | 'email'>) {
+function permisosDe(
+  envio: Envio,
+  ficha: Ficha,
+  final: Pick<Ficha, 'telefono' | 'email' | 'whatsappBajaEn'>,
+) {
   const dados = permisosNuevos(envio, final);
   // Uno anterior conserva su fecha solo si era para este mismo número o correo.
   const whatsappEn = fechaConsentimiento(
@@ -171,7 +175,10 @@ function permisosDe(envio: Envio, ficha: Ficha, final: Pick<Ficha, 'telefono' | 
   return {
     nuevos,
     datos: {
-      ...(whatsappEn === null ? {} : { aceptaWhatsapp: true, aceptaWhatsappEn: whatsappEn }),
+      // Aceptarlo de nuevo deja atrás la BAJA.
+      ...(whatsappEn === null
+        ? {}
+        : { aceptaWhatsapp: true, aceptaWhatsappEn: whatsappEn, whatsappBajaEn: null }),
       ...(correoEn === null ? {} : { aceptaCorreo: true, aceptaCorreoEn: correoEn }),
     },
   };

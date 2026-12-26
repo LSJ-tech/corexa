@@ -1,0 +1,21 @@
+{
+  "name": "@corexa/conectar",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node construir.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "node --test pruebas/*.test.js pruebas/*.test.ts",
+    "publicar": "node construir.js --publicar && cf deploy publico"
+  },
+  "devDependencies": {
+    "@corexa/config-eslint": "workspace:*",
+    "@corexa/config-typescript": "workspace:*",
+    "@types/node": "catalog:",
+    "esbuild": "0.28.2",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

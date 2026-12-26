@@ -161,9 +161,11 @@ describe('mensajería y APP_URL', () => {
   };
   const WHATSAPP = {
     WHATSAPP_MODO: 'real',
-    WHATSAPP_TOKEN: 'token-de-prueba',
-    WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
     WHATSAPP_API_VERSION: 'v23.0',
+    META_APP_ID: '100000000000001',
+    META_APP_SECRET: 'secreto-de-prueba',
+    WHATSAPP_AVISOS_CLAVE: 'clave-de-avisos-de-prueba',
+    WHATSAPP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
   };
 
   it('el despliegue de producción actual, sin ninguna variable nueva, sigue arrancando', () => {
@@ -251,8 +253,6 @@ describe('mensajería y APP_URL', () => {
       RESEND_API_KEY: '',
       CORREO_REMITENTE: '',
       CORREO_SOLO_A: '',
-      WHATSAPP_TOKEN: '',
-      WHATSAPP_PHONE_NUMBER_ID: '',
       WHATSAPP_API_VERSION: '',
       APP_URL: '',
     });
@@ -270,14 +270,11 @@ describe('mensajería y APP_URL', () => {
     },
   );
 
-  it.each([['WHATSAPP_TOKEN'], ['WHATSAPP_PHONE_NUMBER_ID'], ['WHATSAPP_API_VERSION']])(
-    'WHATSAPP_MODO=real sin %s no arranca',
-    (variable) => {
-      expect(() => cargarConfig({ ...CONFIG_MINIMA, ...WHATSAPP, [variable]: '' })).toThrow(
-        new RegExp(variable),
-      );
-    },
-  );
+  it('WHATSAPP_MODO=real sin WHATSAPP_API_VERSION no arranca', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, ...WHATSAPP, WHATSAPP_API_VERSION: '' })).toThrow(
+      /WHATSAPP_API_VERSION/,
+    );
+  });
 
   it('con todo configurado acepta el modo real', () => {
     expect(
@@ -300,7 +297,6 @@ describe('mensajería y APP_URL', () => {
     ['CORREO_REMITENTE', 'sin-arroba'],
     ['CORREO_SOLO_A', 'no-es-correo'],
     ['CORREO_SOLO_A', ' , '],
-    ['WHATSAPP_PHONE_NUMBER_ID', '12/34'],
     ['WHATSAPP_API_VERSION', '23'],
   ])('rechaza %s=%j', (variable, valor) => {
     expect(() => cargarConfig({ ...CONFIG_MINIMA, [variable]: valor })).toThrow(
@@ -477,5 +473,35 @@ describe('cobro en línea (PAGOS_MODO)', () => {
 
   it('rechaza una API_URL que no es una dirección', () => {
     expect(() => cargarConfig({ ...CONFIG_MINIMA, API_URL: 'no-es-url' })).toThrow(/API_URL/);
+  });
+});
+
+describe('CONECTAR_URL', () => {
+  const configurar = (variables: Record<string, string>) =>
+    cargarConfig({ ...CONFIG_MINIMA, ...variables }).CONECTAR_URL;
+
+  it('por defecto es la página de conexión de Corexa', () => {
+    expect(configurar({})).toBe('https://conectar.corexa.cl');
+    expect(configurar({ CONECTAR_URL: '' })).toBe('https://conectar.corexa.cl');
+  });
+
+  it('acepta un origen, y http fuera de producción', () => {
+    expect(configurar({ CONECTAR_URL: 'http://localhost:3005' })).toBe('http://localhost:3005');
+  });
+
+  it.each([
+    'https://conectar.example.com/',
+    'https://conectar.example.com/ruta',
+    'https://conectar.example.com#x',
+    'ftp://conectar.example.com',
+    'conectar.example.com',
+  ])('rechaza "%s"', (url) => {
+    expect(() => configurar({ CONECTAR_URL: url })).toThrow('CONECTAR_URL');
+  });
+
+  it('en producción exige https', () => {
+    expect(() =>
+      configurar({ NODE_ENV: 'production', CONECTAR_URL: 'http://conectar.example.com' }),
+    ).toThrow('CONECTAR_URL');
   });
 });

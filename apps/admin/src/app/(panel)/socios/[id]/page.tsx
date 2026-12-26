@@ -30,6 +30,7 @@ import {
   type RespuestaPago,
 } from '@/components/pagos/dialogo-registrar-pago';
 import { HistorialDePagos } from '@/components/pagos/historial-pagos';
+import { UltimoAviso } from '@/components/recordatorios/ultimo-aviso';
 import { useAvisos } from '@/components/ui/avisos';
 import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
@@ -250,9 +251,19 @@ function TarjetaDatos({ socio }: Readonly<{ socio: SocioDetalle }>) {
         <Dato etiqueta="Avisos por correo">
           {consentimiento(socio.aceptaCorreo, socio.aceptaCorreoEn)}
         </Dato>
+        <Dato etiqueta="Último aviso automático">
+          <UltimoAviso aviso={socio.ultimoRecordatorio} tieneCorreo={socio.email !== null} />
+        </Dato>
       </dl>
     </Tarjeta>
   );
+}
+
+/** Lo que se iba a guardar al desactivar, y cómo avisarle al formulario del resultado. */
+interface PendienteDesactivar {
+  cambios: unknown;
+  resolver: () => void;
+  rechazar: (causa: unknown) => void;
 }
 
 function FichaSocio() {
@@ -263,7 +274,7 @@ function FichaSocio() {
   const router = useRouter();
   const { avisar } = useAvisos();
   const [editando, setEditando] = useState(false);
-  const [pendienteDesactivar, setPendienteDesactivar] = useState<unknown>(null);
+  const [pendienteDesactivar, setPendienteDesactivar] = useState<PendienteDesactivar | null>(null);
   const { datos, error, cargando, recargar } = useConsulta(
     () => pedir(`/v1/socios/${id}`, { esquema: respuesta }),
     `socio-${id}`,
@@ -331,11 +342,22 @@ function FichaSocio() {
     if (socio !== undefined) document.title = `${socio.nombre} ${socio.apellido} · Corexa Gym`;
   }, [socio]);
 
+  function cancelarDesactivar() {
+    pendienteDesactivar?.resolver();
+    setPendienteDesactivar(null);
+  }
+
+  function confirmarDesactivar() {
+    if (pendienteDesactivar === null) return;
+    const { cambios, resolver, rechazar } = pendienteDesactivar;
+    setPendienteDesactivar(null);
+    guardar(cambios).then(resolver, rechazar);
+  }
+
   async function guardar(cambios: unknown) {
     await pedir(`/v1/socios/${id}`, { metodo: 'PUT', cuerpo: cambios, esquema: respuesta });
     avisar('Cambios guardados.');
     setEditando(false);
-    setPendienteDesactivar(null);
     versionFicha.current += 1;
     setActualizado(null);
     recargar();
@@ -376,7 +398,10 @@ function FichaSocio() {
                 alGuardar={async (cambios) => {
                   // Desactivar a un socio es sensible: se confirma antes de guardar.
                   if (socio.activo && !(cambios as { activo: boolean }).activo) {
-                    setPendienteDesactivar(cambios);
+                    // El formulario espera: así ve lo que la API responda al confirmar.
+                    await new Promise<void>((resolver, rechazar) => {
+                      setPendienteDesactivar({ cambios, resolver, rechazar });
+                    });
                     return;
                   }
                   await guardar(cambios);
@@ -534,29 +559,17 @@ function FichaSocio() {
           <Dialogo
             abierto={pendienteDesactivar !== null}
             titulo="¿Desactivar este socio?"
-            alCerrar={() => {
-              setPendienteDesactivar(null);
-            }}
+            alCerrar={cancelarDesactivar}
           >
             <p className="mb-6 text-text-strong">
               Dejará de aparecer en el listado de socios activos y no recibirá avisos. Sus datos y
               su historial se conservan, y puedes volver a activarlo cuando quieras.
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Boton
-                variante="secundario"
-                onClick={() => {
-                  setPendienteDesactivar(null);
-                }}
-              >
+              <Boton variante="secundario" onClick={cancelarDesactivar}>
                 Cancelar
               </Boton>
-              <Boton
-                variante="peligro"
-                onClick={() => {
-                  void guardar(pendienteDesactivar);
-                }}
-              >
+              <Boton variante="peligro" onClick={confirmarDesactivar}>
                 Desactivar socio
               </Boton>
             </div>

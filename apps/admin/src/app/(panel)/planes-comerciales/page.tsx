@@ -6,6 +6,7 @@ import {
   esquemaPlanComercial,
   ETIQUETA_FUNCION,
   formatearPesos,
+  funcionesAGuardar,
   type PlanComercial,
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
@@ -50,6 +51,9 @@ function FormularioPlan({
   const [cobroAutomatico, setCobroAutomatico] = useState(
     plan?.funciones.includes('cobro_automatico') ?? false,
   );
+  const [whatsapp, setWhatsapp] = useState(
+    plan?.funciones.includes('whatsapp_automatico') ?? false,
+  );
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -70,11 +74,12 @@ function FormularioPlan({
       nombre,
       precioMensual: monto,
       topeSocios,
-      funciones: [
-        ...(cobroEnLinea ? ['cobro_en_linea'] : []),
+      funciones: funcionesAGuardar(plan?.funciones ?? [], {
+        cobro_en_linea: cobroEnLinea,
         // El cobro automático necesita el cobro en línea.
-        ...(cobroEnLinea && cobroAutomatico ? ['cobro_automatico'] : []),
-      ],
+        cobro_automatico: cobroEnLinea && cobroAutomatico,
+        whatsapp_automatico: whatsapp,
+      }),
     };
     const resultado =
       plan === null
@@ -156,6 +161,14 @@ function FormularioPlan({
         disabled={!cobroEnLinea}
         onChange={(e) => {
           setCobroAutomatico(e.target.checked);
+        }}
+      />
+      <Casilla
+        etiqueta={`${ETIQUETA_FUNCION.whatsapp_automatico} (plan Pro)`}
+        descripcion="Los avisos de cobranza de los gimnasios con este plan podrán salir por WhatsApp desde su propio número."
+        checked={whatsapp}
+        onChange={(e) => {
+          setWhatsapp(e.target.checked);
         }}
       />
       {plan !== null && (

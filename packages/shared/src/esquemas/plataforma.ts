@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROBLEMAS_WHATSAPP } from '../whatsapp.js';
 import { FUNCIONES_PLAN } from '../funciones.js';
 import { ESTADOS_SUSCRIPCION, TIPOS_AVISO_COREXA } from '../suscripciones.js';
 import { esquemaEmail, esquemaFecha, esquemaPesos } from './campos.js';
@@ -342,6 +343,15 @@ export const esquemaDetalleGimnasioPlataforma = z.object({
   /** El último correo de vencimiento que salió a sus administradores. */
   ultimoAviso: z
     .object({ tipo: z.enum(TIPOS_AVISO_COREXA), enviadoEn: z.string() })
+    .nullable()
+    .default(null),
+  /** El WhatsApp del gimnasio: nunca su número ni sus claves. Nulo con una API anterior. */
+  whatsapp: z
+    .object({
+      conectado: z.boolean(),
+      encendido: z.boolean(),
+      problema: z.enum(PROBLEMAS_WHATSAPP).nullable(),
+    })
     .nullable()
     .default(null),
 });

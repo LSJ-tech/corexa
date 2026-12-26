@@ -10,13 +10,14 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
 import { conflicto, prohibido } from '../../lib/errores.js';
-import type { SegundoPlano } from '../../lib/segundo-plano.js';
+import { type SegundoPlano, tipoDeError } from '../../lib/segundo-plano.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
+import type { EnvioWhatsapp } from '../whatsapp/canal-gimnasio.js';
 import { detalleExistente } from '../socios/detalle.js';
 import { anularPago, historialDeSocio, MENSAJE_CLAVE_USADA, registrarPago } from './servicio.js';
 
@@ -25,7 +26,12 @@ import { anularPago, historialDeSocio, MENSAJE_CLAVE_USADA, registrarPago } from
  * nunca se edita ni se borra. El aviso de pago recibido sale después de responder y sin
  * ventana horaria; anular no envía nada.
  */
-export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: SegundoPlano) {
+export function rutasPagos(
+  prisma: ClienteBD,
+  canales: Canales,
+  segundoPlano: SegundoPlano,
+  whatsapp: EnvioWhatsapp | null,
+) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
     const registrar = requierePermiso('pagos.registrar');
@@ -84,7 +90,21 @@ export function rutasPagos(prisma: ClienteBD, canales: Canales, segundoPlano: Se
         // Ya confirmado: el envío no demora la respuesta ni puede hacerla fallar.
         segundoPlano.lanzar(
           () =>
-            enviarRecordatorio({ prisma, canales, ahora: new Date() }, { gimnasioId, id: avisoId }),
+            enviarRecordatorio(
+              {
+                prisma,
+                canales,
+                whatsapp,
+                ahora: new Date(),
+                alFallarWhatsapp: (error) => {
+                  request.log.error(
+                    { tipo: tipoDeError(error) },
+                    'falló el registro del problema de WhatsApp',
+                  );
+                },
+              },
+              { gimnasioId, id: avisoId },
+            ),
           (error) => {
             request.log.error({ error, recordatorioId: avisoId }, 'falló el aviso de pago');
           },

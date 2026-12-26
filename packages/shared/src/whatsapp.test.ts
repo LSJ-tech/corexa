@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, type FechaISO } from './fechas.js';
 import {
   enlaceWhatsapp,
+  PROBLEMAS_WHATSAPP,
+  TEXTO_PROBLEMA_WHATSAPP,
   textoWhatsappCarnet,
   textoWhatsappManual,
   textoWhatsappRescate,
@@ -58,5 +60,15 @@ describe('enlaceWhatsapp', () => {
     expect(enlaceWhatsapp('+56912345678', 'Hola á')).toBe(
       'https://wa.me/56912345678?text=Hola%20%C3%A1',
     );
+  });
+});
+
+describe('TEXTO_PROBLEMA_WHATSAPP', () => {
+  it('cada problema dice qué hacer y que el aviso sale por correo', () => {
+    expect(Object.keys(TEXTO_PROBLEMA_WHATSAPP)).toEqual([...PROBLEMAS_WHATSAPP]);
+    for (const problema of PROBLEMAS_WHATSAPP) {
+      expect(problema.length).toBeLessThanOrEqual(40);
+      expect(TEXTO_PROBLEMA_WHATSAPP[problema]).toContain('salen por correo');
+    }
   });
 });

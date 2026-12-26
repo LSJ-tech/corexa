@@ -60,15 +60,33 @@ export function compararDatos(
 }
 
 /**
+ * Si el envío se marcó antes de que el socio respondiera BAJA (o en ese instante): entonces su
+ * casilla de WhatsApp ya no vale.
+ */
+export function anteriorALaBaja(
+  enviadoEn: Date | string | undefined,
+  bajaEn: Date | string | null | undefined,
+): boolean {
+  if (enviadoEn === undefined || bajaEn === undefined || bajaEn === null) return false;
+  return new Date(enviadoEn).getTime() <= new Date(bajaEn).getTime();
+}
+
+/**
  * Los permisos que da el envío: cada uno vale solo para el número o correo con que se marcó, así
- * que la ficha tiene que quedar con ese. Nunca quita un permiso.
+ * que la ficha tiene que quedar con ese. Nunca quita un permiso. Uno de WhatsApp anterior a una
+ * BAJA no vale.
  */
 export function permisosNuevos(
-  envio: EnvioComparable,
-  fichaFinal: Pick<FichaComparable, 'telefono' | 'email'>,
+  envio: EnvioComparable & { enviadoEn?: Date | string },
+  fichaFinal: Pick<FichaComparable, 'telefono' | 'email'> & {
+    whatsappBajaEn?: Date | string | null;
+  },
 ): { whatsapp: boolean; correo: boolean } {
   return {
-    whatsapp: envio.aceptaWhatsapp && fichaFinal.telefono === envio.telefono,
+    whatsapp:
+      envio.aceptaWhatsapp &&
+      fichaFinal.telefono === envio.telefono &&
+      !anteriorALaBaja(envio.enviadoEn, fichaFinal.whatsappBajaEn),
     correo: envio.aceptaCorreo && envio.email !== null && fichaFinal.email === envio.email,
   };
 }

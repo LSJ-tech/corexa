@@ -5,7 +5,8 @@ import type { ClienteTx } from './transaccion.js';
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
  * tarea de recordatorios, la tablet de entrada, el cartel de ingreso, el QR de datos del socio,
- * el enlace de pago, el carnet del socio y los avisos de Mercado Pago, que no tienen usuario.
+ * el enlace de pago, el carnet del socio y los avisos de Mercado Pago y de Meta, que no tienen
+ * usuario.
  * Usan funciones SECURITY DEFINER que devuelven solo lo necesario. Cualquier otra consulta va por
  * `enContexto`.
  */
@@ -144,6 +145,42 @@ export async function buscarCuentaPorCodigoAviso(
   const filas = await prisma.$queryRaw<{ gimnasioId: string }[]>`
     SELECT gimnasio_id::text AS "gimnasioId" FROM cuenta_cobro_por_codigo_aviso(${codigo})`;
   return filas[0] ?? null;
+}
+
+/**
+ * El gimnasio conectado a un número de WhatsApp, o null. Tampoco resuelve con el gimnasio
+ * inactivo.
+ */
+export async function buscarGimnasioPorNumeroWhatsapp(
+  prisma: PrismaClient,
+  phoneNumberId: string,
+): Promise<string | null> {
+  const filas = await prisma.$queryRaw<{ gimnasioId: string }[]>`
+    SELECT gimnasio_id::text AS "gimnasioId" FROM gimnasio_por_numero_whatsapp(${phoneNumberId})`;
+  return filas[0]?.gimnasioId ?? null;
+}
+
+/**
+ * El gimnasio al que va una BAJA llegada a ese número, o null. A diferencia de las demás, sirve
+ * con el gimnasio inactivo o desconectado y con un número que tuvo antes.
+ */
+export async function buscarGimnasioParaBajaWhatsapp(
+  prisma: PrismaClient,
+  phoneNumberId: string,
+): Promise<string | null> {
+  const filas = await prisma.$queryRaw<{ gimnasioId: string }[]>`
+    SELECT gimnasio_id::text AS "gimnasioId" FROM gimnasio_para_baja_whatsapp(${phoneNumberId})`;
+  return filas[0]?.gimnasioId ?? null;
+}
+
+/** Los gimnasios activos conectados a una cuenta de Meta: pueden ser varios del mismo dueño. */
+export async function buscarGimnasiosPorCuentaWhatsapp(
+  prisma: PrismaClient,
+  wabaId: string,
+): Promise<string[]> {
+  const filas = await prisma.$queryRaw<{ gimnasioId: string }[]>`
+    SELECT gimnasio_id::text AS "gimnasioId" FROM gimnasios_por_cuenta_whatsapp(${wabaId})`;
+  return filas.map((f) => f.gimnasioId);
 }
 
 export interface GimnasioActivo {

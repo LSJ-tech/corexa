@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": ["META_APP_ID", "META_CONFIG_ID", "WHATSAPP_API_VERSION"],
+      "outputs": ["publico/js/**"]
+    }
+  }
+}

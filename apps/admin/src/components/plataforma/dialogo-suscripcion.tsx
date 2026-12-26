@@ -27,6 +27,8 @@ interface Props {
   actual: Suscripcion | null;
   planes: PlanComercial[];
   otrosGimnasios: { id: string; nombre: string }[];
+  /** El gimnasio tiene su número conectado. */
+  whatsappConectado: boolean;
   alCerrar: () => void;
   alGuardar: (suscripcion: Suscripcion) => void;
 }
@@ -70,13 +72,20 @@ function diaDeCobro(
   return porDefecto === null ? '' : String(porDefecto);
 }
 
-const CON_COBRO_AUTOMATICO = 'cobro_automatico';
+/** Si el plan elegido no incluye la función: al guardarlo, el gimnasio deja de tenerla. */
+function planSin(
+  plan: PlanComercial | undefined,
+  funcion: PlanComercial['funciones'][number],
+): boolean {
+  return plan !== undefined && !plan.funciones.includes(funcion);
+}
 
 function Formulario({
   gimnasio,
   actual,
   planes,
   otrosGimnasios,
+  whatsappConectado,
   alCerrar,
   alGuardar,
 }: Readonly<Omit<Props, 'abierto'>>) {
@@ -105,8 +114,7 @@ function Formulario({
 
   // Guardar un plan sin cobro automático cancela el de todos los socios, sea cual sea el plan de
   // hoy: siempre se pregunta cuántos hay vivos y se avisa si el plan elegido no lo incluye.
-  const pierdeCobroAutomatico =
-    plan !== undefined && !plan.funciones.includes(CON_COBRO_AUTOMATICO);
+  const pierdeCobroAutomatico = planSin(plan, 'cobro_automatico');
   const cobrosVivos = useConsulta(
     () =>
       pedir(`/v1/plataforma/gimnasios/${gimnasio.id}/cobros-automaticos`, {
@@ -115,6 +123,7 @@ function Formulario({
     `plataforma-cobros-automaticos-${gimnasio.id}`,
   );
   const vivos = cobrosVivos.datos?.vivos ?? 0;
+  const apagaWhatsapp = whatsappConectado && planSin(plan, 'whatsapp_automatico');
   const precioEscrito = precio.trim() !== '';
   const dia = diaDeCobro(diaEscrito, actual, diaPlataforma);
 
@@ -181,6 +190,12 @@ function Formulario({
           {cobrosVivos.error === null
             ? `${textoCancelacion(vivos)}: este plan no incluye el cobro automático y los socios tendrán que pagar a mano.`
             : 'Este plan no incluye el cobro automático: se cancelará el de los socios del gimnasio.'}
+        </output>
+      )}
+      {apagaWhatsapp && (
+        <output className="block rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font-medium text-estado-por-vencer">
+          Este plan no incluye WhatsApp automático: el envío se apaga solo y la conexión no se
+          borra.
         </output>
       )}
       <Entrada

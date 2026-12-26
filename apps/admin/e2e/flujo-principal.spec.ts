@@ -41,7 +41,7 @@ test('el admin entra, crea un plan, registra un socio y lo encuentra por RUT', a
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill('Antonia');
   await page.getByLabel('Apellido').fill(`Prueba${sufijo}`);
-  await page.getByLabel('Acepta avisos por WhatsApp').check();
+  await page.getByLabel('Acepta recibir avisos de Gimnasio Cosmos por WhatsApp').check();
   await page.getByLabel('Plan').selectOption({ label: `${nombrePlan} · $19.990 · 30 días` });
   await page.getByRole('button', { name: 'Registrar socio' }).click();
 

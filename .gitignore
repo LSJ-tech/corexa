@@ -38,11 +38,15 @@ apps/admin/playwright-report/
 # Espacio de trabajo de los planes (superpowers)
 .superpowers/
 
-# Salida de `cf deploy` del sitio
+# Salida de `cf deploy` del sitio y de la página de conexión
 apps/sitio/.cloudflare/
+apps/conectar/.cloudflare/
 
 # Datos reales de socios de clientes (personales: nunca se suben)
 gimnasio_cosmos/
 
 # Escena 3D compilada (se genera con `pnpm --filter @corexa/sitio build`)
 apps/sitio/publico/js/escena/
+
+# Página de conexión compilada (se genera con `pnpm --filter @corexa/conectar build`)
+apps/conectar/publico/js/

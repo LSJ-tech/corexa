@@ -46,10 +46,22 @@ const esquemaUrlPanel = z
   .refine(esUrlDelPanel, { error: 'debe ser una URL http(s) sin "?" ni "#"', abort: true })
   .transform((valor) => new URL(valor).href.replace(/\/$/, ''));
 
+function esOrigenWeb(valor: string): boolean {
+  if (!URL.canParse(valor)) return false;
+  const url = new URL(valor);
+  return ['http:', 'https:'].includes(url.protocol) && url.origin === valor;
+}
+
 /** Qué exige cada canal en modo `real`. */
 const VARIABLES_REALES = {
   CORREO_MODO: ['RESEND_API_KEY', 'CORREO_REMITENTE'],
-  WHATSAPP_MODO: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_API_VERSION'],
+  WHATSAPP_MODO: [
+    'WHATSAPP_API_VERSION',
+    'META_APP_ID',
+    'META_APP_SECRET',
+    'WHATSAPP_AVISOS_CLAVE',
+    'WHATSAPP_CLAVE_CIFRADO',
+  ],
   PUSH_MODO: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_CONTACTO'],
   PAGOS_MODO: ['MP_CLIENT_ID', 'MP_CLIENT_SECRET', 'MP_CLAVE_CIFRADO'],
 } as const;
@@ -62,6 +74,7 @@ const VARIABLES_OPCIONALES = [
   'APP_URL',
   'API_URL',
   'MP_WEBHOOK_SECRET',
+  'CONECTAR_URL',
 ];
 
 /** Un canal en modo `real` exige todas sus variables, y en tests nunca se permite. */
@@ -146,12 +159,23 @@ const esquemaEnv = z
 
     /** Por defecto `fake`, y `apagado` en producción. */
     WHATSAPP_MODO: z.enum(['fake', 'real', 'apagado']).optional(),
-    WHATSAPP_TOKEN: z.string().optional(),
-    WHATSAPP_PHONE_NUMBER_ID: z.string().regex(/^\d+$/, { error: 'solo dígitos' }).optional(),
     WHATSAPP_API_VERSION: z
       .string()
       .regex(/^v\d+\.\d+$/, { error: 'debe tener la forma "v23.0"' })
       .optional(),
+    /** Aplicación de Meta de Corexa. El secreto vive solo en la API y la tarea diaria. */
+    META_APP_ID: z.string().regex(/^\d+$/, { error: 'solo dígitos' }).optional(),
+    META_APP_SECRET: z.string().optional(),
+    /** La que Meta repite al verificar la dirección de sus avisos. */
+    WHATSAPP_AVISOS_CLAVE: z.string().optional(),
+    /** Cifra la clave de WhatsApp de cada gimnasio: 32 bytes aleatorios en base64. */
+    WHATSAPP_CLAVE_CIFRADO: esquemaClaveCifrado.optional(),
+
+    /** La página aparte que abre la ventana de Meta para conectar el WhatsApp de un gimnasio. */
+    CONECTAR_URL: z
+      .string()
+      .refine(esOrigenWeb, { error: 'debe ser solo el origen (https://dominio), sin ruta ni "/"' })
+      .default('https://conectar.corexa.cl'),
 
     /** Avisos al celular (Web Push). Por defecto `fake`, y `apagado` en producción. */
     PUSH_MODO: z.enum(['fake', 'real', 'apagado']).optional(),
@@ -186,6 +210,10 @@ const esquemaEnv = z
     }
 
     if (env.NODE_ENV !== 'production') return;
+    // Un WhatsApp simulado daría por enviados avisos que nadie recibe.
+    if (env.WHATSAPP_MODO === 'fake') {
+      problema('WHATSAPP_MODO', 'en producción no se simula WhatsApp: usa "apagado" o "real"');
+    }
     // Un cobro simulado daría por pagadas mensualidades que nadie pagó.
     if (env.PAGOS_MODO === 'fake') {
       problema('PAGOS_MODO', 'en producción no se simulan cobros: usa "apagado" o "real"');
@@ -199,6 +227,9 @@ const esquemaEnv = z
     if (env.APP_URL !== undefined && !env.APP_URL.startsWith('https://')) {
       problema('APP_URL', 'en producción debe usar https://');
     }
+    if (!env.CONECTAR_URL.startsWith('https://')) {
+      problema('CONECTAR_URL', 'en producción debe usar https://');
+    }
     if (env.CORS_ORIGINS.some((origen) => !origen.startsWith('https://'))) {
       problema('CORS_ORIGINS', 'en producción todos los orígenes deben usar https://');
     }
@@ -206,7 +237,7 @@ const esquemaEnv = z
   .transform((env) => ({
     ...env,
     CORREO_MODO: env.CORREO_MODO ?? 'fake',
-    // En producción, un WhatsApp simulado daría por enviados avisos que nadie recibe.
+    // En producción el simulado no se permite: sin configurar, queda apagado.
     WHATSAPP_MODO: env.WHATSAPP_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),
     // Un push simulado en producción no llegaría a nadie: se apaga hasta que se configure.
     PUSH_MODO: env.PUSH_MODO ?? (env.NODE_ENV === 'production' ? 'apagado' : 'fake'),

@@ -11,63 +11,18 @@ import {
   type ListaMorosos as Lista,
   type Moroso,
   type TramoAtraso,
-  type UltimoRecordatorio,
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, type ReactNode } from 'react';
 import { BotonWhatsapp } from '@/components/boton-whatsapp';
+import { UltimoAviso } from '@/components/recordatorios/ultimo-aviso';
 import { Boton, clasesBoton } from '@/components/ui/boton';
 import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { CLASE_LISTA } from '@/components/ui/lista';
 import { pedir } from '@/lib/api';
 import { useSesion } from '@/lib/sesion';
 import { useConsulta } from '@/lib/usar-consulta';
-
-const TIPO_AVISO: Record<UltimoRecordatorio['tipo'], string> = {
-  preventivo: 'Por vencer',
-  vencido: 'Plan vencido',
-  moroso: 'Morosidad',
-  pago_recibido: 'Pago recibido',
-};
-
-const ESTADO_AVISO: Record<UltimoRecordatorio['estado'], string> = {
-  pendiente: 'pendiente',
-  enviando: 'enviando',
-  enviado: 'enviado',
-  fallido: 'falló',
-  omitido: 'no se envió',
-};
-
-const CANAL_AVISO = { whatsapp: 'WhatsApp', correo: 'correo' } as const;
-
-/** Por qué no salió un aviso, en palabras de recepción (el motivo técnico queda en la base). */
-function motivoLegible(motivo: string | null, tieneCorreo: boolean): string | null {
-  switch (motivo) {
-    case 'sin canal autorizado':
-      return tieneCorreo ? 'no aceptó recibir avisos' : 'sin correo registrado';
-    case 'WhatsApp no configurado':
-      return 'WhatsApp aún no está activo';
-    case 'fuera de la lista de prueba':
-      return 'correo en modo de prueba';
-    case 'ya no corresponde':
-      return 'ya no correspondía';
-    case 'pago anulado':
-      return 'el pago fue anulado';
-    default:
-      return null;
-  }
-}
-
-function textoAviso(
-  { tipo, estado, canal, motivoOmision }: UltimoRecordatorio,
-  tieneCorreo: boolean,
-): string {
-  const porCanal = canal === null ? '' : ` por ${CANAL_AVISO[canal]}`;
-  const motivo = estado === 'omitido' ? motivoLegible(motivoOmision, tieneCorreo) : null;
-  const detalle = motivo === null ? '' : ` (${motivo})`;
-  return `${TIPO_AVISO[tipo]}: ${ESTADO_AVISO[estado]}${porCanal}${detalle}`;
-}
 
 function Dato({
   etiqueta,
@@ -163,16 +118,7 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
           </span>
         </Dato>
         <Dato etiqueta="Último aviso automático">
-          {aviso === null ? (
-            <span className="font-normal text-text-muted">Sin avisos</span>
-          ) : (
-            <>
-              <span>{formatearFecha(aviso.fecha as FechaISO)}</span>
-              <span className="font-normal text-text-muted">
-                {textoAviso(aviso, moroso.email !== null)}
-              </span>
-            </>
-          )}
+          <UltimoAviso aviso={aviso} tieneCorreo={moroso.email !== null} />
         </Dato>
       </dl>
       <div className="flex items-center gap-2 lg:justify-end">

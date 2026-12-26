@@ -41,7 +41,10 @@ const CAMPOS: ({ clave: Clave; etiqueta: string } & InputHTMLAttributes<HTMLInpu
 ];
 
 /** Lo que el socio escribe en su celular para que recepción lo revise. */
-export function FormularioMisDatos({ codigo }: Readonly<{ codigo: string }>) {
+export function FormularioMisDatos({
+  codigo,
+  gimnasio,
+}: Readonly<{ codigo: string; gimnasio: string }>) {
   const [datos, setDatos] = useState(VACIO);
   const [aceptaWhatsapp, setAceptaWhatsapp] = useState(false);
   const [aceptaCorreo, setAceptaCorreo] = useState(false);
@@ -112,7 +115,7 @@ export function FormularioMisDatos({ codigo }: Readonly<{ codigo: string }>) {
       ))}
       <div className="flex flex-col">
         <Casilla
-          etiqueta="Quiero recibir avisos por WhatsApp"
+          etiqueta={`Acepto recibir avisos de ${gimnasio} por WhatsApp`}
           checked={aceptaWhatsapp}
           onChange={(e) => {
             setAceptaWhatsapp(e.target.checked);

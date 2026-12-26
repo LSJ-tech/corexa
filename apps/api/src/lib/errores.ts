@@ -43,6 +43,10 @@ export function pagoRepetido(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.PAGO_REPETIDO, mensaje);
 }
 
+export function socioPidioBaja(mensaje: string): ErrorApp {
+  return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA, mensaje);
+}
+
 /** La función es parte de un plan comercial que el gimnasio no tiene (hoy, el plan Pro). */
 export function funcionNoIncluida(): ErrorApp {
   return new ErrorApp(

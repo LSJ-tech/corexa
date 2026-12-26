@@ -15,7 +15,8 @@
  * una vez al día, manda al correo para alertas el resumen de lo que falló o espera respuesta.
  *
  * Usa las mismas variables que la API. Con `CORREO_MODO` y `WHATSAPP_MODO` en `fake` (el
- * valor por defecto fuera de producción) no sale ningún mensaje real. Termina con código 1
+ * valor por defecto fuera de producción) no sale ningún mensaje real. WhatsApp sale del número
+ * de cada gimnasio y necesita además `WHATSAPP_CLAVE_CIFRADO`. Termina con código 1
  * si hubo fallas internas.
  */
 import { tipoDeError } from '../lib/segundo-plano.js';
@@ -26,6 +27,7 @@ import { crearCanales } from '../modules/mensajeria/fabrica.js';
 import { purgarYRegistrar } from '../modules/socios/purga.js';
 import { ejecutarRecordatorios, type Registrar } from '../modules/recordatorios/ejecutar.js';
 import { NOMBRE_JOB } from '../modules/recordatorios/fallas.js';
+import { crearEnvioWhatsapp } from '../modules/whatsapp/canal-gimnasio.js';
 
 const registrar: Registrar = (evento) => {
   console.log(JSON.stringify({ hora: new Date().toISOString(), job: NOMBRE_JOB, ...evento }));
@@ -48,6 +50,7 @@ async function main(): Promise<void> {
     const { estado } = await ejecutarRecordatorios({
       prisma: bd.prisma,
       canales: crearCanales(config),
+      whatsapp: crearEnvioWhatsapp(config),
       ahora: new Date(),
       bloquear: () => bd.intentarBloqueo(`job:${NOMBRE_JOB}`),
       registrar,

@@ -93,6 +93,15 @@ describe('permisosNuevos', () => {
     expect(permisosNuevos(sinMarcar, FICHA)).toEqual({ whatsapp: false, correo: false });
   });
 
+  it.each([
+    ['antes de la BAJA', '2026-05-01T12:00:00Z', false],
+    ['en el mismo instante', '2026-05-02T12:00:00Z', false],
+    ['después de la BAJA', '2026-05-03T12:00:00Z', true],
+  ])('WhatsApp marcado %s', (_caso, enviadoEn, whatsapp) => {
+    const ficha = { ...FICHA, whatsappBajaEn: '2026-05-02T12:00:00.000Z' };
+    expect(permisosNuevos({ ...ENVIO, enviadoEn }, ficha)).toEqual({ whatsapp, correo: true });
+  });
+
   it('sin correo enviado no hay permiso de correo', () => {
     expect(permisosNuevos({ ...ENVIO, email: null }, { ...FICHA, email: null }).correo).toBe(false);
   });

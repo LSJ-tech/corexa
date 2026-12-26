@@ -42,7 +42,7 @@ export default function PaginaMisDatos() {
               <p className="text-base font-semibold text-text-strong">{datos.gimnasio}</p>
               <h1 className="text-2xl font-bold">Actualiza tus datos</h1>
             </div>
-            <FormularioMisDatos codigo={codigo} />
+            <FormularioMisDatos codigo={codigo} gimnasio={datos.gimnasio} />
             {/* En otra pestaña: lo que ya se escribió no se pierde. */}
             <Link
               href={`/mis-datos/${encodeURIComponent(codigo)}/privacidad`}

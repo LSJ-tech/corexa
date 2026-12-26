@@ -117,6 +117,44 @@ export function crearCuentaCobro(
   });
 }
 
+/**
+ * La cuenta de WhatsApp de un gimnasio. Sin opciones queda recién pedida, sin datos de Meta.
+ * Con `conectada` o `encendida` trae identificadores inventados y un texto que hace de clave ya
+ * cifrada; `encendida` además deja la prueba entregada.
+ */
+export function crearCuentaWhatsapp(
+  prisma: ClientePrisma,
+  gimnasioId: string,
+  opciones: {
+    conectada?: boolean;
+    encendida?: boolean;
+    wabaId?: string;
+    phoneNumberId?: string;
+    conectadaPorId?: string;
+  } = {},
+) {
+  const encendida = opciones.encendida === true;
+  const conectada = opciones.conectada === true || encendida;
+  const numero = `${Date.now()}${siguiente()}`;
+  return prisma.cuentaWhatsapp.create({
+    data: {
+      gimnasioId,
+      encendida,
+      conectadaPorId: opciones.conectadaPorId ?? null,
+      pruebaEntregadaEn: encendida ? new Date() : null,
+      ...(conectada
+        ? {
+            wabaId: opciones.wabaId ?? `waba-${numero}`,
+            phoneNumberId: opciones.phoneNumberId ?? `numero-${numero}`,
+            numeroVisible: '+56 9 0000 0000',
+            tokenCifrado: `cifrado-de-prueba-${randomUUID()}`,
+            conectadaEn: new Date(),
+          }
+        : {}),
+    },
+  });
+}
+
 /** El enlace de pago activo de un socio. */
 export function crearEnlacePago(prisma: ClientePrisma, gimnasioId: string, socioId: string) {
   return prisma.enlacePago.create({ data: { gimnasioId, socioId } });

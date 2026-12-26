@@ -613,7 +613,153 @@ Y puede llegar un correo de más: el conteo de errores vive en la memoria de la 
 
 ## WhatsApp manual
 
-Respaldo mientras no haya envío automático por WhatsApp. En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
+Para escribirle a un socio a mano, con o sin [WhatsApp automático](#whatsapp-automático). En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
+
+## WhatsApp automático
+
+Los avisos de cobranza salen solos por WhatsApp, desde un número propio de cada gimnasio, y por
+correo si no se puede. Es parte del plan **Pro**. Diseño:
+[2026-12-25-whatsapp-automatico-design.md](docs/superpowers/specs/2026-12-25-whatsapp-automatico-design.md).
+
+**Está construido y apagado** (`WHATSAPP_MODO=apagado`): el panel no lo muestra y nada sale por
+WhatsApp. Se probó solo con respuestas simuladas, nunca contra Meta. Lo que falta confirmar con Meta
+está en la §13 del diseño.
+
+### Cómo se usa
+
+1. **Superadmin:** en **Planes comerciales**, marca **WhatsApp automático (plan Pro)** en el plan.
+2. **Administrador del gimnasio:** en **Configuración → WhatsApp**, **Conectar WhatsApp**. Entra con su
+   Facebook y elige un **número aparte, solo para avisos**: nadie lee lo que respondan ahí. El usuario
+   de soporte no puede hacerlo.
+3. **Tarjeta:** el gimnasio la agrega en Meta, que le cobra directo por cada mensaje entregado. COREXA
+   no la ve.
+4. **Mensajes:** COREXA crea los 7 y Meta los revisa, en hasta 24 horas. **Revisar mensajes** actualiza
+   su estado y crea los que falten.
+5. **Prueba:** **Enviarme una prueba** a un celular propio.
+6. **Encender:** solo se puede con los 7 mensajes aprobados y la prueba entregada. No se manda nada
+   atrasado.
+
+El socio recibe WhatsApp solo si lo aceptó y tiene celular. Con el cobro en línea encendido, el mensaje
+trae el botón **Pagar**. Si responde **BAJA**, se le quita ese permiso y queda en la auditoría, aunque el gimnasio esté suspendido o haya cambiado de
+número. Para volver a marcarlo, recepción confirma que el socio lo pidió. Rescate,
+carnet y todo lo demás siguen a mano.
+
+La ficha y Morosos dicen si el aviso llegó. En la página del gimnasio, el superadmin ve si está
+conectado, encendido o con problemas, y el [resumen diario](#qué-recibe-el-superadmin) los repite cada
+día hasta que se resuelvan.
+
+### Qué pasa cuando algo falla
+
+| Problema                                                  | Qué hace COREXA                                                                         |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| El socio no tiene WhatsApp o Meta no pudo entregarlo      | Sale por correo, si lo aceptó y el aviso todavía corresponde                            |
+| Demasiados mensajes juntos                                | Queda pendiente para la próxima corrida, sin gastar un intento                          |
+| Tarjeta rechazada, clave vencida o cuenta restringida     | Ese gimnasio sigue por correo y su administrador recibe un correo con lo que debe hacer |
+| Un mensaje pausado, rechazado o que Meta pasó a promoción | Ese tipo de aviso sale por correo; los demás siguen                                     |
+| Meta no respondió                                         | Sale por correo; el socio podría recibirlo dos veces                                    |
+| Más de 200 socios de un gimnasio en 24 horas              | Los demás salen por correo o al día siguiente                                           |
+
+Si COREXA no puede anotar un aviso de Meta, responde 500 para que Meta lo repita y el error llega por
+el correo de alertas de la API (`AvisoDeWhatsappSinAnotar`), no por el resumen diario.
+
+### Variables
+
+Van en `corexa-api` **y** en la tarea `corexa-recordatorios`, con los mismos valores. Render no las
+comparte entre servicios.
+
+| Variable                 | Qué es                                                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `WHATSAPP_MODO`          | `apagado` o `real`, en [render.yaml](render.yaml). En producción, `fake` no arranca                   |
+| `WHATSAPP_API_VERSION`   | Versión de la API de Meta, con la forma `v23.0`                                                       |
+| `META_APP_ID`            | Identificador de la aplicación de Meta                                                                |
+| `META_APP_SECRET`        | Clave de la aplicación. Secreto                                                                       |
+| `WHATSAPP_AVISOS_CLAVE`  | Texto al azar que también se escribe en Meta al configurar la dirección de los avisos. Secreto        |
+| `WHATSAPP_CLAVE_CIFRADO` | Cifra la clave y el PIN de cada gimnasio. Secreto, distinto de `MP_CLAVE_CIFRADO`                     |
+| `CONECTAR_URL`           | Página que abre la ventana de Meta. Por defecto `https://conectar.corexa.cl`: no hace falta definirla |
+
+- `WHATSAPP_AVISOS_CLAVE` y `WHATSAPP_CLAVE_CIFRADO` se generan, cada una por separado, con
+  `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
+- **Guarda `WHATSAPP_CLAVE_CIFRADO` en un lugar privado y no la cambies:** con otra no se pueden leer
+  las conexiones ni el PIN de cada número, y Meta pide ese PIN para volver a conectarlo.
+- Las claves nunca van al repositorio, a un chat ni a un log.
+
+En tu computador se usa `WHATSAPP_MODO=fake`: no se llama a Meta. Para probar la conexión hacen falta
+además `WHATSAPP_CLAVE_CIFRADO` y las de la aplicación, con valores inventados.
+
+### Trámite en Meta
+
+COREXA necesita que Meta la reconozca como _Tech Provider_. Los menús pueden cambiar de nombre.
+
+1. **Empresa:** Meta la verifica con documentos. El nombre legal debe ser igual en Meta y en ellos.
+2. **Páginas públicas:** la aplicación pide enlaces abiertos a la política de privacidad, los términos y
+   cómo pedir que se eliminen los datos. **COREXA todavía no las tiene.**
+3. **Aplicación:** en `developers.facebook.com`, con el caso de uso **Connect with customers through
+   WhatsApp**, dentro de la cuenta de la empresa. En **Customize**, elige **Tech Provider onboarding** y
+   sigue ahí la verificación de la empresa.
+4. **App Review:** pide solo `whatsapp_business_messaging` y `whatsapp_business_management`, con acceso
+   avanzado. Cada permiso lleva una descripción y su propio video: un mensaje enviado y recibido, y la
+   creación de un mensaje. Usa solo datos inventados.
+5. **Facebook Login for Business → Settings:** activa **Login with the JavaScript SDK** y agrega
+   `https://conectar.corexa.cl` en **Allowed domains** y en **Valid OAuth redirect URIs**.
+6. **Facebook Login for Business → Configurations:** crea una de tipo _WhatsApp Embedded Signup_ y anota
+   su identificador. Si se puede elegir cuánto dura la clave, elige que no venza: con una de 60 días,
+   cada gimnasio tendría que volver a conectarse.
+
+### Publicar `conectar.corexa.cl`
+
+Es una página aparte y sin datos de nadie ([apps/conectar](apps/conectar)), porque la ventana de Meta
+exige un programa de Facebook que no debe tener a su alcance la sesión del panel. No se despliega con el
+push a `main`. Se publica así (Worker `corexa-conectar`), con los valores reales:
+
+```bash
+META_APP_ID=000000000000000 META_CONFIG_ID=000000000000000 WHATSAPP_API_VERSION=v23.0 \
+  pnpm --filter @corexa/conectar publicar
+```
+
+Esos tres valores no son secretos y quedan a la vista en la página. `META_APP_SECRET` nunca va ahí.
+
+### Encenderlo
+
+En este orden:
+
+1. Termina el [trámite en Meta](#trámite-en-meta) y publica `conectar.corexa.cl`.
+2. En Render, carga las variables en **los dos** servicios. Si falta una con `WHATSAPP_MODO=real`, el
+   servicio no arranca, y **sin la tarea tampoco salen los avisos por correo**.
+3. En [render.yaml](render.yaml), cambia `WHATSAPP_MODO` a `real` en **los dos** bloques, con un PR.
+   Cambiarlo solo en el panel de Render no sirve: la próxima sincronización lo devuelve.
+4. Con la API ya desplegada, en Meta → **WhatsApp → Configuration**, pon
+   `https://api.corexa.cl/v1/whatsapp/avisos` y la misma `WHATSAPP_AVISOS_CLAVE`, y suscribe `messages`,
+   `message_template_status_update`, `template_category_update` y `account_update`. Antes de este punto
+   esa dirección no existe.
+5. Marca la función en un plan comercial que tenga **solo el gimnasio de prueba**.
+
+Nada se envía hasta que ese gimnasio conecte su número y lo encienda.
+
+### Probar antes de un gimnasio real
+
+Con el gimnasio de prueba, un número propio que no use WhatsApp y socios ficticios con tu celular:
+
+- [ ] Conectar el número y agregar la tarjeta en Meta.
+- [ ] Ver aprobados los 7 mensajes y recibir la prueba.
+- [ ] Recibir los avisos y tocar **Pagar**.
+- [ ] Ver "entregado" en la ficha.
+- [ ] Responder **BAJA** y comprobar que no llegan más.
+- [ ] Desconectar y volver a conectar el mismo número.
+- [ ] Conectar desde un iPhone (Safari).
+
+Antes de abrirlo a un gimnasio real falta también la revisión legal: cómo darse de baja y qué hace
+COREXA con los mensajes que llegan (§9 del diseño).
+
+### Cómo apagarlo
+
+- **Un gimnasio:** Configuración → WhatsApp → apagar el interruptor. Los avisos siguen por correo.
+- **Desconectar:** borra la clave. El PIN del número se conserva cifrado, para poder reconectarlo. Si el
+  gimnasio corta desde Meta, pasa lo mismo y el administrador recibe un correo.
+- **Pasar a Básico:** deja de enviar por WhatsApp sin borrar la conexión.
+- **Volver a una versión anterior del panel:** quita antes la función de los planes comerciales; ese panel
+  no la conoce y fallaría al mostrarlos.
+- **Todo (emergencia):** `WHATSAPP_MODO=apagado` en los dos bloques de [render.yaml](render.yaml), con
+  PR. Los avisos salen por correo a quien lo aceptó. Mientras tanto COREXA no recibe entregas ni **BAJA**.
 
 ## Morosos y configuración
 
@@ -646,7 +792,7 @@ Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, corr
 - **Importar sin consentimiento.** Con la celda "Acepta correo" vacía el socio queda sin autorizar el correo y no recibe avisos por ese canal, aunque tenga correo. Si el gimnasio ya les pidió permiso, la columna se completa con "Sí" al importar o se marca después en la ficha.
 
 - **Resultado incierto** (el proveedor no respondió, error 5xx o envío abandonado): el aviso pudo haber llegado, así que cuenta dentro de los 3 de moroso. Si WhatsApp queda incierto y se envía el respaldo por correo, el socio puede recibirlo dos veces.
-- **Reintentos:** hasta 3 intentos, pero con el cron de 11:00 a 15:00 UTC en la práctica hay uno solo. Por WhatsApp solo se reintenta el límite de envíos (429).
+- **Reintentos:** hasta 3 intentos, pero con el cron de 11:00 a 15:00 UTC en la práctica hay uno solo. Por WhatsApp solo se reintenta cuando Meta dice que hay demasiados mensajes juntos, y eso no gasta un intento.
 
 ### Modos por canal
 
@@ -660,6 +806,7 @@ Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, corr
 - `fake` no envía nada ni pide credenciales. **Los avisos quedan registrados como enviados** y gastan los límites del ciclo, aunque nadie los reciba.
 - `real` exige todas las variables de su canal o la API no arranca. En tests nunca se acepta.
 - `apagado` (WhatsApp): se intenta por correo si el socio lo autorizó; si no, queda omitido ("WhatsApp no configurado").
+- WhatsApp necesita además que el gimnasio lo tenga en su plan, conectado y encendido ([WhatsApp automático](#whatsapp-automático)), también en modo `fake`.
 - `CORREO_SOLO_A`: si está definida, solo salen correos a esas direcciones (tampoco el de recuperación a otras). Los avisos a las demás quedan omitidos ("fuera de la lista de prueba"). **Si está vacía no protege nada.**
 
 La API avisa en el log al arrancar si en producción `CORREO_MODO` es `fake`, o es `real` sin `CORREO_SOLO_A`.
@@ -680,7 +827,7 @@ Dentro de la ventana hace, en orden: los avisos a los gimnasios por su mensualid
 - Mismo repositorio, región y `buildCommand` que `corexa-api`.
 - Horario: `0 11-15 * * *` (cada hora de 11:00 a 15:00 UTC; cubre el horario de verano y el de invierno de Chile).
 - Comando: `cd apps/api && NODE_ENV=production node dist/jobs/recordatorios.js`. `NODE_ENV` va en el comando para que la instalación conserve las dependencias de desarrollo que usa el build.
-- Las mismas variables que `corexa-api`, con los mismos valores: `DATABASE_MIGRATION_URL`, `DATABASE_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS`, `APP_URL`, `CORREO_MODO`, `CORREO_REMITENTE`, `RESEND_API_KEY` y `WHATSAPP_MODO` (y las de WhatsApp cuando existan). Las que generó Render se copian del servicio, no se generan de nuevo.
+- Las mismas variables que `corexa-api`, con los mismos valores: `DATABASE_MIGRATION_URL`, `DATABASE_APP_PASSWORD`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS`, `APP_URL`, `CORREO_MODO`, `CORREO_REMITENTE`, `RESEND_API_KEY` y `WHATSAPP_MODO` (y las de [WhatsApp automático](#variables) para encenderlo). Las que generó Render se copian del servicio, no se generan de nuevo.
 - La tarea no prepara roles ni migra: la API debe haber arrancado antes con la misma versión.
 
 ### Encender los avisos en Render
@@ -718,20 +865,6 @@ tarea se detiene y los pendientes salen en la siguiente ejecución con cupo.
 3. Guardar, esperar el despliegue y pedir un enlace de recuperación con una cuenta cuyo correo esté en `CORREO_SOLO_A`.
 
 La clave nunca va al repositorio, a un chat ni a un log.
-
-### Configurar WhatsApp (Meta)
-
-1. Crear una cuenta de WhatsApp Business en Meta, una app con la Cloud API y un número de envío; obtener un token permanente, el `Phone number ID` y la versión de la API (forma `v23.0`).
-2. Crear estas plantillas con categoría **utility** e idioma **es**, con el nombre y el orden de variables exactos, y esperar a que Meta las **apruebe**:
-
-| Nombre                | Texto                                                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `aviso_vencimiento`   | Hola {{1}}, tu plan en {{2}} vence el {{3}}. Puedes renovarlo en recepción. ¡Te esperamos!                             |
-| `plan_vencido`        | Hola {{1}}, tu plan en {{2}} venció el {{3}}. Renuévalo para seguir entrenando sin problemas.                          |
-| `recordatorio_moroso` | Hola {{1}}, en {{2}} tenemos pendiente la renovación de tu plan, vencido el {{3}}. Si ya pagaste, ignora este mensaje. |
-| `pago_recibido`       | Hola {{1}}, recibimos tu pago de {{2}}. Tu plan queda vigente hasta el {{3}}. ¡Gracias!                                |
-
-3. Solo entonces: en Render → `corexa-api` → Environment, agregar `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` y `WHATSAPP_API_VERSION`; y cambiar `WHATSAPP_MODO` de `apagado` a `real` **en [render.yaml](render.yaml)** (con un commit), no en el panel de Render: el archivo fija ese valor y una sincronización del Blueprint pisaría el cambio. Fuera de Render, `WHATSAPP_MODO=real` va en las variables de entorno. **El sistema no verifica que las plantillas existan ni que estén aprobadas:** si no lo están, los envíos fallan. La integración se probó solo con respuestas simuladas, nunca contra Meta.
 
 ## Diseño de los correos
 

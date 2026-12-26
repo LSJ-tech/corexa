@@ -19,8 +19,9 @@ import { enContexto } from '../../../src/lib/db/index.js';
 import { verificarPassword } from '../../../src/lib/password.js';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
-import { crearCobroCorexa } from '../../apoyo/fabricas.js';
+import { crearCobroCorexa, crearCuentaWhatsapp } from '../../apoyo/fabricas.js';
 import { canalesFake } from '../../apoyo/canales.js';
+import { conectarWhatsapp, envioWhatsappDePrueba } from '../../apoyo/whatsapp.js';
 
 const HOY = parsearFechaISO('2026-11-26') as FechaISO;
 const PASSWORD = 'clave-de-prueba-del-seed';
@@ -177,6 +178,13 @@ describe('seed de desarrollo', () => {
           usuarioId: gimnasio.staff.id,
         },
       });
+      await crearCuentaWhatsapp(migrador.prisma, gimnasio.id, {
+        encendida: true,
+        conectadaPorId: gimnasio.admin.id,
+      });
+      await migrador.prisma.mensajeWhatsapp.create({
+        data: { gimnasioId: gimnasio.id, nombre: 'aviso_de_prueba' },
+      });
       await migrador.prisma.codigoDatos.create({
         data: {
           gimnasioId: gimnasio.id,
@@ -253,6 +261,8 @@ describe('seed de desarrollo', () => {
     await expect(migrador.prisma.asistencia.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.cobroCorexa.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.envioDatos.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.cuentaWhatsapp.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.mensajeWhatsapp.count(deLosGimnasios)).resolves.toBe(0);
   }, 120_000);
 
   it('los datos del seed quedan aislados por gimnasio (RLS)', async () => {
@@ -275,11 +285,14 @@ describe('seed de desarrollo', () => {
       data: { activo: false },
     });
     const canales = canalesFake();
+    const whatsapp = envioWhatsappDePrueba();
+    await Promise.all(ids.map((id) => conectarWhatsapp(migrador.prisma, id)));
     // 15:00 UTC son las 11:00 o las 12:00 en Chile, dentro de la ventana.
     const ejecutar = () =>
       ejecutarRecordatorios({
         prisma: app.prisma,
         canales,
+        whatsapp,
         ahora: new Date(`${hoy}T15:00:00Z`),
         bloquear: () => app.intentarBloqueo('prueba:seed'),
       });
@@ -314,7 +327,7 @@ describe('seed de desarrollo', () => {
 
     const segunda = await ejecutar();
     expect(segunda.resumen).toMatchObject({ generados: 0, enviados: 0, omitidos: 0 });
-    expect(canales.whatsapp.enviados).toHaveLength(20);
+    expect(whatsapp.proveedor.enviados).toHaveLength(20);
     expect(canales.correo.enviados).toHaveLength(0);
 
     // El seed borra también los recordatorios: se puede volver a sembrar.

@@ -3,6 +3,7 @@ import {
   formatearFecha,
   formatearPesos,
   hoyEnChile,
+  TEXTO_PROBLEMA_WHATSAPP_COREXA,
   type DetalleGimnasioPlataforma,
   type FechaISO,
   type FilaPlataforma,
@@ -149,6 +150,27 @@ export function TarjetaSuscripcion({
           </>
         )}
       </div>
+    </Tarjeta>
+  );
+}
+
+/** El estado del WhatsApp del gimnasio. Nunca su número ni sus claves. */
+export function TarjetaWhatsapp({
+  whatsapp,
+}: Readonly<{ whatsapp: NonNullable<DetalleGimnasioPlataforma['whatsapp']> }>) {
+  const { conectado, encendido, problema } = whatsapp;
+  return (
+    <Tarjeta>
+      <TituloPanel titulo="WhatsApp" />
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+        <Dato titulo="Número">{conectado ? 'Conectado' : 'Sin conectar'}</Dato>
+        <Dato titulo="Avisos">{encendido ? 'Encendido' : 'Apagado'}</Dato>
+      </dl>
+      {problema !== null && (
+        <output className="mt-3 block rounded-control bg-estado-vencido-fondo px-3 py-2 text-sm font-medium text-estado-vencido">
+          {TEXTO_PROBLEMA_WHATSAPP_COREXA[problema]}
+        </output>
+      )}
     </Tarjeta>
   );
 }

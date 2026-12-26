@@ -1,4 +1,11 @@
-import { ACCIONES_AUDITORIA, fechaADate, formatearPesos, hoyEnChile } from '@corexa/shared';
+import {
+  ACCIONES_AUDITORIA,
+  fechaADate,
+  formatearPesos,
+  hoyEnChile,
+  TEXTO_PROBLEMA_WHATSAPP_COREXA,
+  type ProblemaWhatsapp,
+} from '@corexa/shared';
 import { z } from 'zod';
 import {
   enContexto,
@@ -9,6 +16,7 @@ import {
 import { cadaUnoEnSerie } from '../../lib/serie.js';
 import { codigoDeEnvio } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
+import { funcionesDelGimnasio } from '../plataforma/funciones.js';
 import { contextoDeCorexa } from '../pago-corexa/contexto.js';
 import { NOMBRE_JOB, type FallaTarea } from '../recordatorios/fallas.js';
 import { leerAjustesAvisos } from './ajustes.js';
@@ -79,6 +87,17 @@ async function perdioAutorizacion(tx: ClienteTx, gimnasioId: string, desde: Date
   return primero !== null && primero.creadoEn > desde;
 }
 
+/** El problema de su WhatsApp, si lo tiene conectado y su plan lo incluye. */
+async function problemaDeWhatsapp(tx: ClienteTx, gimnasioId: string) {
+  if (!(await funcionesDelGimnasio(tx)).includes('whatsapp_automatico')) return null;
+  const cuenta = await tx.cuentaWhatsapp.findFirst({
+    where: { gimnasioId, conectadaEn: { not: null }, desconectadaEn: null },
+    select: { problema: true },
+  });
+  // La base solo guarda esos códigos.
+  return (cuenta?.problema ?? null) as ProblemaWhatsapp | null;
+}
+
 /** Lo de un gimnasio que entra al resumen: lo pendiente y lo que falló después de `desde`. */
 function leerGimnasio(prisma: ClienteBD, gimnasioId: string, desde: Date) {
   return enContexto(prisma, contextoDeCorexa(gimnasioId), async (tx) => {
@@ -105,6 +124,7 @@ function leerGimnasio(prisma: ClienteBD, gimnasioId: string, desde: Date) {
         where: { ...definitivo, intentadoEl: { gte: fechaADate(hoyEnChile(desde)) } },
       }),
       sinAutorizacion: await perdioAutorizacion(tx, gimnasioId, desde),
+      problemaWhatsapp: await problemaDeWhatsapp(tx, gimnasioId),
     };
   });
 }
@@ -204,6 +224,10 @@ const REGLAS: Regla[] = [
         ? 'Salieron recordatorios sin el botón de pago'
         : `${g}: salieron recordatorios sin el botón de pago`,
   },
+  {
+    cubre: unoDe('error_whatsapp'),
+    frase: (g) => conGimnasio('Falló el envío por WhatsApp', g),
+  },
 ];
 /** Cualquier otro `error_*`. */
 const OTRA_FALLA: Regla = { cubre: () => true, frase: () => 'Falló la tarea diaria' };
@@ -248,6 +272,15 @@ function lineasDeEnvios(gimnasios: Gimnasio[]): string[] {
   ];
 }
 
+/** Sigue saliendo cada día mientras el problema no se resuelva. */
+function lineasDeWhatsapp(gimnasios: Gimnasio[]): string[] {
+  return gimnasios.flatMap(({ nombre, problemaWhatsapp }) =>
+    problemaWhatsapp === null
+      ? []
+      : [`${nombre}: ${TEXTO_PROBLEMA_WHATSAPP_COREXA[problemaWhatsapp]}`],
+  );
+}
+
 /** Las autorizaciones de Mercado Pago que se perdieron: las de los gimnasios y la de COREXA. */
 async function lineasDeAutorizaciones(prisma: ClienteBD, gimnasios: Gimnasio[], desde: Date) {
   const cuenta = await enContexto(prisma, contextoDeCorexa(null), (tx) =>
@@ -287,6 +320,7 @@ export async function enviarResumen(
   const fallidas = [
     ...lineasDeEventos(fallas, gimnasios),
     ...lineasDeEnvios(gimnasios),
+    ...lineasDeWhatsapp(gimnasios),
     ...(nuevas.some((e) => e.cortada) ? ['Una ejecución de la tarea se cortó a la mitad.'] : []),
     ...(await lineasDeAutorizaciones(prisma, gimnasios, desde)),
   ];

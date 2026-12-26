@@ -14,19 +14,22 @@ export interface CobroEnAvisos {
  * El enlace de pago para el correo de un aviso de cobranza (y para el botón de Mi carnet), o
  * `undefined` si no corresponde (la misma condición de la página de pago). Corre dentro de la
  * transacción de quien lo pide y no la puede hacer fallar: ante cualquier error deshace solo lo
- * suyo (SAVEPOINT) y el aviso o el carnet salen sin botón.
+ * suyo (SAVEPOINT) y el aviso o el carnet salen sin botón. El botón de WhatsApp usa solo el
+ * código; el correo y Mi carnet, la URL.
  */
-export async function urlPagoParaAviso(
+export async function enlacePagoParaAviso(
   tx: ClienteTx,
   { config, alFallar }: CobroEnAvisos,
   p: { gimnasioId: string; socioId: string },
-): Promise<string | undefined> {
+): Promise<{ codigo: string; url: string } | undefined> {
   if (config.MP_CLAVE_CIFRADO === undefined) return undefined;
   await tx.$executeRaw`SAVEPOINT enlace_de_aviso`;
   try {
     if (!(await gimnasioPuedeCobrar(tx, p.gimnasioId))) return undefined;
     const enlace = await enlaceDeSocioSinEsperar(tx, { ...p, usuarioId: null });
-    return enlace === null ? undefined : urlDePago(config, enlace.codigo);
+    return enlace === null
+      ? undefined
+      : { codigo: enlace.codigo, url: urlDePago(config, enlace.codigo) };
   } catch (error) {
     // Un error de base deja la transacción abortada hasta el ROLLBACK TO.
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT enlace_de_aviso`;
@@ -35,4 +38,12 @@ export async function urlPagoParaAviso(
   } finally {
     await tx.$executeRaw`RELEASE SAVEPOINT enlace_de_aviso`;
   }
+}
+
+export async function urlPagoParaAviso(
+  tx: ClienteTx,
+  cobro: CobroEnAvisos,
+  p: { gimnasioId: string; socioId: string },
+): Promise<string | undefined> {
+  return (await enlacePagoParaAviso(tx, cobro, p))?.url;
 }

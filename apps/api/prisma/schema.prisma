@@ -136,6 +136,9 @@ model Gimnasio {
   cobrosEnLinea      CobroEnLinea[]
   suscripcionesCobro SuscripcionCobro[]
 
+  cuentaWhatsapp   CuentaWhatsapp?
+  mensajesWhatsapp MensajeWhatsapp[]
+
   @@map("gimnasios")
 }
 
@@ -194,6 +197,7 @@ model Usuario {
   cuentasCorexaConectadas      CuentaCorexa[]          @relation("CuentaCorexaConectadaPor")
   cobrosCorexaAbiertos         CobroCorexa[]           @relation("CobroCorexaCreadoPor")
   cobrosCorexaResueltos        CobroCorexa[]           @relation("CobroCorexaResueltoPor")
+  cuentasWhatsappConectadas    CuentaWhatsapp[]        @relation("CuentaWhatsappConectadaPor")
 
   @@unique([gimnasioId, soporteDeId])
   @@index([gimnasioId])
@@ -290,6 +294,8 @@ model Socio {
   /// Código secreto del enlace de "Mi carnet", distinto del QR. No sale en respuestas ni auditoría.
   codigoCarnet          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_carnet") @db.VarChar(22)
   carnetEnviadoEn       DateTime? @map("carnet_enviado_en") @db.Timestamptz(6)
+  /// Cuándo respondió BAJA por WhatsApp. Volver a aceptarlo la borra.
+  whatsappBajaEn        DateTime? @map("whatsapp_baja_en") @db.Timestamptz(6)
   /// Datos personales eliminados (Ley 21.719): sin valor mientras el socio exista con sus datos.
   eliminadoEn           DateTime? @map("eliminado_en") @db.Timestamptz(6)
 
@@ -503,6 +509,9 @@ model Recordatorio {
   proveedorMensajeId String?            @map("proveedor_mensaje_id") @db.VarChar(200)
   claveIdempotencia  String             @unique @map("clave_idempotencia") @db.VarChar(120)
   enviadoEn          DateTime?          @map("enviado_en") @db.Timestamptz(6)
+  /// Cuándo avisó Meta que llegó, o por qué no (código corto). Solo WhatsApp.
+  entregadoEn        DateTime?          @map("entregado_en") @db.Timestamptz(6)
+  falloEntrega       String?            @map("fallo_entrega") @db.VarChar(40)
   creadoEn           DateTime           @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn      DateTime           @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
@@ -577,6 +586,59 @@ model CuentaCobro {
   conectadaPor Usuario? @relation("CuentaConectadaPor", fields: [conectadaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@map("cuentas_cobro")
+}
+
+/// La cuenta de WhatsApp de un gimnasio (una por gimnasio). La fila se crea al pedir la conexión,
+/// solo con el state; al desconectar la clave y el PIN vuelven a quedar nulos. Van cifrados
+/// (`cifrar()`) y no salen nunca en respuestas, logs ni auditoría. Entre las conectadas,
+/// `phone_number_id` no se repite (índice único parcial en la migración).
+model CuentaWhatsapp {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId        String    @unique @map("gimnasio_id") @db.Uuid
+  wabaId            String?   @map("waba_id") @db.VarChar(30)
+  phoneNumberId     String?   @map("phone_number_id") @db.VarChar(30)
+  /// Los que tuvo antes: una BAJA que llegue a uno de ellos todavía vale.
+  numerosAnteriores String[]  @default([]) @map("numeros_anteriores")
+  numeroVisible     String?   @map("numero_visible") @db.VarChar(30)
+  tokenCifrado      String?   @map("token_cifrado")
+  pinCifrado        String?   @map("pin_cifrado")
+  /// Solo se enciende conectada y con una prueba entregada (lo exige un CHECK).
+  encendida         Boolean   @default(false)
+  /// Código corto del problema de la cuenta, nunca el texto de Meta.
+  problema          String?   @db.VarChar(40)
+  problemaDesde     DateTime? @map("problema_desde") @db.Timestamptz(6)
+  pruebaEnviadaEn   DateTime? @map("prueba_enviada_en") @db.Timestamptz(6)
+  pruebaEntregadaEn DateTime? @map("prueba_entregada_en") @db.Timestamptz(6)
+  conectadaPorId    String?   @map("conectada_por") @db.Uuid
+  conectadaEn       DateTime? @map("conectada_en") @db.Timestamptz(6)
+  desconectadaEn    DateTime? @map("desconectada_en") @db.Timestamptz(6)
+  stateHash         String?   @map("state_hash") @db.VarChar(64)
+  stateExpiraEn     DateTime? @map("state_expira_en") @db.Timestamptz(6)
+  creadoEn          DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn     DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio     Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  conectadaPor Usuario? @relation("CuentaWhatsappConectadaPor", fields: [conectadaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("cuentas_whatsapp")
+}
+
+/// Un mensaje creado en la cuenta de Meta del gimnasio. El estado lo limita un CHECK.
+model MensajeWhatsapp {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId    String   @map("gimnasio_id") @db.Uuid
+  nombre        String   @db.VarChar(80)
+  metaId        String?  @map("meta_id") @db.VarChar(40)
+  categoria     String?  @db.VarChar(20)
+  estado        String   @default("pendiente") @db.VarChar(14)
+  motivo        String?  @db.VarChar(80)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  gimnasio Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([gimnasioId, nombre])
+  @@map("mensajes_whatsapp")
 }
 
 /// El enlace de pago de un socio (`/pagar/<código>`). No se borra: se revoca. A lo sumo uno

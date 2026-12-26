@@ -261,6 +261,55 @@ describe('eliminar_datos_socio', () => {
     );
   });
 
+  it('borra el id del mensaje de Meta, que lleva el teléfono, y la papelera lo conserva', async () => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    await conPago(g);
+    const idDeMeta = 'wamid.HBgLNTY5MTIzNDU2NzgVAgARGBI';
+    const aviso = await migrador.prisma.recordatorio.create({
+      data: {
+        gimnasioId: g.gimnasio.id,
+        membresiaId: g.membresia.id,
+        tipo: 'vencido',
+        canal: 'whatsapp',
+        estado: 'enviado',
+        cicloVencimiento: g.membresia.vencimiento,
+        fechaObjetivo: g.membresia.vencimiento,
+        numero: 1,
+        claveIdempotencia: `prueba-${randomUUID()}`,
+        proveedorMensajeId: idDeMeta,
+        enviadoEn: new Date(),
+      },
+    });
+    const enBase = () =>
+      migrador.prisma.recordatorio.findUniqueOrThrow({ where: { id: aviso.id } });
+
+    expect(await eliminar(g, g.socio.id)).toBe('anonimizado');
+    expect((await enBase()).proveedorMensajeId).toBeNull();
+
+    const [guardado] = await papelera(g.socio.id);
+    await migrador.prisma.$queryRaw`SELECT restaurar_socio(${guardado?.id}::uuid)::text`;
+    expect((await enBase()).proveedorMensajeId).toBe(idDeMeta);
+  });
+
+  it('la BAJA de WhatsApp sobrevive a eliminar y restaurar, con o sin historial', async () => {
+    for (const historial of [true, false]) {
+      const g = await crearGimnasioCompleto(migrador.prisma);
+      const baja = new Date('2026-05-05T15:00:00Z');
+      await migrador.prisma.socio.update({
+        where: { id: g.socio.id },
+        data: { whatsappBajaEn: baja },
+      });
+      if (historial) await conPago(g);
+
+      await eliminar(g, g.socio.id);
+      const [guardado] = await papelera(g.socio.id);
+      await migrador.prisma.$queryRaw`SELECT restaurar_socio(${guardado?.id}::uuid)::text`;
+
+      const socio = await migrador.prisma.socio.findUniqueOrThrow({ where: { id: g.socio.id } });
+      expect(socio.whatsappBajaEn).toEqual(baja);
+    }
+  });
+
   it('no deja el RUT ni el nombre en la auditoría ni en el detalle de las importaciones', async () => {
     const g = await crearGimnasioCompleto(migrador.prisma);
     await conPago(g);

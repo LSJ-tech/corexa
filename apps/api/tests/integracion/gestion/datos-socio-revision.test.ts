@@ -575,6 +575,48 @@ describe('permisos de contacto al aprobar', () => {
     });
   });
 
+  const HORA = 3_600_000;
+  const conBaja = async (g: Gimnasio, baja: Date) => {
+    const socio = await ficha(g, { telefono: '+56911112222' });
+    return migrador.prisma.socio.update({
+      where: { id: socio.id },
+      data: { whatsappBajaEn: baja },
+    });
+  };
+
+  it.each([
+    ['anterior a la BAJA', HORA],
+    ['del mismo instante que la BAJA', 0],
+  ])('un envío %s no vuelve a activar WhatsApp', async (_caso, despues) => {
+    const g = await gimnasio();
+    const baja = new Date(ENVIADO.getTime() + despues);
+    const socio = await conBaja(g, baja);
+    const enviado = await envio(g, { rut: socio.rut, aceptaWhatsapp: true });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+
+    expect(await socioEnBase(socio.id)).toMatchObject({
+      aceptaWhatsapp: false,
+      aceptaWhatsappEn: null,
+      whatsappBajaEn: baja,
+    });
+    const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+    expect(evento?.datos).toMatchObject({ permisos: [] });
+    expect(evento?.datos).not.toHaveProperty('avisosRepuestos');
+  });
+
+  it('un envío posterior a la BAJA sí lo activa y la borra', async () => {
+    const g = await gimnasio();
+    const socio = await conBaja(g, new Date(ENVIADO.getTime() - HORA));
+    const enviado = await envio(g, { rut: socio.rut, aceptaWhatsapp: true });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+
+    expect(await socioEnBase(socio.id)).toMatchObject({
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: ENVIADO,
+      whatsappBajaEn: null,
+    });
+  });
+
   it('un canal nuevo repone el aviso que se omitió', async () => {
     const g = await gimnasio();
     const socio = await fichaSinRut(g);

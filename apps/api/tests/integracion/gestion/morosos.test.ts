@@ -4,6 +4,7 @@ import {
   sumarDias,
   type FechaISO,
   type ListaMorosos,
+  type SocioDetalle,
 } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -92,6 +93,8 @@ function crearAviso(
     estado: 'pendiente' | 'enviado' | 'fallido' | 'omitido';
     numero?: number;
     canal?: 'whatsapp' | 'correo';
+    entregadoEn?: Date;
+    falloEntrega?: string;
     motivoOmision?: string;
     fechaObjetivo: FechaISO;
     enviadoEn?: Date;
@@ -241,6 +244,7 @@ describe('lista de morosos: último recordatorio', () => {
       estado: 'omitido',
       tipo: 'moroso',
       motivoOmision: 'sin canal autorizado',
+      entrega: null,
     });
   });
 
@@ -263,6 +267,7 @@ describe('lista de morosos: último recordatorio', () => {
       estado: 'enviado',
       tipo: 'vencido',
       motivoOmision: null,
+      entrega: null,
     });
   });
 
@@ -288,6 +293,59 @@ describe('lista de morosos: último recordatorio', () => {
       estado: 'pendiente',
       fecha: dia(-103),
     });
+  });
+});
+
+describe('último aviso: si llegó (WhatsApp)', () => {
+  const fichaDe = async (token: string, socioId: string) =>
+    (await pedir(`/v1/socios/${socioId}`, token)).json<{ socio: SocioDetalle }>().socio;
+
+  async function conAviso(datos: Partial<Parameters<typeof crearAviso>[2]>) {
+    const g = await gimnasioConSesiones();
+    const { socio, membresia } = await socioQueVenceEn(g, -10);
+    await crearAviso(g, membresia.id, {
+      tipo: 'moroso',
+      estado: 'enviado',
+      canal: 'whatsapp',
+      fechaObjetivo: dia(-1),
+      enviadoEn: hace(1),
+      creadoEn: hace(1),
+      ...datos,
+    });
+    return { g, socio };
+  }
+
+  it.each([
+    ['entregado', { entregadoEn: hace(1) }, 'entregado'],
+    ['que no llegó', { falloEntrega: 'socio' }, 'no_llego'],
+    ['que no llegó y quedó fallido', { falloEntrega: 'socio', estado: 'fallido' }, 'no_llego'],
+    ['sin noticias de Meta', {}, null],
+    // Ya pasó a correo: ese aviso es un correo y no debe decir que no llegó.
+    ['que pasó a correo', { falloEntrega: 'socio', canal: 'correo' }, null],
+  ] as const)('un aviso %s', async (_caso, datos, entrega) => {
+    const { g, socio } = await conAviso(datos);
+
+    const enLista = (await morosos(g.tokenStaff)).morosos[0]?.ultimoRecordatorio;
+    expect(enLista?.entrega).toBe(entrega);
+    // La ficha muestra lo mismo que Morosos.
+    expect((await fichaDe(g.tokenStaff, socio.id)).ultimoRecordatorio).toEqual(enLista);
+  });
+
+  it('la ficha de un socio sin avisos no trae ninguno', async () => {
+    const g = await gimnasioConSesiones();
+    const { socio } = await socioQueVenceEn(g, -10);
+
+    expect((await fichaDe(g.tokenAdmin, socio.id)).ultimoRecordatorio).toBeNull();
+  });
+
+  it('ni la ficha ni Morosos muestran los avisos de otro gimnasio', async () => {
+    const otro = await conAviso({ entregadoEn: hace(1) });
+    const g = await gimnasioConSesiones();
+    const { socio } = await socioQueVenceEn(g, -10);
+
+    expect((await pedir(`/v1/socios/${otro.socio.id}`, g.tokenAdmin)).statusCode).toBe(404);
+    expect((await fichaDe(g.tokenAdmin, socio.id)).ultimoRecordatorio).toBeNull();
+    expect((await morosos(g.tokenAdmin)).morosos[0]?.ultimoRecordatorio).toBeNull();
   });
 });
 

@@ -6,7 +6,6 @@ import type { MensajeSaliente } from '../../src/modules/mensajeria/canal.js';
 import { boton, fechaGrande, paginaCorreo, parrafo } from '../../src/modules/mensajeria/diseno.js';
 import { htmlDePlantilla } from '../../src/modules/mensajeria/plantillas-correo.js';
 import { ResendCorreo } from '../../src/modules/mensajeria/resend.js';
-import { WhatsAppCloudApi } from '../../src/modules/mensajeria/whatsapp.js';
 
 const PANEL = 'https://app.example.com';
 
@@ -151,23 +150,5 @@ describe('botón de pago en los avisos', () => {
     expect(html).toBe(htmlDePlantilla('pago_recibido', variables, 'Gimnasio Cosmos'));
     expect(html).not.toContain('Pagar en línea');
     expect(html).not.toContain(URL_PAGO);
-  });
-
-  it('WhatsApp por Meta (plantillas aprobadas) no cambia sus variables', async () => {
-    const { buscar, cuerpos } = proveedorFalso();
-    const whatsapp = new WhatsAppCloudApi({
-      token: 'token-falso',
-      phoneNumberId: '123456789012345',
-      version: 'v23.0',
-      fetch: buscar,
-    });
-    const porWhatsapp = { ...mensaje, destino: '+56912345678' };
-
-    await whatsapp.enviar(porWhatsapp);
-    await whatsapp.enviar({ ...porWhatsapp, urlPago: URL_PAGO });
-
-    expect(cuerpos).toHaveLength(2);
-    expect(cuerpos[1]).toBe(cuerpos[0]);
-    expect(cuerpos[1]).not.toContain('pagar');
   });
 });

@@ -9,6 +9,8 @@ import { revisarCobrosPendientes } from '../cobro-en-linea/confirmar.js';
 import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/proveedor.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { revisarCobrosCorexa } from '../pago-corexa/confirmar.js';
+import type { EnvioWhatsapp } from '../whatsapp/canal-gimnasio.js';
+import { reencolarNoEntregados } from '../whatsapp/entregas.js';
 import {
   enviarRecordatorio,
   filasPorEnviar,
@@ -30,6 +32,8 @@ export interface ResumenJob {
   enviados: number;
   fallidos: number;
   omitidos: number;
+  /** Avisos que quedaron pendientes porque WhatsApp no puede enviarlos ahora. */
+  enEspera: number;
   /** Filas que quedaron a medias en una ejecución anterior. */
   inciertos: number;
   /** Cobros en línea sin confirmar que se consultaron al proveedor de pagos. */
@@ -58,6 +62,8 @@ export type Registrar = (evento: { evento: string } & Record<string, unknown>) =
 export interface OpcionesJob {
   prisma: ClienteBD;
   canales: Canales;
+  /** El WhatsApp de cada gimnasio; sin esto (apagado o sin clave) los avisos salen sin él. */
+  whatsapp?: EnvioWhatsapp | null;
   /** Instante en que parte la ejecución. */
   ahora: Date;
   /** Hora real durante la ejecución; por defecto, `ahora` más lo que va pasando. */
@@ -93,6 +99,7 @@ async function procesarGimnasio(
   const ahora = reloj();
   resumen.inciertos += await marcarInciertos(prisma, gimnasioId, ahora);
   await vencerReintentos(prisma, gimnasioId, ahora);
+  await reencolarNoEntregados(prisma, gimnasioId, ahora);
   resumen.generados += await generarAvisos(prisma, gimnasioId, ahora);
 
   await enSerie(await filasPorEnviar(prisma, gimnasioId, ahora), async (fila) => {
@@ -112,8 +119,19 @@ async function procesarGimnasio(
           });
         },
       };
+      const alFallarWhatsapp = (error: unknown) => {
+        registrar?.({ evento: 'error_whatsapp', gimnasioId, error: tipoDeError(error) });
+      };
       const resultado = await enviarRecordatorio(
-        { prisma, canales, ahora: momento, reloj, cobro },
+        {
+          prisma,
+          canales,
+          whatsapp: contexto.whatsapp ?? null,
+          alFallarWhatsapp,
+          ahora: momento,
+          reloj,
+          cobro,
+        },
         fila,
       );
       if (resultado === 'sin_cambios') return true;
@@ -122,7 +140,8 @@ async function procesarGimnasio(
         registrar?.({ evento: 'sin_cupo', gimnasioId });
         return false;
       }
-      resumen[`${resultado}s`] += 1;
+      if (resultado === 'espera_whatsapp') resumen.enEspera += 1;
+      else resumen[`${resultado}s`] += 1;
       registrar?.({ evento: 'recordatorio', gimnasioId, recordatorioId: fila.id, resultado });
       if (resultado !== 'omitido') await contexto.pausar?.();
     } catch (error) {
@@ -310,6 +329,7 @@ export async function ejecutarRecordatorios(opciones: OpcionesJob): Promise<Resu
     enviados: 0,
     fallidos: 0,
     omitidos: 0,
+    enEspera: 0,
     inciertos: 0,
     cobrosRevisados: 0,
     pagosCorexaRevisados: 0,

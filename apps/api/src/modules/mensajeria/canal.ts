@@ -2,21 +2,18 @@ import type { NombrePlantilla } from '@corexa/shared';
 
 /**
  * Mensajería (CLAUDE.md §13). La lógica de negocio usa `CanalMensajeria` y no sabe nada
- * de Resend ni de Meta.
+ * de Resend. WhatsApp va aparte, con la cuenta de cada gimnasio (`modules/whatsapp`).
  */
 export type NombreCanal = 'whatsapp' | 'correo';
 
 export interface MensajeSaliente {
-  /** Dirección de correo, o teléfono en E.164 ("+569..."). */
+  /** Dirección de correo. */
   destino: string;
   plantilla: NombrePlantilla;
   variables: string[];
-  /** Para el encabezado del correo; WhatsApp usa solo las variables. */
+  /** Para el encabezado del correo. */
   gimnasio?: string;
-  /**
-   * Enlace de pago del socio, para el botón del correo de cobranza. WhatsApp lo ignora: sus
-   * plantillas aprobadas no cambian. No se anota en registros ni en la base.
-   */
+  /** Enlace de pago del socio, para el botón del correo. No se anota en registros ni en la base. */
   urlPago?: string;
   claveIdempotencia: string;
 }

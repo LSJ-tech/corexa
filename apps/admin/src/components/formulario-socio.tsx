@@ -2,6 +2,7 @@
 
 import {
   calcularNuevoVencimiento,
+  CODIGOS_ERROR,
   diaDe,
   diaPagoPara,
   esquemaCrearSocio,
@@ -23,10 +24,13 @@ import {
 import { useState, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada, Selector } from '@/components/ui/campo';
+import { Dialogo } from '@/components/ui/dialogo';
 import { ElegirMedio } from '@/components/pagos/dialogo-registrar-pago';
 import { Prevision } from '@/components/socios/asignar-plan';
 import { AlertaFormulario } from '@/components/ui/estados';
+import { ErrorApi } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { useSesion } from '@/lib/sesion';
 
 interface DatosFormulario {
   rut: string;
@@ -148,6 +152,46 @@ function InvitarAlCobroAutomatico({
   );
 }
 
+/** El socio respondió BAJA y lo que se iba a guardar volvía a activar su WhatsApp. */
+interface PidioBaja {
+  mensaje: string;
+  datos: object;
+}
+
+/** Nada se guardó: recepción elige si guarda sin WhatsApp o si el socio pidió volver. */
+function ConfirmarTrasBaja({
+  pendiente,
+  alCerrar,
+  alElegir,
+}: Readonly<{
+  pendiente: PidioBaja | null;
+  alCerrar: () => void;
+  alElegir: (conWhatsapp: boolean) => void;
+}>) {
+  return (
+    <Dialogo abierto={pendiente !== null} titulo="El socio pidió la baja" alCerrar={alCerrar}>
+      <p className="mb-6 text-text-strong">{pendiente?.mensaje}</p>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Boton
+          variante="secundario"
+          onClick={() => {
+            alElegir(true);
+          }}
+        >
+          Sí, me lo pidió
+        </Boton>
+        <Boton
+          onClick={() => {
+            alElegir(false);
+          }}
+        >
+          Guardar sin WhatsApp
+        </Boton>
+      </div>
+    </Dialogo>
+  );
+}
+
 /** Formulario de alta y edición de socio. Valida con los mismos esquemas que la API. */
 export function FormularioSocio({
   socio,
@@ -157,6 +201,8 @@ export function FormularioSocio({
   alCancelar,
 }: Readonly<PropsFormularioSocio>) {
   const esAlta = socio === undefined;
+  // Meta exige que el socio sepa quién le va a escribir.
+  const gimnasio = useSesion().usuario?.gimnasio?.nombre ?? 'el gimnasio';
   // Un socio importado sin RUT lo completa con su propio botón, no por aquí.
   const conRut = socio?.rutPendiente !== true;
   const planesActivos = planes.filter((p) => p.activo);
@@ -186,6 +232,7 @@ export function FormularioSocio({
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [pidioBaja, setPidioBaja] = useState<PidioBaja | null>(null);
 
   const cambiar = <K extends keyof DatosFormulario>(campo: K, valor: DatosFormulario[K]) => {
     setDatos((actuales) => ({ ...actuales, [campo]: valor }));
@@ -249,15 +296,35 @@ export function FormularioSocio({
       return;
     }
     setErrores({});
+    await guardar(resultado.datos);
+  }
+
+  async function guardar(enviados: object) {
+    setGeneral(null);
     setGuardando(true);
     try {
-      await alGuardar(resultado.datos);
+      await alGuardar(enviados);
+      // Al editar, la pantalla puede seguir (se canceló una confirmación). En el alta se está
+      // yendo a la ficha: el botón no se libera, para no crear al socio dos veces.
+      if (socio !== undefined) setGuardando(false);
     } catch (error_) {
+      setGuardando(false);
+      if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.SOCIO_PIDIO_BAJA) {
+        setPidioBaja({ mensaje: error_.message, datos: enviados });
+        return;
+      }
       const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
-      setGuardando(false);
     }
+  }
+
+  function resolverBaja(conWhatsapp: boolean) {
+    if (pidioBaja === null) return;
+    setPidioBaja(null);
+    if (!conWhatsapp) cambiar('aceptaWhatsapp', false);
+    const eleccion = conWhatsapp ? { confirmarPermisoWhatsapp: true } : { aceptaWhatsapp: false };
+    void guardar({ ...pidioBaja.datos, ...eleccion });
   }
 
   return (
@@ -357,7 +424,7 @@ export function FormularioSocio({
           consentimiento.
         </p>
         <Casilla
-          etiqueta="Acepta avisos por WhatsApp"
+          etiqueta={`Acepta recibir avisos de ${gimnasio} por WhatsApp`}
           descripcion="Requiere un número de celular."
           checked={datos.aceptaWhatsapp}
           error={errores.aceptaWhatsapp}
@@ -478,6 +545,14 @@ export function FormularioSocio({
           }}
         />
       )}
+
+      <ConfirmarTrasBaja
+        pendiente={pidioBaja}
+        alCerrar={() => {
+          setPidioBaja(null);
+        }}
+        alElegir={resolverBaja}
+      />
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton variante="secundario" onClick={alCancelar}>

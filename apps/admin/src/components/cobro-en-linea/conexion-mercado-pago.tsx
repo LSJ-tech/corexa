@@ -18,12 +18,14 @@ export async function irAMercadoPago(ruta: string): Promise<void> {
 }
 
 export function DialogoDesconectar({
+  titulo = '¿Desconectar Mercado Pago?',
   abierto,
   ocupado,
   alCerrar,
   alDesconectar,
   children,
 }: Readonly<{
+  titulo?: string;
   abierto: boolean;
   ocupado: boolean;
   alCerrar: () => void;
@@ -32,12 +34,7 @@ export function DialogoDesconectar({
   children: ReactNode;
 }>) {
   return (
-    <Dialogo
-      abierto={abierto}
-      titulo="¿Desconectar Mercado Pago?"
-      bloqueado={ocupado}
-      alCerrar={alCerrar}
-    >
+    <Dialogo abierto={abierto} titulo={titulo} bloqueado={ocupado} alCerrar={alCerrar}>
       <p className="mb-6 text-text-strong">{children}</p>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton variante="secundario" onClick={alCerrar}>
