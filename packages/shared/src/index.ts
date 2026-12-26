@@ -29,6 +29,7 @@ export * from './periodos.js';
 export * from './pagos.js';
 export * from './permisos.js';
 export * from './plantillas.js';
+export * from './plantillas-whatsapp.js';
 export * from './recordatorios.js';
 export * from './suscripciones.js';
 export * from './rut.js';

@@ -6,7 +6,7 @@ import { crearCanales } from '../../src/modules/mensajeria/fabrica.js';
 import { CanalFake } from '../../src/modules/mensajeria/fake.js';
 import { ResendCorreo } from '../../src/modules/mensajeria/resend.js';
 import { WhatsAppCloudApi } from '../../src/modules/mensajeria/whatsapp.js';
-import { CONFIG_MINIMA } from '../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, CONFIG_MINIMA } from '../apoyo/config.js';
 
 // Ningún test sale a internet: los canales reales reciben un fetch falso.
 
@@ -409,6 +409,10 @@ describe('crearCanales', () => {
         WHATSAPP_TOKEN: TOKEN,
         WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
         WHATSAPP_API_VERSION: 'v23.0',
+        META_APP_ID: '100000000000001',
+        META_APP_SECRET: 'secreto-de-prueba',
+        WHATSAPP_AVISOS_CLAVE: 'clave-de-avisos-de-prueba',
+        WHATSAPP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
       }),
     );
     expect(canales.correo).toBeInstanceOf(ResendCorreo);

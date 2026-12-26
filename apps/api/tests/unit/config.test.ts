@@ -164,6 +164,10 @@ describe('mensajería y APP_URL', () => {
     WHATSAPP_TOKEN: 'token-de-prueba',
     WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
     WHATSAPP_API_VERSION: 'v23.0',
+    META_APP_ID: '100000000000001',
+    META_APP_SECRET: 'secreto-de-prueba',
+    WHATSAPP_AVISOS_CLAVE: 'clave-de-avisos-de-prueba',
+    WHATSAPP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
   };
 
   it('el despliegue de producción actual, sin ninguna variable nueva, sigue arrancando', () => {
