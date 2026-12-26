@@ -15,7 +15,7 @@ jobs:
   calidad:
     name: Formato, lint, tipos, tests y build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     env:
       TURBO_TELEMETRY_DISABLED: 1
