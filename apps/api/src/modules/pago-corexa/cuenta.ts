@@ -3,15 +3,13 @@ import type { Config } from '../../config/env.js';
 import { cifrar, descifrar } from '../../lib/cifrado.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { conflicto } from '../../lib/errores.js';
+import { crearState, hashDeNonce, type DatosState } from '../../lib/state-conexion.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { MS_ESPERA_SIN_PAGO } from '../cobro-en-linea/cobros.js';
 import {
-  crearState,
   estaConectada,
-  hashDeNonce,
   MS_ANTES_DE_RENOVAR,
   type DatosDeConexion,
-  type DatosState,
 } from '../cobro-en-linea/cuenta.js';
 import {
   ErrorProveedorPagos,

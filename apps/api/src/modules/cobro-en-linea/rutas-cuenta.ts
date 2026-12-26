@@ -14,6 +14,7 @@ import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
+import { leerState } from '../../lib/state-conexion.js';
 import { sincronizarCancelacionesPendientes } from '../cobro-automatico/alinear.js';
 import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import { exigirFuncion, funcionesDelGimnasio } from '../plataforma/funciones.js';
@@ -27,7 +28,6 @@ import {
   iniciarConexion,
   leerEstadoAutomatico,
   leerEstadoDeCuenta,
-  leerState,
   rechazarSoporte,
   servicioNoDisponible,
   stateNoValido,

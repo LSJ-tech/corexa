@@ -739,7 +739,7 @@ describe('cambios en la cuenta', () => {
 
     for (const gimnasio of [g, gemelo]) {
       const cuenta = await cuentaDe(gimnasio);
-      expect(cuenta).toMatchObject({ encendida: false, tokenCifrado: null, pinCifrado: null });
+      expect(cuenta).toMatchObject({ encendida: false, tokenCifrado: null });
       expect(cuenta.desconectadaEn).not.toBeNull();
       expect(alertasA(gimnasio.admin.email)).toHaveLength(1);
       expect(await auditoriaDe(ACCIONES_AUDITORIA.WHATSAPP_CORTE_META, gimnasio)).toHaveLength(1);

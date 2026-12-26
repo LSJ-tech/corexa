@@ -475,3 +475,33 @@ describe('cobro en línea (PAGOS_MODO)', () => {
     expect(() => cargarConfig({ ...CONFIG_MINIMA, API_URL: 'no-es-url' })).toThrow(/API_URL/);
   });
 });
+
+describe('CONECTAR_URL', () => {
+  const configurar = (variables: Record<string, string>) =>
+    cargarConfig({ ...CONFIG_MINIMA, ...variables }).CONECTAR_URL;
+
+  it('por defecto es la página de conexión de Corexa', () => {
+    expect(configurar({})).toBe('https://conectar.corexa.cl');
+    expect(configurar({ CONECTAR_URL: '' })).toBe('https://conectar.corexa.cl');
+  });
+
+  it('acepta un origen, y http fuera de producción', () => {
+    expect(configurar({ CONECTAR_URL: 'http://localhost:3005' })).toBe('http://localhost:3005');
+  });
+
+  it.each([
+    'https://conectar.example.com/',
+    'https://conectar.example.com/ruta',
+    'https://conectar.example.com#x',
+    'ftp://conectar.example.com',
+    'conectar.example.com',
+  ])('rechaza "%s"', (url) => {
+    expect(() => configurar({ CONECTAR_URL: url })).toThrow('CONECTAR_URL');
+  });
+
+  it('en producción exige https', () => {
+    expect(() =>
+      configurar({ NODE_ENV: 'production', CONECTAR_URL: 'http://conectar.example.com' }),
+    ).toThrow('CONECTAR_URL');
+  });
+});

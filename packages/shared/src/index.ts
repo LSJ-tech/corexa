@@ -20,6 +20,7 @@ export * from './esquemas/pagos.js';
 export * from './esquemas/plataforma.js';
 export * from './esquemas/rescate.js';
 export * from './esquemas/solicitudes.js';
+export * from './esquemas/whatsapp.js';
 export * from './fechas.js';
 export * from './funciones.js';
 export * from './legal.js';

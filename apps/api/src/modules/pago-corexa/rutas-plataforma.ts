@@ -12,16 +12,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { conflicto, noEncontrado } from '../../lib/errores.js';
+import { leerState } from '../../lib/state-conexion.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
-import {
-  errorDeConexion,
-  leerState,
-  servicioNoDisponible,
-  stateNoValido,
-} from '../cobro-en-linea/cuenta.js';
+import { errorDeConexion, servicioNoDisponible, stateNoValido } from '../cobro-en-linea/cuenta.js';
 import type { ProveedorPagos } from '../cobro-en-linea/proveedor.js';
 import { contextoSuperadmin } from '../gimnasios/rutas.js';
 import {

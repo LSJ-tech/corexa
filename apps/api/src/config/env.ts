@@ -46,6 +46,12 @@ const esquemaUrlPanel = z
   .refine(esUrlDelPanel, { error: 'debe ser una URL http(s) sin "?" ni "#"', abort: true })
   .transform((valor) => new URL(valor).href.replace(/\/$/, ''));
 
+function esOrigenWeb(valor: string): boolean {
+  if (!URL.canParse(valor)) return false;
+  const url = new URL(valor);
+  return ['http:', 'https:'].includes(url.protocol) && url.origin === valor;
+}
+
 /** Qué exige cada canal en modo `real`. */
 const VARIABLES_REALES = {
   CORREO_MODO: ['RESEND_API_KEY', 'CORREO_REMITENTE'],
@@ -68,6 +74,7 @@ const VARIABLES_OPCIONALES = [
   'APP_URL',
   'API_URL',
   'MP_WEBHOOK_SECRET',
+  'CONECTAR_URL',
 ];
 
 /** Un canal en modo `real` exige todas sus variables, y en tests nunca se permite. */
@@ -164,6 +171,12 @@ const esquemaEnv = z
     /** Cifra la clave de WhatsApp de cada gimnasio: 32 bytes aleatorios en base64. */
     WHATSAPP_CLAVE_CIFRADO: esquemaClaveCifrado.optional(),
 
+    /** La página aparte que abre la ventana de Meta para conectar el WhatsApp de un gimnasio. */
+    CONECTAR_URL: z
+      .string()
+      .refine(esOrigenWeb, { error: 'debe ser solo el origen (https://dominio), sin ruta ni "/"' })
+      .default('https://conectar.corexa.cl'),
+
     /** Avisos al celular (Web Push). Por defecto `fake`, y `apagado` en producción. */
     PUSH_MODO: z.enum(['fake', 'real', 'apagado']).optional(),
     VAPID_PUBLIC_KEY: z.string().optional(),
@@ -213,6 +226,9 @@ const esquemaEnv = z
     }
     if (env.APP_URL !== undefined && !env.APP_URL.startsWith('https://')) {
       problema('APP_URL', 'en producción debe usar https://');
+    }
+    if (!env.CONECTAR_URL.startsWith('https://')) {
+      problema('CONECTAR_URL', 'en producción debe usar https://');
     }
     if (env.CORS_ORIGINS.some((origen) => !origen.startsWith('https://'))) {
       problema('CORS_ORIGINS', 'en producción todos los orígenes deben usar https://');

@@ -53,17 +53,24 @@ async function anotarPrueba(
   const cuenta = await tx.cuentaWhatsapp.findFirst({ where: { id: cuentaId, gimnasioId } });
   if (cuenta === null) return null;
   const enviada = cuenta.pruebaEnviadaEn?.getTime() ?? 0;
+  // Lo repetido de una prueba anterior no cuenta: ni da por llegada la vigente ni vuelve a
+  // marcar un problema ya resuelto.
+  if (aviso.momento !== null && aviso.momento * 1000 < enviada - HOLGURA_MS) return null;
   if (aviso.entregado) {
     const anotada = cuenta.pruebaEntregadaEn?.getTime();
     if (anotada !== undefined && anotada >= enviada) return null;
+    // Que llegue prueba que la cuenta ya sirve: limpia el problema.
     await tx.cuentaWhatsapp.update({
       where: { id: cuenta.id },
-      data: { pruebaEntregadaEn: ahora, actualizadoEn: ahora },
+      data: {
+        pruebaEntregadaEn: ahora,
+        problema: null,
+        problemaDesde: null,
+        actualizadoEn: ahora,
+      },
     });
     return null;
   }
-  // La falla repetida de una prueba anterior no vuelve a marcar un problema ya resuelto.
-  if (aviso.momento !== null && aviso.momento * 1000 < enviada - HOLGURA_MS) return null;
   return revisarFalla(tx, { gimnasioId, codigo: aviso.codigo, tipo: TIPO_DE_LA_PRUEBA, ahora });
 }
 

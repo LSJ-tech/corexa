@@ -38,7 +38,6 @@ export function cortarConexion(
         encendida: false,
         desconectadaEn: ahora,
         tokenCifrado: null,
-        pinCifrado: null,
         problema: null,
         problemaDesde: null,
         pruebaEnviadaEn: null,

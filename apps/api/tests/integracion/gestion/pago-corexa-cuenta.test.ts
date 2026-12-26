@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { cifrar, descifrar } from '../../../src/lib/cifrado.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { hashearPassword } from '../../../src/lib/password.js';
-import { hashDeNonce } from '../../../src/modules/cobro-en-linea/cuenta.js';
+import { hashDeNonce } from '../../../src/lib/state-conexion.js';
 import { contextoDeCorexa } from '../../../src/modules/pago-corexa/contexto.js';
 import {
   bloquearCuentaParaCobrar,
