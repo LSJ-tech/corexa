@@ -133,7 +133,12 @@ export function Casilla({ etiqueta, descripcion, error, ...resto }: Readonly<Pro
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
-        <input id={id} type="checkbox" className="mt-0.5 size-5 accent-brand-primary" {...resto} />
+        <input
+          id={id}
+          type="checkbox"
+          className="mt-0.5 size-5 shrink-0 accent-brand-primary"
+          {...resto}
+        />
         <span className="flex flex-col">
           <span className="text-sm font-medium text-text-titulo">{etiqueta}</span>
           {descripcion !== undefined && (

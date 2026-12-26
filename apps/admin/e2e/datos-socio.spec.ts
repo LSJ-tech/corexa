@@ -181,7 +181,9 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.celular).toHaveAttribute('inputmode', 'tel');
   await expect(c.correo).toHaveAttribute('autocomplete', 'email');
   await expect(c.correo).toHaveAttribute('inputmode', 'email');
-  const whatsapp = celular.getByRole('checkbox', { name: 'Quiero recibir avisos por WhatsApp' });
+  const whatsapp = celular.getByRole('checkbox', {
+    name: `Acepto recibir avisos de ${gimnasio.nombre} por WhatsApp`,
+  });
   const porCorreo = celular.getByRole('checkbox', { name: 'Quiero recibir avisos por correo' });
   await expect(whatsapp).not.toBeChecked();
   await expect(porCorreo).not.toBeChecked();

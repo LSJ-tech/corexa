@@ -1,6 +1,5 @@
 import {
   dateAFecha,
-  hoyEnChile,
   type FiltrosMorosos,
   type ListaMorosos,
   type Moroso,
@@ -9,6 +8,7 @@ import {
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
+import { aUltimoRecordatorio } from '../recordatorios/ultimo.js';
 
 export const MOROSOS_POR_PAGINA = 50;
 
@@ -81,15 +81,24 @@ interface FilaMoroso {
   avisoMotivoOmision: string | null;
   avisoFechaObjetivo: Date | null;
   avisoEnviadoEn: Date | null;
+  avisoEntregadoEn: Date | null;
+  avisoFalloEntrega: string | null;
   total: bigint;
 }
 
 function ultimoRecordatorio(fila: FilaMoroso): UltimoRecordatorio | null {
-  const { avisoTipo: tipo, avisoEstado: estado, avisoFechaObjetivo: objetivo } = fila;
-  if (tipo === null || estado === null || objetivo === null) return null;
-  const fecha = fila.avisoEnviadoEn ? hoyEnChile(fila.avisoEnviadoEn) : dateAFecha(objetivo);
-  const motivoOmision = estado === 'omitido' ? fila.avisoMotivoOmision : null;
-  return { fecha, canal: fila.avisoCanal, estado, tipo, motivoOmision };
+  const { avisoTipo: tipo, avisoEstado: estado, avisoFechaObjetivo: fechaObjetivo } = fila;
+  if (tipo === null || estado === null || fechaObjetivo === null) return null;
+  return aUltimoRecordatorio({
+    tipo,
+    estado,
+    fechaObjetivo,
+    canal: fila.avisoCanal,
+    motivoOmision: fila.avisoMotivoOmision,
+    enviadoEn: fila.avisoEnviadoEn,
+    entregadoEn: fila.avisoEntregadoEn,
+    falloEntrega: fila.avisoFalloEntrega,
+  });
 }
 
 function aMoroso(fila: FilaMoroso): Moroso {
@@ -128,13 +137,15 @@ export async function listarMorosos(tx: ClienteTx, filtros: FiltrosMorosos): Pro
            u.tipo::text AS "avisoTipo", u.estado::text AS "avisoEstado",
            u.canal::text AS "avisoCanal", u.motivo_omision AS "avisoMotivoOmision",
            u.fecha_objetivo AS "avisoFechaObjetivo",
-           u.enviado_en AS "avisoEnviadoEn", count(*) OVER () AS "total"
+           u.enviado_en AS "avisoEnviadoEn", u.entregado_en AS "avisoEntregadoEn",
+           u.fallo_entrega AS "avisoFalloEntrega", count(*) OVER () AS "total"
     FROM v_estado_socios v
     JOIN socios s ON s.id = v.socio_id
     JOIN planes p ON p.id = v.plan_id
     JOIN membresias vigente ON vigente.id = v.membresia_id
     LEFT JOIN LATERAL (
-      SELECT r.tipo, r.estado, r.canal, r.motivo_omision, r.fecha_objetivo, r.enviado_en
+      SELECT r.tipo, r.estado, r.canal, r.motivo_omision, r.fecha_objetivo, r.enviado_en,
+             r.entregado_en, r.fallo_entrega
       FROM membresias m
       JOIN recordatorios r ON r.gimnasio_id = m.gimnasio_id AND r.membresia_id = m.id
       WHERE m.socio_id = s.id

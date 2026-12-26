@@ -31,6 +31,7 @@ import {
   TarjetaPagos,
   TarjetaSuscripcion,
   TarjetaUso,
+  TarjetaWhatsapp,
 } from '@/components/plataforma/tarjetas-detalle';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
@@ -145,7 +146,7 @@ export default function PaginaDetalleGimnasio() {
     );
   }
 
-  const { administrador, pagos, referidos, ultimoAviso } = detalle.datos;
+  const { administrador, pagos, referidos, ultimoAviso, whatsapp } = detalle.datos;
   const { gimnasio, suscripcion, uso, pasos, aviso, solicitudPlan } = detalle.datos.fila;
   // El aviso de transferencia ya tiene su propia tarjeta con los botones: no se repite aquí.
   const alertas = detalle.datos.fila.alertas.filter((alerta) => alerta.clave !== 'aviso_pago');
@@ -404,6 +405,7 @@ export default function PaginaDetalleGimnasio() {
             </div>
           </Tarjeta>
           <TarjetaUso uso={uso} hoy={hoy} />
+          {whatsapp !== null && <TarjetaWhatsapp whatsapp={whatsapp} />}
           <Tarjeta>
             <TituloPanel titulo="Administrador" />
             <p className="mt-2 text-sm font-medium text-text-titulo">{administrador.nombre}</p>
@@ -444,6 +446,7 @@ export default function PaginaDetalleGimnasio() {
         actual={suscripcion}
         planes={planes.datos?.planes ?? []}
         otrosGimnasios={(gimnasios.datos?.gimnasios ?? []).filter((g) => g.id !== id)}
+        whatsappConectado={whatsapp?.conectado ?? false}
         alCerrar={cerrar}
         alGuardar={() => {
           avisar('La suscripción se guardó.');

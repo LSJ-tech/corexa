@@ -25,6 +25,7 @@ import {
   hoyEnChile,
   type AjustesPlataforma,
   type PlanComercial,
+  type ProblemaWhatsapp,
   type TipoAvisoCorexa,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
@@ -138,6 +139,24 @@ function aUltimoAviso(fila: { tipo: string; enviadoEn: Date | null } | null) {
   if (!fila?.enviadoEn) return null;
   // La base solo admite esos tipos.
   return { tipo: fila.tipo as TipoAvisoCorexa, enviadoEn: fila.enviadoEn.toISOString() };
+}
+/**
+ * El WhatsApp como lo ve el superadmin: nunca el número, los identificadores ni la clave, que ni
+ * siquiera se leen.
+ */
+async function leerWhatsapp(tx: ClienteTx, gimnasioId: string) {
+  const cuenta = await tx.cuentaWhatsapp.findUnique({
+    where: { gimnasioId },
+    select: { conectadaEn: true, desconectadaEn: true, encendida: true, problema: true },
+  });
+  const conectado =
+    cuenta !== null && cuenta.conectadaEn !== null && cuenta.desconectadaEn === null;
+  return {
+    conectado,
+    encendido: conectado && cuenta.encendida,
+    // La base solo guarda esos códigos.
+    problema: conectado ? (cuenta.problema as ProblemaWhatsapp | null) : null,
+  };
 }
 /** Para pedir la solicitud de plan con el nombre y el precio del plan que pidió. */
 const INCLUIR_PLAN_PEDIDO = {
@@ -420,6 +439,7 @@ export function rutasPlataforma(
                 orderBy: [{ enviadoEn: 'desc' }, { id: 'desc' }],
                 select: { tipo: true, enviadoEn: true },
               }),
+              whatsapp: await leerWhatsapp(tx, id),
             };
           },
         );
@@ -440,6 +460,7 @@ export function rutasPlataforma(
           pagos: datos.pagos.map(aPagoSuscripcion),
           referidos: datos.referidos.map((r) => r.gimnasio),
           ultimoAviso: aUltimoAviso(datos.ultimoAviso),
+          whatsapp: datos.whatsapp,
         };
       },
     );

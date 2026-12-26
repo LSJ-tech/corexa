@@ -50,3 +50,10 @@ export const TEXTO_PROBLEMA_WHATSAPP: Readonly<Record<ProblemaWhatsapp, string>>
   restringida:
     'Meta restringió tu cuenta de WhatsApp. Revisa su aviso en Meta; mientras tanto los avisos salen por correo.',
 };
+
+/** El mismo problema contado a COREXA (superadmin), sin hablarle al dueño de la cuenta. */
+export const TEXTO_PROBLEMA_WHATSAPP_COREXA: Readonly<Record<ProblemaWhatsapp, string>> = {
+  pago: 'Meta no pudo cobrar los mensajes de WhatsApp.',
+  clave: 'Meta ya no acepta la conexión de WhatsApp.',
+  restringida: 'Meta restringió la cuenta de WhatsApp.',
+};

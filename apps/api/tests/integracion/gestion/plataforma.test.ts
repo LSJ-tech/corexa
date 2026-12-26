@@ -25,6 +25,7 @@ import {
 import { conectarComoMigrador } from '../../apoyo/bd.js';
 import { crearGimnasio, crearGimnasioCompleto, crearUsuario } from '../../apoyo/fabricas.js';
 import { hashearPassword } from '../../../src/lib/password.js';
+import { conectarWhatsapp } from '../../apoyo/whatsapp.js';
 
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
@@ -641,6 +642,68 @@ describe('detalle de un gimnasio', () => {
     expect(detalle.pagos.map((p) => p.id)).toEqual([pago.id]);
     expect(detalle.referidos).toEqual([{ id: recomendado.id, nombre: 'Gimnasio recomendado' }]);
     expect((await pedir('GET', `/v1/plataforma/gimnasios/${randomUUID()}`)).statusCode).toBe(404);
+  });
+});
+
+describe('el WhatsApp en el detalle de un gimnasio', () => {
+  interface Detalle {
+    whatsapp: { conectado: boolean; encendido: boolean; problema: string | null };
+  }
+  const detalleDe = async (gimnasioId: string) => {
+    const respuesta = await pedir('GET', `/v1/plataforma/gimnasios/${gimnasioId}`);
+    expect(respuesta.statusCode, respuesta.body).toBe(200);
+    return { cuerpo: respuesta.body, ...respuesta.json<Detalle>() };
+  };
+
+  it('dice si está conectado y encendido y el problema, sin número ni claves', async () => {
+    const { gimnasio } = await crearGimnasioCompleto(migrador.prisma);
+    const { cuenta } = await conectarWhatsapp(migrador.prisma, gimnasio.id);
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { id: cuenta.id },
+      data: { problema: 'pago' },
+    });
+
+    const detalle = await detalleDe(gimnasio.id);
+
+    expect(detalle.whatsapp).toEqual({ conectado: true, encendido: true, problema: 'pago' });
+    const privados = [
+      cuenta.numeroVisible,
+      cuenta.wabaId,
+      cuenta.phoneNumberId,
+      cuenta.tokenCifrado,
+    ];
+    for (const privado of privados) {
+      expect(privado).toBeTruthy();
+      expect(detalle.cuerpo).not.toContain(privado);
+    }
+  });
+
+  it('cada gimnasio muestra lo suyo: sin cuenta o desconectado no está conectado', async () => {
+    const conectado = await crearGimnasioCompleto(migrador.prisma);
+    await conectarWhatsapp(migrador.prisma, conectado.gimnasio.id);
+    const sinCuenta = await crearGimnasioCompleto(migrador.prisma);
+    const desconectado = await crearGimnasioCompleto(migrador.prisma);
+    await conectarWhatsapp(migrador.prisma, desconectado.gimnasio.id);
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { gimnasioId: desconectado.gimnasio.id },
+      data: { encendida: false, desconectadaEn: new Date() },
+    });
+    const apagado = { conectado: false, encendido: false, problema: null };
+
+    expect((await detalleDe(sinCuenta.gimnasio.id)).whatsapp).toEqual(apagado);
+    expect((await detalleDe(desconectado.gimnasio.id)).whatsapp).toEqual(apagado);
+    expect((await detalleDe(conectado.gimnasio.id)).whatsapp).toEqual({
+      conectado: true,
+      encendido: true,
+      problema: null,
+    });
+  });
+
+  it('el administrador de un gimnasio no puede pedirlo', async () => {
+    const { gimnasio } = await crearGimnasioCompleto(migrador.prisma);
+    const url = `/v1/plataforma/gimnasios/${gimnasio.id}`;
+
+    expect((await pedir('GET', url, undefined, tokenAdmin)).statusCode).toBe(403);
   });
 });
 

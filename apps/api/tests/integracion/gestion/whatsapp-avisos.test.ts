@@ -792,6 +792,23 @@ describe('si falla la base', () => {
     expect(aplicacion.lineasLog.slice(lineas).join('')).not.toContain('56912345678');
   });
 
+  it('la alerta al superadmin dice qué falló, no solo "Error"', async () => {
+    const anotar = vi.spyOn(aplicacion.app.alertasCorexa, 'anotarError');
+    const espia = vi.spyOn(aplicacion.prisma, '$queryRaw').mockRejectedValueOnce(new Error('x'));
+    const cuerpo = JSON.stringify(estados([estado('delivered', { referencia: randomUUID() })]));
+
+    await enviar(cuerpo, firmar(cuerpo));
+
+    espia.mockRestore();
+    expect(anotar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ruta: '/v1/whatsapp/avisos',
+        tipo: 'AvisoDeWhatsappSinAnotar',
+      }),
+    );
+    anotar.mockRestore();
+  });
+
   it('tampoco pierde una restricción: responde 500 y el reintento la anota', async () => {
     const espia = vi
       .spyOn(aplicacion.prisma, '$transaction')

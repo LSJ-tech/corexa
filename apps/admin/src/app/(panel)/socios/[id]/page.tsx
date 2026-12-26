@@ -30,6 +30,7 @@ import {
   type RespuestaPago,
 } from '@/components/pagos/dialogo-registrar-pago';
 import { HistorialDePagos } from '@/components/pagos/historial-pagos';
+import { UltimoAviso } from '@/components/recordatorios/ultimo-aviso';
 import { useAvisos } from '@/components/ui/avisos';
 import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
@@ -249,6 +250,9 @@ function TarjetaDatos({ socio }: Readonly<{ socio: SocioDetalle }>) {
         </Dato>
         <Dato etiqueta="Avisos por correo">
           {consentimiento(socio.aceptaCorreo, socio.aceptaCorreoEn)}
+        </Dato>
+        <Dato etiqueta="Último aviso automático">
+          <UltimoAviso aviso={socio.ultimoRecordatorio} tieneCorreo={socio.email !== null} />
         </Dato>
       </dl>
     </Tarjeta>

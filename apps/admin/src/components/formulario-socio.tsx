@@ -27,6 +27,7 @@ import { ElegirMedio } from '@/components/pagos/dialogo-registrar-pago';
 import { Prevision } from '@/components/socios/asignar-plan';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { useSesion } from '@/lib/sesion';
 
 interface DatosFormulario {
   rut: string;
@@ -157,6 +158,8 @@ export function FormularioSocio({
   alCancelar,
 }: Readonly<PropsFormularioSocio>) {
   const esAlta = socio === undefined;
+  // Meta exige que el socio sepa quién le va a escribir.
+  const gimnasio = useSesion().usuario?.gimnasio?.nombre ?? 'el gimnasio';
   // Un socio importado sin RUT lo completa con su propio botón, no por aquí.
   const conRut = socio?.rutPendiente !== true;
   const planesActivos = planes.filter((p) => p.activo);
@@ -357,7 +360,7 @@ export function FormularioSocio({
           consentimiento.
         </p>
         <Casilla
-          etiqueta="Acepta avisos por WhatsApp"
+          etiqueta={`Acepta recibir avisos de ${gimnasio} por WhatsApp`}
           descripcion="Requiere un número de celular."
           checked={datos.aceptaWhatsapp}
           error={errores.aceptaWhatsapp}

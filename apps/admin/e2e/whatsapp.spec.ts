@@ -4,7 +4,14 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MENSAJES_WHATSAPP, TEXTO_PROBLEMA_WHATSAPP } from '@corexa/shared';
+import {
+  calcularDigitoVerificador,
+  hoyEnChile,
+  MENSAJES_WHATSAPP,
+  sumarDias,
+  TEXTO_PROBLEMA_WHATSAPP,
+  TEXTO_PROBLEMA_WHATSAPP_COREXA,
+} from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { SECRETO_META_E2E, URL_API, URL_PANEL } from '../playwright.config';
 import { entrar, irAlMenu, sinDesborde } from './datos';
@@ -24,12 +31,15 @@ const CLAVE_ADMIN = 'una-clave-del-gimnasio-whatsapp-123';
 const URL_CONECTAR = 'https://conectar.corexa.cl';
 const URL_VUELTA = 'https://app.corexa.cl/configuracion/whatsapp/conectado';
 const CELULAR = '9 8765 4321';
+const CASILLA_PLAN = 'WhatsApp automático (plan Pro)';
 const CARPETA_CONECTAR = fileURLToPath(new URL('../../conectar/', import.meta.url));
 
 let gimnasio = '';
 let correoAdmin = '';
 let wabaId = '';
 let compilado = '';
+let planBasico = '';
+let planPro = '';
 
 const numeroId = () => `${wabaId}01`;
 
@@ -205,8 +215,8 @@ test('sin la función en el plan dice que es del plan Pro', async ({ browser, pa
   const marca = `${String(Date.now())}-${test.info().project.name}`;
   gimnasio = `Gimnasio WhatsApp ${marca}`;
   correoAdmin = `admin.whatsapp.${marca}@example.com`;
-  const planBasico = `Plan Basico WA ${marca}`;
-  const planPro = `Plan Pro WA ${marca}`;
+  planBasico = `Plan Basico WA ${marca}`;
+  planPro = `Plan Pro WA ${marca}`;
 
   await entrar(page, 'superadmin@example.com');
   await expect(page.getByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
@@ -216,16 +226,11 @@ test('sin la función en el plan dice que es del plan Pro', async ({ browser, pa
     const nuevoPlan = page.getByRole('dialog');
     await nuevoPlan.getByLabel('Nombre del plan').fill(nombre);
     await nuevoPlan.getByLabel('Precio mensual').fill('49990');
+    // No depende del cobro en línea.
+    if (nombre === planPro) await nuevoPlan.getByLabel(CASILLA_PLAN).check();
     await nuevoPlan.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText(`${nombre} se creó.`)).toBeVisible();
   }
-  // La pantalla de planes comerciales todavía no tiene la casilla de esta función.
-  await comoMigrador(async (cliente) => {
-    await cliente.query(
-      `UPDATE planes_comerciales SET funciones = '{whatsapp_automatico}' WHERE nombre = $1`,
-      [planPro],
-    );
-  });
 
   await irAlMenu(page, 'Gimnasios');
   await page.getByRole('button', { name: 'Nuevo gimnasio' }).click();
@@ -245,8 +250,11 @@ test('sin la función en el plan dice que es del plan Pro', async ({ browser, pa
     await asignar
       .getByLabel('Plan', { exact: true })
       .selectOption({ label: `${nombre} · $49.990 al mes` });
+    const guardada = page.getByText('La suscripción se guardó.');
+    // El aviso del cambio anterior puede seguir en pantalla.
+    await expect(guardada).toHaveCount(0);
     await asignar.getByRole('button', { name: 'Guardar' }).click();
-    await expect(page.getByText('La suscripción se guardó.')).toBeVisible();
+    await expect(guardada).toBeVisible();
   };
   await page.getByRole('link', { name: `Abrir ${gimnasio}` }).click();
   await asignarPlan('Asignar plan', planBasico);
@@ -390,6 +398,169 @@ test('un error al volver se muestra tal como llega', async ({ page }) => {
   await capturar(page, 'whatsapp-error-vuelta');
   await page.getByRole('link', { name: 'Volver a Configuración' }).click();
   await expect(page).toHaveURL(`${URL_PANEL}/configuracion`);
+});
+
+/** El gimnasio queda conectado, con problema de pago, y con tres morosos con su último aviso. */
+async function sembrarEntregas(): Promise<void> {
+  await comoMigrador(async (cliente) => {
+    const { rows } = await cliente.query(
+      'SELECT id, gimnasio_id AS "gimnasioId" FROM usuarios WHERE email = $1',
+      [correoAdmin],
+    );
+    const admin = rows[0] as unknown as { id: string; gimnasioId: string };
+    const insertar = async (sql: string, valores: unknown[]) =>
+      (await cliente.query(sql, [admin.gimnasioId, ...valores])).rows[0]?.id ?? '';
+    await insertar(
+      `UPDATE cuentas_whatsapp
+          SET waba_id = $2, phone_number_id = $3, numero_visible = '+56 9 0000 0001',
+              token_cifrado = 'clave-ficticia', conectada_en = now(), desconectada_en = NULL,
+              prueba_entregada_en = now(), encendida = true, problema = 'pago'
+        WHERE gimnasio_id = $1`,
+      [wabaId, numeroId()],
+    );
+    const plan = await insertar(
+      `INSERT INTO planes (gimnasio_id, nombre, precio, duracion_dias)
+       VALUES ($1, 'Mensual', 25000, 30) RETURNING id`,
+      [],
+    );
+    const vencimiento = sumarDias(hoyEnChile(), -10);
+    const casos = [
+      { nombre: 'Ana', estado: 'enviado', entregado: true, falla: null },
+      { nombre: 'Berta', estado: 'fallido', entregado: false, falla: 'socio' },
+      { nombre: 'Carla', estado: 'pendiente', entregado: false, falla: null },
+    ];
+    for (const [i, caso] of casos.entries()) {
+      const cuerpo = String(42_000_000 + i);
+      const socio = await insertar(
+        `INSERT INTO socios
+           (gimnasio_id, rut, nombre, apellido, telefono, acepta_whatsapp, acepta_whatsapp_en)
+         VALUES ($1, $2, $3, 'Ejemplo', '+56911112222', true, now()) RETURNING id`,
+        [`${cuerpo}-${calcularDigitoVerificador(cuerpo)}`, caso.nombre],
+      );
+      const membresia = await insertar(
+        `INSERT INTO membresias (gimnasio_id, socio_id, plan_id, inicio, vencimiento, creado_por)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [socio, plan, sumarDias(vencimiento, -30), vencimiento, admin.id],
+      );
+      await insertar(
+        `INSERT INTO recordatorios
+           (gimnasio_id, membresia_id, tipo, numero, estado, canal, fecha_objetivo,
+            ciclo_vencimiento, clave_idempotencia, enviado_en, entregado_en, fallo_entrega)
+         VALUES ($1, $2, 'moroso', 1, $3, 'whatsapp', $4, $4, $5,
+                 CASE WHEN $8 THEN now() END,
+                 CASE WHEN $6 THEN now() END, $7)`,
+        [
+          membresia,
+          caso.estado,
+          vencimiento,
+          randomUUID(),
+          caso.entregado,
+          caso.falla,
+          caso.estado !== 'pendiente',
+        ],
+      );
+    }
+  });
+}
+
+const fila = (page: Page, nombre: string) =>
+  page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: `${nombre} Ejemplo`, exact: true }) });
+
+test('se ve si llegó en Morosos y en la ficha, y la casilla nombra al gimnasio', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await sembrarEntregas();
+  await entrar(page, correoAdmin, CLAVE_ADMIN);
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  await irAlMenu(page, 'Morosos');
+  await expect(fila(page, 'Ana')).toContainText('Morosidad: WhatsApp · entregado');
+  await expect(fila(page, 'Berta')).toContainText('Morosidad: WhatsApp · no llegó');
+  await expect(fila(page, 'Carla')).toContainText('Morosidad: en espera de WhatsApp');
+  await capturar(page, 't7-morosos');
+
+  await page.getByRole('link', { name: 'Berta Ejemplo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Berta Ejemplo', level: 1 })).toBeVisible();
+  await expect(page.getByText('Último aviso automático')).toBeVisible();
+  await expect(page.getByText('Morosidad: WhatsApp · no llegó')).toBeVisible();
+  await capturar(page, 't7-ficha');
+  await page.getByRole('button', { name: 'Editar datos' }).click();
+  await expect(
+    page.getByRole('checkbox', { name: `Acepta recibir avisos de ${gimnasio} por WhatsApp` }),
+  ).toBeChecked();
+  await capturar(page, 't7-casilla-ficha');
+
+  // La página pública recibe solo el nombre del gimnasio.
+  await page.route(`${URL_API}/v1/mis-datos/codigo-de-prueba`, (ruta) =>
+    ruta.fulfill({
+      headers: {
+        'access-control-allow-origin': URL_PANEL,
+        'access-control-allow-credentials': 'true',
+      },
+      json: { gimnasio },
+    }),
+  );
+  await page.goto('/mis-datos/codigo-de-prueba');
+  await expect(
+    page.getByRole('checkbox', { name: `Acepto recibir avisos de ${gimnasio} por WhatsApp` }),
+  ).not.toBeChecked();
+  await capturar(page, 't7-casilla-socio');
+});
+
+test('el superadmin ve el estado sin el número, y los planes conservan la función', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await entrar(page, 'superadmin@example.com');
+  await expect(page.getByRole('heading', { name: 'Gimnasios', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: `Abrir ${gimnasio}` }).click();
+  const estado = page.locator('section').filter({
+    has: page.getByRole('heading', { name: 'WhatsApp', exact: true }),
+  });
+  await expect(estado).toContainText('Conectado');
+  await expect(estado).toContainText('Encendido');
+  await expect(estado).toContainText(TEXTO_PROBLEMA_WHATSAPP_COREXA.pago);
+  await expect(page.getByText('0000 0001')).toHaveCount(0);
+  await capturar(page, 't7-gimnasio');
+
+  // Bajar a un plan sin la función lo avisa, sin bloquear.
+  await page.getByRole('button', { name: 'Editar suscripción' }).click();
+  const suscripcion = page.getByRole('dialog');
+  const aviso = suscripcion.getByText(/el envío se apaga solo y la conexión no se borra/);
+  await expect(suscripcion.getByRole('button', { name: 'Guardar' })).toBeEnabled();
+  await expect(aviso).toHaveCount(0);
+  await suscripcion
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${planBasico} · $49.990 al mes` });
+  await expect(aviso).toBeVisible();
+  await capturar(page, 't7-suscripcion-sin-funcion');
+  await suscripcion.getByRole('button', { name: 'Cancelar' }).click();
+
+  await irAlMenu(page, 'Planes comerciales');
+  const editar = async () => {
+    await page.getByRole('button', { name: `Editar ${planPro}` }).click();
+    return page.getByRole('dialog', { name: 'Editar plan' });
+  };
+  let edicion = await editar();
+  await expect(edicion.getByLabel(CASILLA_PLAN)).toBeChecked();
+  await capturar(page, 't7-planes');
+  await edicion.getByLabel('Precio mensual').fill('49990');
+  await edicion.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText(`${planPro} se actualizó.`)).toBeVisible();
+  edicion = await editar();
+  await expect(edicion.getByLabel(CASILLA_PLAN)).toBeChecked();
+
+  // La prueba que sigue parte sin número conectado.
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      `UPDATE cuentas_whatsapp
+          SET encendida = false, problema = NULL, desconectada_en = now()
+        WHERE waba_id = $1`,
+      [wabaId],
+    );
+  });
 });
 
 test('con el servicio apagado nadie ve la tarjeta, y el staff tampoco', async ({

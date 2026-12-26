@@ -14,6 +14,7 @@ import {
   gimnasioPuedeCobrarAutomatico,
 } from '../cobro-en-linea/cuenta.js';
 import { deudaDeFila } from '../pagos/deuda.js';
+import { ultimoRecordatorioDeSocio } from '../recordatorios/ultimo.js';
 import { resumenDeSocio } from './consultas.js';
 
 /** La última suscripción cancelada de la membresía que llegó a activarse alguna vez. */
@@ -110,6 +111,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
     cobroAutomatico,
     puedeInvitarCobroAutomatico: await puedeInvitar(tx, socio, membresia),
+    ultimoRecordatorio: await ultimoRecordatorioDeSocio(tx, id),
     membresia:
       membresia === undefined
         ? null

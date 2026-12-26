@@ -357,6 +357,21 @@ export const esquemaResultadoEliminarDatos = z.object({
 export type DatosEliminarSocio = z.infer<typeof esquemaEliminarDatosSocio>;
 export type ResultadoEliminarDatos = z.infer<typeof esquemaResultadoEliminarDatos>;
 
+export const esquemaUltimoRecordatorio = z.object({
+  /** Día en Chile en que salió o, si no salió, en que debía salir. */
+  fecha: z.string(),
+  canal: z.enum(CANALES_AVISO).nullable(),
+  estado: z.enum(ESTADOS_RECORDATORIO),
+  tipo: z.enum(TIPOS_AVISO),
+  /** Por qué no salió, si quedó omitido (por ejemplo, "sin canal autorizado"). */
+  motivoOmision: z.string().nullable(),
+  /**
+   * Lo que Meta avisó de un WhatsApp; null si es un correo o no hay noticias. Con valor por
+   * defecto: el panel puede publicarse antes que la API.
+   */
+  entrega: z.enum(['entregado', 'no_llego']).nullable().default(null),
+});
+
 export const esquemaSocioDetalle = esquemaSocioResumen.extend({
   fechaIngreso: z.string().nullable(),
   sexo: z.enum(SEXOS).nullable(),
@@ -372,6 +387,8 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
    * misma regla de su página de pago) y tiene correo con consentimiento.
    */
   puedeInvitarCobroAutomatico: z.boolean().default(false),
+  /** El mismo dato que muestra Morosos. */
+  ultimoRecordatorio: esquemaUltimoRecordatorio.nullable().default(null),
   membresia: z
     .object({
       id: z.string(),
@@ -544,16 +561,6 @@ export const esquemaFiltrosMorosos = z.strictObject({
 });
 
 export const esquemaTotalMorosos = z.object({ total: z.number() });
-
-export const esquemaUltimoRecordatorio = z.object({
-  /** Día en Chile en que salió o, si no salió, en que debía salir. */
-  fecha: z.string(),
-  canal: z.enum(CANALES_AVISO).nullable(),
-  estado: z.enum(ESTADOS_RECORDATORIO),
-  tipo: z.enum(TIPOS_AVISO),
-  /** Por qué no salió, si quedó omitido (por ejemplo, "sin canal autorizado"). */
-  motivoOmision: z.string().nullable(),
-});
 
 export const esquemaMoroso = z.object({
   id: z.string(),

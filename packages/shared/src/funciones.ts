@@ -19,3 +19,14 @@ export const ETIQUETA_FUNCION: Record<FuncionPlan, string> = {
 export function esFuncionPlan(valor: unknown): valor is FuncionPlan {
   return typeof valor === 'string' && (FUNCIONES_PLAN as readonly string[]).includes(valor);
 }
+
+/**
+ * Lo que queda en un plan al guardarlo desde un formulario: las casillas marcadas, más lo que ya
+ * tenía y la pantalla no muestra, para que editar no le quite nada.
+ */
+export function funcionesAGuardar(
+  anteriores: readonly FuncionPlan[],
+  casillas: Readonly<Partial<Record<FuncionPlan, boolean>>>,
+): FuncionPlan[] {
+  return FUNCIONES_PLAN.filter((funcion) => casillas[funcion] ?? anteriores.includes(funcion));
+}

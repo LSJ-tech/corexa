@@ -182,7 +182,10 @@ export function rutasAvisosWhatsapp(prisma: ClienteBD, opciones: DependenciasAvi
         throw noAutenticado('Solicitud no permitida.');
       }
       if ((await aplicarTodos(deps, leerAvisos(leerJson(cuerpo)))) > 0) {
-        throw new Error('No se pudieron anotar avisos de WhatsApp.');
+        // El nombre es lo único que llega a la alerta del superadmin.
+        const error = new Error('No se pudieron anotar avisos de WhatsApp.');
+        error.name = 'AvisoDeWhatsappSinAnotar';
+        throw error;
       }
       return { recibido: true };
     });

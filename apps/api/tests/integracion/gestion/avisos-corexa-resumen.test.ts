@@ -4,6 +4,8 @@ import {
   parsearFechaISO,
   sumarDias,
   type FechaISO,
+  type FuncionPlan,
+  type ProblemaWhatsapp,
 } from '@corexa/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -26,6 +28,7 @@ import {
   crearSocio,
 } from '../../apoyo/fabricas.js';
 import { conectarCuentaCorexa, crearGimnasioConSuscripcion } from '../../apoyo/pago-corexa.js';
+import { conectarWhatsapp } from '../../apoyo/whatsapp.js';
 
 /**
  * El resumen de la mañana al superadmin, dentro de la tarea diaria. La tarea recorre todos los
@@ -473,6 +476,8 @@ describe('qué cuenta', () => {
       falla('error_cobros', null),
       falla('error_cobro', g.id, 'ErrorProveedorPagos'),
       falla('error_resumen_corexa', null),
+      falla('error_whatsapp', g.id),
+      falla('error_whatsapp', null),
     ]);
 
     await ejecutar();
@@ -490,6 +495,8 @@ describe('qué cuenta', () => {
       'Fallaron los recordatorios (Error).',
       'Gimnasio Ejemplo: salieron recordatorios sin el botón de pago (Error).',
       'Salieron recordatorios sin el botón de pago (Error).',
+      'Falló el envío por WhatsApp de Gimnasio Ejemplo (Error).',
+      'Falló el envío por WhatsApp (Error).',
       'Falló la tarea diaria (TypeError).',
       'Se agotó el cupo de correos. Lo que faltaba sale después.',
     ]);
@@ -639,6 +646,54 @@ describe('qué cuenta', () => {
     for (const dato of [socio.nombre, socio.apellido, socio.rut, socio.telefono, socio.email]) {
       expect(correo).not.toContain(dato);
     }
+  });
+});
+
+describe('el WhatsApp de los gimnasios', () => {
+  async function conProblema(
+    nombre: string,
+    problema: ProblemaWhatsapp | null,
+    funciones?: FuncionPlan[],
+  ) {
+    const g = await gimnasio(nombre);
+    await conectarWhatsapp(migrador.prisma, g.id, funciones ? { funciones } : {});
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { gimnasioId: g.id },
+      data: { problema },
+    });
+    return g;
+  }
+
+  it('una línea por cada gimnasio conectado con un problema, con su texto', async () => {
+    await conProblema('Gimnasio Ejemplo', 'pago');
+    await conProblema('Gimnasio Muestra', 'clave');
+    await conProblema('Gimnasio Prueba', 'restringida');
+    await conProblema('Gimnasio Sano', null);
+
+    await ejecutar();
+
+    expect(lineas()).toEqual([
+      'Gimnasio Ejemplo: Meta no pudo cobrar los mensajes de WhatsApp.',
+      'Gimnasio Muestra: Meta ya no acepta la conexión de WhatsApp.',
+      'Gimnasio Prueba: Meta restringió la cuenta de WhatsApp.',
+    ]);
+    // Del gimnasio solo va el nombre: nada de su número.
+    expect(resumenes()[0]?.texto).not.toContain('+56');
+  });
+
+  it('no informa sin la función en el plan, desconectado ni inactivo', async () => {
+    await conProblema('Gimnasio Básico', 'pago', []);
+    const desconectado = await conProblema('Gimnasio Suelto', 'pago');
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { gimnasioId: desconectado.id },
+      data: { encendida: false, desconectadaEn: new Date() },
+    });
+    const inactivo = await conProblema('Gimnasio Cerrado', 'pago');
+    await migrador.prisma.gimnasio.update({ where: { id: inactivo.id }, data: { activo: false } });
+
+    await ejecutar();
+
+    expect(resumenes()).toHaveLength(0);
   });
 });
 
