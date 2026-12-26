@@ -14,6 +14,7 @@ import {
   fechaADate,
   diaDe,
   diaPagoPara,
+  formatearFecha,
   hoyEnChile,
   vencimientoInicial,
   type ResultadoInvitacion,
@@ -22,7 +23,13 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
 import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
-import { conflicto, errorDeValidacion, noEncontrado, prohibido } from '../../lib/errores.js';
+import {
+  conflicto,
+  errorDeValidacion,
+  noEncontrado,
+  prohibido,
+  socioPidioBaja,
+} from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
@@ -75,6 +82,19 @@ export function fechaConsentimiento(
 ): Date | null {
   if (!acepta) return null;
   return antes.acepta && antes.en !== null ? antes.en : ahora;
+}
+
+/** La fecha de la BAJA si la edición volvería a activar WhatsApp; si no, null. */
+function pideVolverTrasBaja(
+  actual: { aceptaWhatsapp: boolean; whatsappBajaEn: Date | null },
+  acepta: boolean,
+): Date | null {
+  return acepta && !actual.aceptaWhatsapp ? actual.whatsappBajaEn : null;
+}
+
+function mensajeDeBaja(baja: Date): string {
+  const fecha = formatearFecha(hoyEnChile(baja));
+  return `El socio respondió BAJA el ${fecha}. Vuelve a marcar WhatsApp solo si te lo pidió.`;
 }
 
 /** La invitación del alta nunca la hace fallar: cualquier error es "fallida". */
@@ -367,14 +387,20 @@ export function rutasSocios(
       async (request) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        const datos = request.body;
+        const { confirmarPermisoWhatsapp, ...datos } = request.body;
         let tocadas: string[] = [];
         try {
           const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+            // Tomada hasta el final: una BAJA que llegue mientras tanto no se pisa.
+            await tx.$queryRaw`SELECT id FROM socios WHERE id = ${id}::uuid FOR UPDATE`;
             const actual = await tx.socio.findUnique({ where: { id, eliminadoEn: null } });
             if (actual === null) throw noEncontrado('No encontramos ese socio.');
             exigirRutDeEdicion(actual.rutPendiente, datos.rut);
             exigirDatosDeEdicion(actual, datos);
+            const vuelveTrasBaja = pideVolverTrasBaja(actual, datos.aceptaWhatsapp);
+            if (vuelveTrasBaja !== null && !confirmarPermisoWhatsapp) {
+              throw socioPidioBaja(mensajeDeBaja(vuelveTrasBaja));
+            }
             const nuevos = {
               ...datos,
               fechaNacimiento:
@@ -388,6 +414,7 @@ export function rutasSocios(
                 acepta: actual.aceptaCorreo,
                 en: actual.aceptaCorreoEn,
               }),
+              ...(datos.aceptaWhatsapp ? { whatsappBajaEn: null } : {}),
             };
             await tx.socio.update({ where: { id }, data: nuevos });
             // Un socio inactivo no paga: sus suscripciones de cobro automático se cancelan.
@@ -407,6 +434,7 @@ export function rutasSocios(
               entidadId: id,
               datos: {
                 ...cambios(actual, nuevos),
+                ...(vuelveTrasBaja === null ? {} : { permisoWhatsappConfirmado: true }),
                 ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
               },
             });

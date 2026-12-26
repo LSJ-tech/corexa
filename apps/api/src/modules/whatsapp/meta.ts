@@ -87,22 +87,20 @@ export class MetaWhatsapp implements ProveedorWhatsapp {
 
   async numerosDeLaCuenta(token: string, wabaId: string): Promise<NumeroWhatsapp[]> {
     const filas = await this.listar(token, `${id(wabaId)}/phone_numbers`);
-    const numeros: NumeroWhatsapp[] = [];
-    for (const fila of filas) {
-      const numeroId = id(texto(propiedad(fila, 'id')) ?? '');
-      const campos = new URLSearchParams({ fields: 'is_on_biz_app,platform_type' });
-      const detalle = await this.exigir('GET', `${numeroId}?${campos.toString()}`, token);
-      const enApp = propiedad(detalle, 'is_on_biz_app');
-      // Sin saberlo no se sigue: registrar un número que está en el celular lo sacaría de ahí.
-      if (typeof enApp !== 'boolean') throw new ErrorProveedorWhatsapp('dudoso', null);
-      numeros.push({
-        id: numeroId,
-        numeroVisible: texto(propiedad(fila, 'display_phone_number')) ?? '',
-        nombreVerificado: texto(propiedad(fila, 'verified_name')) ?? '',
-        enAppDelCelular: enApp,
-      });
-    }
-    return numeros;
+    return filas.map((fila) => ({
+      id: id(texto(propiedad(fila, 'id')) ?? ''),
+      numeroVisible: texto(propiedad(fila, 'display_phone_number')) ?? '',
+      nombreVerificado: texto(propiedad(fila, 'verified_name')) ?? '',
+    }));
+  }
+
+  async estaEnAppDelCelular(token: string, phoneNumberId: string): Promise<boolean> {
+    const campos = new URLSearchParams({ fields: 'is_on_biz_app,platform_type' });
+    const detalle = await this.exigir('GET', `${id(phoneNumberId)}?${campos.toString()}`, token);
+    const enApp = propiedad(detalle, 'is_on_biz_app');
+    // Sin saberlo no se sigue: registrar un número que está en el celular lo sacaría de ahí.
+    if (typeof enApp !== 'boolean') throw new ErrorProveedorWhatsapp('dudoso', null);
+    return enApp;
   }
 
   async registrarNumero(token: string, phoneNumberId: string, pin: string): Promise<void> {

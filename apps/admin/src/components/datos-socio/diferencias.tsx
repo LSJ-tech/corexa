@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  anteriorALaBaja,
   compararDatos,
   formatearRut,
   formatearTelefono,
@@ -70,9 +71,18 @@ function DejarOCambiar({
   );
 }
 
+/** Por qué no se anotará el permiso de WhatsApp marcado. */
+function motivoSinWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): string {
+  const porque = anteriorALaBaja(envio.enviadoEn, ficha.whatsappBajaEn)
+    ? 'el socio respondió BAJA después de enviar estos datos'
+    : 'la ficha conserva otro número';
+  return `El permiso de WhatsApp no se anotará, porque ${porque}.`;
+}
+
 /** Los permisos que marcó y la ficha aún no tiene: se anotan o se explica por qué no. */
 function permisosMarcados(envio: EnvioDatos, ficha: SocioDetalle, cambiar: CampoDatos[]) {
   const dados = permisosNuevos(envio, {
+    whatsappBajaEn: ficha.whatsappBajaEn,
     telefono:
       ficha.telefono === null || cambiar.includes('telefono') ? envio.telefono : ficha.telefono,
     email: ficha.email === null || cambiar.includes('email') ? envio.email : ficha.email,
@@ -82,7 +92,7 @@ function permisosMarcados(envio: EnvioDatos, ficha: SocioDetalle, cambiar: Campo
       etiqueta: 'WhatsApp',
       marcado: envio.aceptaWhatsapp && !ficha.aceptaWhatsapp,
       seAnota: dados.whatsapp,
-      motivo: 'El permiso de WhatsApp no se anotará, porque la ficha conserva otro número.',
+      motivo: motivoSinWhatsapp(envio, ficha),
     },
     {
       etiqueta: 'Avisos por correo',

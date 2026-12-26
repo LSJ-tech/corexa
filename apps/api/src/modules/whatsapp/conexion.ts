@@ -64,7 +64,8 @@ export async function leerNumeroElegido(
       'Ese número no es de esa cuenta de WhatsApp. Vuelve a intentarlo.',
     );
   }
-  if (numero.enAppDelCelular) {
+  // Solo se pregunta por el elegido: otro de la cuenta no debe impedir la conexión.
+  if (await conMeta(() => proveedor.estaEnAppDelCelular(token, numero.id))) {
     throw conflicto(
       'Ese número ya se usa en WhatsApp Business del celular. Conecta un número que sea solo para los avisos.',
     );

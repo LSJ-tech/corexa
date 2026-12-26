@@ -10,8 +10,6 @@ export interface NumeroWhatsapp {
   id: string;
   numeroVisible: string;
   nombreVerificado: string;
-  /** Ya se usa en WhatsApp Business del celular: no se debe registrar. */
-  enAppDelCelular: boolean;
 }
 
 /** Los mismos estados que guarda `mensajes_whatsapp`. */
@@ -63,6 +61,8 @@ export interface ProveedorWhatsapp {
   /** Cambia el código de la ventana de Meta (dura poco) por la clave del gimnasio. */
   canjearCodigo(code: string): Promise<string>;
   numerosDeLaCuenta(token: string, wabaId: string): Promise<NumeroWhatsapp[]>;
+  /** Si ya se usa en WhatsApp Business del celular: entonces no se debe registrar. */
+  estaEnAppDelCelular(token: string, phoneNumberId: string): Promise<boolean>;
   registrarNumero(token: string, phoneNumberId: string, pin: string): Promise<void>;
   /** Para recibir los avisos de entrega de esa cuenta. */
   suscribir(token: string, wabaId: string): Promise<void>;

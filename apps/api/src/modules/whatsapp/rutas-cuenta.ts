@@ -5,6 +5,7 @@ import {
   esquemaPruebaWhatsapp,
   esquemaUrlConexion,
   esquemaVueltaWhatsapp,
+  TEXTO_PROBLEMA_WHATSAPP,
   type EstadoWhatsapp,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -21,7 +22,7 @@ import { rechazarSoporte } from '../cobro-en-linea/cuenta.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { exigirFuncion, funcionesDelGimnasio } from '../plataforma/funciones.js';
 import type { EnvioWhatsapp } from './canal-gimnasio.js';
-import { activarNumero, conMeta, leerNumeroElegido } from './conexion.js';
+import { activarNumero, errorDeMeta, leerNumeroElegido } from './conexion.js';
 import {
   cambiarEncendida,
   claveDe,
@@ -37,7 +38,9 @@ import {
   type CuentaSoltada,
   type Quien,
 } from './cuenta.js';
+import { ErrorProveedorWhatsapp } from './errores.js';
 import { revisarMensajes } from './mensajes.js';
+import { anotarProblema, problemaDeCuenta } from './problema.js';
 import { enviarPrueba } from './prueba.js';
 
 /** Por gimnasio y no por IP: cada prueba es un mensaje que Meta le cobra. */
@@ -127,6 +130,27 @@ export function rutasCuentaWhatsapp(prisma: ClienteBD, opciones: DependenciasCue
       const cuenta = await exigirConectada(tx, gimnasioId);
       return { gimnasioId, wabaId: cuenta.wabaId, token: claveDe(cuenta, clave) };
     });
+  }
+
+  /** Un código de la cuenta deja el problema anotado, igual que si fallara un envío. */
+  async function revisar(
+    request: FastifyRequest,
+    gimnasioId: string,
+    cuenta: { token: string; wabaId: string },
+  ): Promise<void> {
+    const { proveedor, appUrl } = servicio();
+    try {
+      await revisarMensajes({ prisma, proveedor }, gimnasioId, cuenta);
+    } catch (error) {
+      if (!(error instanceof ErrorProveedorWhatsapp) || error.tipo !== 'cuenta') {
+        throw errorDeMeta(error);
+      }
+      const problema = problemaDeCuenta(error.codigo);
+      const alFallar = anotarFalla(request, 'no se pudo avisar un problema de WhatsApp');
+      const deps = { prisma, canales, appUrl, alFallar };
+      await anotarProblema(deps, gimnasioId, problema, new Date());
+      throw conflicto(TEXTO_PROBLEMA_WHATSAPP[problema]);
+    }
   }
 
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -240,8 +264,7 @@ export function rutasCuentaWhatsapp(prisma: ClienteBD, opciones: DependenciasCue
       },
       async (request) => {
         const { gimnasioId, ...cuenta } = await cuentaDeMeta(request);
-        const { proveedor } = servicio();
-        await conMeta(() => revisarMensajes({ prisma, proveedor }, gimnasioId, cuenta));
+        await revisar(request, gimnasioId, cuenta);
         return estadoDe(request);
       },
     );

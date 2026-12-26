@@ -294,6 +294,8 @@ model Socio {
   /// Código secreto del enlace de "Mi carnet", distinto del QR. No sale en respuestas ni auditoría.
   codigoCarnet          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_carnet") @db.VarChar(22)
   carnetEnviadoEn       DateTime? @map("carnet_enviado_en") @db.Timestamptz(6)
+  /// Cuándo respondió BAJA por WhatsApp. Volver a aceptarlo la borra.
+  whatsappBajaEn        DateTime? @map("whatsapp_baja_en") @db.Timestamptz(6)
   /// Datos personales eliminados (Ley 21.719): sin valor mientras el socio exista con sus datos.
   eliminadoEn           DateTime? @map("eliminado_en") @db.Timestamptz(6)
 
@@ -595,6 +597,8 @@ model CuentaWhatsapp {
   gimnasioId        String    @unique @map("gimnasio_id") @db.Uuid
   wabaId            String?   @map("waba_id") @db.VarChar(30)
   phoneNumberId     String?   @map("phone_number_id") @db.VarChar(30)
+  /// Los que tuvo antes: una BAJA que llegue a uno de ellos todavía vale.
+  numerosAnteriores String[]  @default([]) @map("numeros_anteriores")
   numeroVisible     String?   @map("numero_visible") @db.VarChar(30)
   tokenCifrado      String?   @map("token_cifrado")
   pinCifrado        String?   @map("pin_cifrado")

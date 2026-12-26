@@ -5,6 +5,7 @@ import {
   MENSAJES_WHATSAPP,
   parsearFechaISO,
   sumarDias,
+  TEXTO_PROBLEMA_WHATSAPP,
   type EstadoWhatsapp,
   type FechaISO,
   type FuncionPlan,
@@ -497,25 +498,99 @@ describe('el número', () => {
 });
 
 // ---------------------------------------------------------------------------
+describe('los números anteriores', () => {
+  const otroNumero = (g: Gimnasio) => prueba.whatsapp.agregarNumero(g.wabaId, { id: idMeta() }).id;
+  const anterioresDe = async (g: Gimnasio) => (await filaDe(g))?.numerosAnteriores;
+
+  it('al conectar otro se guarda el anterior, sin repetir ni incluir el vigente', async () => {
+    const g = await nuevoGimnasio();
+    const primero = g.numero.id;
+    const segundo = otroNumero(g);
+    await conectar(g);
+    expect(await anterioresDe(g)).toEqual([]);
+
+    await conectar(g, { phoneNumberId: segundo });
+    await conectar(g, { phoneNumberId: segundo });
+    expect(await anterioresDe(g)).toEqual([primero]);
+
+    await conectar(g);
+    expect(await anterioresDe(g)).toEqual([segundo]);
+  });
+
+  it('también al reconectar con otro después de desconectar', async () => {
+    const g = await nuevoGimnasio();
+    const segundo = otroNumero(g);
+    await conectar(g);
+    expect((await desconectar(g)).statusCode).toBe(204);
+
+    await conectar(g, { phoneNumberId: segundo });
+
+    expect(await anterioresDe(g)).toEqual([g.numero.id]);
+  });
+
+  it('un número que conecta otro gimnasio deja de ser de quien lo tuvo', async () => {
+    const antiguo = await nuevoGimnasio();
+    const segundo = otroNumero(antiguo);
+    await conectar(antiguo);
+    await conectar(antiguo, { phoneNumberId: segundo });
+    const nuevo = await nuevoGimnasio({ wabaId: antiguo.wabaId });
+
+    await conectar(nuevo, { phoneNumberId: antiguo.numero.id });
+
+    expect(await anterioresDe(antiguo)).toEqual([]);
+    expect((await filaDe(antiguo))?.phoneNumberId).toBe(segundo);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('Revisar mensajes con un problema de la cuenta', () => {
+  it.each([
+    [190, 'clave'],
+    [131042, 'pago'],
+    [368, 'restringida'],
+  ] as const)('el código %i lo anota como "%s" y avisa una vez', async (codigo, problema) => {
+    const g = await nuevoGimnasio();
+    await conectar(g);
+    const alertas = () =>
+      prueba.canales.correo.correos.filter((c) => c.destino === g.admin.usuario.email);
+
+    for (let vez = 0; vez < 2; vez += 1) {
+      prueba.whatsapp.fallarProximo({ codigo, estado: 400 });
+      const respuesta = await pedir('POST', '/mensajes/revisar', g.admin.token);
+
+      expect(respuesta.statusCode).toBe(409);
+      expect(mensajeDe(respuesta)).toBe(TEXTO_PROBLEMA_WHATSAPP[problema]);
+    }
+    await prueba.esperarSegundoPlano();
+
+    expect((await estadoDe(g)).problema).toBe(problema);
+    expect(alertas()).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe('una falla de Meta a mitad de camino', () => {
-  it.each(['canjearCodigo', 'numerosDeLaCuenta', 'registrarNumero', 'suscribir'] as const)(
-    'en %s no deja una conexión a medias y se puede repetir',
-    async (llamada) => {
-      const g = await nuevoGimnasio();
-      vi.spyOn(prueba.whatsapp, llamada).mockRejectedValueOnce(
-        new ErrorProveedorWhatsapp('dudoso', null),
-      );
+  it.each([
+    'canjearCodigo',
+    'numerosDeLaCuenta',
+    'estaEnAppDelCelular',
+    'registrarNumero',
+    'suscribir',
+  ] as const)('en %s no deja una conexión a medias y se puede repetir', async (llamada) => {
+    const g = await nuevoGimnasio();
+    vi.spyOn(prueba.whatsapp, llamada).mockRejectedValueOnce(
+      new ErrorProveedorWhatsapp('dudoso', null),
+    );
 
-      const respuesta = await volver(g, await iniciar(g));
+    const respuesta = await volver(g, await iniciar(g));
 
-      expect(respuesta.statusCode).toBe(502);
-      expect((await estadoDe(g)).conectada).toBe(false);
-      expect((await filaDe(g))?.tokenCifrado).toBeNull();
-      expect(await mensajesDe(g)).toEqual([]);
-      expect(await auditoriaDe(g)).toEqual([]);
-      expect((await conectar(g)).conectada).toBe(true);
-    },
-  );
+    expect(respuesta.statusCode).toBe(502);
+    expect((await estadoDe(g)).conectada).toBe(false);
+    expect((await filaDe(g))?.tokenCifrado).toBeNull();
+    expect(await mensajesDe(g)).toEqual([]);
+    expect(await auditoriaDe(g)).toEqual([]);
+    expect((await conectar(g)).conectada).toBe(true);
+  });
 
   it('al repetir usa el mismo PIN con el mismo número', async () => {
     const g = await nuevoGimnasio();

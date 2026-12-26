@@ -509,6 +509,46 @@ test('se ve si llegó en Morosos y en la ficha, y la casilla nombra al gimnasio'
   await capturar(page, 't7-casilla-socio');
 });
 
+test('volver a marcar WhatsApp después de una BAJA se confirma', async ({ page }) => {
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      `UPDATE socios
+          SET acepta_whatsapp = false, acepta_whatsapp_en = NULL,
+              whatsapp_baja_en = '2026-05-05T15:00:00Z'
+        WHERE nombre = 'Berta'
+          AND gimnasio_id = (SELECT gimnasio_id FROM usuarios WHERE email = $1)`,
+      [correoAdmin],
+    );
+  });
+  await entrar(page, correoAdmin, CLAVE_ADMIN);
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  await irAlMenu(page, 'Morosos');
+  await page.getByRole('link', { name: 'Berta Ejemplo', exact: true }).click();
+  const casilla = page.getByRole('checkbox', { name: /por WhatsApp/ });
+  const marcarYGuardar = async () => {
+    await page.getByRole('button', { name: 'Editar datos' }).click();
+    await casilla.check();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    const confirmacion = page.getByRole('dialog', { name: 'El socio pidió la baja' });
+    await expect(confirmacion).toContainText(
+      'El socio respondió BAJA el 05-05-2026. Vuelve a marcar WhatsApp solo si te lo pidió.',
+    );
+    return confirmacion;
+  };
+
+  let confirmacion = await marcarYGuardar();
+  await sinDesborde(page);
+  await capturar(page, 'whatsapp-pidio-baja');
+  await confirmacion.getByRole('button', { name: 'Guardar sin WhatsApp' }).click();
+  await expect(page.getByText('Cambios guardados.')).toBeVisible();
+
+  confirmacion = await marcarYGuardar();
+  await confirmacion.getByRole('button', { name: 'Sí, me lo pidió' }).click();
+  await expect(page.getByRole('button', { name: 'Editar datos' })).toBeVisible();
+  await page.getByRole('button', { name: 'Editar datos' }).click();
+  await expect(casilla).toBeChecked();
+});
+
 test('el superadmin ve el estado sin el número, y los planes conservan la función', async ({
   page,
 }) => {
@@ -585,6 +625,21 @@ test('con el servicio apagado nadie ve la tarjeta, y el staff tampoco', async ({
   const estado = page.waitForResponse(`${URL_API}/v1/whatsapp/estado`);
   await page.reload();
   await estado;
+  await expect(page.getByLabel('Días de gracia')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'WhatsApp del gimnasio' })).toHaveCount(0);
+
+  // Panel nuevo con la API anterior: la dirección no existe y la tarjeta no aparece.
+  await page.unroute(`${URL_API}/v1/whatsapp/estado`);
+  await page.route(`${URL_API}/v1/whatsapp/estado`, async (ruta) => {
+    const respuesta = await ruta.fetch();
+    if (ruta.request().method() !== 'GET') return ruta.fulfill({ response: respuesta });
+    return ruta.fulfill({ response: respuesta, status: 404, json: {} });
+  });
+  const antigua = page.waitForResponse(
+    (r) => r.url() === `${URL_API}/v1/whatsapp/estado` && r.status() === 404,
+  );
+  await page.reload();
+  await antigua;
   await expect(page.getByLabel('Días de gracia')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'WhatsApp del gimnasio' })).toHaveCount(0);
 });

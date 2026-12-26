@@ -212,6 +212,10 @@ function Cuerpo({
   return <Conectado estado={estado} sinRespuesta={sinRespuesta} acciones={acciones} />;
 }
 
+function textoDeProblema(estado: EstadoWhatsapp): string | null {
+  return estado.problema === null ? null : TEXTO_PROBLEMA_WHATSAPP[estado.problema];
+}
+
 function Contenido() {
   const { estado, error, reintentar, fijar, releer } = useEstadoWhatsapp();
   const acciones = useAcciones(fijar, releer);
@@ -219,6 +223,8 @@ function Contenido() {
 
   // Con el servicio apagado nadie ve la tarjeta, ni siquiera mientras carga.
   if (estado === null && error === null) return null;
+  // Panel publicado antes que la API: esa dirección todavía no existe.
+  if (estado === null && error?.estado === 404) return null;
   if (estado !== null && !estado.disponible && !estado.conectada) return null;
 
   return (
@@ -233,7 +239,10 @@ function Contenido() {
           <ErrorCarga mensaje={error?.message ?? ''} reintentar={reintentar} />
         ) : (
           <>
-            <AlertaFormulario mensaje={acciones.error} />
+            {/* El problema de la cuenta ya se muestra abajo: no se repite como error. */}
+            {acciones.error !== textoDeProblema(estado) && (
+              <AlertaFormulario mensaje={acciones.error} />
+            )}
             <Cuerpo estado={estado} sinRespuesta={sinRespuesta} acciones={acciones} />
           </>
         )}

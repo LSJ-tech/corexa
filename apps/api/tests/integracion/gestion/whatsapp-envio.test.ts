@@ -230,7 +230,28 @@ describe('con qué número sale', () => {
 
     expect(porWhatsapp()).toEqual([]);
     expect(resultado.resumen).toMatchObject({ enEspera: 1, omitidos: 0, fallidos: 0, errores: 0 });
-    expect(await filaDe(membresia)).toMatchObject({ estado: 'pendiente', intentos: 0 });
+    expect(await filaDe(membresia)).toMatchObject({
+      estado: 'pendiente',
+      canal: 'whatsapp',
+      intentos: 0,
+    });
+  });
+
+  it('el que esperaba a WhatsApp sale por correo si después lo acepta', async () => {
+    await conectarWhatsapp(migrador.prisma, g.gimnasio.id);
+    await conProblema('pago');
+    const { id, membresia } = await socio();
+    await ejecutar();
+    const email = `espera.${id}@example.com`;
+    await migrador.prisma.socio.update({
+      where: { id },
+      data: { email, aceptaCorreo: true, aceptaCorreoEn: new Date() },
+    });
+
+    await ejecutar();
+
+    expect(porCorreo()).toEqual([email]);
+    expect(await filaDe(membresia)).toMatchObject({ estado: 'enviado', canal: 'correo' });
   });
 
   it('sin WhatsApp en la instalación, sale por correo', async () => {

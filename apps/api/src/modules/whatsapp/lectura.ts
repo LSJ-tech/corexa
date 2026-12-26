@@ -30,10 +30,12 @@ export interface CambioDeMensaje {
 
 export type AvisoMeta =
   | AvisoEntrega
-  | { clase: 'baja'; phoneNumberId: string; telefono: string }
+  /** `momento`: segundos desde 1970, del mensaje. */
+  | { clase: 'baja'; phoneNumberId: string; telefono: string; momento: number | null }
   | { clase: 'mensaje'; wabaId: string; nombre: string; cambio: CambioDeMensaje }
   | { clase: 'restringida'; wabaId: string }
-  | { clase: 'corte'; wabaId: string };
+  /** `momento`: segundos desde 1970, del aviso. */
+  | { clase: 'corte'; wabaId: string; momento: number | null };
 
 /** Los identificadores y textos cortos de Meta. Otra cosa no se le pasa a la base. */
 const ID_META = /^\d{1,30}$/;
@@ -90,7 +92,9 @@ function baja(mensaje: unknown, phoneNumberId: string): AvisoMeta[] {
   if (!esPedidoDeBaja(propiedad(propiedad(mensaje, 'text'), 'body'))) return [];
   const desde = que(propiedad(mensaje, 'from'), TELEFONO);
   const telefono = desde === null ? null : normalizarTelefono(`+${desde}`);
-  return telefono === null ? [] : [{ clase: 'baja', phoneNumberId, telefono }];
+  if (telefono === null) return [];
+  const momento = entero(propiedad(mensaje, 'timestamp'));
+  return [{ clase: 'baja', phoneNumberId, telefono, momento }];
 }
 
 function deMensajes(valor: unknown): AvisoMeta[] {
@@ -171,15 +175,15 @@ function restringe(valor: unknown): boolean {
 /** El gimnasio cortó la conexión desde su celular o la cuenta ya no existe. */
 const CORTES: ReadonlySet<unknown> = new Set(['PARTNER_REMOVED', 'ACCOUNT_DELETED']);
 
-function deCuenta(valor: unknown, entrada: string | null): AvisoMeta[] {
+function deCuenta(valor: unknown, entrada: string | null, momento: number | null): AvisoMeta[] {
   // En `PARTNER_REMOVED`, `entry.id` es la empresa asociada: la cuenta viene en `waba_info`.
   const wabaId = que(propiedad(propiedad(valor, 'waba_info'), 'waba_id'), ID_META) ?? entrada;
   if (wabaId === null) return [];
-  if (CORTES.has(propiedad(valor, 'event'))) return [{ clase: 'corte', wabaId }];
+  if (CORTES.has(propiedad(valor, 'event'))) return [{ clase: 'corte', wabaId, momento }];
   return restringe(valor) ? [{ clase: 'restringida', wabaId }] : [];
 }
 
-function deCambio(cambio: unknown, wabaId: string | null): AvisoMeta[] {
+function deCambio(cambio: unknown, wabaId: string | null, momento: number | null): AvisoMeta[] {
   const valor = propiedad(cambio, 'value');
   switch (propiedad(cambio, 'field')) {
     case 'messages':
@@ -189,7 +193,7 @@ function deCambio(cambio: unknown, wabaId: string | null): AvisoMeta[] {
     case 'template_category_update':
       return deMensajeEnCuenta(valor, wabaId, cambioDeCategoria(valor));
     case 'account_update':
-      return deCuenta(valor, wabaId);
+      return deCuenta(valor, wabaId, momento);
     default:
       return [];
   }
@@ -198,6 +202,7 @@ function deCambio(cambio: unknown, wabaId: string | null): AvisoMeta[] {
 export function leerAvisos(cuerpo: unknown): AvisoMeta[] {
   return lista(propiedad(cuerpo, 'entry')).flatMap((entrada) => {
     const wabaId = que(propiedad(entrada, 'id'), ID_META);
-    return lista(propiedad(entrada, 'changes')).flatMap((cambio) => deCambio(cambio, wabaId));
+    const momento = entero(propiedad(entrada, 'time'));
+    return lista(propiedad(entrada, 'changes')).flatMap((c) => deCambio(c, wabaId, momento));
   });
 }

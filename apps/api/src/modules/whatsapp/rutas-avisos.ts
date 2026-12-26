@@ -2,6 +2,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
 import {
+  buscarGimnasioParaBajaWhatsapp,
   buscarGimnasioPorNumeroWhatsapp,
   buscarGimnasiosPorCuentaWhatsapp,
 } from '../../lib/db/sin-contexto.js';
@@ -75,10 +76,13 @@ type AvisoDeCuenta = Extract<AvisoMeta, { wabaId: string }>;
 /** El gimnasio sale del número que recibió el aviso; lo demás del aviso se busca dentro de él. */
 async function aplicarDeNumero(deps: Deps, aviso: AvisoDeNumero, ahora: Date): Promise<void> {
   const { prisma } = deps;
-  const gimnasioId = await buscarGimnasioPorNumeroWhatsapp(prisma, aviso.phoneNumberId);
+  // La BAJA no se pierde aunque el gimnasio ya no pueda enviar desde ese número.
+  const buscar =
+    aviso.clase === 'baja' ? buscarGimnasioParaBajaWhatsapp : buscarGimnasioPorNumeroWhatsapp;
+  const gimnasioId = await buscar(prisma, aviso.phoneNumberId);
   if (gimnasioId === null) return;
   if (aviso.clase === 'baja') {
-    await darDeBaja(prisma, gimnasioId, aviso.telefono);
+    await darDeBaja(prisma, gimnasioId, { ...aviso, ahora });
     return;
   }
   const nuevo = await anotarEntrega(prisma, gimnasioId, aviso, ahora);
@@ -95,7 +99,7 @@ async function aplicarAGimnasio(
   if (aviso.clase === 'mensaje') {
     await cambiarMensaje(prisma, gimnasioId, { ...aviso, ahora });
   } else if (aviso.clase === 'corte') {
-    const nuevo = await cortarConexion(prisma, gimnasioId, { wabaId: aviso.wabaId, ahora });
+    const nuevo = await cortarConexion(prisma, gimnasioId, { ...aviso, ahora });
     escribir(deps, nuevo, ASUNTO_DE_CORTE, ahora);
   } else {
     // La marca va antes de responder (si la base falla, Meta reintenta); el correo, después.

@@ -19,6 +19,8 @@ export interface EnvioSimulado extends DatosEnvio {
   proveedorId: string;
 }
 
+export type NumeroSimulado = NumeroWhatsapp & { enAppDelCelular: boolean };
+
 /** Tope del historial: la demo puede correr en modo simulado. */
 const MAXIMO_GUARDADOS = 100;
 
@@ -33,17 +35,17 @@ export class ProveedorWhatsappSimulado implements ProveedorWhatsapp {
   readonly suscritas = new Set<string>();
   /** PIN con que se registró cada número. */
   readonly registrados = new Map<string, string>();
-  private readonly numeros = new Map<string, NumeroWhatsapp[]>();
+  private readonly numeros = new Map<string, NumeroSimulado[]>();
   private readonly plantillas = new Map<string, Map<string, MensajeEnCuenta>>();
   private falla: FallaSimulada | undefined;
   private creados = 0;
   private aceptados = 0;
 
   /** Agrega un número a una cuenta. Sin esto, cada cuenta tiene uno inventado. */
-  agregarNumero(wabaId: string, datos: Partial<NumeroWhatsapp> = {}): NumeroWhatsapp {
+  agregarNumero(wabaId: string, datos: Partial<NumeroSimulado> = {}): NumeroSimulado {
     const numeros = this.numeros.get(wabaId) ?? [];
     const orden = String(numeros.length + 1).padStart(2, '0');
-    const numero: NumeroWhatsapp = {
+    const numero: NumeroSimulado = {
       id: `${wabaId}${orden}`,
       numeroVisible: `+56 9 0000 00${orden}`,
       nombreVerificado: 'Gimnasio Ejemplo',
@@ -73,8 +75,20 @@ export class ProveedorWhatsappSimulado implements ProveedorWhatsapp {
   numerosDeLaCuenta(_token: string, wabaId: string): Promise<NumeroWhatsapp[]> {
     return this.responder(() => {
       if (!this.numeros.has(wabaId)) this.agregarNumero(wabaId);
-      return [...(this.numeros.get(wabaId) ?? [])];
+      return (this.numeros.get(wabaId) ?? []).map(({ id, numeroVisible, nombreVerificado }) => ({
+        id,
+        numeroVisible,
+        nombreVerificado,
+      }));
     });
+  }
+
+  estaEnAppDelCelular(_token: string, phoneNumberId: string): Promise<boolean> {
+    return this.responder(() =>
+      [...this.numeros.values()]
+        .flat()
+        .some((numero) => numero.id === phoneNumberId && numero.enAppDelCelular),
+    );
   }
 
   registrarNumero(_token: string, phoneNumberId: string, pin: string): Promise<void> {

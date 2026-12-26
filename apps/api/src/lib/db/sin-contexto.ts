@@ -160,6 +160,19 @@ export async function buscarGimnasioPorNumeroWhatsapp(
   return filas[0]?.gimnasioId ?? null;
 }
 
+/**
+ * El gimnasio al que va una BAJA llegada a ese número, o null. A diferencia de las demás, sirve
+ * con el gimnasio inactivo o desconectado y con un número que tuvo antes.
+ */
+export async function buscarGimnasioParaBajaWhatsapp(
+  prisma: PrismaClient,
+  phoneNumberId: string,
+): Promise<string | null> {
+  const filas = await prisma.$queryRaw<{ gimnasioId: string }[]>`
+    SELECT gimnasio_id::text AS "gimnasioId" FROM gimnasio_para_baja_whatsapp(${phoneNumberId})`;
+  return filas[0]?.gimnasioId ?? null;
+}
+
 /** Los gimnasios activos conectados a una cuenta de Meta: pueden ser varios del mismo dueño. */
 export async function buscarGimnasiosPorCuentaWhatsapp(
   prisma: PrismaClient,

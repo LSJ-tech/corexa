@@ -12,6 +12,8 @@ export const CODIGOS_ERROR = {
   CONFLICTO: 'CONFLICTO',
   /** Ya hay un pago con esa fecha: se puede registrar confirmándolo. */
   PAGO_REPETIDO: 'PAGO_REPETIDO',
+  /** El socio respondió BAJA por WhatsApp: activarlo de nuevo se confirma. */
+  SOCIO_PIDIO_BAJA: 'SOCIO_PIDIO_BAJA',
   /** El socio está inactivo: se puede registrar su ingreso confirmándolo. */
   SOCIO_INACTIVO: 'SOCIO_INACTIVO',
   /** El socio no está habilitado a ingresar (deuda, sin plan o inactivo): lo autoriza un administrador. */

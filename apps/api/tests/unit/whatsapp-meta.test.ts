@@ -122,7 +122,7 @@ describe('MetaWhatsapp: conectar', () => {
     expect((error as Error).cause).toBeUndefined();
   });
 
-  it('lista los números y dice cuáles están en la app del celular', async () => {
+  it('lista los números de todas las páginas sin pedir el detalle de cada uno', async () => {
     const falso = responde(
       [
         200,
@@ -132,36 +132,30 @@ describe('MetaWhatsapp: conectar', () => {
         },
       ],
       [200, { data: [{ id: '400000000000004', display_phone_number: '+56 9 0000 0001' }] }],
-      [200, { is_on_biz_app: true, platform_type: 'CLOUD_API', id: NUMERO }],
-      [200, { is_on_biz_app: false, platform_type: 'NOT_APPLICABLE' }],
     );
     expect(await meta(falso).numerosDeLaCuenta(TOKEN, WABA)).toEqual([
-      {
-        id: NUMERO,
-        numeroVisible: '+56 9 0000 0000',
-        nombreVerificado: 'Gim',
-        enAppDelCelular: true,
-      },
-      {
-        id: '400000000000004',
-        numeroVisible: '+56 9 0000 0001',
-        nombreVerificado: '',
-        enAppDelCelular: false,
-      },
+      { id: NUMERO, numeroVisible: '+56 9 0000 0000', nombreVerificado: 'Gim' },
+      { id: '400000000000004', numeroVisible: '+56 9 0000 0001', nombreVerificado: '' },
     ]);
-    expect([0, 1, 2, 3].map((i) => llamada(falso, i).url)).toEqual([
+    expect(falso).toHaveBeenCalledTimes(2);
+    expect([0, 1].map((i) => llamada(falso, i).url)).toEqual([
       `${BASE}/${WABA}/phone_numbers`,
       `${BASE}/${WABA}/phone_numbers?after=pagina-2`,
-      `${BASE}/${NUMERO}?fields=is_on_biz_app%2Cplatform_type`,
-      `${BASE}/400000000000004?fields=is_on_biz_app%2Cplatform_type`,
     ]);
     expect(llamada(falso).metodo).toBe('GET');
     expect(llamada(falso).cabeceras.get('authorization')).toBe(`Bearer ${TOKEN}`);
   });
 
+  it.each([true, false])('dice si un número está en la app del celular: %s', async (enApp) => {
+    const falso = responde([200, { is_on_biz_app: enApp, platform_type: 'CLOUD_API' }]);
+    expect(await meta(falso).estaEnAppDelCelular(TOKEN, NUMERO)).toBe(enApp);
+    expect(llamada(falso).url).toBe(`${BASE}/${NUMERO}?fields=is_on_biz_app%2Cplatform_type`);
+    expect(llamada(falso).cabeceras.get('authorization')).toBe(`Bearer ${TOKEN}`);
+  });
+
   it('si no se sabe si el número está en la app, no lo da por libre', async () => {
-    const falso = responde([200, { data: [{ id: NUMERO }] }], [200, { id: NUMERO }]);
-    await expect(meta(falso).numerosDeLaCuenta(TOKEN, WABA)).rejects.toMatchObject({
+    const falso = responde([200, { id: NUMERO }]);
+    await expect(meta(falso).estaEnAppDelCelular(TOKEN, NUMERO)).rejects.toMatchObject({
       tipo: 'dudoso',
     });
   });
@@ -423,7 +417,7 @@ describe('ProveedorWhatsappSimulado', () => {
     const simulado = new ProveedorWhatsappSimulado();
     const token = await simulado.canjearCodigo();
     const [numero] = await simulado.numerosDeLaCuenta(token, WABA);
-    expect(numero).toMatchObject({ enAppDelCelular: false });
+    expect(await simulado.estaEnAppDelCelular(token, numero?.id ?? '')).toBe(false);
     expect(numero?.id).toMatch(/^\d+$/);
     expect(await simulado.numerosDeLaCuenta(token, WABA)).toEqual([numero]);
 
@@ -438,8 +432,10 @@ describe('ProveedorWhatsappSimulado', () => {
   it('permite definir los números de una cuenta', async () => {
     const simulado = new ProveedorWhatsappSimulado();
     const numero = simulado.agregarNumero(WABA, { enAppDelCelular: true });
-    expect(await simulado.numerosDeLaCuenta(TOKEN, WABA)).toEqual([numero]);
-    expect(numero.enAppDelCelular).toBe(true);
+    const { enAppDelCelular, ...datos } = numero;
+    expect(enAppDelCelular).toBe(true);
+    expect(await simulado.numerosDeLaCuenta(TOKEN, WABA)).toEqual([datos]);
+    expect(await simulado.estaEnAppDelCelular(TOKEN, numero.id)).toBe(true);
   });
 
   it('crea mensajes pendientes, no los repite y permite cambiar su estado y categoría', async () => {

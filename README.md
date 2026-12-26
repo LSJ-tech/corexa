@@ -640,7 +640,8 @@ está en la §13 del diseño.
    atrasado.
 
 El socio recibe WhatsApp solo si lo aceptó y tiene celular. Con el cobro en línea encendido, el mensaje
-trae el botón **Pagar**. Si responde **BAJA**, se le quita ese permiso y queda en la auditoría. Rescate,
+trae el botón **Pagar**. Si responde **BAJA**, se le quita ese permiso y queda en la auditoría, aunque el gimnasio esté suspendido o haya cambiado de
+número. Para volver a marcarlo, recepción confirma que el socio lo pidió. Rescate,
 carnet y todo lo demás siguen a mano.
 
 La ficha y Morosos dicen si el aviso llegó. En la página del gimnasio, el superadmin ve si está
@@ -755,6 +756,8 @@ COREXA con los mensajes que llegan (§9 del diseño).
 - **Desconectar:** borra la clave. El PIN del número se conserva cifrado, para poder reconectarlo. Si el
   gimnasio corta desde Meta, pasa lo mismo y el administrador recibe un correo.
 - **Pasar a Básico:** deja de enviar por WhatsApp sin borrar la conexión.
+- **Volver a una versión anterior del panel:** quita antes la función de los planes comerciales; ese panel
+  no la conoce y fallaría al mostrarlos.
 - **Todo (emergencia):** `WHATSAPP_MODO=apagado` en los dos bloques de [render.yaml](render.yaml), con
   PR. Los avisos salen por correo a quien lo aceptó. Mientras tanto COREXA no recibe entregas ni **BAJA**.
 

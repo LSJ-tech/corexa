@@ -107,6 +107,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     fechaNacimiento: socio.fechaNacimiento === null ? null : dateAFecha(socio.fechaNacimiento),
     aceptaWhatsapp: socio.aceptaWhatsapp,
     aceptaWhatsappEn: socio.aceptaWhatsappEn?.toISOString() ?? null,
+    whatsappBajaEn: socio.whatsappBajaEn?.toISOString() ?? null,
     aceptaCorreo: socio.aceptaCorreo,
     aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
     cobroAutomatico,

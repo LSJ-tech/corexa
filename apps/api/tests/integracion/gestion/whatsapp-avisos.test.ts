@@ -138,6 +138,11 @@ const alertasA = (email: string) =>
   aplicacion.canales.correo.correos.filter((correo) => correo.destino === email);
 const auditoriaDe = (accion: string, gimnasio: GimnasioCompleto = g) =>
   migrador.prisma.auditoria.findMany({ where: { gimnasioId: gimnasio.gimnasio.id, accion } });
+/** Solo las de ese socio: el del gimnasio de prueba tiene el mismo celular y también se anota. */
+const bajasDe = (id: string) =>
+  migrador.prisma.auditoria.findMany({
+    where: { entidadId: id, accion: ACCIONES_AUDITORIA.SOCIO_BAJA_WHATSAPP },
+  });
 
 // ---------------------------------------------------------------------------
 // Lo que manda Meta
@@ -179,10 +184,10 @@ function estado(
 const estados = (lista: object[], numeroDe?: Numero) =>
   lote(mensajes({ statuses: lista }, numeroDe));
 
-const texto = (body: string, from = '56912345678') => ({
+const texto = (body: string, from = '56912345678', momento = Date.now()) => ({
   from,
   id: `wamid.${randomUUID()}`,
-  timestamp: String(Math.floor(Date.now() / 1000)),
+  timestamp: String(Math.floor(momento / 1000)),
   type: 'text',
   text: { body },
 });
@@ -589,9 +594,9 @@ describe('BAJA', () => {
       aceptaWhatsapp: false,
       aceptaWhatsappEn: null,
     });
-    const auditoria = await auditoriaDe(ACCIONES_AUDITORIA.SOCIO_BAJA_WHATSAPP);
+    const auditoria = await bajasDe(creado.id);
     expect(auditoria).toHaveLength(1);
-    expect(auditoria[0]).toMatchObject({ entidadId: creado.id, usuarioId: null, datos: {} });
+    expect(auditoria[0]).toMatchObject({ entidad: 'socio', usuarioId: null, datos: {} });
     expect(aplicacion.whatsapp.enviados).toEqual([]);
   });
 
@@ -645,6 +650,145 @@ describe('BAJA', () => {
   });
 });
 
+const CELULAR = '+56912345678';
+const pedirBaja = (de: Numero = numero, momento?: number) =>
+  avisar(lote(mensajes({ messages: [texto('BAJA', '56912345678', momento)] }, de)));
+
+describe('BAJA con el gimnasio suspendido, desconectado o con otro número', () => {
+  const desconectar = (gimnasio: GimnasioCompleto, hace = 0) =>
+    migrador.prisma.cuentaWhatsapp.update({
+      where: { gimnasioId: gimnasio.gimnasio.id },
+      data: { encendida: false, tokenCifrado: null, desconectadaEn: new Date(Date.now() - hace) },
+    });
+  const cambiarNumero = (gimnasio: GimnasioCompleto, anterior: string) =>
+    migrador.prisma.cuentaWhatsapp.update({
+      where: { gimnasioId: gimnasio.gimnasio.id },
+      data: { phoneNumberId: idMeta(), numerosAnteriores: [anterior] },
+    });
+
+  it.each([
+    [
+      'el gimnasio está suspendido',
+      () =>
+        migrador.prisma.gimnasio.update({ where: { id: g.gimnasio.id }, data: { activo: false } }),
+    ],
+    ['el número ya no es el conectado', () => cambiarNumero(g, numero.phoneNumberId)],
+    ['el gimnasio se desconectó', () => desconectar(g)],
+  ])('se anota aunque %s', async (_caso, preparar) => {
+    const creado = await socio({ telefono: CELULAR });
+    await preparar();
+
+    await pedirBaja();
+
+    const actual = await socioDe(creado.id);
+    expect(actual).toMatchObject({ aceptaWhatsapp: false, aceptaWhatsappEn: null });
+    expect(actual.whatsappBajaEn).not.toBeNull();
+  });
+
+  it('las entregas siguen exigiendo el número vigente', async () => {
+    const creado = await enviado();
+    await cambiarNumero(g, numero.phoneNumberId);
+
+    await avisar(estados([estado('delivered', { referencia: creado.fila.id })]));
+
+    expect((await filaDe(creado.membresia)).entregadoEn).toBeNull();
+  });
+
+  it('un número que pasó a otro gimnasio solo afecta al que lo tiene conectado', async () => {
+    const mio = await socio({ telefono: CELULAR });
+    const otro = await nuevoGimnasio();
+    const suyo = await socio({ telefono: CELULAR }, otro);
+    await cambiarNumero(g, numero.phoneNumberId);
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { gimnasioId: otro.gimnasio.id },
+      data: { phoneNumberId: numero.phoneNumberId },
+    });
+
+    await pedirBaja();
+
+    expect((await socioDe(suyo.id)).aceptaWhatsapp).toBe(false);
+    expect((await socioDe(mio.id)).aceptaWhatsapp).toBe(true);
+  });
+
+  it('sin nadie conectado, vale para el que lo tuvo más recientemente', async () => {
+    const mio = await socio({ telefono: CELULAR });
+    await desconectar(g, 60_000);
+    const otro = await nuevoGimnasio();
+    const suyo = await socio({ telefono: CELULAR }, otro);
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { gimnasioId: otro.gimnasio.id },
+      data: { phoneNumberId: numero.phoneNumberId },
+    });
+    await cambiarNumero(otro, numero.phoneNumberId);
+
+    await pedirBaja();
+
+    expect((await socioDe(suyo.id)).aceptaWhatsapp).toBe(false);
+    expect((await socioDe(mio.id)).aceptaWhatsapp).toBe(true);
+  });
+});
+
+describe('la fecha de la BAJA', () => {
+  const HORA = 3_600_000;
+  const permiso = (id: string, en: Date) =>
+    migrador.prisma.socio.update({
+      where: { id },
+      data: { aceptaWhatsapp: true, aceptaWhatsappEn: en },
+    });
+  const segundoActual = () => Math.floor(Date.now() / 1000) * 1000;
+
+  it('es la del mensaje de Meta', async () => {
+    const creado = await socio({ telefono: CELULAR });
+    const momento = segundoActual() - HORA;
+    await permiso(creado.id, new Date(momento - HORA));
+
+    await pedirBaja(numero, momento);
+
+    expect((await socioDe(creado.id)).whatsappBajaEn).toEqual(new Date(momento));
+  });
+
+  it('nunca es posterior a ahora', async () => {
+    const creado = await socio({ telefono: CELULAR });
+
+    await pedirBaja(numero, Date.now() + 24 * HORA);
+
+    const anotada = (await socioDe(creado.id)).whatsappBajaEn;
+    expect(anotada?.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('una atrasada no quita un permiso dado después', async () => {
+    const creado = await socio({ telefono: CELULAR });
+    const dado = new Date(Date.now() - HORA);
+    await permiso(creado.id, dado);
+
+    await pedirBaja(numero, Date.now() - 2 * HORA);
+
+    expect(await socioDe(creado.id)).toMatchObject({
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: dado,
+      whatsappBajaEn: null,
+    });
+    expect(await bajasDe(creado.id)).toEqual([]);
+  });
+
+  it('también queda anotada en quien no tenía el permiso, y la más nueva manda', async () => {
+    const creado = await socio({ telefono: CELULAR });
+    await migrador.prisma.socio.update({
+      where: { id: creado.id },
+      data: { aceptaWhatsapp: false, aceptaWhatsappEn: null },
+    });
+    const segundo = segundoActual();
+
+    await pedirBaja(numero, segundo - 2 * HORA);
+    await pedirBaja(numero, segundo - HORA);
+    await pedirBaja(numero, segundo - 3 * HORA);
+
+    expect((await socioDe(creado.id)).whatsappBajaEn).toEqual(new Date(segundo - HORA));
+    expect(await bajasDe(creado.id)).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe('cambios en los mensajes', () => {
   const NOMBRE = 'corexa_vencido_v1';
   const mensajeDe = (gimnasio: GimnasioCompleto = g) =>
@@ -745,6 +889,18 @@ describe('cambios en la cuenta', () => {
       expect(await auditoriaDe(ACCIONES_AUDITORIA.WHATSAPP_CORTE_META, gimnasio)).toHaveLength(1);
     }
     expect(await cuentaDe(ajeno)).toMatchObject({ encendida: true, desconectadaEn: null });
+  });
+
+  it('un corte anterior a la conexión actual se ignora; sin hora, se aplica', async () => {
+    const conectada = (await cuentaDe()).conectadaEn as Date;
+    const [entrada] = desconexion().entry as [{ id: string; time: number; changes: object[] }];
+    const atrasado = { ...entrada, time: Math.floor(conectada.getTime() / 1000) - 60 };
+
+    await avisar(lote(atrasado));
+    expect(await cuentaDe()).toMatchObject({ encendida: true, desconectadaEn: null });
+
+    await avisar(lote({ id: entrada.id, changes: entrada.changes }));
+    expect((await cuentaDe()).desconectadaEn).not.toBeNull();
   });
 
   it.each([

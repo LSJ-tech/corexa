@@ -225,6 +225,13 @@ Aprobadas las cuatro recomendaciones el 2026-12-25.
 - En la §4 no se muestra ningún monto: hay un enlace a la tarifa de Meta.
 - `conectar.corexa.cl` no se agrega a `CORS_ORIGINS` y su política de seguridad no le permite llamar a la API.
 
+**BAJA (§6)**
+
+- COREXA guarda cuándo la pidió el socio. Recepción solo puede volver a marcar WhatsApp confirmando que él lo pidió, y un envío de "Actualiza tus datos" anterior a la BAJA no lo reactiva.
+- Vale aunque el gimnasio esté suspendido o desconectado, y si llega a un número que tuvo antes. Un número que pasó a otro gimnasio cuenta solo para el que lo conectó último.
+- Una BAJA o un corte que Meta repita tarde no quita un permiso ni una conexión posteriores.
+- Al eliminar los datos de un socio se borra también el identificador del mensaje de Meta, que lleva su teléfono codificado.
+
 **Trámite (§12)**
 
 - El punto 4 ya no corre: Meta retiró la verificación de acceso el 2026-10-09. Siguen la verificación de la empresa y App Review.

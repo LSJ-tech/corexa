@@ -306,7 +306,13 @@ async function dejarEnEspera(
 ): Promise<ResultadoRecordatorio> {
   await tx.recordatorio.update({
     where: { id: fila.id },
-    data: { estado: 'pendiente', intentos: fila.intentos - 1, actualizadoEn: ahora },
+    // Con el canal anotado se lee "en espera de WhatsApp"; no le impide salir después por correo.
+    data: {
+      estado: 'pendiente',
+      canal: 'whatsapp',
+      intentos: fila.intentos - 1,
+      actualizadoEn: ahora,
+    },
   });
   return 'espera_whatsapp';
 }

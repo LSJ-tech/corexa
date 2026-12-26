@@ -23,17 +23,20 @@ export async function cambiarMensaje(
 /**
  * La conexión se cortó desde Meta: apaga, marca desconectada y borra la clave. La prueba deja de
  * valer, porque al volver a conectar puede ser otro número. Devuelve a quién avisar, y `null` si
- * ya estaba desconectada.
+ * ya estaba desconectada o si el corte es anterior a la conexión actual (Meta puede repetirlo
+ * después de reconectar).
  */
 export function cortarConexion(
   prisma: ClienteBD,
   gimnasioId: string,
-  p: { wabaId: string; ahora: Date },
+  p: { wabaId: string; momento: number | null; ahora: Date },
 ): Promise<Destinatarios | null> {
-  const { wabaId, ahora } = p;
+  const { wabaId, momento, ahora } = p;
+  // Meta da segundos enteros: vale lo conectado antes de que termine ese segundo.
+  const conectadaEn = momento === null ? { not: null } : { lt: new Date((momento + 1) * 1000) };
   return enContexto(prisma, contextoDeSistema(gimnasioId), async (tx) => {
     const [cuenta] = await tx.cuentaWhatsapp.updateManyAndReturn({
-      where: { gimnasioId, wabaId, conectadaEn: { not: null }, desconectadaEn: null },
+      where: { gimnasioId, wabaId, conectadaEn, desconectadaEn: null },
       data: {
         encendida: false,
         desconectadaEn: ahora,

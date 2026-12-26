@@ -278,6 +278,8 @@ export const esquemaEditarSocio = z
       .transform(tituloDePersona),
     telefono: esquemaTelefono.nullable(),
     activo: z.boolean(),
+    /** Recepción confirma que el socio que respondió BAJA pidió volver a recibir WhatsApp. */
+    confirmarPermisoWhatsapp: z.boolean().default(false),
   })
   .superRefine(validarConsentimientos);
 
@@ -378,6 +380,8 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
   fechaNacimiento: z.string().nullable(),
   aceptaWhatsapp: z.boolean(),
   aceptaWhatsappEn: z.string().nullable(),
+  /** Cuándo respondió BAJA; `null` por defecto porque el panel puede publicarse antes. */
+  whatsappBajaEn: z.string().nullable().default(null),
   aceptaCorreo: z.boolean(),
   aceptaCorreoEn: z.string().nullable(),
   /** El cobro automático de su membresía: el vigente o, si no hay, el último que se canceló. */

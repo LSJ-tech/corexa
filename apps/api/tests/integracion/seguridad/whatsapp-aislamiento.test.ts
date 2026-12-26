@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import {
+  buscarGimnasioParaBajaWhatsapp,
   buscarGimnasioPorNumeroWhatsapp,
   buscarGimnasiosPorCuentaWhatsapp,
 } from '../../../src/lib/db/sin-contexto.js';
@@ -295,6 +296,42 @@ describe('búsqueda sin contexto', () => {
     const b = await escenario();
     await desconectar(b.cuenta.id);
     expect(await buscar(b.cuenta.phoneNumberId as string)).toBeNull();
+  });
+
+  it('para una BAJA alcanza al suspendido, al desconectado y al número anterior', async () => {
+    const buscar = (phoneNumberId: string) =>
+      app.prisma.$queryRaw<Record<string, unknown>[]>`
+        SELECT * FROM gimnasio_para_baja_whatsapp(${phoneNumberId})`;
+    const idDe = async (phoneNumberId: string) =>
+      buscarGimnasioParaBajaWhatsapp(app.prisma, phoneNumberId);
+    const a = await escenario();
+    const numero = a.cuenta.phoneNumberId as string;
+    await migrador.prisma.gimnasio.update({
+      where: { id: a.gimnasio.id },
+      data: { activo: false },
+    });
+    await desconectar(a.cuenta.id);
+
+    // La aplicación la puede ejecutar y no recibe nada más que el id.
+    const filas = await buscar(numero);
+    expect(filas).toHaveLength(1);
+    expect(Object.keys(filas[0] ?? {})).toEqual(['gimnasio_id']);
+    expect(await idDe(numero)).toBe(a.gimnasio.id);
+
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { id: a.cuenta.id },
+      data: { phoneNumberId: `otro-${numero}`, numerosAnteriores: [numero] },
+    });
+    expect(await idDe(numero)).toBe(a.gimnasio.id);
+    expect(await idDe('numero-que-no-existe')).toBeNull();
+
+    // Otro gimnasio lo conecta: deja de ser del primero.
+    const b = await escenario();
+    await migrador.prisma.cuentaWhatsapp.update({
+      where: { id: b.cuenta.id },
+      data: { phoneNumberId: numero },
+    });
+    expect(await idDe(numero)).toBe(b.gimnasio.id);
   });
 
   it('devuelve todos los gimnasios conectados de una cuenta de Meta', async () => {

@@ -233,6 +233,14 @@ function loQueSeConserva(anterior: Cuenta, phoneNumberId: string) {
   return anterior.problema === 'clave' ? { problema: null, problemaDesde: null } : {};
 }
 
+/** Los números que tuvo antes, sin repetir y sin el que se está conectando. */
+function numerosAnteriores(anterior: Cuenta, phoneNumberId: string): string[] {
+  const numeros = new Set(anterior.numerosAnteriores);
+  if (anterior.phoneNumberId !== null) numeros.add(anterior.phoneNumberId);
+  numeros.delete(phoneNumberId);
+  return [...numeros];
+}
+
 /** Los estados de los mensajes son de cada cuenta de Meta: en otra no valen. */
 async function olvidarMensajes(tx: ClienteTx, gimnasioId: string, ahora: Date): Promise<void> {
   await tx.mensajeWhatsapp.updateMany({
@@ -265,6 +273,7 @@ export async function guardarConexion(
       data: {
         wabaId: nueva.wabaId,
         phoneNumberId: nueva.phoneNumberId,
+        numerosAnteriores: numerosAnteriores(anterior, nueva.phoneNumberId),
         numeroVisible: nueva.numeroVisible.slice(0, 30),
         tokenCifrado: cifrar(nueva.token, nueva.claveCifrado),
         conectadaPorId: quien.usuarioId,
