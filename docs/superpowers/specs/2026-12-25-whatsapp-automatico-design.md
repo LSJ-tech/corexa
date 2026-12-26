@@ -1,6 +1,6 @@
 # WhatsApp automático — diseño (2026-12-25)
 
-Estado: **aprobado por el usuario el 2026-12-25**, con las recomendaciones de la §15. El camino de conexión (COREXA autorizada por Meta) lo eligió el mismo día.
+Estado: **aprobado por el usuario el 2026-12-25**, con las recomendaciones de la §15. El camino de conexión (COREXA autorizada por Meta) lo eligió el mismo día. **Construido y apagado.** La §16 lista lo que cambió al construirlo: donde contradiga a otra sección, manda la §16.
 
 ## 1. Para qué
 
@@ -200,6 +200,44 @@ Leer o responder conversaciones desde COREXA, promociones, rescate automático, 
 4. **¿Solo en Pro?** Recomiendo que sí, como ya estaba decidido.
 
 Aprobadas las cuatro recomendaciones el 2026-12-25.
+
+## 16. Precisiones al construirlo (2026-12-26)
+
+**Número y mensajes**
+
+- **Se parte con un número aparte, solo para avisos** (decidido por el usuario el 2026-12-25). Con el mismo número del celular (_coexistence_), Meta pide sincronizar los contactos y el historial en 24 horas, y COREXA no los quiere recibir (§3, §8 y §13).
+- "Este número no recibe consultas." va en el cuerpo y no en el pie: Meta limita el pie a 60 caracteres.
+- El mensaje de un tipo sin aprobar sale por correo. La versión con botón cae a la simple si solo esa está aprobada.
+
+**Conexión**
+
+- El PIN del número lo crea COREXA y se guarda cifrado **antes** de registrarlo. Al desconectar se borra la clave y **el PIN se conserva**: sin él, Meta no deja volver a registrar el mismo número. Precisa la §6 (Desconectar).
+- Los 7 mensajes se crean después de guardar la conexión. Si Meta falla en ese paso, la conexión queda y "Revisar mensajes" los completa.
+- Reconectar el mismo número conserva el interruptor y la prueba; con otro número se parte de cero.
+- Al desconectar, COREXA deja de recibir avisos de esa cuenta de Meta solo si ningún otro gimnasio conectado la usa.
+- Desconectar no exige la función en el plan: un gimnasio en Básico también puede borrar su clave.
+- Los avisos de Meta sobre la tarjeta o la cuenta que llegan después del envío también marcan el problema.
+
+**Panel**
+
+- Encender exige los 7 mensajes aprobados y la prueba **entregada**. Uno que Meta pasó a promoción cuenta como aprobado y sale por correo.
+- Con el servicio apagado en la instalación, la tarjeta no aparece, para no ofrecer algo que no existe.
+- En la §4 no se muestra ningún monto: hay un enlace a la tarifa de Meta.
+- `conectar.corexa.cl` no se agrega a `CORS_ORIGINS` y su política de seguridad no le permite llamar a la API.
+
+**Trámite (§12)**
+
+- El punto 4 ya no corre: Meta retiró la verificación de acceso el 2026-10-09. Siguen la verificación de la empresa y App Review.
+- La aplicación pide enlaces públicos a la política de privacidad, los términos y la eliminación de datos. COREXA todavía no los tiene.
+
+**Sin confirmar con Meta (se suma a la §13).** Todo se construyó con su documentación y respuestas simuladas:
+
+- Enviar: que acepte `biz_opaque_callback_data` en la raíz y si lo devuelve cuando falla; la forma del botón al enviar.
+- Conectar: volver a registrar un número con su PIN; reemplazar un PIN desconocido (error 133005); el límite de 10 registros por número en 72 horas; las páginas de `phone_numbers`; la respuesta al dejar de recibir avisos (`DELETE subscribed_apps`).
+- La ventana: los orígenes que permite la política de seguridad de `apps/conectar`; que acepte el dominio con `no-referrer`; el idioma `es_LA`; la versión de los datos de la sesión (`sessionInfoVersion`); que funcione en Safari y iPhone.
+- Mensajes: qué responde al crear uno que ya existe; los valores de `rejected_reason`.
+- Avisos: el tamaño máximo (se aceptan 3 MB); la firma con tildes y eñes; qué identificador trae `ACCOUNT_DELETED`. `ACCOUNT_OFFBOARDED` se ignora.
+- La clave: si se puede pedir una que no venza. Con una de 60 días, cada gimnasio tendría que volver a conectarse.
 
 ## Fuentes
 
