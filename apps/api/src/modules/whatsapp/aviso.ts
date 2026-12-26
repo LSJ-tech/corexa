@@ -73,9 +73,9 @@ export async function enviarAviso(
     } else {
       await pausarMensaje(deps, p.gimnasioId, p.datos.mensaje, p.reloj());
     }
-  } catch (falla) {
+  } catch (error_) {
     // El aviso no puede quedar a medias por no poder anotar el problema.
-    deps.alFallar?.(falla);
+    deps.alFallar?.(error_);
   }
   return { ...fallo, espera: true };
 }
