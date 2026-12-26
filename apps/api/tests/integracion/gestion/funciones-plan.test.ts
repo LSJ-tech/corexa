@@ -186,6 +186,22 @@ describe('plan comercial con funciones', () => {
     expect(editado.json<{ plan: PlanComercial }>().plan.funciones).toEqual(['cobro_en_linea']);
   });
 
+  it('un plan puede incluir whatsapp_automatico, sin depender de otra función', async () => {
+    const creado = await pedir('POST', '/v1/plataforma/planes', {
+      nombre: nombreUnico(),
+      precioMensual: 40_000,
+      topeSocios: null,
+      funciones: ['whatsapp_automatico'],
+    });
+    expect(creado.statusCode, creado.body).toBe(201);
+    expect(creado.json<{ plan: PlanComercial }>().plan.funciones).toEqual(['whatsapp_automatico']);
+
+    const g = await gimnasioConPlan(['whatsapp_automatico']);
+    await expect(
+      g.comoAdmin((tx) => exigirFuncion(tx, 'whatsapp_automatico')),
+    ).resolves.toBeUndefined();
+  });
+
   it('una función desconocida se rechaza al crear', async () => {
     const respuesta = await pedir('POST', '/v1/plataforma/planes', {
       nombre: nombreUnico(),

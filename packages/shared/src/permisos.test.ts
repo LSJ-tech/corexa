@@ -15,6 +15,7 @@ const TABLA: Record<Permiso, Record<RolDeGimnasio, boolean>> = {
   'usuarios.gestionar': { admin: true, staff: false, entrenador: false },
   'cobro_en_linea.configurar': { admin: true, staff: false, entrenador: false },
   'cobro_en_linea.revisar': { admin: true, staff: true, entrenador: false },
+  'whatsapp.configurar': { admin: true, staff: false, entrenador: false },
   'socios.gestionar': { admin: true, staff: true, entrenador: true },
   'socios.eliminar_datos': { admin: true, staff: true, entrenador: false },
   'planes.ver': { admin: true, staff: true, entrenador: true },

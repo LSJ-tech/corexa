@@ -12,7 +12,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
-import { crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
+import { crearCuentaWhatsapp, crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 
 const migrador = conectarComoMigrador();
@@ -179,6 +179,31 @@ describe('eliminar un gimnasio', () => {
     const respuesta = await eliminar(propio.cuerpo.gimnasio.id);
 
     expect(respuesta.statusCode).toBe(204);
+    expect(await filasDe(propio.cuerpo.gimnasio.id)).toEqual([0, 0]);
+    expect(await filasDe(ajeno.cuerpo.gimnasio.id)).toEqual([1, 1]);
+  });
+
+  it('borra también su cuenta y sus mensajes de WhatsApp, sin tocar los de otro gimnasio', async () => {
+    const propio = await crearPorApi();
+    const ajeno = await crearPorApi();
+    for (const { cuerpo } of [propio, ajeno]) {
+      const gimnasioId = cuerpo.gimnasio.id;
+      await crearCuentaWhatsapp(migrador.prisma, gimnasioId, {
+        encendida: true,
+        conectadaPorId: cuerpo.admin.id,
+      });
+      await migrador.prisma.mensajeWhatsapp.create({
+        data: { gimnasioId, nombre: 'aviso_de_prueba' },
+      });
+    }
+    const filasDe = async (gimnasioId: string) => [
+      await migrador.prisma.cuentaWhatsapp.count({ where: { gimnasioId } }),
+      await migrador.prisma.mensajeWhatsapp.count({ where: { gimnasioId } }),
+    ];
+
+    const respuesta = await eliminar(propio.cuerpo.gimnasio.id);
+
+    expect(respuesta.statusCode, respuesta.body).toBe(204);
     expect(await filasDe(propio.cuerpo.gimnasio.id)).toEqual([0, 0]);
     expect(await filasDe(ajeno.cuerpo.gimnasio.id)).toEqual([1, 1]);
   });

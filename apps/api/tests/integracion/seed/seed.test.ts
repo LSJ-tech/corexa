@@ -19,7 +19,7 @@ import { enContexto } from '../../../src/lib/db/index.js';
 import { verificarPassword } from '../../../src/lib/password.js';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
-import { crearCobroCorexa } from '../../apoyo/fabricas.js';
+import { crearCobroCorexa, crearCuentaWhatsapp } from '../../apoyo/fabricas.js';
 import { canalesFake } from '../../apoyo/canales.js';
 
 const HOY = parsearFechaISO('2026-11-26') as FechaISO;
@@ -177,6 +177,13 @@ describe('seed de desarrollo', () => {
           usuarioId: gimnasio.staff.id,
         },
       });
+      await crearCuentaWhatsapp(migrador.prisma, gimnasio.id, {
+        encendida: true,
+        conectadaPorId: gimnasio.admin.id,
+      });
+      await migrador.prisma.mensajeWhatsapp.create({
+        data: { gimnasioId: gimnasio.id, nombre: 'aviso_de_prueba' },
+      });
       await migrador.prisma.codigoDatos.create({
         data: {
           gimnasioId: gimnasio.id,
@@ -253,6 +260,8 @@ describe('seed de desarrollo', () => {
     await expect(migrador.prisma.asistencia.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.cobroCorexa.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.envioDatos.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.cuentaWhatsapp.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.mensajeWhatsapp.count(deLosGimnasios)).resolves.toBe(0);
   }, 120_000);
 
   it('los datos del seed quedan aislados por gimnasio (RLS)', async () => {

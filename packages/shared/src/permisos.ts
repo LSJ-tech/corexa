@@ -33,6 +33,8 @@ export const PERMISOS = {
   'cobro_en_linea.configurar': ['admin'],
   /** Ver los cobros en línea, revisarlos y marcar como resueltos los que no se aplicaron. */
   'cobro_en_linea.revisar': ['admin', 'staff'],
+  /** Conectar el WhatsApp del gimnasio, probarlo, encenderlo y desconectarlo. */
+  'whatsapp.configurar': ['admin'],
   'socios.gestionar': ['admin', 'staff', 'entrenador'],
   /** Eliminar los datos personales de un socio (Ley 21.719). Va a una papelera de 7 días. */
   'socios.eliminar_datos': ['admin', 'staff'],
