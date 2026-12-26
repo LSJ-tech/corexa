@@ -57,6 +57,7 @@ import { rutasSolicitudes } from './modules/solicitudes/rutas.js';
 import { rutasUsuarios } from './modules/usuarios/rutas.js';
 import { rutasSaludBasica, rutasSaludLista } from './modules/salud/rutas.js';
 import { crearEnvioWhatsapp } from './modules/whatsapp/canal-gimnasio.js';
+import { rutasAvisosWhatsapp } from './modules/whatsapp/rutas-avisos.js';
 import type { ProveedorWhatsapp } from './modules/whatsapp/proveedor.js';
 import { registrarAutenticacion } from './plugins/autenticacion.js';
 import { registrarManejoErrores } from './plugins/errores.js';
@@ -231,6 +232,12 @@ export async function construirApp({
   await app.register(rutasAvisosCobro(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });
+  await app.register(
+    rutasAvisosWhatsapp(prisma, { canales, segundoPlano, config: opciones.config }),
+    {
+      prefix: '/v1/whatsapp',
+    },
+  );
   await app.register(rutasRevisionCobros(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });

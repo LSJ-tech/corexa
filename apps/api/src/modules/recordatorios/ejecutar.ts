@@ -10,6 +10,7 @@ import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/prov
 import type { Canales } from '../mensajeria/fabrica.js';
 import { revisarCobrosCorexa } from '../pago-corexa/confirmar.js';
 import type { EnvioWhatsapp } from '../whatsapp/canal-gimnasio.js';
+import { reencolarNoEntregados } from '../whatsapp/entregas.js';
 import {
   enviarRecordatorio,
   filasPorEnviar,
@@ -98,6 +99,7 @@ async function procesarGimnasio(
   const ahora = reloj();
   resumen.inciertos += await marcarInciertos(prisma, gimnasioId, ahora);
   await vencerReintentos(prisma, gimnasioId, ahora);
+  await reencolarNoEntregados(prisma, gimnasioId, ahora);
   resumen.generados += await generarAvisos(prisma, gimnasioId, ahora);
 
   await enSerie(await filasPorEnviar(prisma, gimnasioId, ahora), async (fila) => {

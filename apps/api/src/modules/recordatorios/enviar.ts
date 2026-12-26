@@ -9,7 +9,6 @@ import {
   mensajePara,
   mensajeWhatsapp,
   type NombrePlantilla,
-  type TipoAviso,
 } from '@corexa/shared';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { enlacePagoParaAviso, type CobroEnAvisos } from '../cobro-en-linea/enlace-de-aviso.js';
@@ -24,6 +23,7 @@ import {
 } from '../whatsapp/canal-gimnasio.js';
 import { anotarProblema } from '../whatsapp/problema.js';
 import { contextoDeSistema, limiteDeReintento, pagoDeLaClave } from './generar.js';
+import { PLANTILLA_DE } from './plantillas.js';
 import { enSerie } from '../../lib/serie.js';
 
 /**
@@ -49,13 +49,6 @@ const ESPERA_MIN = [55, 235] as const;
 const PLAZO_ENVIANDO_MIN = 30;
 /** Error de una fila cuyo envío quedó a medias: no se sabe si el mensaje salió. */
 const ERROR_ABANDONADO = 'resultado incierto';
-
-const PLANTILLA_DE: Record<TipoAviso, NombrePlantilla> = {
-  preventivo: 'aviso_vencimiento',
-  vencido: 'plan_vencido',
-  moroso: 'recordatorio_moroso',
-  pago_recibido: 'pago_recibido',
-};
 
 export type MotivoOmision =
   | 'sin canal autorizado'

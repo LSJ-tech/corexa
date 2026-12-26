@@ -42,6 +42,8 @@ export const ACCIONES_AUDITORIA = {
   SOCIO_DATOS_ELIMINAR: 'socio.datos_eliminados',
   SOCIO_PAPELERA_PURGAR: 'socio.papelera_purgada',
   SOCIO_RESTAURAR: 'socio.restaurado',
+  SOCIO_BAJA_WHATSAPP: 'socio.baja_whatsapp',
+  WHATSAPP_CORTE_META: 'whatsapp.desconectar_desde_meta',
   MEMBRESIA_CREAR: 'membresia.crear',
   MEMBRESIA_EDITAR: 'membresia.editar',
   PRECIO_ESPECIAL: 'membresia.precio_especial',
