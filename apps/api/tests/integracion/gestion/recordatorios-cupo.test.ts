@@ -131,7 +131,7 @@ describe('avisos antes de encender la tarea', () => {
     });
 
     const resultado = await enviarRecordatorio(
-      { prisma: app.prisma, canales, ahora: instante() },
+      { prisma: app.prisma, canales, whatsapp: null, ahora: instante() },
       { gimnasioId: g.gimnasio.id, id: aviso.id },
     );
 

@@ -31,6 +31,7 @@ import type { Canales } from '../mensajeria/fabrica.js';
 import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
+import type { EnvioWhatsapp } from '../whatsapp/canal-gimnasio.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
 import { completarRut } from './completar-rut.js';
@@ -121,6 +122,7 @@ export function rutasSocios(
   canales: Canales,
   segundoPlano: SegundoPlano,
   pagos: { hayServicio: boolean; config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'> },
+  whatsapp: EnvioWhatsapp | null,
 ) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
@@ -288,7 +290,18 @@ export function rutasSocios(
             segundoPlano.lanzar(
               () =>
                 enviarRecordatorio(
-                  { prisma, canales, ahora: new Date() },
+                  {
+                    prisma,
+                    canales,
+                    whatsapp,
+                    ahora: new Date(),
+                    alFallarWhatsapp: (error) => {
+                      request.log.error(
+                        { tipo: tipoDeError(error) },
+                        'falló el registro del problema de WhatsApp',
+                      );
+                    },
+                  },
                   { gimnasioId, id: avisoDePago },
                 ),
               (error) => {

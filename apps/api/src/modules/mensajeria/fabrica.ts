@@ -1,14 +1,12 @@
 import { ErrorConfiguracion, type Config } from '../../config/env.js';
 import { crearCanalPush } from '../avisos/fabrica.js';
 import type { CanalPush } from '../avisos/canal-push.js';
-import type { CanalCorreo, CanalMensajeria } from './canal.js';
+import type { CanalCorreo } from './canal.js';
 import { CanalFake } from './fake.js';
 import { ResendCorreo } from './resend.js';
-import { WhatsAppCloudApi } from './whatsapp.js';
 
+/** WhatsApp no está aquí: sale del número de cada gimnasio (`modules/whatsapp`). */
 export interface Canales {
-  /** null si WhatsApp está apagado. */
-  whatsapp: CanalMensajeria | null;
   correo: CanalCorreo;
   /** Avisos al celular del administrador (Web Push). */
   push: CanalPush;
@@ -32,20 +30,9 @@ function canalCorreo(config: Config): CanalCorreo {
   });
 }
 
-function canalWhatsapp(config: Config): CanalMensajeria | null {
-  if (config.WHATSAPP_MODO === 'apagado') return null;
-  if (config.WHATSAPP_MODO === 'fake') return new CanalFake('whatsapp');
-  return new WhatsAppCloudApi({
-    token: exigir(config.WHATSAPP_TOKEN, 'WHATSAPP_TOKEN'),
-    phoneNumberId: exigir(config.WHATSAPP_PHONE_NUMBER_ID, 'WHATSAPP_PHONE_NUMBER_ID'),
-    version: exigir(config.WHATSAPP_API_VERSION, 'WHATSAPP_API_VERSION'),
-  });
-}
-
 export function crearCanales(config: Config): Canales {
   const soloA = config.CORREO_SOLO_A;
   return {
-    whatsapp: canalWhatsapp(config),
     correo: canalCorreo(config),
     push: crearCanalPush(config),
     correoPermitido: (destino) =>

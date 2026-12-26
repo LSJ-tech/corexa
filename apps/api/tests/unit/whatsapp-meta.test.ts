@@ -500,8 +500,6 @@ describe('ProveedorWhatsappSimulado', () => {
 describe('crearProveedorWhatsapp y configuración', () => {
   const REAL = {
     WHATSAPP_MODO: 'real',
-    WHATSAPP_TOKEN: TOKEN,
-    WHATSAPP_PHONE_NUMBER_ID: NUMERO,
     WHATSAPP_API_VERSION: 'v23.0',
     META_APP_ID: APP_ID,
     META_APP_SECRET: SECRETO,

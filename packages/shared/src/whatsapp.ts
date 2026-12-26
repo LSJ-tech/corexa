@@ -33,3 +33,20 @@ export function textoWhatsappCarnet(d: { nombre: string; gimnasio: string; url: 
 export function enlaceWhatsapp(telefono: string, texto: string): string {
   return `https://wa.me/${telefono.replace('+', '')}?text=${encodeURIComponent(texto)}`;
 }
+
+/**
+ * Problemas de la cuenta de WhatsApp de un gimnasio (diseño 2026-12-25, §6). Es lo que se guarda
+ * en `cuentas_whatsapp.problema`: un código propio, nunca el de Meta ni su texto.
+ */
+export const PROBLEMAS_WHATSAPP = ['pago', 'clave', 'restringida'] as const;
+
+export type ProblemaWhatsapp = (typeof PROBLEMAS_WHATSAPP)[number];
+
+/** Qué hacer ante cada uno. Lo usan el correo al administrador y el panel. */
+export const TEXTO_PROBLEMA_WHATSAPP: Readonly<Record<ProblemaWhatsapp, string>> = {
+  pago: 'Meta no pudo cobrar tu tarjeta. Revísala en Meta; mientras tanto los avisos salen por correo.',
+  clave:
+    'La conexión con tu WhatsApp dejó de funcionar. Vuelve a conectar tu número; mientras tanto los avisos salen por correo.',
+  restringida:
+    'Meta restringió tu cuenta de WhatsApp. Revisa su aviso en Meta; mientras tanto los avisos salen por correo.',
+};

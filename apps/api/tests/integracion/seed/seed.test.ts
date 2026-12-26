@@ -21,6 +21,7 @@ import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecut
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { crearCobroCorexa, crearCuentaWhatsapp } from '../../apoyo/fabricas.js';
 import { canalesFake } from '../../apoyo/canales.js';
+import { conectarWhatsapp, envioWhatsappDePrueba } from '../../apoyo/whatsapp.js';
 
 const HOY = parsearFechaISO('2026-11-26') as FechaISO;
 const PASSWORD = 'clave-de-prueba-del-seed';
@@ -284,11 +285,14 @@ describe('seed de desarrollo', () => {
       data: { activo: false },
     });
     const canales = canalesFake();
+    const whatsapp = envioWhatsappDePrueba();
+    await Promise.all(ids.map((id) => conectarWhatsapp(migrador.prisma, id)));
     // 15:00 UTC son las 11:00 o las 12:00 en Chile, dentro de la ventana.
     const ejecutar = () =>
       ejecutarRecordatorios({
         prisma: app.prisma,
         canales,
+        whatsapp,
         ahora: new Date(`${hoy}T15:00:00Z`),
         bloquear: () => app.intentarBloqueo('prueba:seed'),
       });
@@ -323,7 +327,7 @@ describe('seed de desarrollo', () => {
 
     const segunda = await ejecutar();
     expect(segunda.resumen).toMatchObject({ generados: 0, enviados: 0, omitidos: 0 });
-    expect(canales.whatsapp.enviados).toHaveLength(20);
+    expect(whatsapp.proveedor.enviados).toHaveLength(20);
     expect(canales.correo.enviados).toHaveLength(0);
 
     // El seed borra también los recordatorios: se puede volver a sembrar.

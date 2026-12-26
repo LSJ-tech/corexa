@@ -161,8 +161,6 @@ describe('mensajería y APP_URL', () => {
   };
   const WHATSAPP = {
     WHATSAPP_MODO: 'real',
-    WHATSAPP_TOKEN: 'token-de-prueba',
-    WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
     WHATSAPP_API_VERSION: 'v23.0',
     META_APP_ID: '100000000000001',
     META_APP_SECRET: 'secreto-de-prueba',
@@ -255,8 +253,6 @@ describe('mensajería y APP_URL', () => {
       RESEND_API_KEY: '',
       CORREO_REMITENTE: '',
       CORREO_SOLO_A: '',
-      WHATSAPP_TOKEN: '',
-      WHATSAPP_PHONE_NUMBER_ID: '',
       WHATSAPP_API_VERSION: '',
       APP_URL: '',
     });
@@ -274,14 +270,11 @@ describe('mensajería y APP_URL', () => {
     },
   );
 
-  it.each([['WHATSAPP_TOKEN'], ['WHATSAPP_PHONE_NUMBER_ID'], ['WHATSAPP_API_VERSION']])(
-    'WHATSAPP_MODO=real sin %s no arranca',
-    (variable) => {
-      expect(() => cargarConfig({ ...CONFIG_MINIMA, ...WHATSAPP, [variable]: '' })).toThrow(
-        new RegExp(variable),
-      );
-    },
-  );
+  it('WHATSAPP_MODO=real sin WHATSAPP_API_VERSION no arranca', () => {
+    expect(() => cargarConfig({ ...CONFIG_MINIMA, ...WHATSAPP, WHATSAPP_API_VERSION: '' })).toThrow(
+      /WHATSAPP_API_VERSION/,
+    );
+  });
 
   it('con todo configurado acepta el modo real', () => {
     expect(
@@ -304,7 +297,6 @@ describe('mensajería y APP_URL', () => {
     ['CORREO_REMITENTE', 'sin-arroba'],
     ['CORREO_SOLO_A', 'no-es-correo'],
     ['CORREO_SOLO_A', ' , '],
-    ['WHATSAPP_PHONE_NUMBER_ID', '12/34'],
     ['WHATSAPP_API_VERSION', '23'],
   ])('rechaza %s=%j', (variable, valor) => {
     expect(() => cargarConfig({ ...CONFIG_MINIMA, [variable]: valor })).toThrow(

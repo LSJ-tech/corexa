@@ -56,6 +56,8 @@ import { rutasAvisos } from './modules/avisos/rutas.js';
 import { rutasSolicitudes } from './modules/solicitudes/rutas.js';
 import { rutasUsuarios } from './modules/usuarios/rutas.js';
 import { rutasSaludBasica, rutasSaludLista } from './modules/salud/rutas.js';
+import { crearEnvioWhatsapp } from './modules/whatsapp/canal-gimnasio.js';
+import type { ProveedorWhatsapp } from './modules/whatsapp/proveedor.js';
 import { registrarAutenticacion } from './plugins/autenticacion.js';
 import { registrarManejoErrores } from './plugins/errores.js';
 import { registrarSeguridad } from './plugins/seguridad.js';
@@ -74,6 +76,8 @@ export interface OpcionesApp extends Omit<OpcionesAppBase, 'alErrorInterno'> {
   canales?: Canales;
   /** Por defecto, el que indica `PAGOS_MODO`. `null`: sin cobro en línea. Los tests pasan el simulado. */
   proveedorPagos?: ProveedorPagos | null;
+  /** Por defecto, el que indica `WHATSAPP_MODO`. Los tests pasan el simulado. */
+  proveedorWhatsapp?: ProveedorWhatsapp | null;
   segundoPlano?: SegundoPlano;
 }
 
@@ -112,12 +116,14 @@ export async function construirApp({
   prisma,
   canales: canalesDados,
   proveedorPagos: proveedorPagosDado,
+  proveedorWhatsapp,
   segundoPlano = crearSegundoPlano(),
   ...opciones
 }: OpcionesApp): Promise<FastifyInstance> {
   const canales = canalesDados ?? crearCanales(opciones.config);
   const proveedorPagos =
     proveedorPagosDado === undefined ? crearProveedorPagos(opciones.config) : proveedorPagosDado;
+  const whatsapp = crearEnvioWhatsapp(opciones.config, proveedorWhatsapp);
   const app: FastifyInstance = await construirAppBase({
     ...opciones,
     // Las alertas necesitan `app.log`: se buscan recién cuando ocurre el error.
@@ -191,10 +197,16 @@ export async function construirApp({
   await app.register(rutasUsuarios(prisma, canales, opciones.config), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(
-    rutasSocios(prisma, canales, segundoPlano, {
-      hayServicio: proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined,
-      config: opciones.config,
-    }),
+    rutasSocios(
+      prisma,
+      canales,
+      segundoPlano,
+      {
+        hayServicio: proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined,
+        config: opciones.config,
+      },
+      whatsapp,
+    ),
     { prefix: '/v1/socios' },
   );
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });
@@ -212,7 +224,7 @@ export async function construirApp({
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
-  await app.register(rutasPagos(prisma, canales, segundoPlano), { prefix: '/v1' });
+  await app.register(rutasPagos(prisma, canales, segundoPlano, whatsapp), { prefix: '/v1' });
   await app.register(rutasCuentaCobro(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });

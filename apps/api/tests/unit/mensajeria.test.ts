@@ -5,8 +5,7 @@ import type { MensajeSaliente, ResultadoEnvio } from '../../src/modules/mensajer
 import { crearCanales } from '../../src/modules/mensajeria/fabrica.js';
 import { CanalFake } from '../../src/modules/mensajeria/fake.js';
 import { ResendCorreo } from '../../src/modules/mensajeria/resend.js';
-import { WhatsAppCloudApi } from '../../src/modules/mensajeria/whatsapp.js';
-import { CLAVE_CIFRADO_PRUEBA, CONFIG_MINIMA } from '../apoyo/config.js';
+import { CONFIG_MINIMA } from '../apoyo/config.js';
 
 // Ningún test sale a internet: los canales reales reciben un fetch falso.
 
@@ -21,7 +20,6 @@ const correo: MensajeSaliente = {
   variables: ['Camila', 'Gimnasio Cosmos', '05-12-2026'],
   claveIdempotencia: 'm1:vencido:2026-12-05:1',
 };
-const whatsapp: MensajeSaliente = { ...correo, destino: '+56912345678' };
 
 function responde(estado: number, cuerpo: unknown) {
   return vi.fn<typeof fetch>(() =>
@@ -100,16 +98,6 @@ function resend(buscar: typeof fetch, esperaMs?: number) {
   });
 }
 
-function cloudApi(buscar: typeof fetch, esperaMs?: number) {
-  return new WhatsAppCloudApi({
-    token: TOKEN,
-    phoneNumberId: '123456789012345',
-    version: 'v23.0',
-    fetch: buscar,
-    esperaMs,
-  });
-}
-
 describe('CanalFake', () => {
   it('registra los envíos en memoria con un id distinto cada vez', async () => {
     const canal = new CanalFake('correo');
@@ -120,18 +108,18 @@ describe('CanalFake', () => {
   });
 
   it('permite programar fallos, que se consumen en orden y no quedan como enviados', async () => {
-    const canal = new CanalFake('whatsapp');
+    const canal = new CanalFake('correo');
     canal.programarFallo({ error: 'caído', reintentable: true }, 2);
     canal.programarFallo({ error: 'número inválido', reintentable: false });
-    expect(await canal.enviar(whatsapp)).toEqual({ ok: false, error: 'caído', reintentable: true });
-    expect(await canal.enviar(whatsapp)).toMatchObject({ error: 'caído' });
-    expect(await canal.enviar(whatsapp)).toEqual({
+    expect(await canal.enviar(correo)).toEqual({ ok: false, error: 'caído', reintentable: true });
+    expect(await canal.enviar(correo)).toMatchObject({ error: 'caído' });
+    expect(await canal.enviar(correo)).toEqual({
       ok: false,
       error: 'número inválido',
       reintentable: false,
     });
     expect(canal.enviados).toEqual([]);
-    expect(await canal.enviar(whatsapp)).toMatchObject({ ok: true });
+    expect(await canal.enviar(correo)).toMatchObject({ ok: true });
   });
 
   it('guarda solo los últimos 100 de cada tipo, sin repetir los ids', async () => {
@@ -257,99 +245,6 @@ describe('ResendCorreo', () => {
   });
 });
 
-describe('WhatsAppCloudApi', () => {
-  it('envía la plantilla en español a la Cloud API', async () => {
-    const falso = responde(200, { messages: [{ id: 'wamid.abc' }] });
-    expect(await cloudApi(falso).enviar(whatsapp)).toEqual({
-      ok: true,
-      proveedorId: 'wamid.abc',
-    });
-    const enviada = peticion(falso);
-    expect(enviada.url).toBe('https://graph.facebook.com/v23.0/123456789012345/messages');
-    expect(enviada.metodo).toBe('POST');
-    expect(enviada.cabeceras.get('authorization')).toBe(`Bearer ${TOKEN}`);
-    expect(enviada.senal).toBeInstanceOf(AbortSignal);
-    expect(enviada.cuerpo).toEqual({
-      messaging_product: 'whatsapp',
-      to: '56912345678',
-      type: 'template',
-      template: {
-        name: 'plan_vencido',
-        language: { code: 'es' },
-        components: [
-          {
-            type: 'body',
-            parameters: [
-              { type: 'text', text: 'Camila' },
-              { type: 'text', text: 'Gimnasio Cosmos' },
-              { type: 'text', text: '05-12-2026' },
-            ],
-          },
-        ],
-      },
-    });
-  });
-
-  it.each([
-    [400, false, false],
-    [401, false, false],
-    [429, true, false],
-    // Sin clave de idempotencia, ante un 5xx no se sabe si el mensaje salió: no se repite.
-    [500, false, true],
-    [503, false, true],
-  ])(
-    'un %i: reintentable=%s, incierto=%s, sin el detalle de Meta',
-    async (estado, reintentable, incierto) => {
-      const falso = responde(estado, {
-        error: { code: 132001, message: `detalle con ${TOKEN} y +56912345678` },
-      });
-      expect(await cloudApi(falso).enviar(whatsapp)).toEqual({
-        ok: false,
-        error: `WhatsApp respondió ${estado} (132001)`,
-        reintentable,
-        ...(incierto ? { incierto } : {}),
-      });
-    },
-  );
-
-  // La Cloud API no tiene clave de idempotencia: ante la duda no se repite el envío.
-  it('un error de red no se reintenta: el resultado es incierto', async () => {
-    expect(await cloudApi(sinRed).enviar(whatsapp)).toEqual({
-      ok: false,
-      error: 'No se pudo conectar con WhatsApp',
-      reintentable: false,
-      incierto: true,
-    });
-  });
-
-  it('si no responde a tiempo tampoco se reintenta', async () => {
-    expect(await cloudApi(sinRespuesta, 20).enviar(whatsapp)).toEqual({
-      ok: false,
-      error: 'WhatsApp no respondió a tiempo',
-      reintentable: false,
-      incierto: true,
-    });
-  });
-
-  it('una respuesta correcta sin id no cuenta como enviado ni se reintenta', async () => {
-    expect(await cloudApi(responde(200, { messages: [] })).enviar(whatsapp)).toEqual({
-      ok: false,
-      error: 'WhatsApp respondió sin identificador',
-      reintentable: false,
-      incierto: true,
-    });
-  });
-
-  it('con variables incompletas no llama al proveedor', async () => {
-    const falso = responde(200, { messages: [{ id: 'x' }] });
-    expect(await cloudApi(falso).enviar({ ...whatsapp, variables: ['Camila'] })).toMatchObject({
-      ok: false,
-      reintentable: false,
-    });
-    expect(falso).not.toHaveBeenCalled();
-  });
-});
-
 describe('correo transaccional (sin plantilla)', () => {
   const simple = {
     destino: 'camila@example.com',
@@ -388,35 +283,23 @@ describe('crearCanales', () => {
     const canales = crearCanales(cargarConfig(CONFIG_MINIMA));
     expect(canales.correo).toBeInstanceOf(CanalFake);
     expect(canales.correo.canal).toBe('correo');
-    expect(canales.whatsapp).toBeInstanceOf(CanalFake);
-    expect(canales.whatsapp?.canal).toBe('whatsapp');
   });
 
-  it('en producción sin variables nuevas: correo falso y WhatsApp apagado', () => {
+  it('en producción sin variables nuevas: correo falso', () => {
     const canales = crearCanales(cargarConfig(PRODUCCION));
     expect(canales.correo).toBeInstanceOf(CanalFake);
-    expect(canales.whatsapp).toBeNull();
   });
 
-  it('en modo real usa Resend y la Cloud API', () => {
+  it('en modo real usa Resend', () => {
     const canales = crearCanales(
       cargarConfig({
         ...PRODUCCION,
         CORREO_MODO: 'real',
         RESEND_API_KEY: CLAVE,
         CORREO_REMITENTE: 'Corexa Gym <avisos@example.com>',
-        WHATSAPP_MODO: 'real',
-        WHATSAPP_TOKEN: TOKEN,
-        WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
-        WHATSAPP_API_VERSION: 'v23.0',
-        META_APP_ID: '100000000000001',
-        META_APP_SECRET: 'secreto-de-prueba',
-        WHATSAPP_AVISOS_CLAVE: 'clave-de-avisos-de-prueba',
-        WHATSAPP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
       }),
     );
     expect(canales.correo).toBeInstanceOf(ResendCorreo);
-    expect(canales.whatsapp).toBeInstanceOf(WhatsAppCloudApi);
   });
 
   it('sin CORREO_SOLO_A se permite cualquier dirección', () => {
@@ -437,7 +320,7 @@ describe('logs', () => {
     const logger = opcionesLogger(cargarConfig(CONFIG_MINIMA));
     expect(logger).toMatchObject({
       redact: {
-        paths: expect.arrayContaining(['*.RESEND_API_KEY', '*.WHATSAPP_TOKEN']) as unknown,
+        paths: expect.arrayContaining(['*.RESEND_API_KEY', '*.WHATSAPP_CLAVE_CIFRADO']) as unknown,
       },
     });
   });

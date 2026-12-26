@@ -19,7 +19,6 @@ function canales(permitido: boolean) {
   const correo = new CanalFake('correo');
   const todos: Canales = {
     correo,
-    whatsapp: null,
     push: new CanalPushApagado(),
     correoPermitido: () => permitido,
   };

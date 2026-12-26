@@ -6,6 +6,7 @@ import { crearSegundoPlano } from '../../src/lib/segundo-plano.js';
 import { cargarConfig, type Config } from '../../src/config/env.js';
 import { hashearPassword } from '../../src/lib/password.js';
 import { AUDIENCIA_TOKEN, EMISOR_TOKEN } from '../../src/plugins/autenticacion.js';
+import { ProveedorWhatsappSimulado } from '../../src/modules/whatsapp/simulado.js';
 import { conectarComoApp } from './bd.js';
 import { canalesFake, type CanalesFake } from './canales.js';
 import { CLAVE_CIFRADO_PRUEBA, CONFIG_MINIMA, ORIGEN_PANEL } from './config.js';
@@ -26,6 +27,8 @@ export interface AppDePrueba {
   canales: CanalesFake;
   /** Proveedor de pagos simulado que usa la aplicación: nunca sale a internet. */
   pagos: PagosFake;
+  /** Meta simulado que usa la aplicación: aquí queda lo "enviado" por WhatsApp. */
+  whatsapp: ProveedorWhatsappSimulado;
   /** Espera lo que la aplicación dejó haciendo después de responder. */
   esperarSegundoPlano(): Promise<void>;
   cerrar(): Promise<void>;
@@ -46,12 +49,14 @@ export async function crearAppDePrueba(
     NODE_ENV: 'test',
     LOG_LEVEL: 'info',
     MP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
+    WHATSAPP_CLAVE_CIFRADO: CLAVE_CIFRADO_PRUEBA,
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     ...variables,
   });
   const lineasLog: string[] = [];
   const canales = canalesFake();
   const pagos = new PagosFake();
+  const whatsapp = new ProveedorWhatsappSimulado();
   const segundoPlano = crearSegundoPlano();
   const app = await construirApp({
     config,
@@ -59,6 +64,7 @@ export async function crearAppDePrueba(
     canales,
     // Como la fábrica real: apagado, no hay proveedor.
     proveedorPagos: config.PAGOS_MODO === 'apagado' ? null : pagos,
+    proveedorWhatsapp: config.WHATSAPP_MODO === 'apagado' ? null : whatsapp,
     segundoPlano,
     destinoLogs: { write: (linea) => lineasLog.push(linea) },
   });
@@ -71,6 +77,7 @@ export async function crearAppDePrueba(
     lineasLog,
     canales,
     pagos,
+    whatsapp,
     esperarSegundoPlano: () => segundoPlano.esperar(),
     async cerrar() {
       await app.close();

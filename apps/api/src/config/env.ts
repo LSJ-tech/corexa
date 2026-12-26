@@ -50,8 +50,6 @@ const esquemaUrlPanel = z
 const VARIABLES_REALES = {
   CORREO_MODO: ['RESEND_API_KEY', 'CORREO_REMITENTE'],
   WHATSAPP_MODO: [
-    'WHATSAPP_TOKEN',
-    'WHATSAPP_PHONE_NUMBER_ID',
     'WHATSAPP_API_VERSION',
     'META_APP_ID',
     'META_APP_SECRET',
@@ -154,8 +152,6 @@ const esquemaEnv = z
 
     /** Por defecto `fake`, y `apagado` en producción. */
     WHATSAPP_MODO: z.enum(['fake', 'real', 'apagado']).optional(),
-    WHATSAPP_TOKEN: z.string().optional(),
-    WHATSAPP_PHONE_NUMBER_ID: z.string().regex(/^\d+$/, { error: 'solo dígitos' }).optional(),
     WHATSAPP_API_VERSION: z
       .string()
       .regex(/^v\d+\.\d+$/, { error: 'debe tener la forma "v23.0"' })
