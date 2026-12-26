@@ -9,12 +9,13 @@ import {
 
 const CUERPOS = {
   aviso_vencimiento:
-    'Hola {{1}}, tu plan en {{2}} vence el {{3}}. Si ya lo renovaste, ignora este mensaje.',
-  plan_vencido: 'Hola {{1}}, tu plan en {{2}} venció el {{3}}. Si ya pagaste, ignora este mensaje.',
+    'Hola {{1}}, tu plan en {{2}} vence el {{3}}. Si ya lo renovaste, ignora este mensaje. Este número no recibe consultas.',
+  plan_vencido:
+    'Hola {{1}}, tu plan en {{2}} venció el {{3}}. Si ya pagaste, ignora este mensaje. Este número no recibe consultas.',
   recordatorio_moroso:
-    'Hola {{1}}, tienes pendiente la renovación de tu plan en {{2}}, vencido el {{3}}. Si ya pagaste, ignora este mensaje.',
+    'Hola {{1}}, tienes pendiente la renovación de tu plan en {{2}}, vencido el {{3}}. Si ya pagaste, ignora este mensaje. Este número no recibe consultas.',
   pago_recibido:
-    'Hola {{1}}, recibimos tu pago de {{2}}. Tu plan queda vigente hasta el {{3}}. ¡Gracias!',
+    'Hola {{1}}, recibimos tu pago de {{2}}. Tu plan queda vigente hasta el {{3}}. ¡Gracias! Este número no recibe consultas.',
 } as const;
 
 describe('MENSAJES_WHATSAPP', () => {

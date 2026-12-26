@@ -9,6 +9,8 @@ export const IDIOMA_WHATSAPP = 'es';
 export const CATEGORIA_WHATSAPP = 'UTILITY';
 
 const PIE = 'Responde BAJA para no recibir más avisos.';
+/** El gimnasio usa un número aparte, solo para avisos: nadie lee lo que se responda. */
+const SIN_CONSULTAS = 'Este número no recibe consultas.';
 
 /** La ruta se completa con la dirección del panel; `ejemplo` es lo que Meta usa para revisarla. */
 const BOTON_PAGAR = {
@@ -73,7 +75,7 @@ export interface MensajeWhatsapp {
 
 export const MENSAJES_WHATSAPP: readonly MensajeWhatsapp[] = TEXTOS.flatMap(
   ({ tipo, base, cuerpo, ejemplo, conBoton }) => {
-    const simple = { tipo, cuerpo, ejemplo, pie: PIE };
+    const simple = { tipo, cuerpo: `${cuerpo} ${SIN_CONSULTAS}`, ejemplo, pie: PIE };
     const mensajes: MensajeWhatsapp[] = [
       { ...simple, nombre: `${base}_v1`, conPago: false, boton: null },
     ];
