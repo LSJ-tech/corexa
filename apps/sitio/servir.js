@@ -43,7 +43,8 @@ createServer(async (pedido, respuesta) => {
     });
     respuesta.end(cuerpo);
   } catch {
-    respuesta.writeHead(404, generales).end('No encontrado');
+    respuesta.writeHead(404, { ...generales, 'Content-Type': tipos['.html'] });
+    respuesta.end(await readFile(join(raiz, '404.html')));
   }
 }).listen(puerto, '127.0.0.1', () => {
   console.log(`corexa.cl en http://localhost:${puerto}`);

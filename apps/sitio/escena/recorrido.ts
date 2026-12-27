@@ -92,6 +92,18 @@ function frente(aspecto: number, lado: number, maximo: number, factor: number): 
 const alejar = (aspecto: number) => limitar(0.95 / aspecto, aspecto < 0.75 ? 1.9 : 1, 2.1);
 
 /**
+ * La portada lleva titular y botones. En pantallas angostas la C se aleja y sube para
+ * quedar sobre ellos.
+ */
+function portada(aspecto: number): Camara {
+  const camara = frente(aspecto, 1, 4.7, 2.9);
+  if (aspecto > ANCHA) return camara;
+  const z = camara.posicion[2] * 1.25;
+  const y = -z * 0.23;
+  return { posicion: [0, y, z], mira: [0, y, 0], encuadre: 0 };
+}
+
+/**
  * Los puntos por los que pasa la cámara: portada, planilla, sube sobre las
  * torres, entra al pasillo, llega al fondo, retrocede y se queda ante la C.
  */
@@ -108,8 +120,8 @@ function recorrido(aspecto: number, fondo: number): [number, Camara][] {
     ? { posicion: [mitad, 3.2, 11], mira: [mitad, -0.2, -2], encuadre: 0 }
     : { posicion: [0, 1, 13], mira: [0, -1.5, 0], encuadre: 0 };
   return [
-    // En la portada se corre más: el título es más ancho que los paneles.
-    [0, frente(aspecto, 1, 4.7, 2.9)],
+    // En escritorio se corre más: el título es más ancho que los paneles.
+    [0, portada(aspecto)],
     [1, frente(aspecto, -1, 4.2, 2.5)],
     [
       1.5,
