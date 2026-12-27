@@ -203,6 +203,22 @@ describe('qué se envía', () => {
     expect(mensajes()).toEqual(['corexa_vencido_v1']);
   });
 
+  it('sin días de gracia deja dos días completos entre el de vencido y el de moroso', async () => {
+    await migrador.prisma.gimnasio.update({
+      where: { id: g.gimnasio.id },
+      data: { diasGracia: 0 },
+    });
+    await crearCaso({ dias: -1 });
+    const totales: number[] = [];
+    for (const dia of [0, 1, 2, 3, 9, 10]) {
+      await ejecutar(instante(dia));
+      totales.push(enviados());
+    }
+
+    expect(totales).toEqual([1, 1, 1, 2, 2, 3]);
+    expect(mensajes().slice(0, 2)).toEqual(['corexa_vencido_v1', 'corexa_moroso_v1']);
+  });
+
   it('moroso: cada 7 días, máximo 3 por ciclo, y un pago reinicia el ciclo', async () => {
     const { membresia } = await crearCaso({ dias: -6 });
     const totales: number[] = [];
