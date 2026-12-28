@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parsearFechaISO, sumarDias, type FechaISO } from './fechas.js';
 import {
   avisoQueCorresponde,
+  DIAS_ENTRE_AVISOS_DE_DEUDA,
   DIAS_ENTRE_AVISOS_MOROSO,
   enVentanaDeEnvio,
   MAX_AVISOS_MOROSO,
@@ -36,6 +37,7 @@ describe('constantes', () => {
     expect(TIPOS_AVISO).toEqual(['preventivo', 'vencido', 'moroso', 'pago_recibido']);
     expect(MAX_AVISOS_MOROSO).toBe(3);
     expect(DIAS_ENTRE_AVISOS_MOROSO).toBe(7);
+    expect(DIAS_ENTRE_AVISOS_DE_DEUDA).toBe(3);
   });
 });
 
@@ -81,10 +83,37 @@ describe('aviso de plan vencido', () => {
 
   it('con diasGracia = 0 desde d = −2 ya es moroso', () => {
     expect(aviso(-2, [], { diasGracia: 0 })).toEqual({ tipo: 'moroso', numero: 1 });
-    expect(aviso(-2, [enviado('vencido', -1)], { diasGracia: 0 })).toEqual({
-      tipo: 'moroso',
-      numero: 1,
-    });
+  });
+});
+
+describe('separación entre avisos de deuda (Ley 21.320: al menos dos días)', () => {
+  const vencido = [enviado('vencido', -1)];
+
+  it.each([0, 1, 2])('con %i días de gracia el moroso espera dos días completos', (diasGracia) => {
+    expect(aviso(-2, vencido, { diasGracia })).toBeNull();
+    expect(aviso(-3, vencido, { diasGracia })).toBeNull();
+    expect(aviso(-4, vencido, { diasGracia })).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  it('con 3 días de gracia o más no cambia nada: sale el primer día moroso', () => {
+    expect(aviso(-4, vencido, { diasGracia: 3 })).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  it('también espera si el de vencido salió atrasado, al final de la gracia', () => {
+    const atrasado = [enviado('vencido', -5)];
+    expect(aviso(-6, atrasado)).toBeNull();
+    expect(aviso(-7, atrasado)).toBeNull();
+    expect(aviso(-8, atrasado)).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  it('si suben los días de gracia, el de vencido espera al moroso que ya salió', () => {
+    const moroso = [enviado('moroso', -2)];
+    expect(aviso(-3, moroso)).toBeNull();
+    expect(aviso(-5, moroso)).toEqual({ tipo: 'vencido', numero: 1 });
+  });
+
+  it('el preventivo no cuenta: todavía no hay deuda', () => {
+    expect(aviso(-1, [enviado('preventivo', 0)])).toEqual({ tipo: 'vencido', numero: 1 });
   });
 });
 
