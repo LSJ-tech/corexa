@@ -25,7 +25,7 @@ import { cargarConfig, limpiarSecretosDeArranque } from '../config/env.js';
 import { conectarBD, verificarRolSeguro } from '../lib/db/index.js';
 import { crearProveedorPagos } from '../modules/cobro-en-linea/fabrica.js';
 import { crearCanales } from '../modules/mensajeria/fabrica.js';
-import { purgarYRegistrar } from '../modules/purgas/purgar.js';
+import { purgarEnTarea } from '../modules/purgas/purgar.js';
 import { ejecutarRecordatorios, type Registrar } from '../modules/recordatorios/ejecutar.js';
 import { NOMBRE_JOB } from '../modules/recordatorios/fallas.js';
 import { crearEnvioWhatsapp } from '../modules/whatsapp/canal-gimnasio.js';
@@ -62,9 +62,7 @@ async function main(): Promise<void> {
     });
     if (estado === 'fallida') process.exitCode = 1;
     // Aparte de los avisos: una falla en uno no debe tapar al otro.
-    const fallas = await purgarYRegistrar(bd.prisma, registrar);
-    for (const falla of fallas) registrar({ evento: 'purga_fallida', ...falla });
-    if (fallas.length > 0) process.exitCode = 1;
+    if (!(await purgarEnTarea(bd.prisma, registrar))) process.exitCode = 1;
   } finally {
     await bd.cerrar();
   }

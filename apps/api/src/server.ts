@@ -7,6 +7,7 @@ import {
   type Config,
 } from './config/env.js';
 import { conectarBD, ErrorRolInseguro, verificarRolSeguro } from './lib/db/index.js';
+import { crearTareasHorarias } from './lib/tareas-horarias.js';
 import { crearCanales } from './modules/mensajeria/fabrica.js';
 import { purgarYRegistrar } from './modules/purgas/purgar.js';
 
@@ -44,31 +45,19 @@ try {
 
 const app = await construirApp({ config, prisma: bd.prisma, canales: crearCanales(config) });
 
-// Borrado automático de datos que cumplieron su plazo. La tarea programada también purga, pero
-// este temporizador cubre el tiempo en que no esté encendida. Los datos de un socio eliminado no
-// pueden quedar más de 7 días: vencen a los 7 días menos 1 hora y esto pasa cada hora.
-const CADA_HORA = 60 * 60 * 1000;
-async function purgarDatos(): Promise<void> {
-  const fallas = await purgarYRegistrar(bd.prisma, (evento) => {
-    app.log.info(evento, 'borrado automático');
-  });
-  for (const falla of fallas) app.log.error(falla, 'no se pudo completar una purga');
-}
-
-// Alertas al superadmin: se relee el correo y se mira si la tarea diaria sigue corriendo.
-async function revisarAlertas(): Promise<void> {
-  await app.alertasCorexa.recargar();
-  await app.alertasCorexa.revisarTarea(new Date());
-}
-
-// Ninguna de las dos lanza: una falla en una no impide la otra.
-const cadaHora = () => Promise.all([purgarDatos(), revisarAlertas()]);
-const temporizadorHorario = setInterval(() => void cadaHora(), CADA_HORA);
-temporizadorHorario.unref();
+const tareas = crearTareasHorarias({
+  purgar: (registrar) => purgarYRegistrar(bd.prisma, registrar),
+  // Alertas al superadmin: se relee el correo y se mira si la tarea diaria sigue corriendo.
+  revisarAlertas: async () => {
+    await app.alertasCorexa.recargar();
+    await app.alertasCorexa.revisarTarea(new Date());
+  },
+  registro: app.log,
+});
 
 async function cerrar(senal: NodeJS.Signals): Promise<void> {
   app.log.info({ senal }, 'cerrando el servidor');
-  clearInterval(temporizadorHorario);
+  tareas.detener();
   await app.close();
   await bd.cerrar();
   process.exit(0);
@@ -78,4 +67,4 @@ process.once('SIGTERM', (senal) => void cerrar(senal));
 process.once('SIGINT', (senal) => void cerrar(senal));
 
 await app.listen({ host: config.HOST, port: config.PORT });
-await cadaHora();
+tareas.iniciar();
