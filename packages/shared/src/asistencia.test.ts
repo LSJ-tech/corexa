@@ -133,10 +133,20 @@ describe('mensajes del ingreso', () => {
   });
 
   it('los textos de la pantalla pública no llevan "moroso", montos ni nombres', () => {
-    for (const texto of [MENSAJES_INGRESO.registrado, MENSAJES_INGRESO.noHabilitado]) {
+    for (const texto of [
+      MENSAJES_INGRESO.registrado,
+      MENSAJES_INGRESO.noHabilitado,
+      MENSAJES_INGRESO.tabletNoHabilitado,
+    ]) {
       expect(texto.toLowerCase()).not.toContain('moroso');
       expect(texto).not.toContain('$');
     }
+  });
+
+  it('la tablet no dice el motivo: la pantalla la ve cualquiera que esté en la entrada', () => {
+    expect(MENSAJES_INGRESO.tabletNoHabilitado).toBe(
+      'Ingreso no habilitado. Acércate a recepción.',
+    );
   });
 });
 

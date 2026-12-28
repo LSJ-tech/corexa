@@ -1,5 +1,6 @@
 import {
   formatearFecha,
+  MENSAJES_INGRESO,
   type Asistencia,
   type FechaISO,
   type RespuestaTablet,
@@ -13,6 +14,14 @@ export const NO_REGISTRADO: RespuestaTablet = {
   resultado: 'no_registrado',
   tono: 'gris',
   mensaje: 'No pudimos registrarte. Acércate a recepción.',
+  repetido: false,
+};
+
+/** Con el bloqueo encendido: deuda, sin plan o inactivo reciben lo mismo, sin decir el motivo. */
+export const NO_HABILITADO: RespuestaTablet = {
+  resultado: 'no_habilitado',
+  tono: 'rojo',
+  mensaje: MENSAJES_INGRESO.tabletNoHabilitado,
   repetido: false,
 };
 

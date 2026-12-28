@@ -1,9 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { esquemaCodigoSocio } from '@corexa/shared';
+import { esquemaCodigoSocio, MENSAJES_INGRESO } from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
 import QRCode from 'qrcode';
+import { fijarBloqueo, socioDelEstado } from './bloqueo';
 import { entrarComoAdmin, irAlMenu } from './datos';
 
 /** Video de la cámara falsa de Chromium: muestra el QR que se escriba en este archivo. */
@@ -47,6 +48,16 @@ const captura = async (page: Page, nombre: string) => {
   await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/${nombre}.png`, fullPage: true });
 };
 
+/** Deja este navegador como tablet de entrada: la sesión del panel se cierra. */
+async function activarTablet(page: Page): Promise<void> {
+  await irAlMenu(page, 'Asistencia');
+  await page.getByRole('link', { name: 'Tablets y códigos' }).click();
+  await page.getByRole('button', { name: 'Activar en este equipo' }).click();
+  await captura(page, 'a-tablets');
+  await page.getByRole('button', { name: 'Activar y cerrar mi sesión' }).click();
+  await expect(page).toHaveURL(/\/tablet$/);
+}
+
 test('activar la tablet, leer el QR de un socio y verlo en el panel', async ({ page }) => {
   await entrarComoAdmin(page);
   await irAlMenu(page, 'Socios');
@@ -60,13 +71,7 @@ test('activar la tablet, leer el QR de un socio y verlo en el panel', async ({ p
   await captura(page, 'a-tarjeta');
   escribirVideo(contenido);
 
-  await irAlMenu(page, 'Asistencia');
-  await page.getByRole('link', { name: 'Tablets y códigos' }).click();
-  await page.getByRole('button', { name: 'Activar en este equipo' }).click();
-  await captura(page, 'a-tablets');
-  await page.getByRole('button', { name: 'Activar y cerrar mi sesión' }).click();
-
-  await expect(page).toHaveURL(/\/tablet$/);
+  await activarTablet(page);
   await expect(page.getByRole('status')).toContainText('¡Te damos la bienvenida, Francisca!', {
     timeout: 30_000,
   });
@@ -91,4 +96,29 @@ test('activar la tablet, leer el QR de un socio y verlo en el panel', async ({ p
   const descarga = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar Excel' }).click();
   expect((await descarga).suggestedFilename()).toContain('asistencia-');
+});
+
+test('con el bloqueo encendido, la tablet rechaza a quien debe sin decir quién es', async ({
+  page,
+}) => {
+  await entrarComoAdmin(page);
+  const { fila } = await socioDelEstado(page, /Morosos/, 'Moroso');
+  const codigo = page.waitForResponse((r) => r.url().endsWith('/codigo'));
+  await fila.getByRole('link').first().click();
+  const { contenido, nombre, apellido } = esquemaCodigoSocio.parse(await (await codigo).json());
+  escribirVideo(contenido);
+
+  await fijarBloqueo(page, true);
+  try {
+    await activarTablet(page);
+    const pantalla = page.getByRole('status');
+    await expect(pantalla).toHaveText(MENSAJES_INGRESO.tabletNoHabilitado, { timeout: 30_000 });
+    await captura(page, 'a-tablet-rechazo');
+    await expect(page.getByText(nombre)).toHaveCount(0);
+    await expect(page.getByText(apellido)).toHaveCount(0);
+  } finally {
+    // La tablet cerró la sesión: hay que volver a entrar para apagar el bloqueo.
+    await entrarComoAdmin(page);
+    await fijarBloqueo(page, false);
+  }
 });

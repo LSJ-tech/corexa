@@ -1018,16 +1018,21 @@ Necesita conexión a internet, y la API en un plan de Render que no se suspenda:
 primera lectura tras una pausa puede tardar hasta un minuto.
 
 **No registrar el ingreso de quien tiene deuda** (opcional, apagado por defecto). En Configuración,
-la casilla "No registrar el ingreso de quien tiene deuda o no está inscrito". Encendida, el cartel y
-el registro manual no registran el ingreso de un socio vencido, moroso, sin plan o inactivo, y le
-piden regularizar su situación. Diseño en `docs/superpowers/specs/2026-12-03-bloqueo-ingreso-con-deuda.md`.
+la casilla "No registrar el ingreso de quien tiene deuda o no está inscrito". Encendida, el cartel,
+la tablet y el registro manual no registran el ingreso de un socio vencido, moroso, sin plan o
+inactivo, y lo envían a recepción. Diseños en
+`docs/superpowers/specs/2026-12-03-bloqueo-ingreso-con-deuda.md` y, para la tablet,
+`docs/superpowers/specs/2026-12-28-tablet-bloqueo-con-deuda-design.md`.
 
 - El software no cierra ninguna puerta: solo deja de registrar el ingreso y lo dice.
 - En el cartel, quien debe y quien no está inscrito ven **exactamente el mismo mensaje**: como solo
   se pide el RUT, así nadie averigua con un RUT ajeno si una persona debe.
-- En recepción el motivo sí se explica, y solo un administrador puede autorizar el ingreso, con un
-  motivo que queda auditado.
-- La tablet todavía no aplica este bloqueo.
+- La tablet muestra una pantalla roja, "Ingreso no habilitado. Acércate a recepción.", sin nombre ni
+  motivo: la ve cualquiera que esté en la entrada. Rechaza desde el primer día vencido, también dentro
+  de los días de gracia.
+- En recepción el motivo sí se explica, y el administrador o el staff pueden autorizar el ingreso, con
+  un motivo que queda auditado. El entrenador lo pide y uno de ellos lo aprueba. Al autorizar, el
+  ingreso queda registrado: el socio no vuelve a pasar su código.
 - Antes de encenderlo en un gimnasio, cargar los socios y revisar la lista de Morosos.
 
 ## Mi carnet

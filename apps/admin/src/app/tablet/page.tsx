@@ -21,6 +21,7 @@ const COLORES: Record<RespuestaTablet['tono'], string> = {
   verde: 'bg-estado-al-dia text-white',
   ambar: 'bg-estado-por-vencer-fondo text-estado-por-vencer',
   gris: 'bg-estado-neutro text-white',
+  rojo: 'bg-estado-moroso text-white',
 };
 
 const MENSAJES: Record<'cargando' | 'desactivada' | 'sin_camara' | 'sin_conexion', string> = {

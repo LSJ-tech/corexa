@@ -97,7 +97,7 @@ Código cambiado, inexistente y de otro gimnasio; cada situación del plan; soci
 
 ## 10. Lo que no incluye
 
-- Que la tablet aplique el bloqueo del ingreso con deuda: hoy no lo hace.
+- Que la tablet aplique el bloqueo del ingreso con deuda: se hizo aparte el 2026-12-28.
 - Un QR que cambie cada cierto tiempo para que no se pueda prestar.
 - Marcar el ingreso desde el celular.
 

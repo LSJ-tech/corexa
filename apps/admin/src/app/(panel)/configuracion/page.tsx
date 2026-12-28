@@ -123,7 +123,7 @@ function Formulario({ inicial }: Readonly<{ inicial: Configuracion }>) {
       <div className="flex flex-col gap-2 border-t border-borde pt-5">
         <Casilla
           etiqueta="No registrar el ingreso de quien tiene deuda o no está inscrito"
-          descripcion="El cartel QR y el registro manual no registran el ingreso de un socio vencido, moroso, sin plan o inactivo, y le piden regularizar su situación. Un administrador puede autorizar un ingreso desde la ficha del socio. La tablet aún no aplica este bloqueo."
+          descripcion="El cartel QR, la tablet y el registro manual no registran el ingreso de un socio vencido, moroso, sin plan o inactivo, y lo envían a recepción. El administrador y el staff pueden autorizar un ingreso desde la ficha del socio."
           checked={bloquear}
           onChange={(e) => {
             setBloquear(e.target.checked);

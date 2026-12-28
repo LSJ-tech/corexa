@@ -60,6 +60,8 @@ export const MENSAJES_INGRESO = {
   registrado: 'Ingreso registrado.',
   noHabilitado:
     'Ingreso no habilitado. Debes regularizar tu situación (pago pendiente o inscripción) para habilitar tu ingreso. Acércate a recepción.',
+  /** La pantalla de la tablet la ve cualquiera que esté en la entrada: sin nombre ni motivo. */
+  tabletNoHabilitado: 'Ingreso no habilitado. Acércate a recepción.',
   /** Lo que lee quien registra a mano: sabe quién es el socio y puede ver su deuda. */
   recepcionPorDeuda:
     'Ingreso no habilitado: este socio debe regularizar su situación financiera para habilitar su ingreso.',

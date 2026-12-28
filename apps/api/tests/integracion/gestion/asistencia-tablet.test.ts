@@ -3,6 +3,7 @@ import {
   contenidoQr,
   fechaADate,
   hoyEnChile,
+  MENSAJES_INGRESO,
   sumarDias,
   type RespuestaTablet,
 } from '@corexa/shared';
@@ -57,7 +58,12 @@ async function gimnasio() {
 }
 type Gimnasio = Awaited<ReturnType<typeof gimnasio>>;
 
-async function socio(g: Gimnasio, dias: number | null = 20, activo = true) {
+async function socio(
+  g: Gimnasio,
+  dias: number | null = 20,
+  activo = true,
+  estadoMembresia: 'activa' | 'congelada' = 'activa',
+) {
   const creado = await crearSocio(migrador.prisma, g.id);
   await migrador.prisma.socio.update({
     where: { id: creado.id },
@@ -69,6 +75,7 @@ async function socio(g: Gimnasio, dias: number | null = 20, activo = true) {
       socioId: creado.id,
       planId: g.plan.id,
       creadoPorId: g.admin.id,
+      estado: estadoMembresia,
     });
     const vence = sumarDias(hoyEnChile(), dias);
     await migrador.prisma.membresia.update({
@@ -260,5 +267,84 @@ describe('lectura del QR en la tablet', () => {
     expect(conCookie.statusCode).toBe(401);
     expect(await cuantas(g.id)).toBe(0);
     expect(prueba.lineasLog.join('')).not.toContain(s.codigoAcceso);
+  });
+});
+
+describe('la tablet con el bloqueo del ingreso con deuda encendido', () => {
+  async function conBloqueo() {
+    const g = await gimnasio();
+    await migrador.prisma.gimnasio.update({
+      where: { id: g.id },
+      data: { bloquearIngresoConDeuda: true },
+    });
+    return { g, t: await tablet(g) };
+  }
+
+  it.each([
+    { caso: 'vencido dentro de los días de gracia', dias: -1, activo: true },
+    { caso: 'moroso', dias: -30, activo: true },
+    { caso: 'sin plan', dias: null, activo: true },
+    { caso: 'inactivo', dias: 20, activo: false },
+  ])('socio $caso: no registra y no dice quién es ni por qué', async ({ dias, activo }) => {
+    const { g, t } = await conBloqueo();
+    const s = await socio(g, dias, activo);
+
+    const respuesta = await leer(t.valor, contenidoQr(s.codigoAcceso));
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json()).toEqual({
+      resultado: 'no_habilitado',
+      tono: 'rojo',
+      mensaje: MENSAJES_INGRESO.tabletNoHabilitado,
+      repetido: false,
+    });
+    expect(respuesta.body).not.toContain('Camila');
+    expect(await cuantas(g.id)).toBe(0);
+    // El rechazo no deshace el "último uso" de la tablet.
+    const dispositivo = await migrador.prisma.dispositivoAsistencia.findUniqueOrThrow({
+      where: { id: t.id },
+    });
+    expect(dispositivo.ultimoUsoEn).not.toBeNull();
+  });
+
+  it.each([
+    { caso: 'al día', dias: 20, membresia: 'activa', tono: 'verde' },
+    { caso: 'que vence hoy', dias: 0, membresia: 'activa', tono: 'verde' },
+    { caso: 'congelado', dias: -30, membresia: 'congelada', tono: 'ambar' },
+  ] as const)('socio $caso: registra como siempre', async ({ dias, membresia, tono }) => {
+    const { g, t } = await conBloqueo();
+    const s = await socio(g, dias, true, membresia);
+
+    const respuesta = await leer(t.valor, contenidoQr(s.codigoAcceso));
+
+    expect(respuesta.json()).toMatchObject({ resultado: 'registrado', tono });
+    expect(await cuantas(g.id)).toBe(1);
+  });
+
+  it('un código que no es del gimnasio sigue en gris, aunque ese socio deba', async () => {
+    const { g, t } = await conBloqueo();
+    const ajeno = await socio(await gimnasio(), -30);
+
+    const respuesta = await leer(t.valor, contenidoQr(ajeno.codigoAcceso));
+
+    expect(respuesta.json()).toMatchObject({ resultado: 'no_registrado', tono: 'gris' });
+    expect(await cuantas(g.id)).toBe(0);
+  });
+
+  it('después del rechazo, un administrador lo autoriza desde la ficha y queda registrado', async () => {
+    const { g, t } = await conBloqueo();
+    const s = await socio(g, -30);
+    await leer(t.valor, contenidoQr(s.codigoAcceso));
+
+    const autorizado = await prueba.app.inject({
+      method: 'POST',
+      url: `/v1/socios/${s.id}/asistencias`,
+      headers: conToken(g.token),
+      payload: { autorizacion: { motivo: 'Paga hoy en recepción' } },
+    });
+
+    expect(autorizado.statusCode).toBe(201);
+    const [ingreso] = await migrador.prisma.asistencia.findMany({ where: { gimnasioId: g.id } });
+    expect(ingreso).toMatchObject({ socioId: s.id, origen: 'recepcion', alerta: 'con_deuda' });
   });
 });
