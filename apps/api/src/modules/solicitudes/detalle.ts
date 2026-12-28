@@ -194,10 +194,8 @@ export async function detallesDelMomento(
   const socioIds = [
     ...new Set(conMembresia.flatMap((f) => (f.socioId === null ? [] : [f.socioId]))),
   ];
-  const [planes, membresias] = await Promise.all([
-    leerPlanes(tx, planIds),
-    leerMembresias(tx, socioIds),
-  ]);
+  const planes = await leerPlanes(tx, planIds);
+  const membresias = await leerMembresias(tx, socioIds);
   const hoy: Hoy = {
     ahora,
     planPorId: new Map(planes.map((p) => [p.id, p])),

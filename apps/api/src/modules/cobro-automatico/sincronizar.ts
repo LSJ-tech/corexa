@@ -131,11 +131,18 @@ export async function sincronizarSuscripcion(
   const leida = await enContexto(deps.prisma, contexto, async (tx) => {
     const suscripcion = await tx.suscripcionCobro.findUnique({ where: { id: suscripcionId } });
     if (suscripcion === null) return null;
-    const [enlace, cuenta, gimnasio] = await Promise.all([
-      tx.enlacePago.findUnique({ where: { id: suscripcion.enlaceId }, select: { codigo: true } }),
-      tx.cuentaCobro.findUnique({ where: { gimnasioId }, select: { codigoAviso: true } }),
-      tx.gimnasio.findUnique({ where: { id: gimnasioId }, select: { nombre: true } }),
-    ]);
+    const enlace = await tx.enlacePago.findUnique({
+      where: { id: suscripcion.enlaceId },
+      select: { codigo: true },
+    });
+    const cuenta = await tx.cuentaCobro.findUnique({
+      where: { gimnasioId },
+      select: { codigoAviso: true },
+    });
+    const gimnasio = await tx.gimnasio.findUnique({
+      where: { id: gimnasioId },
+      select: { nombre: true },
+    });
     return { suscripcion, codigoEnlace: enlace?.codigo, cuenta, nombre: gimnasio?.nombre };
   });
   if (leida === null) return { urlInscripcion: null, alineada: true };

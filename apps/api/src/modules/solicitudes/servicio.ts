@@ -60,21 +60,21 @@ export async function armarSolicitudes(
 ): Promise<Solicitud[]> {
   const socioIds = [...new Set(filas.flatMap((f) => (f.socioId === null ? [] : [f.socioId])))];
   const pagoIds = filas.filter((f) => f.tipo === 'anular_pago').map((f) => f.entidadId);
-  const [socios, pagos, detalles] = await Promise.all([
+  const socios =
     socioIds.length === 0
       ? []
-      : tx.socio.findMany({
+      : await tx.socio.findMany({
           where: { id: { in: socioIds }, eliminadoEn: null },
           select: { id: true, nombre: true, apellido: true },
-        }),
+        });
+  const pagos =
     pagoIds.length === 0
       ? []
-      : tx.pago.findMany({
+      : await tx.pago.findMany({
           where: { id: { in: pagoIds } },
           select: { id: true, monto: true, fechaPago: true, vencimientoAnterior: true },
-        }),
-    detallesDelMomento(tx, filas, ahora),
-  ]);
+        });
+  const detalles = await detallesDelMomento(tx, filas, ahora);
   const sociosPorId = new Map(socios.map((s) => [s.id, s]));
   const pagosPorId = new Map(pagos.map((p) => [p.id, p]));
   return filas.map((f) => {

@@ -35,16 +35,14 @@ interface Quien {
 
 /** Las fichas que se pueden proponer: por RUT y, entre las que no lo tienen, por persona. */
 async function buscadorDeFichas(tx: ClienteTx, ruts: string[]) {
-  const [conRut, sinRut] = await Promise.all([
-    tx.socio.findMany({
-      where: { eliminadoEn: null, rutPendiente: false, rut: { in: ruts } },
-      select: { id: true, rut: true },
-    }),
-    tx.socio.findMany({
-      where: { eliminadoEn: null, rutPendiente: true },
-      select: { id: true, nombre: true, apellido: true, telefono: true },
-    }),
-  ]);
+  const conRut = await tx.socio.findMany({
+    where: { eliminadoEn: null, rutPendiente: false, rut: { in: ruts } },
+    select: { id: true, rut: true },
+  });
+  const sinRut = await tx.socio.findMany({
+    where: { eliminadoEn: null, rutPendiente: true },
+    select: { id: true, nombre: true, apellido: true, telefono: true },
+  });
   const porRut = new Map(conRut.map((socio) => [socio.rut, socio.id]));
   const mismasPersonas = buscadorDePersonas(sinRut, (socio) => socio);
 
@@ -65,21 +63,21 @@ async function buscadorDeFichas(tx: ClienteTx, ruts: string[]) {
 /** Los envíos por revisar, del más antiguo al más nuevo, y cuántas fichas faltan. */
 export async function listaDeEnvios(tx: ClienteTx): Promise<ListaEnvios> {
   const activo = { activo: true, eliminadoEn: null };
-  const [activos, incompletas, envios] = await Promise.all([
-    tx.socio.count({ where: activo }),
-    tx.socio.count({
-      where: {
-        ...activo,
-        OR: [
-          { apellido: '' },
-          { rutPendiente: true },
-          { telefono: null },
-          { membresias: { none: { estado: { not: 'terminada' } } } },
-        ],
-      },
-    }),
-    tx.envioDatos.findMany({ orderBy: [{ enviadoEn: 'asc' }, { id: 'asc' }] }),
-  ]);
+  const activos = await tx.socio.count({ where: activo });
+  const incompletas = await tx.socio.count({
+    where: {
+      ...activo,
+      OR: [
+        { apellido: '' },
+        { rutPendiente: true },
+        { telefono: null },
+        { membresias: { none: { estado: { not: 'terminada' } } } },
+      ],
+    },
+  });
+  const envios = await tx.envioDatos.findMany({
+    orderBy: [{ enviadoEn: 'asc' }, { id: 'asc' }],
+  });
   const proponer = await buscadorDeFichas(
     tx,
     envios.map((envio) => envio.rut),
