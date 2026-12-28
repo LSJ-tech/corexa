@@ -174,3 +174,12 @@ void test('la cámara ya está en su sitio final cuando la C se arma', () => {
     assert.deepEqual(camaraEn(2.9, aspecto, FONDO), camaraEn(3, aspecto, FONDO));
   }
 });
+
+// La portada lleva titular y dos botones: la C no puede quedar detrás de ellos.
+void test('en el celular la C de la portada va más chica y más arriba que las demás figuras', () => {
+  const [portada, planilla] = [vista(0, 0.46), vista(1, 0.46)];
+  assert.ok(portada.posicion[2] > planilla.posicion[2]);
+  assert.ok(portada.mira[1] < planilla.mira[1]);
+  // En escritorio la portada no cambia: la C a la derecha, a la altura del titular.
+  assert.equal(vista(0, 1.6).mira[1], 0);
+});
