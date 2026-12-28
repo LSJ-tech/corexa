@@ -256,3 +256,35 @@ export async function purgarEnviosDatos(prisma: PrismaClient): Promise<number> {
     SELECT purgar_envios_datos()::int AS "cantidad"`;
   return fila?.cantidad ?? 0;
 }
+
+/**
+ * Borra las sesiones de más de 6 meses (salvo las vigentes) y quita la IP de la bitácora de esa
+ * edad. La usan la tarea programada y el servidor; no hay ruta que la exponga.
+ */
+export async function purgarSesionesAntiguas(
+  prisma: PrismaClient,
+): Promise<{ sesiones: number; ips: number }> {
+  const [fila] = await prisma.$queryRaw<{ sesiones: number; ips: number }[]>`
+    SELECT sesiones, ips FROM purgar_sesiones_antiguas()`;
+  return fila ?? { sesiones: 0, ips: 0 };
+}
+
+/**
+ * Borra la bitácora de más de 2 años, salvo lo que el cobro automático consulta. La usan la tarea
+ * programada y el servidor; no hay ruta que la exponga.
+ */
+export async function purgarAuditoriaAntigua(prisma: PrismaClient): Promise<number> {
+  const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
+    SELECT purgar_auditoria_antigua()::int AS "cantidad"`;
+  return fila?.cantidad ?? 0;
+}
+
+/**
+ * Vacía el correo del pagador de los cobros automáticos cancelados hace más de 90 días. La usan la
+ * tarea programada y el servidor; no hay ruta que la exponga.
+ */
+export async function purgarCorreosCobro(prisma: PrismaClient): Promise<number> {
+  const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
+    SELECT purgar_correos_cobro()::int AS "cantidad"`;
+  return fila?.cantidad ?? 0;
+}

@@ -225,6 +225,7 @@ model Sesion {
 
   @@index([usuarioId])
   @@index([familiaId])
+  @@index([creadoEn])
   @@map("sesiones")
 }
 
@@ -433,6 +434,7 @@ model Auditoria {
 
   @@index([gimnasioId, creadoEn(sort: Desc)])
   @@index([entidad, entidadId])
+  @@index([creadoEn])
   @@map("auditoria")
 }
 
