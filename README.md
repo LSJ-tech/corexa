@@ -1368,11 +1368,14 @@ gimnasio, en **Usuarios**, con **Eliminar sus datos**.
   deshacer.**
 - **Qué queda:** si no registró nada, nada. Si registró pagos u otras acciones, queda su nombre en
   ellas y en la lista se ve como "Datos eliminados". Su correo queda libre para una cuenta nueva.
-- **Si era el único administrador,** el gimnasio queda sin administrador y sus datos no se pueden
-  editar hasta crear otro en _Usuarios_ (con el acceso abierto).
+- **Si era el único administrador,** el gimnasio queda sin administrador. Sus datos (nombre, teléfono,
+  RUT) se pueden editar igual; para que alguien administre hay que crear otro en _Usuarios_ (con el
+  acceso abierto).
 - **Si se restaura un respaldo,** repite con el botón lo que borraste después de ese punto.
 - **El correo de la solicitud** se guarda solo mientras existan respaldos anteriores al borrado
   (3 días).
+- **No vuelvas la API a una versión anterior a `5422dbb`:** mostraría las cuentas eliminadas como si
+  tuvieran correo.
 
 ## Sitio corexa.cl (página de presentación)
 
