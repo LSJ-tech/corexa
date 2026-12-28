@@ -124,4 +124,4 @@ En la base de prueba, con fechas inventadas:
 
 - **Quién queda solo con el nombre:** además de lo que impide una llave foránea (§6), quien actuó en la bitácora sobre algo ajeno (editar un plan o un socio) conserva el nombre, porque la bitácora no tiene llave hacia las cuentas. Quien solo tiene registros sobre su propia cuenta se borra entero.
 - **Correos del administrador en la bitácora:** `admin` y `adminEmail` se quitan solo si son correos que tuvo esa cuenta; los de otro administrador quedan.
-- **El gimnasio debe seguir cerrado:** la purga de cuentas exige además que el acceso del gimnasio esté cerrado, porque "Abrir el acceso" no anula la cancelación.
+- **El gimnasio debe seguir cerrado:** la purga de cuentas exige además que el acceso del gimnasio esté cerrado, porque "Abrir el acceso" no anula la cancelación. El plazo de 2 años sigue corriendo mientras tanto.
