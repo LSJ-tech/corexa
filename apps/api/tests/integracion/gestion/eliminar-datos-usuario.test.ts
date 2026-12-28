@@ -458,6 +458,15 @@ describe('una cuenta eliminada no se vuelve a usar', () => {
   });
 });
 
+async function expectSinDatosDeAdministrador(gimnasioId: string) {
+  const registro = await migrador.prisma.auditoria.findFirstOrThrow({
+    where: { gimnasioId, accion: ACCIONES_AUDITORIA.GIMNASIO_EDITAR },
+  });
+  expect(registro.datos).toHaveProperty('nombre');
+  expect(registro.datos).not.toHaveProperty('adminNombre');
+  expect(registro.datos).not.toHaveProperty('adminEmail');
+}
+
 describe('un gimnasio sin administrador', () => {
   it('la ficha no lo muestra, editar pide crear otro y con él se puede', async () => {
     const gimnasio = await crearGimnasio(migrador.prisma);
@@ -499,6 +508,50 @@ describe('un gimnasio sin administrador', () => {
     const { email } = nuevo.json<{ usuario: { email: string } }>().usuario;
     expect((await editar(email)).statusCode).toBe(200);
     expect(await cuenta(admin.id)).toEqual(antes);
+  });
+
+  it('cerrado, sus datos se corrigen sin mandar administrador', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const admin = await cuentaDe(gimnasio.id, 'admin');
+    await registrarActividad(gimnasio.id, admin.id);
+    await pedir('PATCH', `/v1/gimnasios/${gimnasio.id}/estado`, { activo: false });
+    await eliminarDatos(gimnasio.id, admin.id, admin.nombre);
+
+    const respuesta = await pedir('PATCH', `/v1/gimnasios/${gimnasio.id}`, {
+      nombre: 'Gimnasio cerrado corregido',
+      telefono: '+56221234567',
+      rut: null,
+    });
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json()).toMatchObject({
+      gimnasio: { nombre: 'Gimnasio cerrado corregido', telefono: '+56221234567' },
+      admin: null,
+      passwordTemporal: null,
+      correo: null,
+    });
+    await expectSinDatosDeAdministrador(gimnasio.id);
+  });
+
+  it('sin mandar administrador, el que existe no cambia', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const admin = await cuentaDe(gimnasio.id, 'admin', true);
+    const antes = await cuenta(admin.id);
+
+    const respuesta = await pedir('PATCH', `/v1/gimnasios/${gimnasio.id}`, {
+      nombre: 'Solo el gimnasio',
+      telefono: '+56221234567',
+      rut: null,
+    });
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json()).toMatchObject({
+      admin: { id: admin.id, email: admin.email },
+      passwordTemporal: null,
+      correo: null,
+    });
+    expect(await cuenta(admin.id)).toEqual(antes);
+    await expectSinDatosDeAdministrador(gimnasio.id);
   });
 
   it('el administrador nuevo que entra cuenta en la puesta en marcha', async () => {

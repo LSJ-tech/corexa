@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   esquemaCrearSocio,
+  esquemaEditarGimnasio,
   esquemaEditarSocio,
   esquemaFiltrosMorosos,
   esquemaFiltrosSocios,
+  esquemaGimnasioEditado,
   esquemaPlanEntrada,
   MAXIMO_PAGINA,
 } from './gestion.js';
@@ -88,5 +90,26 @@ describe('mayúscula inicial al guardar', () => {
   it('en un plan, respetando las siglas', () => {
     const plan = { nombre: 'pase VIP', precio: 5000, duracionDias: 1 };
     expect(esquemaPlanEntrada.parse(plan).nombre).toBe('Pase VIP');
+  });
+});
+
+describe('editar un gimnasio', () => {
+  const datos = { nombre: 'Gimnasio de ejemplo', telefono: '+56221234567', rut: null };
+
+  it('el administrador es opcional', () => {
+    expect(esquemaEditarGimnasio.parse(datos)).not.toHaveProperty('admin');
+  });
+
+  it('la respuesta admite un gimnasio sin administrador', () => {
+    const gimnasio = {
+      ...datos,
+      id: '019a0000-0000-7000-8000-000000000001',
+      activo: false,
+      diasAviso: 3,
+      diasGracia: 5,
+      creadoEn: '2026-12-28T12:00:00.000Z',
+    };
+    const respuesta = { gimnasio, admin: null, passwordTemporal: null, correo: null };
+    expect(esquemaGimnasioEditado.parse(respuesta).admin).toBeNull();
   });
 });

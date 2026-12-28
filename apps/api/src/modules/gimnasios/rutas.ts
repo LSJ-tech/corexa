@@ -74,9 +74,37 @@ function administradorDe(tx: ClienteTx, gimnasioId: string) {
 }
 
 /**
- * Corrige los datos del gimnasio y de su administrador. Si cambia el correo, la contraseña
- * se reemplaza y se cierran las sesiones: quien recibió la anterior por error no puede entrar.
+ * Corrige los datos del administrador. Si cambia el correo, la contraseña se reemplaza y se
+ * cierran las sesiones: quien recibió la anterior por error no puede entrar.
  */
+async function editarAdministrador(
+  tx: ClienteTx,
+  gimnasioId: string,
+  datos: NonNullable<DatosEditarGimnasio['admin']>,
+  passwordHash: string,
+) {
+  const antes = await administradorDe(tx, gimnasioId);
+  if (antes === null) {
+    throw conflicto('Este gimnasio no tiene administrador. Crea uno en Usuarios.');
+  }
+  const cambioElCorreo = antes.email !== datos.email;
+  const despues = await tx.usuario.update({
+    where: { id: antes.id },
+    data: {
+      ...datos,
+      ...(cambioElCorreo
+        ? { passwordHash, debeCambiarPassword: true, intentosFallidos: 0, bloqueadoHasta: null }
+        : {}),
+    },
+    select: SELECCION_USUARIO,
+  });
+  if (cambioElCorreo) {
+    await tx.$queryRaw`SELECT revocar_sesiones_de_usuario(${despues.id}::uuid, 'cambio_password'::motivo_revocacion)`;
+  }
+  return { antes, despues, cambioElCorreo };
+}
+
+/** Corrige los datos del gimnasio y, si vienen, los de su administrador. */
 function editarGimnasio(
   prisma: ClienteBD,
   identidad: Identidad,
@@ -90,24 +118,9 @@ function editarGimnasio(
     const { admin: datosAdmin, ...datosGimnasio } = cambios;
     // El gimnasio va primero: queda bloqueado y nadie elimina los datos del administrador a la vez.
     const gimnasio = await tx.gimnasio.update({ where: { id }, data: datosGimnasio });
-    const adminAntes = await administradorDe(tx, id);
-    if (adminAntes === null) {
-      throw conflicto('Este gimnasio no tiene administrador. Crea uno en Usuarios.');
-    }
-    const cambioElCorreo = adminAntes.email !== datosAdmin.email;
-    const admin = await tx.usuario.update({
-      where: { id: adminAntes.id },
-      data: {
-        ...datosAdmin,
-        ...(cambioElCorreo
-          ? { passwordHash, debeCambiarPassword: true, intentosFallidos: 0, bloqueadoHasta: null }
-          : {}),
-      },
-      select: SELECCION_USUARIO,
-    });
-    if (cambioElCorreo) {
-      await tx.$queryRaw`SELECT revocar_sesiones_de_usuario(${admin.id}::uuid, 'cambio_password'::motivo_revocacion)`;
-    }
+    const edicion =
+      datosAdmin === undefined ? null : await editarAdministrador(tx, id, datosAdmin, passwordHash);
+    const admin = edicion === null ? await administradorDe(tx, id) : edicion.despues;
     await registrarAuditoria(tx, {
       gimnasioId: id,
       usuarioId: identidad.usuarioId,
@@ -118,8 +131,12 @@ function editarGimnasio(
         nombre: { antes: antes.nombre, despues: gimnasio.nombre },
         telefono: { antes: antes.telefono, despues: gimnasio.telefono },
         rut: { antes: antes.rut, despues: gimnasio.rut },
-        adminNombre: { antes: adminAntes.nombre, despues: admin.nombre },
-        adminEmail: { antes: adminAntes.email, despues: admin.email },
+        ...(edicion === null
+          ? {}
+          : {
+              adminNombre: { antes: edicion.antes.nombre, despues: edicion.despues.nombre },
+              adminEmail: { antes: edicion.antes.email, despues: edicion.despues.email },
+            }),
         ...(cambios.listaRescate === undefined
           ? {}
           : { listaRescate: { antes: antes.listaRescate, despues: gimnasio.listaRescate } }),
@@ -136,7 +153,11 @@ function editarGimnasio(
           : { carnetSocio: { antes: antes.carnetSocio, despues: gimnasio.carnetSocio } }),
       },
     });
-    return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin), cambioElCorreo };
+    return {
+      gimnasio: aGimnasio(gimnasio),
+      admin: admin && aUsuario(admin),
+      cambioElCorreo: edicion?.cambioElCorreo ?? false,
+    };
   });
 }
 
@@ -291,7 +312,8 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
           throw error;
         }
         const { gimnasio, admin, cambioElCorreo } = editado;
-        if (!cambioElCorreo) return { gimnasio, admin, passwordTemporal: null, correo: null };
+        if (!cambioElCorreo || admin === null)
+          return { gimnasio, admin, passwordTemporal: null, correo: null };
         const correo = await enviarBienvenida(canales, config, {
           usuarioId: admin.id,
           nombre: admin.nombre,
