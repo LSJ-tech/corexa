@@ -37,7 +37,9 @@ test('un socio nuevo que paga ahora queda con un mes y su pago anotado', async (
   await entrarComoAdmin(page);
   await crearPlanMensual(page, plan);
   await abrirAlta(page, 'Claudio', `Pagador${sufijo}`);
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
 
   // Viene marcado: paga ahora, con el precio del plan y la fecha que quedará.
   await expect(page.getByLabel('El socio paga ahora')).toBeChecked();
@@ -63,7 +65,9 @@ test('un socio que ya venía con el periodo pagado no registra ningún pago', as
   await entrarComoAdmin(page);
   await crearPlanMensual(page, plan);
   await abrirAlta(page, 'Marta', `Antigua${sufijo}`);
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
   await page.getByLabel('El socio paga ahora').uncheck();
 
   await expect(page.getByLabel('Inicio del periodo pagado')).toBeVisible();

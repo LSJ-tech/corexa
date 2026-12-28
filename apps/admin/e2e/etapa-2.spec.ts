@@ -20,7 +20,7 @@ test('socios se filtra por plan y morosos por atraso', async ({ page }) => {
   await entrarComoAdmin(page);
   await irAlMenu(page, 'Socios');
   await expect(page.getByText(/^\d+ socios?$/)).toBeVisible();
-  await page.getByLabel('Plan').selectOption({ label: 'Estudiante' });
+  await page.getByLabel('Plan', { exact: true }).selectOption({ label: 'Estudiante' });
   await expect(page).toHaveURL(/planId=/);
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Estudiante');
   await expect(

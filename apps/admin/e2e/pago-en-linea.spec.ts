@@ -58,7 +58,9 @@ async function crearMoroso(page: Page, nombre: string) {
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill(nombre);
   await page.getByLabel('Apellido').fill(apellido);
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
   await page.getByLabel('El socio paga ahora').uncheck();
   await page.getByRole('button', { name: 'Registrar socio' }).click();
   await expect(page.getByRole('heading', { name: `${nombre} ${apellido}` })).toBeVisible();

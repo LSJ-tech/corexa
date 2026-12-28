@@ -53,7 +53,9 @@ test('un plan con socios no se elimina y el mensaje sugiere desactivarlo', async
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill('Marta');
   await page.getByLabel('Apellido').fill(`Eliminar${sufijo}`);
-  await page.getByLabel('Plan').selectOption({ label: `${nombre} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${nombre} · $25.000 · 1 mes` });
   await page.getByRole('button', { name: 'Registrar socio' }).click();
   await expect(page.getByRole('heading', { name: `Marta Eliminar${sufijo}` })).toBeVisible();
 

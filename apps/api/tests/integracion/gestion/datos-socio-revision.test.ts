@@ -360,6 +360,7 @@ describe('aprobar', () => {
           envioId: enviado.id,
           campos: ['apellido', 'rut', 'telefono', 'email'],
           permisos: [],
+          declaroEdad: true,
         },
       },
     ]);
@@ -886,6 +887,7 @@ describe('cruces con otras acciones', () => {
             email: null,
             aceptaWhatsapp: false,
             aceptaCorreo: false,
+            confirmaEdad: true,
           },
         }),
       ]);

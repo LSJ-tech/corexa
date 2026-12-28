@@ -41,8 +41,9 @@ const parametros = z.object({ codigo: z.string().max(64) });
 async function guardarEnvio(
   tx: ClienteTx,
   gimnasioId: string,
-  { rut, ...datos }: DatosEnviados,
+  { rut, nombre, apellido, telefono, email, aceptaWhatsapp, aceptaCorreo }: DatosEnviados,
 ): Promise<void> {
+  const datos = { nombre, apellido, telefono, email, aceptaWhatsapp, aceptaCorreo };
   const ahora = new Date();
   const anterior = await tx.envioDatos.findUnique({
     where: { gimnasioId_rut: { gimnasioId, rut } },

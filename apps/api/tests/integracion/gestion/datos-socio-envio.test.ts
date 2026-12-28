@@ -89,6 +89,7 @@ function datos(cambios: Record<string, unknown> = {}) {
     email: 'ana@ejemplo.cl',
     aceptaWhatsapp: true,
     aceptaCorreo: true,
+    confirmaEdad: true,
     ...cambios,
   };
 }
@@ -210,6 +211,7 @@ describe('enviar los datos', () => {
         email: null,
         aceptaWhatsapp: false,
         aceptaCorreo: false,
+        confirmaEdad: true,
       },
       g.ip,
     );
@@ -266,6 +268,8 @@ describe('enviar los datos', () => {
     ['un teléfono fijo', { telefono: '+56221234567' }, 'telefono'],
     ['un RUT inválido', { rut: '12.345.678-9' }, 'rut'],
     ['aceptar correo sin correo', { email: null }, 'email'],
+    ['no declarar los 14 años', { confirmaEdad: false }, 'confirmaEdad'],
+    ['un envío sin esa declaración', { confirmaEdad: undefined }, 'confirmaEdad'],
     ['un carácter nulo en el nombre', { nombre: 'Ana\u0000' }, 'nombre'],
     ['un apellido que al guardarse crece sobre 80', { apellido: `ß${'a'.repeat(79)}` }, 'apellido'],
   ])('rechaza %s', async (_caso, cambios, campo) => {

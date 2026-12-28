@@ -424,7 +424,7 @@ export function FormularioSocio({
           consentimiento.
         </p>
         <Casilla
-          etiqueta={`Acepta recibir avisos de ${gimnasio} por WhatsApp`}
+          etiqueta={`Acepta que ${gimnasio} le escriba por WhatsApp sobre su plan y sus pagos, y si deja de venir`}
           descripcion="Requiere un número de celular."
           checked={datos.aceptaWhatsapp}
           error={errores.aceptaWhatsapp}

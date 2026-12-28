@@ -10,6 +10,8 @@ import { esquemaCrearSocio, esquemaSocioDetalle } from './gestion.js';
  */
 
 export const MENSAJE_DATOS_ENVIADOS = 'Listo. El gimnasio revisará tus datos.';
+export const MENSAJE_MENOR_DE_14 =
+  'Si tienes menos de 14 años, pide a tu mamá, papá o representante que envíe tus datos.';
 
 /** Los mismos campos del alta de socios: iguales largos y normalización. */
 const socio = esquemaCrearSocio.shape;
@@ -43,6 +45,8 @@ export const esquemaEnviarDatos = z
     email: socio.email,
     aceptaWhatsapp: socio.aceptaWhatsapp,
     aceptaCorreo: socio.aceptaCorreo,
+    /** Tiene 14 años o más, o envía su representante. Se exige, pero no se guarda la edad. */
+    confirmaEdad: z.literal(true, { error: MENSAJE_MENOR_DE_14 }),
   })
   .refine((datos) => !datos.aceptaCorreo || datos.email !== null, {
     error: 'Para aceptar avisos por correo, ingresa un correo.',

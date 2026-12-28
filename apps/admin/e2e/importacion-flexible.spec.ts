@@ -64,7 +64,7 @@ test('el admin importa socios con solo el nombre y luego les da un plan', async 
   await test.step('al asignar un plan se ve el vencimiento y la deuda antes de guardar', async () => {
     await page.getByRole('button', { name: 'Asignar plan' }).click();
     const dialogo = page.getByRole('dialog', { name: 'Asignar plan' });
-    const mensual = dialogo.getByLabel('Plan');
+    const mensual = dialogo.getByLabel('Plan', { exact: true });
     const opcion = await mensual.locator('option', { hasText: 'Mensual' }).first().textContent();
     await mensual.selectOption({ label: opcion?.trim() ?? '' });
     const inicio = dialogo.getByLabel('Inicio del periodo pagado');

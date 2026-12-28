@@ -47,7 +47,9 @@ test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill('Carla');
   await page.getByLabel('Apellido').fill(`Cambio${sufijo}`);
-  await page.getByLabel('Plan').selectOption({ label: `${primero} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${primero} · $25.000 · 1 mes` });
   // Estos flujos parten con el periodo ya pagado y sin pagos registrados.
   await page.getByLabel('El socio paga ahora').uncheck();
   await page.getByRole('button', { name: 'Registrar socio' }).click();
@@ -85,7 +87,9 @@ test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page
 
   await test.step('un plan que dura lo mismo conserva el precio especial', async () => {
     await page.getByRole('button', { name: 'Cambiar plan' }).click();
-    await dialogo.getByLabel('Plan').selectOption({ label: `${segundo} · $40.000 · 1 mes` });
+    await dialogo
+      .getByLabel('Plan', { exact: true })
+      .selectOption({ label: `${segundo} · $40.000 · 1 mes` });
     await expect(dialogo.getByText('El plan nuevo rige desde el próximo pago.')).toBeVisible();
     await expect(dialogo.getByText('El precio especial se mantiene: $20.000.')).toBeVisible();
     await expect(dialogo.getByText(`Vence el ${formatearFecha(alPagar)}.`)).toBeVisible();
@@ -99,7 +103,9 @@ test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page
 
   await test.step('un plan que dura distinto pide confirmar el precio especial', async () => {
     await page.getByRole('button', { name: 'Cambiar plan' }).click();
-    await dialogo.getByLabel('Plan').selectOption({ label: `${trimestre} · $90.000 · 3 meses` });
+    await dialogo
+      .getByLabel('Plan', { exact: true })
+      .selectOption({ label: `${trimestre} · $90.000 · 3 meses` });
     const guardar = dialogo.getByRole('button', { name: 'Guardar cambio' });
     await expect(guardar).toBeDisabled();
     await expect(dialogo.getByLabel('Mantener $20.000 por 3 meses')).not.toBeChecked();
@@ -122,7 +128,9 @@ test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page
     await otra.goto(page.url());
     await otra.getByRole('button', { name: 'Cambiar plan' }).click();
     const cambio = otra.getByRole('dialog', { name: 'Cambiar plan' });
-    await cambio.getByLabel('Plan').selectOption({ label: `${primero} · $25.000 · 1 mes` });
+    await cambio
+      .getByLabel('Plan', { exact: true })
+      .selectOption({ label: `${primero} · $25.000 · 1 mes` });
     await cambio.getByLabel('Mantener $55.000 por 1 mes').check();
     await cambio.getByRole('button', { name: 'Guardar cambio' }).click();
     await expect(cambio).toBeHidden();
@@ -146,7 +154,9 @@ test('el admin corrige el inicio y cambia el plan desde la ficha', async ({ page
     await otra.close();
 
     await page.getByRole('button', { name: 'Cambiar plan' }).click();
-    await dialogo.getByLabel('Plan').selectOption({ label: `${tardio} · $30.000 · 1 mes` });
+    await dialogo
+      .getByLabel('Plan', { exact: true })
+      .selectOption({ label: `${tardio} · $30.000 · 1 mes` });
     await dialogo.getByRole('button', { name: 'Guardar cambio' }).click();
     await expect(dialogo).toBeHidden();
 

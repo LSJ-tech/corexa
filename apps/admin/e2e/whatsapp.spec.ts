@@ -488,7 +488,7 @@ test('se ve si llegó en Morosos y en la ficha, y la casilla nombra al gimnasio'
   await capturar(page, 't7-ficha');
   await page.getByRole('button', { name: 'Editar datos' }).click();
   await expect(
-    page.getByRole('checkbox', { name: `Acepta recibir avisos de ${gimnasio} por WhatsApp` }),
+    page.getByRole('checkbox', { name: `Acepta que ${gimnasio} le escriba por WhatsApp` }),
   ).toBeChecked();
   await capturar(page, 't7-casilla-ficha');
 
@@ -504,7 +504,7 @@ test('se ve si llegó en Morosos y en la ficha, y la casilla nombra al gimnasio'
   );
   await page.goto('/mis-datos/codigo-de-prueba');
   await expect(
-    page.getByRole('checkbox', { name: `Acepto recibir avisos de ${gimnasio} por WhatsApp` }),
+    page.getByRole('checkbox', { name: `Acepto que ${gimnasio} me escriba por WhatsApp` }),
   ).not.toBeChecked();
   await capturar(page, 't7-casilla-socio');
 });
