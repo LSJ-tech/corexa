@@ -48,6 +48,15 @@ export const esquemaEmail = z
   .max(254, { error: 'El correo es demasiado largo.' })
   .pipe(z.email({ error: 'Ingresa un correo válido, por ejemplo nombre@dominio.cl.' }));
 
+/** El correo que queda en una cuenta a la que se le eliminaron los datos: `<id>@…`. */
+export const DOMINIO_CUENTA_ELIMINADA = '@eliminado.invalid';
+
+/** El correo de una cuenta del panel: el dominio de las eliminadas no se puede registrar. */
+export const esquemaEmailDeCuenta = esquemaEmail.refine(
+  (correo) => !correo.endsWith(DOMINIO_CUENTA_ELIMINADA),
+  { error: 'Ingresa un correo válido, por ejemplo nombre@dominio.cl.' },
+);
+
 /** Pesos chilenos enteros, desde 0 hasta lo que cabe en la base de datos. */
 export const esquemaPesos = z
   .number({ error: 'Ingresa un monto en pesos.' })

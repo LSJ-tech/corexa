@@ -5,7 +5,14 @@ import { hoyEnChile } from '../fechas.js';
 import { tituloDePersona, tituloDePlan } from '../nombres.js';
 import { SEXOS } from '../sexo.js';
 import { esCelular } from '../telefono.js';
-import { esquemaEmail, esquemaFecha, esquemaPesos, esquemaRut, esquemaTelefono } from './campos.js';
+import {
+  esquemaEmail,
+  esquemaEmailDeCuenta,
+  esquemaFecha,
+  esquemaPesos,
+  esquemaRut,
+  esquemaTelefono,
+} from './campos.js';
 import { esquemaCobroAutomaticoSocio, esquemaResultadoInvitacion } from './cobro-automatico.js';
 import { esquemaRegistrarPago } from './pagos.js';
 
@@ -37,7 +44,7 @@ export const esquemaCrearGimnasio = z.strictObject({
   nombre: texto(2, 120, 'El nombre'),
   telefono: esquemaTelefono,
   rut: esquemaRut.nullable().default(null),
-  admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmail }),
+  admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmailDeCuenta }),
 });
 
 export const esquemaGimnasio = z.object({
@@ -60,7 +67,7 @@ export const esquemaEditarGimnasio = z.strictObject({
   nombre: texto(2, 120, 'El nombre'),
   telefono: esquemaTelefono,
   rut: esquemaRut.nullable(),
-  admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmail }),
+  admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmailDeCuenta }),
   /** Interruptor de la lista de rescate. Sin él, no cambia. */
   listaRescate: z.boolean().optional(),
   /** Interruptor de "Actualiza tus datos". Sin él, no cambia. */
@@ -73,7 +80,7 @@ export const esquemaEditarGimnasio = z.strictObject({
 
 export const esquemaCrearUsuario = z.strictObject({
   nombre: texto(2, 120, 'El nombre'),
-  email: esquemaEmail,
+  email: esquemaEmailDeCuenta,
   /** Sin rol se crea como staff, como antes de que existieran los tres roles. */
   rol: z.enum(ROLES_DE_GIMNASIO).default('staff'),
 });
@@ -84,7 +91,7 @@ export const esquemaCambiarRol = z.strictObject({ rol: z.enum(ROLES_DE_GIMNASIO)
 export const esquemaEditarUsuario = z
   .strictObject({
     nombre: texto(2, 120, 'El nombre').optional(),
-    email: esquemaEmail.optional(),
+    email: esquemaEmailDeCuenta.optional(),
     activo: z.boolean().optional(),
   })
   .refine(
@@ -106,7 +113,21 @@ export const esquemaUsuario = z.object({
   creadoEn: z.string(),
   /** El acceso de "Soporte COREXA": el administrador lo ve, pero no lo edita. */
   esSoporte: z.boolean(),
+  /**
+   * A la cuenta solo le queda el nombre: el correo viene vacío. Con valor por defecto: el panel
+   * puede publicarse antes que la API.
+   */
+  datosEliminados: z.boolean().default(false),
 });
+
+/** El superadmin confirma escribiendo el nombre de la cuenta. */
+export const esquemaEliminarDatosUsuario = z.strictObject({
+  nombre: z.string().trim().min(1, { error: 'Escribe el nombre.' }).max(200),
+});
+export const esquemaResultadoEliminarDatosUsuario = z.object({
+  resultado: z.enum(['borrada', 'solo_nombre']),
+});
+export type ResultadoEliminarDatosUsuario = z.infer<typeof esquemaResultadoEliminarDatosUsuario>;
 
 /** Qué pasó con el correo de bienvenida al usuario nuevo. */
 export const ENVIOS_BIENVENIDA = ['enviado', 'simulado', 'no_permitido', 'fallido'] as const;

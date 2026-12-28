@@ -13,9 +13,13 @@ import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { PasswordTemporal } from '@/components/password-temporal';
+import {
+  ConfirmarEscribiendo,
+  EliminarDatosUsuario,
+} from '@/components/gimnasios/eliminar-datos-usuario';
 import { AVISO_CORREO } from '@/components/gimnasios/formulario-gimnasio';
 import { FormularioUsuario, type UsuarioCreado } from '@/components/usuarios/formulario-usuario';
-import { Entrada, Selector } from '@/components/ui/campo';
+import { Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario, ErrorCarga } from '@/components/ui/estados';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
@@ -31,50 +35,24 @@ interface FormularioProps {
 }
 
 function Formulario({ gimnasioId, usuario, alEliminar, alCerrar }: Readonly<FormularioProps>) {
-  const [correo, setCorreo] = useState('');
-  const [general, setGeneral] = useState<string | null>(null);
-  const [eliminando, setEliminando] = useState(false);
-  const coincide = correo.trim().toLowerCase() === usuario.email.toLowerCase();
-
-  async function eliminar(evento: { preventDefault: () => void }) {
-    evento.preventDefault();
-    if (!coincide) return;
-    setGeneral(null);
-    setEliminando(true);
-    try {
-      await pedir(`/v1/gimnasios/${gimnasioId}/usuarios/${usuario.id}`, { metodo: 'DELETE' });
-      alEliminar();
-    } catch (error_) {
-      setGeneral(erroresDeApi(error_).general ?? 'No se pudo eliminar al usuario.');
-      setEliminando(false);
-    }
-  }
-
   return (
-    <form onSubmit={(e) => void eliminar(e)} className="flex flex-col gap-4" noValidate>
-      <AlertaFormulario mensaje={general} />
+    <ConfirmarEscribiendo
+      etiqueta="Para confirmar, escribe su correo"
+      esperado={usuario.email}
+      textoBoton="Eliminar usuario"
+      mensajeFalla="No se pudo eliminar al usuario."
+      enviar={() =>
+        pedir(`/v1/gimnasios/${gimnasioId}/usuarios/${usuario.id}`, { metodo: 'DELETE' })
+      }
+      alEliminar={alEliminar}
+      alCerrar={alCerrar}
+    >
       <p className="text-text-strong">
         Se borrará a <strong>{usuario.nombre}</strong> ({usuario.email}) y su correo quedará libre
         para crearlo de nuevo. Solo se puede si nunca registró pagos, ingresos ni nada más.{' '}
         <strong>No se puede deshacer.</strong>
       </p>
-      <Entrada
-        etiqueta="Para confirmar, escribe su correo"
-        autoComplete="off"
-        value={correo}
-        onChange={(e) => {
-          setCorreo(e.target.value);
-        }}
-      />
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Boton variante="secundario" onClick={alCerrar} disabled={eliminando}>
-          Cancelar
-        </Boton>
-        <Boton type="submit" variante="peligro" cargando={eliminando} disabled={!coincide}>
-          Eliminar usuario
-        </Boton>
-      </div>
-    </form>
+    </ConfirmarEscribiendo>
   );
 }
 
@@ -147,14 +125,20 @@ function FormularioRol({
 
 /**
  * Los usuarios de un gimnasio, para el superadmin: crear con rol y correo de acceso,
- * reenviar el acceso, asignar el rol y quitar a uno creado por error.
+ * reenviar el acceso, asignar el rol, quitar a uno creado por error y eliminar los datos de una
+ * cuenta a pedido.
  */
-export function UsuariosDelGimnasio({ gimnasioId }: Readonly<{ gimnasioId: string }>) {
+export function UsuariosDelGimnasio({
+  gimnasioId,
+  gimnasioActivo,
+  alEliminarDatos,
+}: Readonly<{ gimnasioId: string; gimnasioActivo: boolean; alEliminarDatos: () => void }>) {
   const { avisar } = useAvisos();
   const [porEliminar, setPorEliminar] = useState<Usuario | null>(null);
   const [creando, setCreando] = useState(false);
   const [temporal, setTemporal] = useState<UsuarioCreado | null>(null);
   const [cambiandoRol, setCambiandoRol] = useState<Usuario | null>(null);
+  const [porEliminarDatos, setPorEliminarDatos] = useState<Usuario | null>(null);
 
   async function reenviarAcceso(usuario: Usuario) {
     try {
@@ -198,49 +182,65 @@ export function UsuariosDelGimnasio({ gimnasioId }: Readonly<{ gimnasioId: strin
       )}
       {consulta.datos !== null && (
         <ul className="mt-2 flex flex-col gap-3 text-sm">
-          {consulta.datos.usuarios.map((u) => (
-            <li key={u.id} className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate font-medium text-text-titulo">{u.nombre}</p>
-                <p className="truncate text-text-muted">
-                  {u.email} · {ETIQUETA_ROL[u.rol]}
-                  {u.activo ? '' : ' · Desactivado'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {u.debeCambiarPassword && u.activo && (
-                  <Boton
-                    variante="secundario"
-                    onClick={() => {
-                      void reenviarAcceso(u);
-                    }}
-                  >
-                    Reenviar acceso
-                  </Boton>
+          {consulta.datos.usuarios.map((u) => {
+            // Desactivada, o en un gimnasio cerrado: se pueden eliminar sus datos a pedido.
+            const sinAcceso = !u.activo || !gimnasioActivo;
+            return (
+              <li key={u.id} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-text-titulo">{u.nombre}</p>
+                  <p className="truncate text-text-muted">
+                    {u.datosEliminados ? 'Datos eliminados' : u.email} · {ETIQUETA_ROL[u.rol]}
+                    {u.activo ? '' : ' · Desactivado'}
+                  </p>
+                </div>
+                {!u.datosEliminados && (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {u.debeCambiarPassword && u.activo && (
+                      <Boton
+                        variante="secundario"
+                        onClick={() => {
+                          void reenviarAcceso(u);
+                        }}
+                      >
+                        Reenviar acceso
+                      </Boton>
+                    )}
+                    {u.rol !== 'superadmin' && (
+                      <Boton
+                        variante="secundario"
+                        onClick={() => {
+                          setCambiandoRol(u);
+                        }}
+                      >
+                        Cambiar rol
+                      </Boton>
+                    )}
+                    {!sinAcceso && (u.rol === 'staff' || u.rol === 'entrenador') && (
+                      <Boton
+                        variante="secundario"
+                        onClick={() => {
+                          setPorEliminar(u);
+                        }}
+                      >
+                        Eliminar
+                      </Boton>
+                    )}
+                    {sinAcceso && u.rol !== 'superadmin' && (
+                      <Boton
+                        variante="secundario"
+                        onClick={() => {
+                          setPorEliminarDatos(u);
+                        }}
+                      >
+                        Eliminar sus datos
+                      </Boton>
+                    )}
+                  </div>
                 )}
-                {u.rol !== 'superadmin' && (
-                  <Boton
-                    variante="secundario"
-                    onClick={() => {
-                      setCambiandoRol(u);
-                    }}
-                  >
-                    Cambiar rol
-                  </Boton>
-                )}
-                {(u.rol === 'staff' || u.rol === 'entrenador') && (
-                  <Boton
-                    variante="secundario"
-                    onClick={() => {
-                      setPorEliminar(u);
-                    }}
-                  >
-                    Eliminar
-                  </Boton>
-                )}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
       <Dialogo
@@ -310,6 +310,30 @@ export function UsuariosDelGimnasio({ gimnasioId }: Readonly<{ gimnasioId: strin
             }}
             alCerrar={() => {
               setPorEliminar(null);
+            }}
+          />
+        )}
+      </Dialogo>
+      <Dialogo
+        abierto={porEliminarDatos !== null}
+        titulo="¿Eliminar los datos de esta cuenta?"
+        alCerrar={() => {
+          setPorEliminarDatos(null);
+        }}
+      >
+        {porEliminarDatos !== null && (
+          <EliminarDatosUsuario
+            gimnasioId={gimnasioId}
+            usuario={porEliminarDatos}
+            alEliminar={() => {
+              avisar(`Se eliminaron los datos de ${porEliminarDatos.nombre}.`);
+              setPorEliminarDatos(null);
+              consulta.recargar();
+              // El administrador que muestra la página puede cambiar.
+              alEliminarDatos();
+            }}
+            alCerrar={() => {
+              setPorEliminarDatos(null);
             }}
           />
         )}

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { normalizarNombre, tituloDePersona, tituloDePlan } from './nombres.js';
+import { mismoTexto, normalizarNombre, tituloDePersona, tituloDePlan } from './nombres.js';
+
+describe('mismoTexto', () => {
+  it('no mira mayúsculas, espacios en los bordes ni espacios seguidos', () => {
+    expect(mismoTexto('  maría  pérez ', 'María   Pérez')).toBe(true);
+    expect(mismoTexto('PEÑA', 'peña')).toBe(true);
+  });
+
+  it('sí mira las tildes y las palabras', () => {
+    expect(mismoTexto('Maria Perez', 'María Pérez')).toBe(false);
+    expect(mismoTexto('MaríaPérez', 'María Pérez')).toBe(false);
+  });
+});
 
 describe('normalizarNombre', () => {
   it('ignora mayúsculas, tildes y espacios repetidos o en los bordes', () => {

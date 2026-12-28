@@ -95,9 +95,10 @@ export default function PaginaUsuarios() {
               <div className="flex flex-col">
                 <span className="font-semibold text-text-titulo">{usuario.nombre}</span>
                 <span className="text-sm text-text-muted">
-                  {usuario.email} · {ETIQUETA_ROL[usuario.rol]}
+                  {usuario.datosEliminados ? 'Datos eliminados' : usuario.email} ·{' '}
+                  {ETIQUETA_ROL[usuario.rol]}
                 </span>
-                {usuario.debeCambiarPassword && (
+                {usuario.debeCambiarPassword && !usuario.datosEliminados && (
                   <span className="text-sm text-text-muted">Aún no crea su contraseña</span>
                 )}
               </div>
@@ -113,7 +114,7 @@ export default function PaginaUsuarios() {
                     Reenviar acceso
                   </Boton>
                 )}
-                {!usuario.esSoporte && usuario.id !== yo?.id && (
+                {!usuario.datosEliminados && !usuario.esSoporte && usuario.id !== yo?.id && (
                   <Boton
                     variante={usuario.activo ? 'secundario' : 'primario'}
                     onClick={() => {

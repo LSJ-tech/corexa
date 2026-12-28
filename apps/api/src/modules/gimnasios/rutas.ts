@@ -31,7 +31,12 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { exigirSinCobrosAutomaticosParaCerrar } from '../cobro-automatico/bloqueos.js';
 import type { Canales } from '../mensajeria/fabrica.js';
-import { aUsuario, SELECCION_USUARIO } from '../usuarios/mapeo.js';
+import {
+  aUsuario,
+  esCuentaEliminada,
+  SELECCION_USUARIO,
+  SIN_CUENTAS_ELIMINADAS,
+} from '../usuarios/mapeo.js';
 import { crearEnlaceInvitacion } from '../auth/recuperacion.js';
 import { enviarBienvenida } from './bienvenida.js';
 
@@ -62,7 +67,7 @@ export function aGimnasio(fila: {
 
 function administradorDe(tx: ClienteTx, gimnasioId: string) {
   return tx.usuario.findFirst({
-    where: { gimnasioId, rol: 'admin', soporteDeId: null },
+    where: { gimnasioId, rol: 'admin', soporteDeId: null, ...SIN_CUENTAS_ELIMINADAS },
     orderBy: { id: 'asc' },
     select: SELECCION_USUARIO,
   });
@@ -81,13 +86,15 @@ function editarGimnasio(
 ) {
   return enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
     const antes = await tx.gimnasio.findUnique({ where: { id } });
-    const adminAntes = antes && (await administradorDe(tx, id));
-    if (antes === null || adminAntes === null) {
-      throw noEncontrado('No encontramos ese gimnasio.');
-    }
+    if (antes === null) throw noEncontrado('No encontramos ese gimnasio.');
     const { admin: datosAdmin, ...datosGimnasio } = cambios;
-    const cambioElCorreo = adminAntes.email !== datosAdmin.email;
+    // El gimnasio va primero: queda bloqueado y nadie elimina los datos del administrador a la vez.
     const gimnasio = await tx.gimnasio.update({ where: { id }, data: datosGimnasio });
+    const adminAntes = await administradorDe(tx, id);
+    if (adminAntes === null) {
+      throw conflicto('Este gimnasio no tiene administrador. Crea uno en Usuarios.');
+    }
+    const cambioElCorreo = adminAntes.email !== datosAdmin.email;
     const admin = await tx.usuario.update({
       where: { id: adminAntes.id },
       data: {
@@ -131,6 +138,27 @@ function editarGimnasio(
     });
     return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin), cambioElCorreo };
   });
+}
+
+/**
+ * Al cerrar el acceso de un gimnasio cancelado, los 2 años para borrar sus cuentas parten de
+ * nuevo: pudo estar abierto y en uso todo ese tiempo. Se llama antes de tocar el gimnasio, para
+ * bloquear en el mismo orden que la purga.
+ */
+async function reiniciarPlazoDeCuentas(tx: ClienteTx, gimnasioId: string) {
+  const antes = await tx.suscripcion.findUnique({
+    where: { gimnasioId },
+    select: { canceladaEn: true },
+  });
+  if (!antes?.canceladaEn) return null;
+  const despues = new Date();
+  // Si la reactivan a la vez, ya no está cancelada y no hay plazo que mover.
+  const { count } = await tx.suscripcion.updateMany({
+    where: { gimnasioId, canceladaEn: { not: null } },
+    data: { canceladaEn: despues },
+  });
+  if (count === 0) return null;
+  return { antes: antes.canceladaEn.toISOString(), despues: despues.toISOString() };
 }
 
 export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Config) {
@@ -293,7 +321,9 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
           const actual = await tx.gimnasio.findUnique({ where: { id } });
           if (actual === null) throw noEncontrado('No encontramos ese gimnasio.');
           // Desactivarlo deja sin registrar los cargos de sus socios (ver `bloqueos.ts`).
-          if (!request.body.activo && actual.activo) await exigirSinCobrosAutomaticosParaCerrar(tx);
+          const seCierra = !request.body.activo && actual.activo;
+          if (seCierra) await exigirSinCobrosAutomaticosParaCerrar(tx);
+          const canceladaEn = seCierra ? await reiniciarPlazoDeCuentas(tx, id) : null;
           const actualizado = await tx.gimnasio.update({
             where: { id },
             data: { activo: request.body.activo },
@@ -307,7 +337,10 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
             accion: ACCIONES_AUDITORIA.GIMNASIO_CAMBIAR_ESTADO,
             entidad: 'gimnasio',
             entidadId: id,
-            datos: { activo: { antes: actual.activo, despues: actualizado.activo } },
+            datos: {
+              activo: { antes: actual.activo, despues: actualizado.activo },
+              ...(canceladaEn === null ? {} : { canceladaEn }),
+            },
           });
           return actualizado;
         });
@@ -385,10 +418,16 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
         const { id, usuarioId } = request.params;
         const identidad = identidadDe(request);
         await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+          // Bloquea la fila: si a la vez le están eliminando los datos, se espera y se ve.
+          await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${usuarioId}::uuid FOR UPDATE`;
           const actual = await tx.usuario.findFirst({
             where: { id: usuarioId, gimnasioId: id },
-            select: { nombre: true, email: true },
+            select: { id: true, nombre: true, email: true },
           });
+          // Conserva el nombre porque hizo algo: borrarla dejaría esos registros sin autor.
+          if (actual !== null && esCuentaEliminada(actual)) {
+            throw conflicto('Los datos de esta cuenta ya se eliminaron.');
+          }
           const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
             SELECT eliminar_usuario_sin_actividad(${usuarioId}::uuid) AS resultado`;
           if (actual === null || fila?.resultado === 'no_existe') {
@@ -411,7 +450,7 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
             accion: ACCIONES_AUDITORIA.USUARIO_ELIMINAR,
             entidad: 'usuario',
             entidadId: usuarioId,
-            datos: { nombre: actual.nombre, email: actual.email },
+            datos: { nombre: actual.nombre },
           });
         });
         return reply.status(204).send();
