@@ -692,7 +692,7 @@ COREXA necesita que Meta la reconozca como _Tech Provider_. Los menús pueden ca
 
 1. **Empresa:** Meta la verifica con documentos. El nombre legal debe ser igual en Meta y en ellos.
 2. **Páginas públicas:** la aplicación pide enlaces abiertos a la política de privacidad, los términos y
-   cómo pedir que se eliminen los datos. **COREXA todavía no las tiene.**
+   cómo pedir que se eliminen los datos. Están en corexa.cl ([Páginas legales](#páginas-legales)).
 3. **Aplicación:** en `developers.facebook.com`, con el caso de uso **Connect with customers through
    WhatsApp**, dentro de la cuenta de la empresa. En **Customize**, elige **Tech Provider onboarding** y
    sigue ahí la verificación de la empresa.
