@@ -81,6 +81,14 @@ void describe('las páginas legales', () => {
     }
   });
 
+  void it('dicen cuánto dura el correo del cobro automático', () => {
+    assert.ok(
+      visible(completa.pagina('privacidad')).includes(
+        'El correo que un socio escribe para el cobro automático: hasta 90 días después de que se cancele.',
+      ),
+    );
+  });
+
   void it('sin programas, estilos en línea, marcadores ni noindex cuando hay datos', () => {
     for (const nombre of PAGINAS) {
       assert.doesNotMatch(completa.pagina(nombre), /<script|<style|style=|\[|noindex/, nombre);

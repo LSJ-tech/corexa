@@ -1,4 +1,4 @@
-import { VERSION_TERMINOS } from '@corexa/shared';
+import { VERSION_AVISO_PRIVACIDAD } from '@corexa/shared';
 import type { DocumentoLegal } from './tipos';
 
 /**
@@ -8,7 +8,7 @@ import type { DocumentoLegal } from './tipos';
 export function avisoDePrivacidad(gimnasio: string): DocumentoLegal {
   return {
     titulo: `Aviso de privacidad de ${gimnasio}`,
-    version: VERSION_TERMINOS,
+    version: VERSION_AVISO_PRIVACIDAD,
     secciones: [
       {
         titulo: 'Quién usa tus datos',
@@ -39,7 +39,7 @@ export function avisoDePrivacidad(gimnasio: string): DocumentoLegal {
         parrafos: [
           'Con COREXA y con los proveedores que permiten que el sistema funcione (alojamiento, envío de correo y, si el gimnasio lo activa, WhatsApp). No se venden ni se ceden a terceros con fines comerciales. Solo se entregan a una autoridad si la ley lo exige.',
           'Si tu gimnasio cobra en línea y decides pagar así, el pago lo procesa Mercado Pago, el medio de pago de tu gimnasio. COREXA le envía el monto, el nombre del gimnasio, un código del cobro y la dirección de tu página de pago, no tu nombre, RUT, teléfono ni correo. Tus datos de tarjeta o cuenta los entregas directamente a Mercado Pago, que los trata según sus propias condiciones (mercadopago.cl/privacidad); COREXA no los ve.',
-          'Si tu gimnasio ofrece el cobro automático y decides inscribirte, escribes tu correo en la página de pago y COREXA se lo entrega a Mercado Pago, que lo necesita para crear tu suscripción y te lo pedirá de nuevo como comprobante. COREXA lo guarda solo para avisarte si cambia el monto que se te cobra o, si se te cancela el cobro automático, para invitarte a inscribirte de nuevo (esto último solo si aceptaste recibir correos). Puedes cancelar el cobro automático cuando quieras desde tu enlace de pago; al eliminar tus datos, el correo se borra de la suscripción.',
+          'Si tu gimnasio ofrece el cobro automático y decides inscribirte, escribes tu correo en la página de pago y COREXA se lo entrega a Mercado Pago, que lo necesita para crear tu suscripción y te lo pedirá de nuevo como comprobante. COREXA lo guarda solo para avisarte si cambia el monto que se te cobra o, si se te cancela el cobro automático, para invitarte a inscribirte de nuevo (esto último solo si aceptaste recibir correos). Puedes cancelar el cobro automático cuando quieras desde tu enlace de pago. Ese correo se borra 90 días después de que se cancele, o antes si pides eliminar tus datos.',
           'Si tu gimnasio envía avisos automáticos por WhatsApp y los aceptaste, Meta, la empresa de WhatsApp, recibe tu número y el texto del aviso: tu nombre, el nombre del gimnasio y la fecha de vencimiento de tu plan o el monto que pagaste. Si el aviso trae un botón para pagar, incluye también el código de tu enlace de pago. La política de privacidad de WhatsApp está en whatsapp.com/legal/privacy-policy.',
           'Esos proveedores pueden estar fuera de Chile; por ejemplo, el alojamiento está en Estados Unidos.',
         ],
