@@ -75,11 +75,11 @@ describe('manejo de errores', () => {
 
   it('responde 400 con la forma estándar si el JSON viene mal formado', async () => {
     const servidor = await crearApp();
-    servidor.post('/prueba/eco', (request, reply) => reply.send(request.body));
+    servidor.post('/prueba/json', () => ({ recibido: true }));
 
     const respuesta = await servidor.inject({
       method: 'POST',
-      url: '/prueba/eco',
+      url: '/prueba/json',
       headers: { 'content-type': 'application/json' },
       payload: '{"nombre": ',
     });
