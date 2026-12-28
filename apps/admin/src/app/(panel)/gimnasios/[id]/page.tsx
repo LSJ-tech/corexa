@@ -408,13 +408,23 @@ export default function PaginaDetalleGimnasio() {
           {whatsapp !== null && <TarjetaWhatsapp whatsapp={whatsapp} />}
           <Tarjeta>
             <TituloPanel titulo="Administrador" />
-            <p className="mt-2 text-sm font-medium text-text-titulo">{administrador.nombre}</p>
-            <p className="text-sm text-text-muted">{administrador.email}</p>
-            <p className="text-sm text-text-muted">
-              Entró {haceCuantoInstante(administrador.ultimoLogin, hoy, 'nunca')}
-            </p>
+            {administrador.email === '' ? (
+              <p className="mt-2 text-sm text-text-muted">Sin administrador</p>
+            ) : (
+              <>
+                <p className="mt-2 text-sm font-medium text-text-titulo">{administrador.nombre}</p>
+                <p className="text-sm text-text-muted">{administrador.email}</p>
+                <p className="text-sm text-text-muted">
+                  Entró {haceCuantoInstante(administrador.ultimoLogin, hoy, 'nunca')}
+                </p>
+              </>
+            )}
           </Tarjeta>
-          <UsuariosDelGimnasio gimnasioId={id} />
+          <UsuariosDelGimnasio
+            gimnasioId={id}
+            gimnasioActivo={gimnasio.activo}
+            alEliminarDatos={detalle.recargar}
+          />
           {referidos.length > 0 && (
             <Tarjeta>
               <TituloPanel titulo="Gimnasios que recomendó" />

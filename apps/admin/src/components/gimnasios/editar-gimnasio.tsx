@@ -105,6 +105,7 @@ function Formulario({
       </div>
       <fieldset className="flex flex-col gap-4 rounded-control border border-borde p-4">
         <legend className="px-1 text-sm font-semibold text-text-titulo">Administrador</legend>
+        {admin === null && <p className="text-sm text-text-muted">Sin administrador</p>}
         {campo('adminNombre', 'Nombre', 'admin.nombre')}
         {campo('adminEmail', 'Correo', 'admin.email', 'email')}
         {cambiaElCorreo && (

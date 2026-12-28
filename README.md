@@ -1347,8 +1347,27 @@ COREXA borra sola los datos que ya cumplieron su plazo: lo hace la tarea de reco
   `cuentas_purgadas` y `correos_cobro_purgados`. Si una purga falla, las demás siguen y queda su
   nombre con el tipo de error: la tarea anota `purga_fallida` y termina con código 1; el servidor, un
   error "no se pudo completar una purga".
-- **Si se restaura un respaldo,** lo que ya había cumplido su plazo se vuelve a borrar solo. Las
-  eliminaciones de socios pedidas después de ese punto sí hay que repetirlas a mano.
+- **Si se restaura un respaldo,** lo que ya había cumplido su plazo se vuelve a borrar solo. Lo que
+  se borró a pedido después de ese punto (socios y cuentas del panel) hay que repetirlo a mano.
+
+## Eliminar los datos de una cuenta del panel
+
+Las cuentas del panel son las del equipo de cada gimnasio. El superadmin las elimina en la página del
+gimnasio, en **Usuarios**, con **Eliminar sus datos**.
+
+- **Quién lo pide:** la persona dueña de la cuenta.
+- **Cómo saber que es ella:** escribe desde el correo de la cuenta, o lo confirma el administrador de
+  su gimnasio. Guarda ese correo: sirve para repetir el borrado si se restaura un respaldo.
+- **Si el gimnasio sigue abierto,** la cuenta tiene que estar desactivada: lo hace el administrador en
+  _Usuarios_ → _Desactivar_. En un gimnasio cerrado el botón aparece en todas.
+- **Plazo:** 30 días desde que llega la solicitud.
+- **Qué se borra:** el correo (también de la bitácora), la clave, las sesiones, los enlaces para
+  restablecer la clave y los avisos en sus aparatos. **No se puede deshacer.**
+- **Qué queda:** si no registró nada, nada. Si registró pagos u otras acciones, queda su nombre en
+  ellas y en la lista se ve como "Datos eliminados". Su correo queda libre para una cuenta nueva.
+- **Si era el único administrador,** el gimnasio queda sin administrador y sus datos no se pueden
+  editar hasta crear otro en _Usuarios_ (con el acceso abierto).
+- **Si se restaura un respaldo,** repite con el botón lo que borraste después de ese punto.
 
 ## Sitio corexa.cl (página de presentación)
 
