@@ -18,7 +18,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
 import { desactivarAvisosDeUsuario } from '../avisos/servicio.js';
 import type { Canales } from '../mensajeria/fabrica.js';
-import { aUsuario, SELECCION_USUARIO } from './mapeo.js';
+import { aUsuario, exigirCuentaConDatos, SELECCION_USUARIO } from './mapeo.js';
 import { altaDeUsuario, enviarAcceso } from './servicio.js';
 
 const MENSAJE_EMAIL_REPETIDO = 'Ya existe un usuario con ese correo.';
@@ -139,6 +139,8 @@ export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Confi
         }
         try {
           const usuario = await enContexto(prisma, contextoDe(identidad), async (tx) => {
+            // Bloquea la fila: si a la vez le están eliminando los datos, se espera y se ve.
+            await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${id}::uuid FOR UPDATE`;
             const actual = await tx.usuario.findUnique({
               where: { id },
               select: SELECCION_USUARIO,
@@ -150,6 +152,7 @@ export function rutasUsuarios(prisma: ClienteBD, canales: Canales, config: Confi
             if (id === identidad.usuarioId) {
               throw prohibido('Tu propia cuenta se cambia desde tu perfil.');
             }
+            exigirCuentaConDatos(actual);
 
             const actualizado = await tx.usuario.update({
               where: { id },

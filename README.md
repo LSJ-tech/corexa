@@ -1340,8 +1340,8 @@ COREXA borra sola los datos que ya cumplieron su plazo: lo hace la tarea de reco
 - **Los plazos** van escritos en la base (cambiarlos exige una migración) y la aplicación no
   puede borrar por su cuenta la bitácora, las sesiones ni las cuentas. Lo borrado no se recupera, salvo desde los respaldos mientras duren.
 - **Cancelado pero con el acceso abierto:** si abres el acceso sin reactivar la suscripción, sus
-  cuentas no se borran mientras siga abierto, pero el plazo sigue corriendo: si lo vuelves a cerrar
-  pasados los 2 años, se borran. Para anular el plazo hay que reactivar la suscripción.
+  cuentas no se borran mientras siga abierto. Al volver a cerrarlo, los 2 años parten de nuevo desde
+  ese día. Reactivar la suscripción anula el plazo.
 - **En los registros** quedan cantidades, nunca de quiénes: `papelera_purgada`,
   `envios_datos_purgados`, `sesiones_purgadas` (sesiones borradas e IP quitadas), `auditoria_purgada`,
   `cuentas_purgadas` y `correos_cobro_purgados`. Si una purga falla, las demás siguen y queda su

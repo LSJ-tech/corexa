@@ -1,0 +1,551 @@
+import { randomUUID } from 'node:crypto';
+import { ACCIONES_AUDITORIA } from '@corexa/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  accessTokenDe,
+  conToken,
+  crearAppDePrueba,
+  crearUsuarioConPassword,
+  login,
+  PASSWORD_DE_PRUEBA,
+  type AppDePrueba,
+} from '../../apoyo/app.js';
+import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
+import { buscarTexto } from '../../apoyo/buscar-texto.js';
+import {
+  crearGimnasio,
+  crearMembresia,
+  crearPlan,
+  crearSocio,
+  crearUsuario,
+} from '../../apoyo/fabricas.js';
+import { purgarCuentasCanceladas } from '../../../src/lib/db/sin-contexto.js';
+import { hashearPassword } from '../../../src/lib/password.js';
+
+/** Eliminar a pedido los datos de una cuenta del panel (solo el superadmin). */
+
+const migrador = conectarComoMigrador();
+const bdApp = conectarComoApp();
+let prueba: AppDePrueba;
+let superadminId: string;
+let token: string;
+
+beforeAll(async () => {
+  prueba = await crearAppDePrueba();
+  const superadmin = await crearUsuario(migrador.prisma, { gimnasioId: null, rol: 'superadmin' });
+  superadminId = superadmin.id;
+  await migrador.prisma.usuario.update({
+    where: { id: superadmin.id },
+    data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
+  });
+  token = accessTokenDe(await login(prueba.app, superadmin.email));
+});
+
+afterAll(async () => {
+  await prueba.cerrar();
+  await migrador.cerrar();
+  await bdApp.cerrar();
+});
+
+type Metodo = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+function pedir(metodo: Metodo, url: string, cuerpo?: object, conUnToken = token) {
+  return prueba.app.inject({
+    method: metodo,
+    url,
+    headers: conToken(conUnToken),
+    ...(cuerpo === undefined ? {} : { payload: cuerpo }),
+  });
+}
+
+const eliminarDatos = (gimnasioId: string, usuarioId: string, nombre: string, conUnToken = token) =>
+  pedir(
+    'POST',
+    `/v1/gimnasios/${gimnasioId}/usuarios/${usuarioId}/eliminar-datos`,
+    { nombre },
+    conUnToken,
+  );
+
+const mensajeDe = (respuesta: Awaited<ReturnType<typeof pedir>>) =>
+  respuesta.json<{ error: { mensaje: string } }>().error.mensaje;
+
+const cuenta = (id: string) => migrador.prisma.usuario.findUnique({ where: { id } });
+
+/** Una cuenta con un nombre que no se repite, para poder buscarlo en toda la base. */
+async function cuentaDe(
+  gimnasioId: string,
+  rol: 'admin' | 'staff' | 'entrenador' = 'staff',
+  activo = false,
+) {
+  const usuario = await crearUsuario(migrador.prisma, { gimnasioId, rol });
+  return migrador.prisma.usuario.update({
+    where: { id: usuario.id },
+    data: { nombre: `Persona ${randomUUID()}`, activo },
+  });
+}
+
+/** La deja como autora de una membresía: ya no se puede borrar entera. */
+async function registrarActividad(gimnasioId: string, creadoPorId: string) {
+  const plan = await crearPlan(migrador.prisma, gimnasioId);
+  const socio = await crearSocio(migrador.prisma, gimnasioId);
+  await crearMembresia(migrador.prisma, {
+    gimnasioId,
+    socioId: socio.id,
+    planId: plan.id,
+    creadoPorId,
+  });
+}
+
+/** Lo que la aplicación anota en la bitácora sobre una cuenta. */
+async function anotarSobre(
+  gimnasioId: string,
+  usuario: { id: string; nombre: string; email: string },
+) {
+  const base = { gimnasioId, usuarioId: usuario.id };
+  await migrador.prisma.auditoria.createMany({
+    data: [
+      {
+        ...base,
+        accion: ACCIONES_AUDITORIA.USUARIO_CREAR,
+        entidad: 'usuario',
+        entidadId: usuario.id,
+        datos: { nombre: usuario.nombre, email: usuario.email },
+      },
+      {
+        ...base,
+        accion: ACCIONES_AUDITORIA.RESTABLECER_PASSWORD,
+        entidad: 'usuario',
+        entidadId: usuario.id,
+        datos: { ip: '203.0.113.7' },
+      },
+      {
+        ...base,
+        accion: ACCIONES_AUDITORIA.REUSO_REFRESH,
+        entidad: 'sesion',
+        entidadId: randomUUID(),
+        datos: { ip: '203.0.113.7' },
+      },
+    ],
+  });
+}
+
+const datosDeLaCuenta = (id: string) =>
+  migrador.prisma.auditoria.findMany({
+    where: { accion: ACCIONES_AUDITORIA.USUARIO_DATOS_ELIMINADOS, entidadId: id },
+  });
+
+describe('eliminar los datos de una cuenta', () => {
+  it('sin actividad la borra entera, sin dejar su correo ni su nombre', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    await anotarSobre(gimnasio.id, persona);
+
+    const respuesta = await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json()).toEqual({ resultado: 'borrada' });
+    expect(await cuenta(persona.id)).toBeNull();
+    expect(await buscarTexto(migrador.prisma, persona.email)).toEqual([]);
+    expect(await buscarTexto(migrador.prisma, persona.nombre)).toEqual([]);
+    const conIp = await migrador.prisma.auditoria.count({
+      where: { usuarioId: persona.id, datos: { path: ['ip'], equals: '203.0.113.7' } },
+    });
+    expect(conIp).toBe(0);
+    const [registro] = await datosDeLaCuenta(persona.id);
+    expect(registro).toMatchObject({
+      gimnasioId: gimnasio.id,
+      usuarioId: superadminId,
+      datos: {},
+    });
+  });
+
+  it('con actividad deja solo el nombre, y el correo queda libre', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    await registrarActividad(gimnasio.id, persona.id);
+    await anotarSobre(gimnasio.id, persona);
+
+    // Sin distinguir mayúsculas ni los espacios de los extremos.
+    const respuesta = await eliminarDatos(
+      gimnasio.id,
+      persona.id,
+      `  ${persona.nombre.toUpperCase()}  `,
+    );
+
+    expect(respuesta.json()).toEqual({ resultado: 'solo_nombre' });
+    expect((await cuenta(persona.id))?.nombre).toBe(persona.nombre);
+    expect(await buscarTexto(migrador.prisma, persona.email)).toEqual([]);
+
+    const lista = await pedir('GET', `/v1/gimnasios/${gimnasio.id}/usuarios`);
+    expect(lista.json<{ usuarios: object[] }>().usuarios).toContainEqual(
+      expect.objectContaining({ id: persona.id, email: '', datosEliminados: true }),
+    );
+    expect(lista.body).not.toContain('eliminado.invalid');
+
+    const nueva = await pedir('POST', `/v1/gimnasios/${gimnasio.id}/usuarios`, {
+      nombre: 'Vuelve a trabajar',
+      email: persona.email,
+    });
+    expect(nueva.statusCode).toBe(201);
+    expect(nueva.json()).toMatchObject({ usuario: { datosEliminados: false } });
+  });
+
+  it('una cuenta activa de un gimnasio cerrado se puede eliminar', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id, 'staff', true);
+    await migrador.prisma.gimnasio.update({ where: { id: gimnasio.id }, data: { activo: false } });
+
+    const respuesta = await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+
+    expect(respuesta.json()).toEqual({ resultado: 'borrada' });
+  });
+
+  it('si el nombre no coincide no se borra nada', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    await anotarSobre(gimnasio.id, persona);
+    const conActividad = await cuentaDe(gimnasio.id);
+    await registrarActividad(gimnasio.id, conActividad.id);
+
+    for (const { id } of [persona, conActividad]) {
+      const antes = await cuenta(id);
+      const respuesta = await eliminarDatos(gimnasio.id, id, 'Otro nombre');
+      expect(respuesta.statusCode).toBe(409);
+      expect(mensajeDe(respuesta)).toBe('Escribe el nombre tal como aparece.');
+      expect(await cuenta(id)).toEqual(antes);
+      expect(await datosDeLaCuenta(id)).toEqual([]);
+    }
+    expect(await buscarTexto(migrador.prisma, persona.email)).not.toEqual([]);
+  });
+
+  it('una cuenta activa responde su error, aunque el nombre no coincida', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id, 'staff', true);
+
+    for (const nombre of [persona.nombre, 'Otro nombre']) {
+      const respuesta = await eliminarDatos(gimnasio.id, persona.id, nombre);
+      expect(respuesta.statusCode).toBe(409);
+      expect(mensajeDe(respuesta)).toBe('Desactiva la cuenta antes de eliminar sus datos.');
+    }
+    expect((await cuenta(persona.id))?.email).toBe(persona.email);
+  });
+
+  it('una cuenta ya eliminada no se elimina otra vez', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    await registrarActividad(gimnasio.id, persona.id);
+    await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+
+    const respuesta = await eliminarDatos(gimnasio.id, persona.id, 'Otro nombre');
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe('Los datos de esta cuenta ya se eliminaron.');
+    expect(await datosDeLaCuenta(persona.id)).toHaveLength(1);
+  });
+
+  it('el acceso de soporte no se elimina', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id, 'admin');
+    await migrador.prisma.usuario.update({
+      where: { id: persona.id },
+      data: { soporteDeId: superadminId },
+    });
+
+    const respuesta = await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe('Esta cuenta no se puede eliminar.');
+    expect((await cuenta(persona.id))?.email).toBe(persona.email);
+  });
+
+  it('una cuenta que no existe o de otro gimnasio responde 404 y no cambia nada', async () => {
+    const a = await crearGimnasio(migrador.prisma);
+    const b = await crearGimnasio(migrador.prisma);
+    const deB = await cuentaDe(b.id);
+    const antes = await cuenta(deB.id);
+
+    expect((await eliminarDatos(a.id, deB.id, deB.nombre)).statusCode).toBe(404);
+    expect((await eliminarDatos(a.id, randomUUID(), 'Nadie')).statusCode).toBe(404);
+    expect(await cuenta(deB.id)).toEqual(antes);
+  });
+
+  it('el administrador, el staff y el soporte reciben 403', async () => {
+    const soporte = await crearGimnasio(migrador.prisma);
+    const entrada = await pedir('POST', `/v1/auth/soporte/${soporte.id}`);
+    const tokens = [accessTokenDe(entrada)];
+    for (const rol of ['admin', 'staff'] as const) {
+      const { usuario } = await crearUsuarioConPassword(migrador.prisma, { rol });
+      tokens.push(accessTokenDe(await login(prueba.app, usuario.email)));
+    }
+    const persona = await cuentaDe(soporte.id);
+
+    for (const otro of tokens) {
+      const respuesta = await eliminarDatos(soporte.id, persona.id, persona.nombre, otro);
+      expect(respuesta.statusCode).toBe(403);
+    }
+    expect((await cuenta(persona.id))?.email).toBe(persona.email);
+  });
+
+  it('la función se niega sin contexto de superadmin', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+
+    await expect(
+      bdApp.prisma.$queryRaw`SELECT eliminar_datos_usuario(${persona.id}::uuid)`,
+    ).rejects.toThrow(/superadmin/);
+    expect((await cuenta(persona.id))?.email).toBe(persona.email);
+  });
+});
+
+describe('una cuenta eliminada no se vuelve a usar', () => {
+  const MENSAJE = 'Los datos de esta cuenta se eliminaron y no se puede volver a usar.';
+
+  async function eliminada() {
+    const { gimnasio, usuario: duenio } = await crearUsuarioConPassword(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    await registrarActividad(gimnasio.id, persona.id);
+    await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+    const tokenAdmin = accessTokenDe(await login(prueba.app, duenio.email));
+    return { gimnasio, persona, tokenAdmin };
+  }
+
+  it('el administrador la ve sin correo y no puede editarla ni reactivarla', async () => {
+    const { persona, tokenAdmin } = await eliminada();
+    const antes = await cuenta(persona.id);
+
+    const lista = await pedir('GET', '/v1/usuarios', undefined, tokenAdmin);
+    expect(lista.json<{ usuarios: object[] }>().usuarios).toContainEqual(
+      expect.objectContaining({ id: persona.id, email: '', datosEliminados: true }),
+    );
+    expect(lista.body).not.toContain('eliminado.invalid');
+
+    for (const cambio of [{ activo: true }, { nombre: 'Otro' }, { email: 'a@example.com' }]) {
+      const respuesta = await pedir('PATCH', `/v1/usuarios/${persona.id}`, cambio, tokenAdmin);
+      expect(respuesta.statusCode).toBe(409);
+      expect(mensajeDe(respuesta)).toBe(MENSAJE);
+    }
+    const reenvio = await pedir(
+      'POST',
+      `/v1/usuarios/${persona.id}/reenviar-acceso`,
+      undefined,
+      tokenAdmin,
+    );
+    expect(reenvio.statusCode).toBe(409);
+    expect(reenvio.body).not.toContain('eliminado.invalid');
+    expect(await cuenta(persona.id)).toEqual(antes);
+  });
+
+  it('el superadmin no le cambia el rol', async () => {
+    const { gimnasio, persona } = await eliminada();
+
+    const respuesta = await pedir(
+      'PATCH',
+      `/v1/gimnasios/${gimnasio.id}/usuarios/${persona.id}/rol`,
+      { rol: 'admin' },
+    );
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe(MENSAJE);
+    expect((await cuenta(persona.id))?.rol).toBe('staff');
+  });
+
+  it('"Eliminar" no la borra: lo que hizo quedaría sin su nombre', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    // Solo la bitácora la nombra, y no tiene una llave que impida borrarla.
+    await migrador.prisma.auditoria.create({
+      data: {
+        gimnasioId: gimnasio.id,
+        usuarioId: persona.id,
+        accion: ACCIONES_AUDITORIA.PLAN_EDITAR,
+        entidad: 'plan',
+        entidadId: randomUUID(),
+      },
+    });
+    const eliminacion = await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+    expect(eliminacion.json()).toEqual({ resultado: 'solo_nombre' });
+
+    const respuesta = await pedir('DELETE', `/v1/gimnasios/${gimnasio.id}/usuarios/${persona.id}`);
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe('Los datos de esta cuenta ya se eliminaron.');
+    expect((await cuenta(persona.id))?.nombre).toBe(persona.nombre);
+  });
+
+  it('nadie puede registrarse con el dominio de las cuentas eliminadas', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    const email = `${randomUUID()}@Eliminado.invalid`;
+
+    const respuestas = [
+      await pedir('POST', `/v1/gimnasios/${gimnasio.id}/usuarios`, { nombre: 'Falsa', email }),
+      await pedir('POST', '/v1/gimnasios', {
+        nombre: 'Gimnasio falso',
+        telefono: '+56221234567',
+        admin: { nombre: 'Falsa', email },
+      }),
+    ];
+    const { usuario: duenio } = await crearUsuarioConPassword(migrador.prisma);
+    const tokenAdmin = accessTokenDe(await login(prueba.app, duenio.email));
+    respuestas.push(await pedir('PATCH', `/v1/usuarios/${persona.id}`, { email }, tokenAdmin));
+
+    for (const respuesta of respuestas) expect(respuesta.statusCode).toBe(400);
+  });
+});
+
+describe('un gimnasio sin administrador', () => {
+  it('la ficha no lo muestra, editar pide crear otro y con él se puede', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const admin = await cuentaDe(gimnasio.id, 'admin');
+    await registrarActividad(gimnasio.id, admin.id);
+    const editar = (email: string) =>
+      pedir('PATCH', `/v1/gimnasios/${gimnasio.id}`, {
+        nombre: 'Gimnasio corregido',
+        telefono: '+56221234567',
+        rut: null,
+        admin: { nombre: 'Persona de reemplazo', email },
+      });
+    await eliminarDatos(gimnasio.id, admin.id, admin.nombre);
+    const antes = await cuenta(admin.id);
+
+    const ficha = await pedir('GET', `/v1/gimnasios/${gimnasio.id}`);
+    expect(ficha.statusCode).toBe(200);
+    expect(ficha.json()).toMatchObject({ admin: null });
+    const comercial = await pedir('GET', `/v1/plataforma/gimnasios/${gimnasio.id}`);
+    expect(comercial.statusCode).toBe(200);
+    expect(comercial.json()).toMatchObject({ administrador: { nombre: '', email: '' } });
+    expect(comercial.body).not.toContain('eliminado.invalid');
+
+    const sinAdmin = await editar(`${randomUUID()}@example.com`);
+    expect(sinAdmin.statusCode).toBe(409);
+    expect(mensajeDe(sinAdmin)).toBe('Este gimnasio no tiene administrador. Crea uno en Usuarios.');
+    expect(await cuenta(admin.id)).toEqual(antes);
+    const sinCambios = await migrador.prisma.gimnasio.findUniqueOrThrow({
+      where: { id: gimnasio.id },
+    });
+    expect(sinCambios.nombre).toBe(gimnasio.nombre);
+
+    const nuevo = await pedir('POST', `/v1/gimnasios/${gimnasio.id}/usuarios`, {
+      nombre: 'Administradora nueva',
+      email: `${randomUUID()}@example.com`,
+      rol: 'admin',
+    });
+    expect(nuevo.statusCode).toBe(201);
+    const { email } = nuevo.json<{ usuario: { email: string } }>().usuario;
+    expect((await editar(email)).statusCode).toBe(200);
+    expect(await cuenta(admin.id)).toEqual(antes);
+  });
+
+  it('un gimnasio que no existe sigue respondiendo 404', async () => {
+    const respuesta = await pedir('PATCH', `/v1/gimnasios/${randomUUID()}`, {
+      nombre: 'Nadie',
+      telefono: '+56221234567',
+      rut: null,
+      admin: { nombre: 'Nadie', email: `${randomUUID()}@example.com` },
+    });
+    expect(respuesta.statusCode).toBe(404);
+  });
+
+  it('al borrar entero al administrador no queda su nombre en los datos del gimnasio', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const admin = await cuentaDe(gimnasio.id, 'admin');
+    await migrador.prisma.auditoria.create({
+      data: {
+        gimnasioId: gimnasio.id,
+        usuarioId: superadminId,
+        accion: ACCIONES_AUDITORIA.GIMNASIO_EDITAR,
+        entidad: 'gimnasio',
+        entidadId: gimnasio.id,
+        datos: {
+          adminNombre: { antes: admin.nombre, despues: admin.nombre },
+          adminEmail: { antes: admin.email, despues: admin.email },
+        },
+      },
+    });
+
+    const respuesta = await eliminarDatos(gimnasio.id, admin.id, admin.nombre);
+
+    expect(respuesta.json()).toEqual({ resultado: 'borrada' });
+    expect(await buscarTexto(migrador.prisma, admin.nombre)).toEqual([]);
+    expect(await buscarTexto(migrador.prisma, admin.email)).toEqual([]);
+  });
+});
+
+describe('el plazo parte de nuevo al cerrar el acceso', () => {
+  async function canceladoHace(edad: string) {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const plan = await migrador.prisma.planComercial.create({
+      data: { nombre: `Plan ${randomUUID().slice(0, 8)}`, precioMensual: 30_000 },
+    });
+    await migrador.prisma.suscripcion.create({
+      data: { gimnasioId: gimnasio.id, planId: plan.id, precioMensual: 30_000 },
+    });
+    await migrador.prisma.$executeRaw`
+      UPDATE suscripciones
+      SET cancelada_en = now() - ${edad}::interval, motivo_cancelacion = 'prueba'
+      WHERE gimnasio_id = ${gimnasio.id}::uuid`;
+    await migrador.prisma.gimnasio.update({ where: { id: gimnasio.id }, data: { activo: false } });
+    return gimnasio;
+  }
+
+  const acceso = (id: string, activo: boolean) =>
+    pedir('PATCH', `/v1/gimnasios/${id}/estado`, { activo });
+
+  const canceladaEn = async (gimnasioId: string) => {
+    const { canceladaEn: fecha } = await migrador.prisma.suscripcion.findUniqueOrThrow({
+      where: { gimnasioId },
+    });
+    return fecha?.getTime() ?? null;
+  };
+
+  const registrosDeEstado = (gimnasioId: string) =>
+    migrador.prisma.auditoria.findMany({
+      where: { gimnasioId, accion: ACCIONES_AUDITORIA.GIMNASIO_CAMBIAR_ESTADO },
+      orderBy: { id: 'asc' },
+    });
+
+  it('abrir no mueve la fecha; cerrar la pasa a hoy y no se pierden las cuentas', async () => {
+    const gimnasio = await canceladoHace('3 years');
+    const persona = await cuentaDe(gimnasio.id, 'staff', true);
+    const original = await canceladaEn(gimnasio.id);
+
+    await acceso(gimnasio.id, true);
+    expect(await canceladaEn(gimnasio.id)).toBe(original);
+
+    const antesDeCerrar = Date.now();
+    expect((await acceso(gimnasio.id, false)).statusCode).toBe(200);
+    const nueva = await canceladaEn(gimnasio.id);
+    expect(nueva).toBeGreaterThanOrEqual(antesDeCerrar - 1000);
+
+    await purgarCuentasCanceladas(bdApp.prisma);
+    expect((await cuenta(persona.id))?.email).toBe(persona.email);
+
+    const [abrir, cerrar] = await registrosDeEstado(gimnasio.id);
+    expect(abrir?.datos).not.toHaveProperty('canceladaEn');
+    expect(cerrar?.datos).toMatchObject({
+      canceladaEn: {
+        antes: new Date(original ?? 0).toISOString(),
+        despues: new Date(nueva ?? 0).toISOString(),
+      },
+    });
+
+    // Cerrar uno que ya está cerrado no mueve la fecha.
+    await acceso(gimnasio.id, false);
+    expect(await canceladaEn(gimnasio.id)).toBe(nueva);
+    expect((await registrosDeEstado(gimnasio.id))[2]?.datos).not.toHaveProperty('canceladaEn');
+  });
+
+  it('sin cancelación, cerrar no anota ninguna fecha', async () => {
+    const gimnasio = await canceladoHace('1 day');
+    await migrador.prisma.suscripcion.update({
+      where: { gimnasioId: gimnasio.id },
+      data: { canceladaEn: null, motivoCancelacion: null },
+    });
+    await acceso(gimnasio.id, true);
+    await acceso(gimnasio.id, false);
+
+    expect(await canceladaEn(gimnasio.id)).toBeNull();
+    const [, cerrar] = await registrosDeEstado(gimnasio.id);
+    expect(cerrar?.datos).not.toHaveProperty('canceladaEn');
+  });
+});

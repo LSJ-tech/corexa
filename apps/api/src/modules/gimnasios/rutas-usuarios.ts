@@ -3,8 +3,10 @@ import {
   esquemaAccesoReenviado,
   esquemaCambiarRol,
   esquemaCrearUsuario,
+  esquemaEliminarDatosUsuario,
   esquemaParamId,
   esquemaParamUsuarioDeGimnasio,
+  esquemaResultadoEliminarDatosUsuario,
   esquemaUsuario,
   esquemaUsuarioCreado,
 } from '@corexa/shared';
@@ -18,7 +20,7 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import type { Canales } from '../mensajeria/fabrica.js';
-import { aUsuario, SELECCION_USUARIO } from '../usuarios/mapeo.js';
+import { aUsuario, exigirCuentaConDatos, SELECCION_USUARIO } from '../usuarios/mapeo.js';
 import { altaDeUsuario, enviarAcceso } from '../usuarios/servicio.js';
 import { contextoSuperadmin } from './rutas.js';
 
@@ -28,10 +30,19 @@ const MENSAJES_CAMBIO_DE_ROL: Record<string, string> = {
   ultimo_admin: 'No se puede quitar el rol de administrador al último administrador activo.',
 };
 
+const MENSAJES_ELIMINAR_DATOS: Record<string, string> = {
+  no_permitida: 'Esta cuenta no se puede eliminar.',
+  ya_eliminada: 'Los datos de esta cuenta ya se eliminaron.',
+  activa: 'Desactiva la cuenta antes de eliminar sus datos.',
+};
+
+const mismoNombre = (escrito: string, real: string): boolean =>
+  escrito.trim().toLocaleLowerCase('es-CL') === real.trim().toLocaleLowerCase('es-CL');
+
 /**
  * Usuarios de un gimnasio desde la página del gimnasio: solo el superadmin. Crear con rol y
- * correo de acceso, reenviar el acceso y asignar el rol a un usuario que ya existe. Cada
- * operación fija el gimnasio de forma explícita y queda auditada con él.
+ * correo de acceso, reenviar el acceso, asignar el rol a un usuario que ya existe y eliminar
+ * sus datos. Cada operación fija el gimnasio de forma explícita y queda auditada con él.
  */
 export function rutasUsuariosDeGimnasio(prisma: ClienteBD, canales: Canales, config: Config) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -139,9 +150,10 @@ export function rutasUsuariosDeGimnasio(prisma: ClienteBD, canales: Canales, con
         const usuario = await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
           const antes = await tx.usuario.findFirst({
             where: { id: usuarioId, gimnasioId: id },
-            select: { rol: true, email: true },
+            select: { id: true, rol: true, email: true },
           });
           if (antes === null) throw noEncontrado('No encontramos ese usuario.');
+          exigirCuentaConDatos(antes);
           const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
             SELECT cambiar_rol_usuario(${usuarioId}::uuid, ${rol}::rol_usuario) AS resultado`;
           const resultado = fila?.resultado;
@@ -161,12 +173,63 @@ export function rutasUsuariosDeGimnasio(prisma: ClienteBD, canales: Canales, con
           } else if (resultado !== 'sin_cambio') {
             throw new Error('Resultado inesperado al cambiar el rol.');
           }
-          return tx.usuario.findUniqueOrThrow({
+          const despues = await tx.usuario.findUniqueOrThrow({
             where: { id: usuarioId },
             select: SELECCION_USUARIO,
           });
+          // Otra vez, con la fila ya bloqueada: pudieron eliminarle los datos a la vez.
+          exigirCuentaConDatos(despues);
+          return despues;
         });
         return { usuario: aUsuario(usuario) };
+      },
+    );
+
+    // No se puede deshacer. La base decide qué se puede borrar: ver eliminar_datos_usuario().
+    app.post(
+      '/:id/usuarios/:usuarioId/eliminar-datos',
+      {
+        preHandler: soloSuperadmin,
+        schema: {
+          params: esquemaParamUsuarioDeGimnasio,
+          body: esquemaEliminarDatosUsuario,
+          response: { 200: esquemaResultadoEliminarDatosUsuario },
+        },
+      },
+      async (request) => {
+        const { id, usuarioId } = request.params;
+        const identidad = identidadDe(request);
+        return enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+          const actual = await tx.usuario.findFirst({
+            where: { id: usuarioId, gimnasioId: id },
+            select: { nombre: true },
+          });
+          const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
+            SELECT eliminar_datos_usuario(${usuarioId}::uuid) AS resultado`;
+          const resultado = fila?.resultado ?? '';
+          if (actual === null || resultado === 'no_existe') {
+            throw noEncontrado('No encontramos ese usuario.');
+          }
+          const mensaje = MENSAJES_ELIMINAR_DATOS[resultado];
+          if (mensaje !== undefined) throw conflicto(mensaje);
+          if (resultado !== 'borrada' && resultado !== 'solo_nombre') {
+            throw new Error('Resultado inesperado al eliminar los datos.');
+          }
+          // Va al final para que una cuenta que no se puede borrar responda su propio error.
+          // Si no coincide, la transacción se deshace entera.
+          if (!mismoNombre(request.body.nombre, actual.nombre)) {
+            throw conflicto('Escribe el nombre tal como aparece.');
+          }
+          await registrarAuditoria(tx, {
+            gimnasioId: id,
+            usuarioId: identidad.usuarioId,
+            accion: ACCIONES_AUDITORIA.USUARIO_DATOS_ELIMINADOS,
+            entidad: 'usuario',
+            entidadId: usuarioId,
+            datos: {},
+          });
+          return { resultado };
+        });
       },
     );
 

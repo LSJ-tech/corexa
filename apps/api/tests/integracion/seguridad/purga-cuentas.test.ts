@@ -580,15 +580,12 @@ describe('el correo de la cuenta borrada', () => {
     expect(await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_CREAR)).toEqual([{ nombre }]);
     const editados = await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_EDITAR);
     expect(editados.map((datos) => Object.keys(datos as object).sort())).toEqual(
-      Array.from({ length: 3 }, () => ['adminNombre', 'nombre', 'rut', 'telefono']),
+      // El nombre del administrador se quita junto con su correo.
+      Array.from({ length: 3 }, () => ['nombre', 'rut', 'telefono']),
     );
-    expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_CREAR)).toEqual([
-      { nombre: 'Zeta', rol: 'staff' },
-    ]);
-    expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_EDITAR)).toEqual([
-      {},
-      { nombre: { antes: 'Zeta', despues: 'Zeta Dos' } },
-    ]);
+    // Z se borró entero: sus registros tampoco llevan su nombre.
+    expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_CREAR)).toEqual([{ rol: 'staff' }]);
+    expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_EDITAR)).toEqual([{}, {}]);
     expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_CAMBIAR_ROL)).toEqual([
       { rol: { antes: 'staff', despues: 'entrenador' } },
     ]);

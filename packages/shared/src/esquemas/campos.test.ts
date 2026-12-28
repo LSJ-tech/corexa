@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { configurarValidacion } from '../validacion.js';
 import {
   esquemaEmail,
+  esquemaEmailDeCuenta,
   esquemaFecha,
   esquemaPesos,
   esquemaRut,
@@ -39,6 +40,13 @@ describe('esquemaTelefono', () => {
   it('rechaza un teléfono inválido con un mensaje para el usuario', () => {
     const resultado = esquemaTelefono.safeParse('1234');
     expect(primerMensaje(resultado)).toMatch(/teléfono chileno válido/);
+  });
+});
+
+describe('esquemaEmailDeCuenta', () => {
+  it('rechaza el dominio de las cuentas eliminadas', () => {
+    expect(esquemaEmailDeCuenta.safeParse('Alguien@Eliminado.invalid ').success).toBe(false);
+    expect(esquemaEmailDeCuenta.parse('alguien@example.com')).toBe('alguien@example.com');
   });
 });
 

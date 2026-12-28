@@ -12,6 +12,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
+import { buscarTexto } from '../../apoyo/buscar-texto.js';
 import {
   crearGimnasio,
   crearMembresia,
@@ -53,6 +54,29 @@ const eliminar = (gimnasioId: string, usuarioId: string, conUnToken = token) =>
 
 const existe = (id: string) => migrador.prisma.usuario.count({ where: { id } });
 
+const conAvisos = (usuarioId: string, gimnasioId: string) =>
+  migrador.prisma.suscripcionPush.create({
+    data: {
+      usuarioId,
+      gimnasioId,
+      endpoint: `https://push.example.com/${randomUUID()}`,
+      p256dh: 'clave-de-prueba',
+      auth: 'auth-de-prueba',
+    },
+  });
+
+/** El registro del alta, que lleva el correo. */
+const anotarAlta = (usuario: { id: string; gimnasioId: string | null; email: string }) =>
+  migrador.prisma.auditoria.create({
+    data: {
+      gimnasioId: usuario.gimnasioId,
+      accion: ACCIONES_AUDITORIA.USUARIO_CREAR,
+      entidad: 'usuario',
+      entidadId: usuario.id,
+      datos: { email: usuario.email },
+    },
+  });
+
 describe('eliminar un usuario staff sin actividad', () => {
   it('lo borra con sus sesiones, libera el correo y lo deja en la auditoría', async () => {
     const gimnasio = await crearGimnasio(migrador.prisma);
@@ -82,7 +106,7 @@ describe('eliminar un usuario staff sin actividad', () => {
       where: { accion: ACCIONES_AUDITORIA.USUARIO_ELIMINAR, entidadId: staff.id },
     });
     expect(auditoria.gimnasioId).toBe(gimnasio.id);
-    expect(auditoria.datos).toMatchObject({ email: staff.email });
+    expect(auditoria.datos).toEqual({ nombre: staff.nombre });
   });
 
   it('si ya registró algo no se borra, y sus sesiones siguen intactas', async () => {
@@ -142,6 +166,41 @@ describe('eliminar un usuario staff sin actividad', () => {
 
     expect(respuesta.statusCode).toBe(204);
     expect(await existe(entrenador.id)).toBe(0);
+  });
+
+  it('borra a quien solo tenía avisos en su celular y no deja su correo', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const entrenador = await crearUsuario(migrador.prisma, {
+      gimnasioId: gimnasio.id,
+      rol: 'entrenador',
+    });
+    await conAvisos(entrenador.id, gimnasio.id);
+    await anotarAlta(entrenador);
+
+    const respuesta = await eliminar(gimnasio.id, entrenador.id);
+
+    expect(respuesta.statusCode).toBe(204);
+    expect(await existe(entrenador.id)).toBe(0);
+    expect(await buscarTexto(migrador.prisma, entrenador.email)).toEqual([]);
+  });
+
+  it('si no se puede borrar, la bitácora y sus avisos quedan como estaban', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const staff = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+    await conAvisos(staff.id, gimnasio.id);
+    await anotarAlta(staff);
+    const socio = await crearSocio(migrador.prisma, gimnasio.id);
+    await migrador.prisma.contactoRescate.create({
+      data: { gimnasioId: gimnasio.id, socioId: socio.id, usuarioId: staff.id },
+    });
+    const bitacora = () => migrador.prisma.auditoria.findMany({ where: { entidadId: staff.id } });
+    const antes = await bitacora();
+
+    const respuesta = await eliminar(gimnasio.id, staff.id);
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(await bitacora()).toEqual(antes);
+    expect(await migrador.prisma.suscripcionPush.count({ where: { usuarioId: staff.id } })).toBe(1);
   });
 
   it('no borra a un administrador ni al superadmin', async () => {

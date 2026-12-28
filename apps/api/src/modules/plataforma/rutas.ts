@@ -55,6 +55,7 @@ import {
 } from '../avisos-corexa/ajustes.js';
 import { correosDeMuestra } from '../avisos-corexa/textos.js';
 import { aGimnasio, contextoSuperadmin } from '../gimnasios/rutas.js';
+import { SIN_CUENTAS_ELIMINADAS } from '../usuarios/mapeo.js';
 import { codigoDeEnvio } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { aSolicitudPlan } from '../suscripcion/oferta-pro.js';
@@ -417,7 +418,12 @@ export function rutasPlataforma(
                 where: { gimnasioId: id, estado: 'pendiente' },
               }),
               admin: await tx.usuario.findFirst({
-                where: { gimnasioId: id, rol: 'admin', soporteDeId: null },
+                where: {
+                  gimnasioId: id,
+                  rol: 'admin',
+                  soporteDeId: null,
+                  ...SIN_CUENTAS_ELIMINADAS,
+                },
                 orderBy: { id: 'asc' },
                 select: { nombre: true, email: true, ultimoLogin: true },
               }),
