@@ -118,7 +118,9 @@ async function crearSocio(page: Page, nombre: string, vencidoDesde?: FechaISO): 
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill(nombre);
   await page.getByLabel('Apellido').fill(apellido);
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
   await page.getByLabel('El socio paga ahora').uncheck();
   await page.getByRole('button', { name: 'Registrar socio' }).click();
   const nombreCompleto = `${nombre} ${apellido}`;
@@ -323,7 +325,9 @@ async function abrirAltaConCorreo(page: Page, nombre: string, correo: string): P
   await page.getByLabel('Apellido').fill(apellido);
   await page.getByLabel('Correo (opcional)').fill(correo);
   await page.getByLabel('Acepta avisos por correo').check();
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
   return `${nombre} ${apellido}`;
 }
 
@@ -348,17 +352,19 @@ test('recepción invita al cobro automático desde "Nuevo socio" y desde la fich
 
   // Sin correo la casilla se ve, deshabilitada y con el motivo.
   await page.goto('/socios/nuevo');
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
   await expect(invitar).toBeDisabled();
   await expect(
     page.getByText('Para enviarla, el socio necesita un correo y aceptar avisos por correo.'),
   ).toBeVisible();
   const valorDiario = await page
-    .getByLabel('Plan')
+    .getByLabel('Plan', { exact: true })
     .locator('option')
     .filter({ hasText: diario })
     .getAttribute('value');
-  await page.getByLabel('Plan').selectOption(valorDiario ?? '');
+  await page.getByLabel('Plan', { exact: true }).selectOption(valorDiario ?? '');
   await expect(invitar).toHaveCount(0);
 
   // Un plan por meses con correo y consentimiento: la casilla se marca y el alta manda la invitación.
@@ -405,7 +411,9 @@ test('recepción invita al cobro automático desde "Nuevo socio" y desde la fich
   await expect(botonInvitar).toBeVisible();
   await sinDesborde(page);
   await page.goto('/socios/nuevo');
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
   await page.getByLabel('Correo (opcional)').fill('angosto@example.com');
   await page.getByLabel('Acepta avisos por correo').check();
   await expect(invitar).toBeEnabled();
@@ -421,7 +429,9 @@ test('recepción invita al cobro automático desde "Nuevo socio" y desde la fich
     .click();
   await expect(page.getByText(/El cobro automático quedó apagado/)).toBeVisible();
   await page.goto('/socios/nuevo');
-  await page.getByLabel('Plan').selectOption({ label: `${plan} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${plan} · $25.000 · 1 mes` });
   await expect(page.getByLabel('Acepta avisos por correo')).toBeVisible();
   await expect(invitar).toHaveCount(0);
   await irAlMenu(page, 'Configuración');

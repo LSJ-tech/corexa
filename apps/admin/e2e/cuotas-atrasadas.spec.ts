@@ -37,7 +37,9 @@ test('un moroso con varios meses atrasados los paga en orden desde la ficha', as
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill('Julia');
   await page.getByLabel('Apellido').fill(`Atrasada${sufijo}`);
-  await page.getByLabel('Plan').selectOption({ label: `${nombre} · $25.000 · 1 mes` });
+  await page
+    .getByLabel('Plan', { exact: true })
+    .selectOption({ label: `${nombre} · $25.000 · 1 mes` });
   // Estos flujos parten con el periodo ya pagado y sin pagos registrados.
   await page.getByLabel('El socio paga ahora').uncheck();
   await page.getByRole('button', { name: 'Registrar socio' }).click();

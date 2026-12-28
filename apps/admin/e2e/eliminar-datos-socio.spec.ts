@@ -16,7 +16,7 @@ test('el administrador elimina los datos de un socio escribiendo su RUT', async 
   await page.getByLabel('Teléfono').fill('9 4321 8765');
   await page.getByLabel('Nombre', { exact: true }).fill('Elimina');
   await page.getByLabel('Apellido').fill(`Prueba${sufijo}`);
-  await page.getByLabel('Plan').selectOption({ index: 1 });
+  await page.getByLabel('Plan', { exact: true }).selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Registrar socio' }).click();
   await expect(page.getByRole('heading', { name: `Elimina Prueba${sufijo}` })).toBeVisible();
   const ficha = page.url();
