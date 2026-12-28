@@ -17,6 +17,11 @@ export const ESTADOS_RECORDATORIO = [
 
 export const MAX_AVISOS_MOROSO = 3;
 export const DIAS_ENTRE_AVISOS_MOROSO = 7;
+/**
+ * Días de calendario entre el aviso de plan vencido y uno de moroso: dos días completos
+ * de por medio. La Ley 21.320 exige separar las gestiones de cobranza al menos dos días.
+ */
+export const DIAS_ENTRE_AVISOS_DE_DEUDA = 3;
 
 /** Ventana de envío en hora de Chile: desde las 09:00 hasta las 20:59. */
 const HORA_DESDE = 9;
@@ -39,7 +44,8 @@ export interface AvisoPendiente {
  *
  * `enviados` son los avisos del ciclo actual (mismo vencimiento); los de moroso deben
  * ser solo los enviados con éxito. Si el job no corrió algún día, el aviso se recupera
- * mientras el socio siga en el mismo estado. Nunca toca más de un aviso por día.
+ * mientras el socio siga en el mismo estado. Nunca toca más de un aviso por día, y el de
+ * plan vencido y los de moroso esperan `DIAS_ENTRE_AVISOS_DE_DEUDA` entre sí.
  */
 export function avisoQueCorresponde(p: {
   vencimiento: FechaISO;
@@ -51,20 +57,25 @@ export function avisoQueCorresponde(p: {
   const estado = calcularEstadoCobranza({ ...p, estadoMembresia: 'activa' });
   const unico = (tipo: 'preventivo' | 'vencido') =>
     p.enviados.some((aviso) => aviso.tipo === tipo) ? null : { tipo, numero: 1 };
+  const huboHaceMenosDe = (dias: number, tipo: 'vencido' | 'moroso') =>
+    p.enviados.some((aviso) => aviso.tipo === tipo && diferenciaEnDias(p.hoy, aviso.fecha) < dias);
 
   if (estado === 'por_vencer') return unico('preventivo');
 
   // Sin días de gracia el socio es moroso desde el primer día, pero ese día lleva el
   // aviso de plan vencido (y no además el de moroso).
   const primerDiaSinGracia = p.diasGracia === 0 && diferenciaEnDias(p.vencimiento, p.hoy) === -1;
-  if (estado === 'vencido' || primerDiaSinGracia) return unico('vencido');
+  if (estado === 'vencido' || primerDiaSinGracia) {
+    // Puede haber uno de moroso reciente si el gimnasio subió sus días de gracia.
+    return huboHaceMenosDe(DIAS_ENTRE_AVISOS_DE_DEUDA, 'moroso') ? null : unico('vencido');
+  }
 
   if (estado !== 'moroso') return null;
   const morosos = p.enviados.filter((aviso) => aviso.tipo === 'moroso');
   if (morosos.length >= MAX_AVISOS_MOROSO) return null;
-  const muyPronto = morosos.some(
-    (aviso) => diferenciaEnDias(p.hoy, aviso.fecha) < DIAS_ENTRE_AVISOS_MOROSO,
-  );
+  const muyPronto =
+    huboHaceMenosDe(DIAS_ENTRE_AVISOS_MOROSO, 'moroso') ||
+    huboHaceMenosDe(DIAS_ENTRE_AVISOS_DE_DEUDA, 'vencido');
   return muyPronto ? null : { tipo: 'moroso', numero: morosos.length + 1 };
 }
 
