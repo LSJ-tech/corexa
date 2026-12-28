@@ -13,13 +13,11 @@ import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { PasswordTemporal } from '@/components/password-temporal';
-import {
-  ConfirmarEscribiendo,
-  EliminarDatosUsuario,
-} from '@/components/gimnasios/eliminar-datos-usuario';
+import { EliminarDatosUsuario } from '@/components/gimnasios/eliminar-datos-usuario';
 import { AVISO_CORREO } from '@/components/gimnasios/formulario-gimnasio';
 import { FormularioUsuario, type UsuarioCreado } from '@/components/usuarios/formulario-usuario';
 import { Selector } from '@/components/ui/campo';
+import { ConfirmarEscribiendo } from '@/components/ui/confirmar-escribiendo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { AlertaFormulario, ErrorCarga } from '@/components/ui/estados';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
@@ -170,6 +168,7 @@ export function UsuariosDelGimnasio({
         <TituloPanel titulo="Usuarios" />
         <Boton
           variante="secundario"
+          className="whitespace-nowrap"
           onClick={() => {
             setCreando(true);
           }}
@@ -186,7 +185,10 @@ export function UsuariosDelGimnasio({
             // Desactivada, o en un gimnasio cerrado: se pueden eliminar sus datos a pedido.
             const sinAcceso = !u.activo || !gimnasioActivo;
             return (
-              <li key={u.id} className="flex items-center justify-between gap-3">
+              <li
+                key={u.id}
+                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+              >
                 <div className="min-w-0">
                   <p className="truncate font-medium text-text-titulo">{u.nombre}</p>
                   <p className="truncate text-text-muted">
@@ -195,7 +197,7 @@ export function UsuariosDelGimnasio({
                   </p>
                 </div>
                 {!u.datosEliminados && (
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center gap-2 *:whitespace-nowrap sm:justify-end">
                     {u.debeCambiarPassword && u.activo && (
                       <Boton
                         variante="secundario"
