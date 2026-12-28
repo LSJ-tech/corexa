@@ -18,6 +18,7 @@ import { z } from 'zod';
 import {
   enContexto,
   esViolacionDeUnicidad,
+  reintentarBloqueo,
   type ClienteBD,
   type ClienteTx,
   type ContextoBD,
@@ -339,33 +340,35 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
       async (request) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        const gimnasio = await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
-          const actual = await tx.gimnasio.findUnique({ where: { id } });
-          if (actual === null) throw noEncontrado('No encontramos ese gimnasio.');
-          // Desactivarlo deja sin registrar los cargos de sus socios (ver `bloqueos.ts`).
-          const seCierra = !request.body.activo && actual.activo;
-          if (seCierra) await exigirSinCobrosAutomaticosParaCerrar(tx);
-          const canceladaEn = seCierra ? await reiniciarPlazoDeCuentas(tx, id) : null;
-          const actualizado = await tx.gimnasio.update({
-            where: { id },
-            data: { activo: request.body.activo },
-          });
-          if (!request.body.activo) {
-            await tx.$queryRaw`SELECT revocar_sesiones_del_gimnasio('desactivacion'::motivo_revocacion)`;
-          }
-          await registrarAuditoria(tx, {
-            gimnasioId: id,
-            usuarioId: identidad.usuarioId,
-            accion: ACCIONES_AUDITORIA.GIMNASIO_CAMBIAR_ESTADO,
-            entidad: 'gimnasio',
-            entidadId: id,
-            datos: {
-              activo: { antes: actual.activo, despues: actualizado.activo },
-              ...(canceladaEn === null ? {} : { canceladaEn }),
-            },
-          });
-          return actualizado;
-        });
+        const gimnasio = await reintentarBloqueo(() =>
+          enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+            const actual = await tx.gimnasio.findUnique({ where: { id } });
+            if (actual === null) throw noEncontrado('No encontramos ese gimnasio.');
+            // Desactivarlo deja sin registrar los cargos de sus socios (ver `bloqueos.ts`).
+            const seCierra = !request.body.activo && actual.activo;
+            if (seCierra) await exigirSinCobrosAutomaticosParaCerrar(tx);
+            const canceladaEn = seCierra ? await reiniciarPlazoDeCuentas(tx, id) : null;
+            const actualizado = await tx.gimnasio.update({
+              where: { id },
+              data: { activo: request.body.activo },
+            });
+            if (!request.body.activo) {
+              await tx.$queryRaw`SELECT revocar_sesiones_del_gimnasio('desactivacion'::motivo_revocacion)`;
+            }
+            await registrarAuditoria(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              accion: ACCIONES_AUDITORIA.GIMNASIO_CAMBIAR_ESTADO,
+              entidad: 'gimnasio',
+              entidadId: id,
+              datos: {
+                activo: { antes: actual.activo, despues: actualizado.activo },
+                ...(canceladaEn === null ? {} : { canceladaEn }),
+              },
+            });
+            return actualizado;
+          }),
+        );
         return { gimnasio: aGimnasio(gimnasio) };
       },
     );
@@ -376,32 +379,34 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
       async (request, reply) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
-          const actual = await tx.gimnasio.findUnique({ where: { id } });
-          const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
-            SELECT eliminar_gimnasio_vacio() AS resultado`;
-          if (actual === null || fila?.resultado === 'no_existe') {
-            throw noEncontrado('No encontramos ese gimnasio.');
-          }
-          if (fila?.resultado === 'con_pagos') {
-            throw conflicto(
-              'Este gimnasio tiene pagos o cobros registrados con la plataforma, así que no se puede eliminar: sus pagos quedan registrados. Puedes cancelar o suspender su suscripción.',
-            );
-          }
-          if (fila?.resultado !== 'eliminado') {
-            throw conflicto(
-              'Este gimnasio tiene socios, así que no se puede eliminar. Puedes desactivarlo.',
-            );
-          }
-          await registrarAuditoria(tx, {
-            gimnasioId: id,
-            usuarioId: identidad.usuarioId,
-            accion: ACCIONES_AUDITORIA.GIMNASIO_ELIMINAR,
-            entidad: 'gimnasio',
-            entidadId: id,
-            datos: { nombre: actual.nombre },
-          });
-        });
+        await reintentarBloqueo(() =>
+          enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+            const actual = await tx.gimnasio.findUnique({ where: { id } });
+            const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
+              SELECT eliminar_gimnasio_vacio() AS resultado`;
+            if (actual === null || fila?.resultado === 'no_existe') {
+              throw noEncontrado('No encontramos ese gimnasio.');
+            }
+            if (fila?.resultado === 'con_pagos') {
+              throw conflicto(
+                'Este gimnasio tiene pagos o cobros registrados con la plataforma, así que no se puede eliminar: sus pagos quedan registrados. Puedes cancelar o suspender su suscripción.',
+              );
+            }
+            if (fila?.resultado !== 'eliminado') {
+              throw conflicto(
+                'Este gimnasio tiene socios, así que no se puede eliminar. Puedes desactivarlo.',
+              );
+            }
+            await registrarAuditoria(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              accion: ACCIONES_AUDITORIA.GIMNASIO_ELIMINAR,
+              entidad: 'gimnasio',
+              entidadId: id,
+              datos: { nombre: actual.nombre },
+            });
+          }),
+        );
         return reply.status(204).send();
       },
     );

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ClienteBD } from '../../src/lib/db/index.js';
-import { purgarYRegistrar } from '../../src/modules/purgas/purgar.js';
+import { purgarEnTarea, purgarYRegistrar } from '../../src/modules/purgas/purgar.js';
 
 type Fila = Record<string, number>;
 
@@ -53,5 +53,62 @@ describe('purgarYRegistrar', () => {
 
   it('sin nada que purgar no registra nada', async () => {
     await expect(eventosCon({})).resolves.toEqual([]);
+  });
+});
+
+/** Una base en la que las funciones nombradas fallan las veces indicadas. */
+function baseQueFalla(fallas: Record<string, Error[]>) {
+  return {
+    $queryRaw: (sql: TemplateStringsArray) => {
+      const texto = sql.join('');
+      const funcion = Object.keys(fallas).find((nombre) => texto.includes(nombre));
+      const error = funcion === undefined ? undefined : fallas[funcion]?.shift();
+      if (error !== undefined) return Promise.reject(error);
+      return Promise.resolve([{ cantidad: 1, sesiones: 0, ips: 0 }]);
+    },
+  } as unknown as ClienteBD;
+}
+
+const bloqueo = () => Object.assign(new Error('conflicto'), { code: 'P2034' });
+
+describe('purgarYRegistrar ante una falla', () => {
+  it('repite la purga que se bloqueó con otra operación', async () => {
+    const eventos: Record<string, unknown>[] = [];
+
+    const fallas = await purgarYRegistrar(
+      baseQueFalla({ purgar_auditoria_antigua: [bloqueo()] }),
+      (e) => eventos.push(e),
+    );
+
+    expect(fallas).toEqual([]);
+    expect(eventos).toContainEqual({ evento: 'auditoria_purgada', cantidad: 1 });
+  });
+});
+
+describe('purgarEnTarea', () => {
+  it('sin fallas responde true y no anota ninguna', async () => {
+    const registrar = vi.fn();
+
+    await expect(purgarEnTarea(baseQueFalla({}), registrar)).resolves.toBe(true);
+
+    expect(registrar).not.toHaveBeenCalledWith(
+      expect.objectContaining({ evento: 'purga_fallida' }),
+    );
+  });
+
+  it('anota cada falla, sigue con las demás y responde false', async () => {
+    const eventos: Record<string, unknown>[] = [];
+    const base = baseQueFalla({
+      purgar_envios_datos: [new TypeError('con datos de alguien')],
+      purgar_correos_cobro: [new Error('otra')],
+    });
+
+    await expect(purgarEnTarea(base, (e) => eventos.push(e))).resolves.toBe(false);
+
+    expect(eventos.filter((e) => e.evento === 'purga_fallida')).toEqual([
+      { evento: 'purga_fallida', purga: 'envios_datos', error: 'TypeError' },
+      { evento: 'purga_fallida', purga: 'correos_cobro', error: 'Error' },
+    ]);
+    expect(eventos).toContainEqual({ evento: 'cuentas_purgadas', cantidad: 1 });
   });
 });

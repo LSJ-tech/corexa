@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { enContexto } from '../../../src/lib/db/index.js';
+import {
+  enContexto,
+  esBloqueoMutuo,
+  reintentarBloqueo,
+  type ClienteTx,
+} from '../../../src/lib/db/index.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { crearGimnasioCompleto, crearSocio, type GimnasioCompleto } from '../../apoyo/fabricas.js';
 
@@ -111,5 +116,68 @@ describe('transacciones concurrentes de distintos gimnasios', () => {
     } finally {
       await app.cerrar();
     }
+  });
+});
+
+describe('bloqueo mutuo entre dos transacciones', () => {
+  type Bloquear = (tx: ClienteTx, socioId: string) => Promise<unknown>;
+
+  const enUnModelo: Bloquear = (tx, id) =>
+    tx.socio.update({ where: { id }, data: { activo: true } });
+  const enUnaConsultaCruda: Bloquear = (tx, id) =>
+    tx.$queryRaw`SELECT 1 FROM socios WHERE id = ${id}::uuid FOR UPDATE`;
+
+  /** Dos transacciones que toman los mismos dos socios en orden contrario. */
+  async function cruzar(
+    bloquear: Bloquear,
+    envolver: (operacion: () => Promise<void>) => Promise<void>,
+  ) {
+    const socios = [
+      await crearSocio(migrador.prisma, a.gimnasio.id),
+      await crearSocio(migrador.prisma, a.gimnasio.id),
+    ].map((socio) => socio.id);
+    const app = conectarComoApp(2);
+    // Ninguna pide el segundo hasta que las dos tienen el primero.
+    let tomados = 0;
+    let avisar: () => void = () => undefined;
+    const ambas = new Promise<void>((listo) => {
+      avisar = listo;
+    });
+    const transaccion = (primero: string, segundo: string) => () =>
+      enContexto(app.prisma, contextoDe(a.admin.id, a.gimnasio.id), async (tx) => {
+        await bloquear(tx, primero);
+        tomados += 1;
+        if (tomados === 2) avisar();
+        await ambas;
+        await bloquear(tx, segundo);
+      });
+    const [uno = '', otro = ''] = socios;
+    try {
+      return await Promise.allSettled([
+        envolver(transaccion(uno, otro)),
+        envolver(transaccion(otro, uno)),
+      ]);
+    } finally {
+      await app.cerrar();
+    }
+  }
+
+  const casos: [string, Bloquear][] = [
+    ['un modelo', enUnModelo],
+    ['$queryRaw', enUnaConsultaCruda],
+  ];
+
+  it.each(casos)('`esBloqueoMutuo` lo reconoce en %s', async (_caso, bloquear) => {
+    const resultados = await cruzar(bloquear, (operacion) => operacion());
+
+    const fallidas = resultados.filter((r) => r.status === 'rejected');
+    expect(fallidas).toHaveLength(1);
+    expect(esBloqueoMutuo(fallidas[0]?.reason)).toBe(true);
+  });
+
+  it.each(casos)('`reintentarBloqueo` completa las dos en %s', async (_caso, bloquear) => {
+    const resultados = await cruzar(bloquear, reintentarBloqueo);
+
+    expect(resultados.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
   });
 });

@@ -1,4 +1,5 @@
 import type { ClienteBD } from '../../lib/db/index.js';
+import { reintentarBloqueo } from '../../lib/db/reintento.js';
 import {
   purgarAuditoriaAntigua,
   purgarCorreosCobro,
@@ -71,11 +72,21 @@ export async function purgarYRegistrar(
   const fallas: FallaPurga[] = [];
   await cadaUnoEnSerie(PURGAS, async ({ nombre, correr }) => {
     try {
-      const evento = await correr(prisma);
+      const evento = await reintentarBloqueo(() => correr(prisma));
       if (evento !== null) registrar(evento);
     } catch (error) {
       fallas.push({ purga: nombre, error: tipoDeError(error) });
     }
   });
   return fallas;
+}
+
+/** La purga de la tarea programada: anota cada falla. Responde `false` si hubo alguna. */
+export async function purgarEnTarea(
+  prisma: ClienteBD,
+  registrar: RegistrarPurga,
+): Promise<boolean> {
+  const fallas = await purgarYRegistrar(prisma, registrar);
+  for (const falla of fallas) registrar({ evento: 'purga_fallida', ...falla });
+  return fallas.length === 0;
 }

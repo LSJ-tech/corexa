@@ -14,7 +14,12 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
-import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
+import {
+  enContexto,
+  esViolacionDeUnicidad,
+  reintentarBloqueo,
+  type ClienteBD,
+} from '../../lib/db/index.js';
 import { conflicto, noEncontrado } from '../../lib/errores.js';
 import { identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
@@ -199,42 +204,44 @@ export function rutasUsuariosDeGimnasio(prisma: ClienteBD, canales: Canales, con
       async (request) => {
         const { id, usuarioId } = request.params;
         const identidad = identidadDe(request);
-        return enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
-          // Se bloquea antes de leer el nombre: si "Editar datos" cambia a la persona a la vez, se
-          // espera y se compara con el nuevo. Gimnasio y luego cuenta, como allá: al revés se
-          // trabarían.
-          await tx.$queryRaw`SELECT 1 FROM gimnasios WHERE id = ${id}::uuid FOR SHARE`;
-          await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${usuarioId}::uuid FOR UPDATE`;
-          const actual = await tx.usuario.findFirst({
-            where: { id: usuarioId, gimnasioId: id },
-            select: { nombre: true },
-          });
-          const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
-            SELECT eliminar_datos_usuario(${usuarioId}::uuid) AS resultado`;
-          const resultado = fila?.resultado ?? '';
-          if (actual === null || resultado === 'no_existe') {
-            throw noEncontrado('No encontramos ese usuario.');
-          }
-          const mensaje = MENSAJES_ELIMINAR_DATOS[resultado];
-          if (mensaje !== undefined) throw conflicto(mensaje);
-          if (resultado !== 'borrada' && resultado !== 'solo_nombre') {
-            throw new Error('Resultado inesperado al eliminar los datos.');
-          }
-          // Va al final para que una cuenta que no se puede borrar responda su propio error.
-          // Si no coincide, la transacción se deshace entera.
-          if (!mismoTexto(request.body.nombre, actual.nombre)) {
-            throw conflicto('Escribe el nombre tal como aparece.');
-          }
-          await registrarAuditoria(tx, {
-            gimnasioId: id,
-            usuarioId: identidad.usuarioId,
-            accion: ACCIONES_AUDITORIA.USUARIO_DATOS_ELIMINADOS,
-            entidad: 'usuario',
-            entidadId: usuarioId,
-            datos: {},
-          });
-          return { resultado };
-        });
+        return reintentarBloqueo(() =>
+          enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+            // Se bloquea antes de leer el nombre: si "Editar datos" cambia a la persona a la vez, se
+            // espera y se compara con el nuevo. Gimnasio y luego cuenta, como allá: al revés se
+            // trabarían.
+            await tx.$queryRaw`SELECT 1 FROM gimnasios WHERE id = ${id}::uuid FOR SHARE`;
+            await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${usuarioId}::uuid FOR UPDATE`;
+            const actual = await tx.usuario.findFirst({
+              where: { id: usuarioId, gimnasioId: id },
+              select: { nombre: true },
+            });
+            const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
+              SELECT eliminar_datos_usuario(${usuarioId}::uuid) AS resultado`;
+            const resultado = fila?.resultado ?? '';
+            if (actual === null || resultado === 'no_existe') {
+              throw noEncontrado('No encontramos ese usuario.');
+            }
+            const mensaje = MENSAJES_ELIMINAR_DATOS[resultado];
+            if (mensaje !== undefined) throw conflicto(mensaje);
+            if (resultado !== 'borrada' && resultado !== 'solo_nombre') {
+              throw new Error('Resultado inesperado al eliminar los datos.');
+            }
+            // Va al final para que una cuenta que no se puede borrar responda su propio error.
+            // Si no coincide, la transacción se deshace entera.
+            if (!mismoTexto(request.body.nombre, actual.nombre)) {
+              throw conflicto('Escribe el nombre tal como aparece.');
+            }
+            await registrarAuditoria(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              accion: ACCIONES_AUDITORIA.USUARIO_DATOS_ELIMINADOS,
+              entidad: 'usuario',
+              entidadId: usuarioId,
+              datos: {},
+            });
+            return { resultado };
+          }),
+        );
       },
     );
 
