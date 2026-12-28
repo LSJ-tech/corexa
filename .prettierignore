@@ -6,6 +6,9 @@ dist/
 coverage/
 apps/api/src/generated/
 apps/sitio/publico/js/escena/
+apps/sitio/publico/privacidad.html
+apps/sitio/publico/terminos.html
+apps/sitio/publico/eliminar-datos.html
 apps/conectar/publico/js/
 
 # La especificación se mantiene tal como fue aprobada.

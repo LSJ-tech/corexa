@@ -425,6 +425,9 @@ importers:
       '@corexa/config-typescript':
         specifier: workspace:*
         version: link:../../packages/config-typescript
+      '@corexa/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.4
