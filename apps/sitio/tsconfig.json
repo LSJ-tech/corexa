@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["escena", "pruebas/*.ts"]
+  "include": ["escena", "legal", "pruebas/*.ts"]
 }

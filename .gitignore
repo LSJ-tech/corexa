@@ -48,5 +48,10 @@ gimnasio_cosmos/
 # Escena 3D compilada (se genera con `pnpm --filter @corexa/sitio build`)
 apps/sitio/publico/js/escena/
 
+# Páginas legales del sitio (se generan con el mismo `build`)
+apps/sitio/publico/privacidad.html
+apps/sitio/publico/terminos.html
+apps/sitio/publico/eliminar-datos.html
+
 # Página de conexión compilada (se genera con `pnpm --filter @corexa/conectar build`)
 apps/conectar/publico/js/
