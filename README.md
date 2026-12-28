@@ -1219,7 +1219,7 @@ Diseño: [docs/superpowers/specs/2026-12-02-plataforma-comercial.md](docs/superp
 - **Planes comerciales** (`/planes-comerciales`): nombre, precio mensual y tope de socios. El tope solo informa; no bloquea.
 - **Suscripción de cada gimnasio** (`/gimnasios/<id>`): plan, precio propio con motivo, prueba gratis y quién lo recomendó. El estado se calcula: sin pago, en prueba, al día, por vencer (7 días), vencida, suspendida o cancelada. Nada cobra ni bloquea por sí solo.
 - **Pagos por transferencia**: los registras tú al verlos en tu banco, por 1 a 24 meses. Pagando a tiempo se suma al vencimiento; atrasado, cuenta desde el pago. Un envío repetido no duplica el pago (`claveEnvio`). Se anula solo el último, con motivo.
-- **Suspender o cancelar** cierra el acceso del gimnasio y sus sesiones, sin borrar datos. El sistema sugiere suspender con más de 7 días de atraso; la decisión es tuya. Reactivar lo devuelve.
+- **Suspender o cancelar** cierra el acceso del gimnasio y sus sesiones, sin borrar datos en ese momento. Si pasa 2 años cancelado, se borran las cuentas de su equipo ([Borrado automático](#borrado-automático)); suspenderlo no borra nada. El sistema sugiere suspender con más de 7 días de atraso; la decisión es tuya. Reactivar lo devuelve.
 - **Lo que ve el superadmin de cada gimnasio son solo cantidades**, que entrega la función `plataforma_uso_gimnasios()` (únicamente para el superadmin): socios por estado, último pago, última asistencia, último ingreso del administrador y seis pasos de puesta en marcha. Nunca datos de socios ni el dinero que cobra el gimnasio. Un test lo comprueba.
 - Las tablas `planes_comerciales`, `suscripciones` y `pagos_suscripcion` las escribe solo el superadmin; cada gimnasio lee lo suyo. Única excepción: al confirmarse un [pago en línea de COREXA](#pagar-corexa-en-línea), el módulo `pago-corexa` registra ese pago y extiende la vigencia de ese gimnasio.
 - **Datos para transferir** (`/planes-comerciales`): el superadmin los escribe una vez y cada administrador los ve en **Mi suscripción**. Es un ajuste de la plataforma, sin redeploy.
@@ -1337,8 +1337,8 @@ COREXA borra sola los datos que ya cumplieron su plazo: lo hace la tarea de reco
 - **Las dos excepciones de la bitácora:** la activación del cobro automático
   (`cobro_automatico.activar`) y sus montos (`cobro_automatico.monto`) no se borran. No llevan nombres
   y el sistema los consulta: sin ellos un cobro podría volver a un precio anterior.
-- **Los plazos** van escritos en la base (cambiarlos exige una migración) y la aplicación no tiene
-  permiso para borrar por su cuenta. Lo borrado no se recupera, salvo desde los respaldos mientras duren.
+- **Los plazos** van escritos en la base (cambiarlos exige una migración) y la aplicación no
+  puede borrar por su cuenta la bitácora, las sesiones ni las cuentas. Lo borrado no se recupera, salvo desde los respaldos mientras duren.
 - **En los registros** quedan cantidades, nunca de quiénes: `papelera_purgada`,
   `envios_datos_purgados`, `sesiones_purgadas` (sesiones borradas e IP quitadas), `auditoria_purgada`,
   `cuentas_purgadas` y `correos_cobro_purgados`. Si una purga falla, las demás siguen y queda su
