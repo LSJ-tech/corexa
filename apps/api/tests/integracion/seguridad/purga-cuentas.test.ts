@@ -15,6 +15,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
+import { hastaQueEspere } from '../../apoyo/bloqueos.js';
 import { buscarTexto } from '../../apoyo/buscar-texto.js';
 import {
   crearGimnasio,
@@ -246,17 +247,6 @@ describe('cuándo se purgan las cuentas', () => {
     expect(await datosEliminados(conActividad.id)).toHaveLength(1);
   });
 
-  /** Espera a que una consulta quede detenida por un bloqueo, o a que termine sin detenerse. */
-  async function hastaQueEspere(esperando: number, terminada: () => boolean) {
-    for (let i = 0; i < 200 && !terminada(); i += 1) {
-      const [fila] = await migrador.prisma.$queryRaw<{ n: number }[]>`
-        SELECT count(*)::int AS "n" FROM pg_stat_activity
-        WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
-      if ((fila?.n ?? 0) >= esperando) return;
-      await new Promise((listo) => setTimeout(listo, 25));
-    }
-  }
-
   it('espera a una reactivación en curso y respeta a quien volvió', async () => {
     const { gimnasio, staff } = await gimnasioSuscrito();
     await cancelar(gimnasio.id, '3 years');
@@ -268,7 +258,7 @@ describe('cuándo se purgan las cuentas', () => {
       purga = purgarCuentasCanceladas(app.prisma).finally(() => {
         terminada = true;
       });
-      await hastaQueEspere(1, () => terminada);
+      await hastaQueEspere(migrador.prisma, 1, () => terminada);
     });
     await purga;
 
@@ -287,7 +277,7 @@ describe('cuándo se purgan las cuentas', () => {
       purga = purgarCuentasCanceladas(app.prisma).finally(() => {
         terminada = true;
       });
-      await hastaQueEspere(1, () => terminada);
+      await hastaQueEspere(migrador.prisma, 1, () => terminada);
     });
     await purga;
 
@@ -310,7 +300,7 @@ describe('cuándo se purgan las cuentas', () => {
       ]).finally(() => {
         terminadas = true;
       });
-      await hastaQueEspere(2, () => terminadas);
+      await hastaQueEspere(migrador.prisma, 2, () => terminadas);
     });
     await pasadas;
 

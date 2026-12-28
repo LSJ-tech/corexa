@@ -11,6 +11,17 @@ export function normalizarNombre(texto: string): string {
     .trim();
 }
 
+const formaDeConfirmar = (texto: string) =>
+  texto.trim().replaceAll(/\s+/g, ' ').toLocaleLowerCase('es-CL');
+
+/**
+ * Si dos textos dicen lo mismo al confirmar escribiendo: sin mirar mayúsculas, espacios en los
+ * bordes ni espacios seguidos (el navegador muestra uno solo). Las tildes sí cuentan.
+ */
+export function mismoTexto(a: string, b: string): boolean {
+  return formaDeConfirmar(a) === formaDeConfirmar(b);
+}
+
 /** Van en minúscula cuando no abren el texto: "María de los Ángeles". */
 const PARTICULAS: ReadonlySet<string> = new Set(['de', 'del', 'la', 'las', 'los', 'y']);
 

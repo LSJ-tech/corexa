@@ -11,6 +11,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
+import { hastaQueEspere } from '../../apoyo/bloqueos.js';
 import { buscarTexto } from '../../apoyo/buscar-texto.js';
 import {
   crearGimnasio,
@@ -129,6 +130,35 @@ async function anotarSobre(
   });
 }
 
+/** Registros de la bitácora sobre la cuenta que aún guardan su IP. */
+const registrosConIp = (usuarioId: string) =>
+  migrador.prisma.auditoria.count({
+    where: { usuarioId, datos: { path: ['ip'], equals: '203.0.113.7' } },
+  });
+
+type Transaccion = Parameters<Parameters<typeof migrador.prisma.$transaction>[0]>[0];
+
+/**
+ * Hace la petición mientras otra transacción tiene un cambio sin confirmar, y lo confirma
+ * cuando la petición queda esperando (o si termina sin esperar).
+ */
+async function mientrasSeCambia(
+  cambiar: (tx: Transaccion) => Promise<unknown>,
+  peticion: () => ReturnType<typeof pedir>,
+) {
+  let terminada = false;
+  let respuesta: Promise<Awaited<ReturnType<typeof pedir>>> | undefined;
+  await migrador.prisma.$transaction(async (tx) => {
+    await cambiar(tx);
+    respuesta = (async () => await peticion())().finally(() => {
+      terminada = true;
+    });
+    await hastaQueEspere(migrador.prisma, 1, () => terminada);
+  });
+  if (respuesta === undefined) throw new Error('No se hizo la petición.');
+  return respuesta;
+}
+
 const datosDeLaCuenta = (id: string) =>
   migrador.prisma.auditoria.findMany({
     where: { accion: ACCIONES_AUDITORIA.USUARIO_DATOS_ELIMINADOS, entidadId: id },
@@ -147,10 +177,7 @@ describe('eliminar los datos de una cuenta', () => {
     expect(await cuenta(persona.id)).toBeNull();
     expect(await buscarTexto(migrador.prisma, persona.email)).toEqual([]);
     expect(await buscarTexto(migrador.prisma, persona.nombre)).toEqual([]);
-    const conIp = await migrador.prisma.auditoria.count({
-      where: { usuarioId: persona.id, datos: { path: ['ip'], equals: '203.0.113.7' } },
-    });
-    expect(conIp).toBe(0);
+    expect(await registrosConIp(persona.id)).toBe(0);
     const [registro] = await datosDeLaCuenta(persona.id);
     expect(registro).toMatchObject({
       gimnasioId: gimnasio.id,
@@ -175,6 +202,7 @@ describe('eliminar los datos de una cuenta', () => {
     expect(respuesta.json()).toEqual({ resultado: 'solo_nombre' });
     expect((await cuenta(persona.id))?.nombre).toBe(persona.nombre);
     expect(await buscarTexto(migrador.prisma, persona.email)).toEqual([]);
+    expect(await registrosConIp(persona.id)).toBe(0);
 
     const lista = await pedir('GET', `/v1/gimnasios/${gimnasio.id}/usuarios`);
     expect(lista.json<{ usuarios: object[] }>().usuarios).toContainEqual(
@@ -216,6 +244,43 @@ describe('eliminar los datos de una cuenta', () => {
       expect(await datosDeLaCuenta(id)).toEqual([]);
     }
     expect(await buscarTexto(migrador.prisma, persona.email)).not.toEqual([]);
+  });
+
+  it('si a la vez le cambian el nombre, espera y no borra a quien no se nombró', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id, 'admin');
+
+    // Como "Editar datos": primero el gimnasio y después la cuenta.
+    const respuesta = await mientrasSeCambia(
+      async (tx) => {
+        await tx.gimnasio.update({ where: { id: gimnasio.id }, data: { nombre: gimnasio.nombre } });
+        await tx.usuario.update({ where: { id: persona.id }, data: { nombre: 'Otra persona' } });
+      },
+      () => eliminarDatos(gimnasio.id, persona.id, persona.nombre),
+    );
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe('Escribe el nombre tal como aparece.');
+    expect((await cuenta(persona.id))?.email).toBe(persona.email);
+    expect(await datosDeLaCuenta(persona.id)).toEqual([]);
+  });
+
+  it('reenviar el acceso espera a quien cambia la cuenta y no anota su correo', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id, 'staff', true);
+    await migrador.prisma.usuario.update({
+      where: { id: persona.id },
+      data: { debeCambiarPassword: true },
+    });
+
+    const respuesta = await mientrasSeCambia(
+      (tx) => tx.usuario.update({ where: { id: persona.id }, data: { activo: false } }),
+      () => pedir('POST', `/v1/gimnasios/${gimnasio.id}/usuarios/${persona.id}/reenviar-acceso`),
+    );
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe('Ese usuario está desactivado.');
+    expect(await buscarTexto(migrador.prisma, persona.email)).toEqual(['usuarios.email']);
   });
 
   it('una cuenta activa responde su error, aunque el nombre no coincida', async () => {
@@ -434,6 +499,29 @@ describe('un gimnasio sin administrador', () => {
     const { email } = nuevo.json<{ usuario: { email: string } }>().usuario;
     expect((await editar(email)).statusCode).toBe(200);
     expect(await cuenta(admin.id)).toEqual(antes);
+  });
+
+  it('el administrador nuevo que entra cuenta en la puesta en marcha', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const anterior = await cuentaDe(gimnasio.id, 'admin');
+    await registrarActividad(gimnasio.id, anterior.id);
+    await eliminarDatos(gimnasio.id, anterior.id, anterior.nombre);
+    const nuevo = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'admin' });
+    await migrador.prisma.usuario.update({
+      where: { id: nuevo.id },
+      data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
+    });
+    expect((await login(prueba.app, nuevo.email)).statusCode).toBe(200);
+
+    const comercial = await pedir('GET', `/v1/plataforma/gimnasios/${gimnasio.id}`);
+
+    const { administrador, fila } = comercial.json<{
+      administrador: { nombre: string; email: string };
+      fila: { uso: { adminUltimoLogin: string | null }; pasos: object[] };
+    }>();
+    expect(administrador).toMatchObject({ nombre: nuevo.nombre, email: nuevo.email });
+    expect(fila.uso.adminUltimoLogin).not.toBeNull();
+    expect(fila.pasos).toContainEqual(expect.objectContaining({ clave: 'admin', cumplido: true }));
   });
 
   it('un gimnasio que no existe sigue respondiendo 404', async () => {

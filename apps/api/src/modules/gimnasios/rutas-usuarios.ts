@@ -9,6 +9,7 @@ import {
   esquemaResultadoEliminarDatosUsuario,
   esquemaUsuario,
   esquemaUsuarioCreado,
+  mismoTexto,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -35,9 +36,6 @@ const MENSAJES_ELIMINAR_DATOS: Record<string, string> = {
   ya_eliminada: 'Los datos de esta cuenta ya se eliminaron.',
   activa: 'Desactiva la cuenta antes de eliminar sus datos.',
 };
-
-const mismoNombre = (escrito: string, real: string): boolean =>
-  escrito.trim().toLocaleLowerCase('es-CL') === real.trim().toLocaleLowerCase('es-CL');
 
 /**
  * Usuarios de un gimnasio desde la página del gimnasio: solo el superadmin. Crear con rol y
@@ -99,6 +97,8 @@ export function rutasUsuariosDeGimnasio(prisma: ClienteBD, canales: Canales, con
         const identidad = identidadDe(request);
         const contexto = contextoSuperadmin(identidad, id);
         const usuario = await enContexto(prisma, contexto, async (tx) => {
+          // Bloquea la fila: si a la vez la eliminan, se espera y no se anota su correo.
+          await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${usuarioId}::uuid FOR UPDATE`;
           const actual = await tx.usuario.findFirst({
             where: { id: usuarioId, gimnasioId: id, soporteDeId: null },
             select: SELECCION_USUARIO,
@@ -200,6 +200,11 @@ export function rutasUsuariosDeGimnasio(prisma: ClienteBD, canales: Canales, con
         const { id, usuarioId } = request.params;
         const identidad = identidadDe(request);
         return enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+          // Se bloquea antes de leer el nombre: si "Editar datos" cambia a la persona a la vez, se
+          // espera y se compara con el nuevo. Gimnasio y luego cuenta, como allá: al revés se
+          // trabarían.
+          await tx.$queryRaw`SELECT 1 FROM gimnasios WHERE id = ${id}::uuid FOR SHARE`;
+          await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${usuarioId}::uuid FOR UPDATE`;
           const actual = await tx.usuario.findFirst({
             where: { id: usuarioId, gimnasioId: id },
             select: { nombre: true },
@@ -217,7 +222,7 @@ export function rutasUsuariosDeGimnasio(prisma: ClienteBD, canales: Canales, con
           }
           // Va al final para que una cuenta que no se puede borrar responda su propio error.
           // Si no coincide, la transacción se deshace entera.
-          if (!mismoNombre(request.body.nombre, actual.nombre)) {
+          if (!mismoTexto(request.body.nombre, actual.nombre)) {
             throw conflicto('Escribe el nombre tal como aparece.');
           }
           await registrarAuditoria(tx, {

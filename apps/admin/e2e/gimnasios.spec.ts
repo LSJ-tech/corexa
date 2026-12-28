@@ -20,6 +20,9 @@ test('el superadmin elimina un usuario staff sin actividad, confirmando con su c
 
   await page.getByRole('link', { name: `Abrir ${nombre}` }).click();
   await expect(page.getByText(correo)).toBeVisible();
+  // Activa y con el gimnasio abierto: todavía no se pueden eliminar sus datos.
+  const fila = page.getByRole('listitem').filter({ hasText: correo });
+  await expect(fila.getByRole('button', { name: 'Eliminar sus datos' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
   const confirmacion = page.getByRole('dialog');
   const eliminar = confirmacion.getByRole('button', { name: 'Eliminar usuario' });
@@ -102,7 +105,11 @@ test('en un gimnasio cerrado, el superadmin elimina los datos de una cuenta escr
   await confirmar.click();
   await expect(page.getByText('Sin administrador')).toBeVisible();
   await page.getByRole('button', { name: 'Editar datos' }).click();
-  await expect(page.getByRole('dialog').getByText('Sin administrador')).toBeVisible();
+  await expect(
+    page
+      .getByRole('dialog')
+      .getByText('Sin administrador. Crea uno en Usuarios para poder guardar.'),
+  ).toBeVisible();
 });
 
 test('una cuenta que hizo algo queda solo con su nombre, sin correo ni botones', async ({
@@ -116,11 +123,10 @@ test('una cuenta que hizo algo queda solo con su nombre, sin correo ni botones',
 
   await entrar(page, 'superadmin@example.com');
   await page.getByRole('link', { name: 'Abrir Gimnasio Cosmos' }).click();
-  await page
-    .getByRole('listitem')
-    .filter({ hasText: correo })
-    .getByRole('button', { name: 'Eliminar sus datos' })
-    .click();
+  const desactivada = page.getByRole('listitem').filter({ hasText: correo });
+  await expect(desactivada.getByRole('button', { name: 'Eliminar sus datos' })).toBeVisible();
+  await expect(desactivada.getByRole('button', { name: 'Eliminar', exact: true })).toHaveCount(0);
+  await desactivada.getByRole('button', { name: 'Eliminar sus datos' }).click();
   const ventana = page.getByRole('dialog', { name: '¿Eliminar los datos de esta cuenta?' });
   await ventana.getByLabel('Escribe su nombre para confirmar').fill(nombre);
   await ventana.getByRole('button', { name: 'Eliminar sus datos' }).click();

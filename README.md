@@ -1135,7 +1135,7 @@ Solo el superadmin.
 
 - **Al crear un gimnasio**, su administrador recibe por correo la contraseña temporal y el enlace de ingreso, y debe cambiarla al entrar. La contraseña se muestra además en pantalla, junto con qué pasó con el correo: enviado, modo simulado, dirección fuera de `CORREO_SOLO_A` o envío fallido. Para que llegue de verdad hacen falta `CORREO_MODO=real` y sus variables.
 - **Eliminar** solo es posible si el gimnasio **no tiene socios ni pagos a la plataforma**: borra el gimnasio, sus usuarios, sesiones, planes y su suscripción, y no se puede deshacer. Con socios se desactiva; con pagos a la plataforma se cancela o suspende su suscripción. La auditoría se conserva hasta los 2 años ([Borrado automático](#borrado-automático)).
-- **Eliminar un usuario staff o entrenador** (2026-12-04): en la página del gimnasio, tarjeta _Usuarios_, el superadmin pulsa _Eliminar_ y escribe el correo para confirmar. Solo sirve para un usuario **staff o entrenador que nunca hizo nada**: la base lo decide con `eliminar_usuario_sin_actividad()`, y si cualquier tabla lo guarda como autor (un pago, una membresía, un ingreso, un cartel, una importación...) responde 409 y no cambia nada; en ese caso se desactiva desde Usuarios. Al borrarlo se van sus sesiones y enlaces de recuperación, su correo queda libre para crearlo de nuevo, y queda en la auditoría (`usuario.eliminar`). No borra administradores, usuarios de soporte ni al superadmin, y el administrador del gimnasio no puede hacerlo.
+- **Eliminar un usuario staff o entrenador** (2026-12-04): en la página del gimnasio, tarjeta _Usuarios_, el superadmin pulsa _Eliminar_ y escribe el correo para confirmar. Solo sirve para un usuario **staff o entrenador que nunca hizo nada**: la base lo decide con `eliminar_usuario_sin_actividad()`, y si cualquier tabla lo guarda como autor (un pago, una membresía, un ingreso, un cartel, una importación...) responde 409 y no cambia nada; en ese caso se desactiva desde Usuarios. Al borrarlo se van sus sesiones y enlaces de recuperación, su correo queda libre para crearlo de nuevo, y queda en la auditoría (`usuario.eliminar`). No borra administradores, usuarios de soporte ni al superadmin, y el administrador del gimnasio no puede hacerlo. _Eliminar_ aparece solo en cuentas activas de un gimnasio abierto; en las demás lo reemplaza _Eliminar sus datos_ ([Eliminar los datos de una cuenta del panel](#eliminar-los-datos-de-una-cuenta-del-panel)).
 
 ## Roles del gimnasio
 
@@ -1359,15 +1359,20 @@ gimnasio, en **Usuarios**, con **Eliminar sus datos**.
 - **Cómo saber que es ella:** escribe desde el correo de la cuenta, o lo confirma el administrador de
   su gimnasio. Guarda ese correo: sirve para repetir el borrado si se restaura un respaldo.
 - **Si el gimnasio sigue abierto,** la cuenta tiene que estar desactivada: lo hace el administrador en
-  _Usuarios_ → _Desactivar_. En un gimnasio cerrado el botón aparece en todas.
+  _Usuarios_ → _Desactivar_. En un gimnasio cerrado el botón aparece en todas. Si quien lo pide es el
+  único administrador de un gimnasio abierto, no puede desactivarse a sí mismo: desactívalo entrando
+  con el acceso de soporte.
 - **Plazo:** 30 días desde que llega la solicitud.
 - **Qué se borra:** el correo (también de la bitácora), la clave, las sesiones, los enlaces para
-  restablecer la clave y los avisos en sus aparatos. **No se puede deshacer.**
+  restablecer la clave, los avisos en sus aparatos, el último ingreso y la IP. **No se puede
+  deshacer.**
 - **Qué queda:** si no registró nada, nada. Si registró pagos u otras acciones, queda su nombre en
   ellas y en la lista se ve como "Datos eliminados". Su correo queda libre para una cuenta nueva.
 - **Si era el único administrador,** el gimnasio queda sin administrador y sus datos no se pueden
   editar hasta crear otro en _Usuarios_ (con el acceso abierto).
 - **Si se restaura un respaldo,** repite con el botón lo que borraste después de ese punto.
+- **El correo de la solicitud** se guarda solo mientras existan respaldos anteriores al borrado
+  (3 días).
 
 ## Sitio corexa.cl (página de presentación)
 

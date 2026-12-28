@@ -1,15 +1,12 @@
 'use client';
 
-import type { Usuario } from '@corexa/shared';
+import { mismoTexto, type Usuario } from '@corexa/shared';
 import { useState, type ReactNode } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi } from '@/lib/formularios';
-
-/** Ni las mayúsculas ni los espacios de los extremos importan, igual que en la API. */
-const normalizar = (texto: string) => texto.trim().toLocaleLowerCase('es-CL');
 
 interface PropsConfirmacion {
   etiqueta: string;
@@ -37,7 +34,7 @@ export function ConfirmarEscribiendo({
   const [escrito, setEscrito] = useState('');
   const [general, setGeneral] = useState<string | null>(null);
   const [eliminando, setEliminando] = useState(false);
-  const coincide = normalizar(escrito) === normalizar(esperado);
+  const coincide = mismoTexto(escrito, esperado);
 
   async function eliminar(evento: { preventDefault: () => void }) {
     evento.preventDefault();

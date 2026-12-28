@@ -1,6 +1,6 @@
 -- ===========================================================================
 -- Eliminar a pedido los datos de una cuenta del panel (diseño 2026-12-27, §5). No modifica datos:
--- solo agrega una función y cambia tres, que conservan sus permisos.
+-- solo agrega una función y cambia cuatro, que conservan sus permisos.
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
@@ -97,7 +97,8 @@ END
 $$;
 
 -- ---------------------------------------------------------------------------
--- Igual que antes, y una cuenta que se borra entera tampoco deja su nombre ni su IP.
+-- Igual que antes, y ahora quita la IP de los registros sobre la cuenta. Una que se borra
+-- entera tampoco deja su nombre.
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION _eliminar_datos_cuenta(p_usuario uuid) RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -123,6 +124,11 @@ BEGIN
   DELETE FROM public.sesiones WHERE usuario_id = p_usuario;
   DELETE FROM public.tokens_recuperacion WHERE usuario_id = p_usuario;
   DELETE FROM public.suscripciones_push WHERE usuario_id = p_usuario;
+  -- La IP de los registros sobre ella misma.
+  UPDATE public.auditoria SET datos = datos - 'ip'
+  WHERE gimnasio_id = v_gimnasio
+    AND ((entidad = 'usuario' AND entidad_id = p_usuario)
+      OR (entidad = 'sesion' AND usuario_id = p_usuario));
 
   -- Sus ingresos fallidos, el reuso de su sesión y sus cambios de clave son sobre sí misma.
   IF NOT EXISTS (
@@ -132,8 +138,8 @@ BEGIN
   THEN
     BEGIN
       DELETE FROM public.usuarios WHERE id = p_usuario;
-      -- Tampoco queda su nombre ni su IP en los registros sobre ella misma.
-      UPDATE public.auditoria SET datos = datos - 'nombre' - 'ip'
+      -- Tampoco queda su nombre en los registros sobre ella misma.
+      UPDATE public.auditoria SET datos = datos - 'nombre'
       WHERE gimnasio_id = v_gimnasio
         AND ((entidad = 'usuario' AND entidad_id = p_usuario)
           OR (entidad = 'sesion' AND usuario_id = p_usuario));
@@ -197,5 +203,90 @@ BEGIN
     RETURN 'con_actividad';
   END;
   RETURN 'eliminado';
+END
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Igual que antes, y el administrador que cuenta para la puesta en marcha no es una cuenta
+-- eliminada.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION plataforma_uso_gimnasios()
+RETURNS TABLE (
+  gimnasio_id uuid,
+  socios_total integer,
+  socios_activos integer,
+  al_dia integer,
+  por_vencer integer,
+  vencidos integer,
+  morosos integer,
+  congelados integer,
+  planes_activos integer,
+  con_correo integer,
+  pagos integer,
+  ultimo_pago date,
+  ultima_asistencia date,
+  asistencias_30d integer,
+  admin_ultimo_login timestamptz,
+  admin_cambio_password boolean,
+  dispositivos_activos integer,
+  carteles_activos integer
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  v_hoy date := (now() AT TIME ZONE 'America/Santiago')::date;
+BEGIN
+  IF NOT public.app_es_superadmin() THEN
+    RAISE EXCEPTION 'solo el superadmin puede ver el uso de los gimnasios'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  RETURN QUERY
+  SELECT g.id,
+         coalesce(e.total, 0),
+         coalesce(e.activos, 0),
+         coalesce(e.al_dia, 0),
+         coalesce(e.por_vencer, 0),
+         coalesce(e.vencidos, 0),
+         coalesce(e.morosos, 0),
+         coalesce(e.congelados, 0),
+         (SELECT count(*)::integer FROM public.planes p WHERE p.gimnasio_id = g.id AND p.activo),
+         (SELECT count(*)::integer FROM public.socios s
+            WHERE s.gimnasio_id = g.id AND s.activo AND s.acepta_correo AND s.email IS NOT NULL),
+         (SELECT count(*)::integer FROM public.pagos pa
+            WHERE pa.gimnasio_id = g.id AND NOT pa.anulado),
+         (SELECT max(pa.fecha_pago) FROM public.pagos pa
+            WHERE pa.gimnasio_id = g.id AND NOT pa.anulado),
+         (SELECT max(a.fecha) FROM public.asistencias a
+            WHERE a.gimnasio_id = g.id AND a.anulada_en IS NULL),
+         (SELECT count(*)::integer FROM public.asistencias a
+            WHERE a.gimnasio_id = g.id AND a.anulada_en IS NULL AND a.fecha > v_hoy - 30),
+         ad.ultimo_login,
+         coalesce(ad.cambio_password, false),
+         (SELECT count(*)::integer FROM public.dispositivos_asistencia d
+            WHERE d.gimnasio_id = g.id AND d.revocado_en IS NULL),
+         (SELECT count(*)::integer FROM public.carteles_asistencia c
+            WHERE c.gimnasio_id = g.id AND c.desactivado_en IS NULL)
+  FROM public.gimnasios g
+  LEFT JOIN LATERAL (
+    SELECT count(*)::integer AS total,
+           count(*) FILTER (WHERE v.socio_activo)::integer AS activos,
+           count(*) FILTER (WHERE v.socio_activo AND v.estado_cobranza = 'al_dia')::integer AS al_dia,
+           count(*) FILTER (WHERE v.socio_activo AND v.estado_cobranza = 'por_vencer')::integer AS por_vencer,
+           count(*) FILTER (WHERE v.socio_activo AND v.estado_cobranza = 'vencido')::integer AS vencidos,
+           count(*) FILTER (WHERE v.socio_activo AND v.estado_cobranza = 'moroso')::integer AS morosos,
+           count(*) FILTER (WHERE v.socio_activo AND v.estado_cobranza = 'congelado')::integer AS congelados
+    FROM public.v_estado_socios v
+    WHERE v.gimnasio_id = g.id
+  ) e ON true
+  LEFT JOIN LATERAL (
+    SELECT u.ultimo_login, NOT u.debe_cambiar_password AS cambio_password
+    FROM public.usuarios u
+    WHERE u.gimnasio_id = g.id AND u.rol = 'admin' AND u.soporte_de IS NULL
+      AND u.email <> u.id::text || '@eliminado.invalid'
+    ORDER BY u.id
+    LIMIT 1
+  ) ad ON true;
 END
 $$;
