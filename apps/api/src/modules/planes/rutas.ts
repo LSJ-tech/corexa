@@ -1,8 +1,9 @@
-import { esquemaParamId, esquemaPlan, esquemaPlanEntrada } from '@corexa/shared';
+import { esquemaParamId, esquemaPlan, esquemaPlanEntrada, type Plan } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { enContexto, type ClienteBD } from '../../lib/db/index.js';
 import { prohibido } from '../../lib/errores.js';
+import { cadaUnoEnSerie } from '../../lib/serie.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
@@ -31,7 +32,11 @@ export function rutasPlanes(prisma: ClienteBD) {
             orderBy: [{ activo: 'desc' }, { nombre: 'asc' }],
             select: { id: true },
           });
-          return Promise.all(filas.map((f) => leerPlan(tx, f.id)));
+          const leidos: (Plan | null)[] = [];
+          await cadaUnoEnSerie(filas, async (f) => {
+            leidos.push(await leerPlan(tx, f.id));
+          });
+          return leidos;
         });
         return { planes: planes.filter((p) => p !== null) };
       },

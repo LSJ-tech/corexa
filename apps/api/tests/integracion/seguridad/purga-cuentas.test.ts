@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ACCIONES_AUDITORIA, fechaADate, hoyEnChile, sumarDias } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { purgarCuentasCanceladas } from '../../../src/lib/db/sin-contexto.js';
+import { purgarCuentasVencidas } from '../../../src/lib/db/sin-contexto.js';
+import { enContexto } from '../../../src/lib/db/index.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 import {
   accessTokenDe,
@@ -165,7 +166,10 @@ describe('cuándo se purgan las cuentas', () => {
     await cancelar(porVencer.gimnasio.id, '2 years -30 minutes');
     const antes = await cuenta(reciente.staff.id);
 
-    await expect(purgarCuentasCanceladas(app.prisma)).resolves.toBeGreaterThanOrEqual(2);
+    const { eliminadas, fallidas } = await purgarCuentasVencidas(app.prisma);
+
+    expect(eliminadas).toBeGreaterThanOrEqual(2);
+    expect(fallidas).toBe(0);
 
     expect(await cuenta(reciente.staff.id)).toEqual(antes);
     expect(await cuenta(vencido.staff.id)).toBeNull();
@@ -193,7 +197,7 @@ describe('cuándo se purgan las cuentas', () => {
     const ids = [reactivado.staff.id, suspendido.staff.id, solo.id];
     const antes = await Promise.all(ids.map(cuenta));
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     expect(await Promise.all(ids.map(cuenta))).toEqual(antes);
   });
@@ -215,7 +219,7 @@ describe('cuándo se purgan las cuentas', () => {
     await pedir('PATCH', `/v1/gimnasios/${gimnasio.id}/estado`, { activo: true });
     const antes = await Promise.all(ids.map(cuenta));
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     expect(await Promise.all(ids.map(cuenta))).toEqual(antes);
     for (const id of ids) {
@@ -232,7 +236,7 @@ describe('cuándo se purgan las cuentas', () => {
     });
     await registrarMembresia(gimnasio.id, conActividad.id);
     await cancelar(gimnasio.id, '3 years');
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
     expect(await cuenta(conActividad.id)).not.toBeNull();
     const registros = () =>
       migrador.prisma.auditoria.count({
@@ -240,7 +244,11 @@ describe('cuándo se purgan las cuentas', () => {
       });
     const antes = await registros();
 
-    await expect(purgarCuentasCanceladas(app.prisma)).resolves.toBe(0);
+    await expect(purgarCuentasVencidas(app.prisma)).resolves.toEqual({
+      eliminadas: 0,
+      fallidas: 0,
+      codigo: null,
+    });
 
     expect(await registros()).toBe(antes);
     expect(await datosEliminados(staff.id)).toHaveLength(1);
@@ -251,11 +259,11 @@ describe('cuándo se purgan las cuentas', () => {
     const { gimnasio, staff } = await gimnasioSuscrito();
     await cancelar(gimnasio.id, '3 years');
     let terminada = false;
-    let purga: Promise<number> | undefined;
+    let purga: Promise<unknown> | undefined;
 
     await migrador.prisma.$transaction(async (tx) => {
       await reactivar(tx, gimnasio.id);
-      purga = purgarCuentasCanceladas(app.prisma).finally(() => {
+      purga = purgarCuentasVencidas(app.prisma).finally(() => {
         terminada = true;
       });
       await hastaQueEspere(migrador.prisma, 1, () => terminada);
@@ -270,11 +278,11 @@ describe('cuándo se purgan las cuentas', () => {
     await cancelar(gimnasio.id, '3 years');
     const antes = await cuenta(staff.id);
     let terminada = false;
-    let purga: Promise<number> | undefined;
+    let purga: Promise<unknown> | undefined;
 
     await migrador.prisma.$transaction(async (tx) => {
       await tx.gimnasio.update({ where: { id: gimnasio.id }, data: { activo: true } });
-      purga = purgarCuentasCanceladas(app.prisma).finally(() => {
+      purga = purgarCuentasVencidas(app.prisma).finally(() => {
         terminada = true;
       });
       await hastaQueEspere(migrador.prisma, 1, () => terminada);
@@ -289,14 +297,14 @@ describe('cuándo se purgan las cuentas', () => {
     const { gimnasio, staff } = await gimnasioSuscrito();
     await cancelar(gimnasio.id, '3 years');
     let terminadas = false;
-    let pasadas: Promise<number[]> | undefined;
+    let pasadas: Promise<unknown[]> | undefined;
 
     // La fila retenida deja a las dos detenidas a la vez antes de decidir.
     await migrador.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${staff.id}::uuid FOR UPDATE`;
       pasadas = Promise.all([
-        purgarCuentasCanceladas(app.prisma),
-        purgarCuentasCanceladas(app.prisma),
+        purgarCuentasVencidas(app.prisma),
+        purgarCuentasVencidas(app.prisma),
       ]).finally(() => {
         terminadas = true;
       });
@@ -304,6 +312,70 @@ describe('cuándo se purgan las cuentas', () => {
     });
     await pasadas;
 
+    expect(await cuenta(staff.id)).toBeNull();
+    expect(await datosEliminados(staff.id)).toHaveLength(1);
+  });
+});
+
+describe('una cuenta que no se puede borrar', () => {
+  const quitarDisparador = async () => {
+    await migrador.prisma.$executeRawUnsafe(
+      'DROP TRIGGER IF EXISTS prueba_romper_cuenta ON usuarios',
+    );
+    await migrador.prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS prueba_romper_cuenta()');
+  };
+
+  it('no frena a las demás, se cuenta con su código y se borra en la pasada siguiente', async () => {
+    // Lo que haya quedado de otras pruebas se purga antes: aquí se cuentan cantidades exactas.
+    await purgarCuentasVencidas(app.prisma);
+    const { gimnasio, staff } = await gimnasioSuscrito();
+    const otra = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+    const rota = await crearUsuario(migrador.prisma, { gimnasioId: gimnasio.id, rol: 'staff' });
+    await conAccesos(rota.id, gimnasio.id);
+    await cancelar(gimnasio.id, '3 years');
+    const antes = await cuenta(rota.id);
+    try {
+      await migrador.prisma.$executeRawUnsafe(
+        `CREATE FUNCTION prueba_romper_cuenta() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'falla de prueba' USING ERRCODE = 'check_violation'; END $$`,
+      );
+      await migrador.prisma.$executeRawUnsafe(
+        `CREATE TRIGGER prueba_romper_cuenta BEFORE DELETE ON usuarios FOR EACH ROW
+         WHEN (OLD.id = '${rota.id}'::uuid) EXECUTE FUNCTION prueba_romper_cuenta()`,
+      );
+
+      await expect(purgarCuentasVencidas(app.prisma)).resolves.toEqual({
+        eliminadas: 2,
+        fallidas: 1,
+        codigo: '23514',
+      });
+
+      expect([await cuenta(staff.id), await cuenta(otra.id)]).toEqual([null, null]);
+      // De la que falló no quedó nada a medias.
+      expect(await cuenta(rota.id)).toEqual(antes);
+      expect(await avisosDe(rota.id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
+      expect(await datosEliminados(rota.id)).toEqual([]);
+    } finally {
+      await quitarDisparador();
+    }
+
+    await expect(purgarCuentasVencidas(app.prisma)).resolves.toEqual({
+      eliminadas: 1,
+      fallidas: 0,
+      codigo: null,
+    });
+    expect(await cuenta(rota.id)).toBeNull();
+    expect(await datosEliminados(rota.id)).toHaveLength(1);
+  });
+
+  it('la función que usa la versión anterior de la API también las borra', async () => {
+    await purgarCuentasVencidas(app.prisma);
+    const { gimnasio, staff } = await gimnasioSuscrito();
+    await cancelar(gimnasio.id, '3 years');
+
+    const filas = await app.prisma.$queryRaw`SELECT purgar_cuentas_canceladas() AS "cantidad"`;
+
+    expect(filas).toEqual([{ cantidad: 1 }]);
     expect(await cuenta(staff.id)).toBeNull();
     expect(await datosEliminados(staff.id)).toHaveLength(1);
   });
@@ -337,7 +409,7 @@ describe('qué queda de cada cuenta', () => {
     expect(await avisosDe(g.admin.id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
     expect(await avisosDe(nada.id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     expect(await cuenta(g.admin.id)).toMatchObject({
       nombre: g.admin.nombre,
@@ -404,7 +476,7 @@ describe('qué queda de cada cuenta', () => {
     );
     await cancelar(g.gimnasio.id, '3 years');
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     for (const { id } of [dePlan, deSocio]) {
       expect(await cuenta(id)).toMatchObject({ email: `${id}@eliminado.invalid`, activo: false });
@@ -435,7 +507,7 @@ describe('qué queda de cada cuenta', () => {
     );
     await cancelar(gimnasio.id, '3 years');
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     expect(await cuenta(staff.id)).toBeNull();
   });
@@ -456,7 +528,7 @@ describe('qué queda de cada cuenta', () => {
     await cancelar(gimnasio.id, '3 years');
     const antes = await Promise.all([cuenta(soporte.id), cuenta(superadminId)]);
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     expect(await Promise.all([cuenta(soporte.id), cuenta(superadminId)])).toEqual(antes);
     expect(await avisosDe(soporte.id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
@@ -544,22 +616,110 @@ const bitacoraDe = async (entidadId: string, accion: string) =>
     })
   ).map((fila) => fila.datos);
 
+const quitarCorreos = (id: string) =>
+  migrador.prisma.$executeRaw`SELECT _quitar_correo_de_auditoria(${id}::uuid)`;
+
+/** Un registro sobre el gimnasio, como lo deja la API o como lo dejaba la anterior. */
+async function registroDeGimnasio(gimnasioId: string, datos: object, accion?: string) {
+  const { id } = await migrador.prisma.auditoria.create({
+    data: {
+      gimnasioId,
+      accion: accion ?? ACCIONES_AUDITORIA.GIMNASIO_EDITAR,
+      entidad: 'gimnasio',
+      entidadId: gimnasioId,
+      datos,
+    },
+  });
+  return id;
+}
+
+const datosDelRegistro = async (id: string) =>
+  (await migrador.prisma.auditoria.findUniqueOrThrow({ where: { id } })).datos;
+
+const cambioDeCorreo = (antes: string, despues: string) => ({
+  adminNombre: { antes: 'Equis', despues: 'Equis' },
+  adminEmail: { antes, despues },
+});
+
+describe('los registros anteriores, que solo tienen el correo', () => {
+  it('sigue la cadena de correos de la cuenta y deja los del otro administrador', async () => {
+    const { gimnasio, admin } = await crearGimnasioCompleto(migrador.prisma);
+    const primero = correoNuevo('primero');
+    const segundo = correoNuevo('segundo');
+    const creado = await registroDeGimnasio(
+      gimnasio.id,
+      { nombre: 'Gimnasio', admin: primero },
+      ACCIONES_AUDITORIA.GIMNASIO_CREAR,
+    );
+    const uno = await registroDeGimnasio(gimnasio.id, cambioDeCorreo(primero, segundo));
+    const dos = await registroDeGimnasio(gimnasio.id, cambioDeCorreo(segundo, admin.email));
+    const ajeno = cambioDeCorreo(correoNuevo('y1'), correoNuevo('y2'));
+    const deOtro = await registroDeGimnasio(gimnasio.id, ajeno);
+
+    await quitarCorreos(admin.id);
+
+    expect(await datosDelRegistro(creado)).toEqual({ nombre: 'Gimnasio' });
+    expect([await datosDelRegistro(uno), await datosDelRegistro(dos)]).toEqual([{}, {}]);
+    expect(await datosDelRegistro(deOtro)).toEqual(ajeno);
+  });
+
+  it('no limpia los de antes de que existiera la cuenta: ese correo era de otra persona', async () => {
+    const { gimnasio, admin } = await crearGimnasioCompleto(migrador.prisma);
+    const anterior = correoNuevo('anterior');
+    const antiguo = { nombre: 'Gimnasio', admin: admin.email };
+    const creado = await registroDeGimnasio(
+      gimnasio.id,
+      antiguo,
+      ACCIONES_AUDITORIA.GIMNASIO_CREAR,
+    );
+    const eslabon = cambioDeCorreo(anterior, admin.email);
+    const corregido = await registroDeGimnasio(gimnasio.id, eslabon);
+    await migrador.prisma.$executeRaw`
+      UPDATE auditoria SET creado_en = now() - interval '1 day'
+      WHERE id IN (${creado}::uuid, ${corregido}::uuid)`;
+    // Uno posterior con el correo anterior: la cadena no pasa por un registro de antes.
+    const posterior = cambioDeCorreo(anterior, correoNuevo('otro'));
+    const despues = await registroDeGimnasio(gimnasio.id, posterior);
+
+    await quitarCorreos(admin.id);
+
+    expect(await datosDelRegistro(creado)).toEqual(antiguo);
+    expect(await datosDelRegistro(corregido)).toEqual(eslabon);
+    expect(await datosDelRegistro(despues)).toEqual(posterior);
+  });
+
+  it('un registro que dice de qué cuenta es no se busca por correo', async () => {
+    const { gimnasio, admin } = await crearGimnasioCompleto(migrador.prisma);
+    const deOtra = { adminId: randomUUID(), ...cambioDeCorreo(admin.email, admin.email) };
+    const ajeno = await registroDeGimnasio(gimnasio.id, deOtra);
+
+    await quitarCorreos(admin.id);
+
+    expect(await datosDelRegistro(ajeno)).toEqual(deOtra);
+  });
+});
+
 describe('el correo de la cuenta borrada', () => {
   it('no queda en ninguna tabla ni en la bitácora, y el resto de cada registro sí', async () => {
     const { gimnasio, x, y, z, correos, nombre } = await gimnasioConHistoria();
     // Antes de purgar el buscador los encuentra donde deben estar: si no, no probaría nada.
-    for (const correo of [correos.x1, correos.x2, correos.x3, correos.y1, correos.z1, correos.z2]) {
+    // Lo que se corrigió desde el gimnasio no queda anotado: x1, x2 e y1 ya no están.
+    for (const correo of [correos.x1, correos.x2, correos.y1]) {
+      expect(await buscarTexto(migrador.prisma, correo)).toEqual([]);
+    }
+    for (const correo of [correos.x3, correos.z1, correos.z2]) {
       expect(await buscarTexto(migrador.prisma, correo)).toEqual(['auditoria.datos']);
     }
-    for (const correo of [correos.x4, correos.y2, correos.z3]) {
+    for (const correo of [correos.x4, correos.z3]) {
       expect(await buscarTexto(migrador.prisma, correo.toUpperCase())).toEqual([
         'auditoria.datos',
         'usuarios.email',
       ]);
     }
+    expect(await buscarTexto(migrador.prisma, correos.y2)).toEqual(['usuarios.email']);
     await cancelar(gimnasio.id, '3 years');
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     for (const correo of Object.values(correos)) {
       expect(await buscarTexto(migrador.prisma, correo)).toEqual([]);
@@ -567,11 +727,20 @@ describe('el correo de la cuenta borrada', () => {
     // X y Z no hicieron nada; Y editó a otros y su nombre tiene que quedar.
     expect([await cuenta(x), await cuenta(z)]).toEqual([null, null]);
     expect((await cuenta(y))?.nombre).toBe('Ygriega');
-    expect(await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_CREAR)).toEqual([{ nombre }]);
+    expect(await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_CREAR)).toEqual([
+      { nombre, adminId: x },
+    ]);
     const editados = await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_EDITAR);
+    // Queda qué cuenta era, nunca su nombre ni su correo.
     expect(editados.map((datos) => Object.keys(datos as object).sort())).toEqual(
-      // El nombre del administrador se quita junto con su correo.
-      Array.from({ length: 3 }, () => ['nombre', 'rut', 'telefono']),
+      Array.from({ length: 3 }, () => [
+        'adminId',
+        'cambioElCorreo',
+        'cambioElNombre',
+        'nombre',
+        'rut',
+        'telefono',
+      ]),
     );
     // Z se borró entero: sus registros tampoco llevan su nombre.
     expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_CREAR)).toEqual([{ rol: 'staff' }]);
@@ -583,33 +752,19 @@ describe('el correo de la cuenta borrada', () => {
   });
 
   it('quita solo los correos de esa cuenta, no los de otro administrador', async () => {
-    const { gimnasio, x, z, correos } = await gimnasioConHistoria();
+    const { x, z, correos } = await gimnasioConHistoria();
     const otro = await gimnasioConHistoria();
-    const quitar = (id: string) =>
-      migrador.prisma.$executeRaw`SELECT _quitar_correo_de_auditoria(${id}::uuid)`;
 
-    await quitar(z);
+    await quitarCorreos(z);
 
     expect(await buscarTexto(migrador.prisma, correos.z1)).toEqual([]);
-    expect(await buscarTexto(migrador.prisma, correos.x1)).toEqual(['auditoria.datos']);
+    expect(await buscarTexto(migrador.prisma, correos.x3)).toEqual(['auditoria.datos']);
 
-    // X ya no es administradora. Su cadena de correos pasa por las dos rutas.
-    await quitar(x);
+    await quitarCorreos(x);
 
-    for (const correo of [correos.x1, correos.x2, correos.x3]) {
-      expect(await buscarTexto(migrador.prisma, correo)).toEqual([]);
-    }
+    expect(await buscarTexto(migrador.prisma, correos.x3)).toEqual([]);
     expect(await buscarTexto(migrador.prisma, correos.x4)).toEqual(['usuarios.email']);
-    // Los de Y, que también es administradora, siguen anotados.
-    const editados = await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_EDITAR);
-    expect(editados.at(-1)).toMatchObject({
-      adminEmail: { antes: correos.y1, despues: correos.y2 },
-    });
-    expect(editados.slice(0, -1)).not.toContainEqual(
-      expect.objectContaining({ adminEmail: expect.anything() as unknown }),
-    );
-    expect(await buscarTexto(migrador.prisma, otro.correos.x1)).toEqual(['auditoria.datos']);
-    expect(await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_CREAR)).toHaveLength(1);
+    expect(await buscarTexto(migrador.prisma, otro.correos.x3)).toEqual(['auditoria.datos']);
   });
 
   it('ya no sirve para entrar ni para recuperar la clave', async () => {
@@ -636,7 +791,7 @@ describe('el correo de la cuenta borrada', () => {
     expect(enviadosA(correos.y2)).toBe(antes + 1);
     await cancelar(gimnasio.id, '3 years');
 
-    await purgarCuentasCanceladas(app.prisma);
+    await purgarCuentasVencidas(app.prisma);
 
     const inexistente = await acceso(correoNuevo('nadie'));
     expect(inexistente.estado).toBe(401);
@@ -667,12 +822,30 @@ describe('permisos', () => {
              has_function_privilege('corexa_aplicacion', p.oid, 'EXECUTE') AS "aplicacion"
       FROM pg_proc p
       WHERE p.proname IN
-        ('purgar_cuentas_canceladas', '_eliminar_datos_cuenta', '_quitar_correo_de_auditoria')
+        ('purgar_cuentas_canceladas', 'purgar_cuentas_vencidas', 'olvidar_administrador_anterior',
+         '_eliminar_datos_cuenta', '_quitar_correo_de_auditoria')
       ORDER BY p.proname COLLATE "C"`;
     expect(filas).toEqual([
       { nombre: '_eliminar_datos_cuenta', publico: false, aplicacion: false },
       { nombre: '_quitar_correo_de_auditoria', publico: false, aplicacion: false },
+      { nombre: 'olvidar_administrador_anterior', publico: false, aplicacion: true },
       { nombre: 'purgar_cuentas_canceladas', publico: false, aplicacion: true },
+      { nombre: 'purgar_cuentas_vencidas', publico: false, aplicacion: true },
     ]);
+  });
+
+  it('olvidar_administrador_anterior exige superadmin y una cuenta del gimnasio', async () => {
+    const { gimnasio, admin } = await crearGimnasioCompleto(migrador.prisma);
+    const ajeno = await crearGimnasioCompleto(migrador.prisma);
+    const olvidar = (id: string, superadmin: boolean) =>
+      enContexto(
+        app.prisma,
+        { usuarioId: superadminId, gimnasioId: gimnasio.id, superadmin },
+        (tx) => tx.$executeRaw`SELECT olvidar_administrador_anterior(${id}::uuid)`,
+      );
+
+    await expect(olvidar(admin.id, false)).rejects.toThrow(/solo el superadmin/);
+    await expect(olvidar(ajeno.admin.id, true)).rejects.toThrow(/la cuenta no existe/);
+    await expect(olvidar(admin.id, true)).resolves.toBeDefined();
   });
 });

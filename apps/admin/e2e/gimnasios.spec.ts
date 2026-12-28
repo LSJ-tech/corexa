@@ -105,11 +105,16 @@ test('en un gimnasio cerrado, el superadmin elimina los datos de una cuenta escr
   await confirmar.click();
   await expect(page.getByText('Sin administrador')).toBeVisible();
   await page.getByRole('button', { name: 'Editar datos' }).click();
+  const edicion = page.getByRole('dialog');
   await expect(
-    page
-      .getByRole('dialog')
-      .getByText('Sin administrador. Crea uno en Usuarios para poder guardar.'),
+    edicion.getByText(
+      'Este gimnasio no tiene administrador. Puedes corregir sus datos igual; para crear uno, ve a Usuarios.',
+    ),
   ).toBeVisible();
+  await expect(edicion.getByLabel('Correo')).toHaveCount(0);
+  await edicion.getByLabel('Teléfono').fill('2 2987 6543');
+  await edicion.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText(`${nombre} se actualizó.`)).toBeVisible();
 });
 
 test('una cuenta que hizo algo queda solo con su nombre, sin correo ni botones', async ({

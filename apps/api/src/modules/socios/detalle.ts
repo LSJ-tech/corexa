@@ -83,19 +83,17 @@ async function puedeInvitar(
 
 /** Ficha completa de un socio, o null si no está en el gimnasio del contexto. */
 export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
-  const [socio, resumen] = await Promise.all([
-    tx.socio.findUnique({
-      where: { id, eliminadoEn: null },
-      include: {
-        membresias: {
-          where: { estado: { not: 'terminada' } },
-          include: { plan: true, _count: { select: { pagos: { where: { anulado: false } } } } },
-          take: 1,
-        },
+  const socio = await tx.socio.findUnique({
+    where: { id, eliminadoEn: null },
+    include: {
+      membresias: {
+        where: { estado: { not: 'terminada' } },
+        include: { plan: true, _count: { select: { pagos: { where: { anulado: false } } } } },
+        take: 1,
       },
-    }),
-    resumenDeSocio(tx, id),
-  ]);
+    },
+  });
+  const resumen = await resumenDeSocio(tx, id);
   if (socio === null || resumen === null) return null;
   const membresia = socio.membresias[0];
   const cobroAutomatico =

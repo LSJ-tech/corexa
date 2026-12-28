@@ -281,18 +281,22 @@ export async function purgarAuditoriaAntigua(prisma: PrismaClient): Promise<numb
 
 /**
  * Borra las cuentas de los gimnasios cancelados hace más de 2 años (de las que registraron algo
- * queda solo el nombre) y deja la huella en la auditoría. La usan la tarea programada y el
- * servidor; no hay ruta que la exponga.
+ * queda solo el nombre) y deja la huella en la auditoría. Si una falla, las demás se borran igual.
+ * La usan la tarea programada y el servidor; no hay ruta que la exponga.
  */
-export async function purgarCuentasCanceladas(prisma: PrismaClient): Promise<number> {
-  const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
-    SELECT purgar_cuentas_canceladas()::int AS "cantidad"`;
-  return fila?.cantidad ?? 0;
+export async function purgarCuentasVencidas(
+  prisma: PrismaClient,
+): Promise<{ eliminadas: number; fallidas: number; codigo: string | null }> {
+  const [fila] = await prisma.$queryRaw<
+    { eliminadas: number; fallidas: number; codigo: string | null }[]
+  >`SELECT eliminadas, fallidas, codigo FROM purgar_cuentas_vencidas()`;
+  return fila ?? { eliminadas: 0, fallidas: 0, codigo: null };
 }
 
 /**
- * Vacía el correo del pagador de los cobros automáticos cancelados hace más de 90 días. La usan la
- * tarea programada y el servidor; no hay ruta que la exponga.
+ * Vacía el correo del pagador de los cobros automáticos cancelados hace más de 90 días y de las
+ * inscripciones sin terminar de esa edad. La usan la tarea programada y el servidor; no hay ruta
+ * que la exponga.
  */
 export async function purgarCorreosCobro(prisma: PrismaClient): Promise<number> {
   const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`

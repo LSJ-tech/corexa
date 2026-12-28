@@ -10,13 +10,11 @@ export interface EstadoTerminos {
 
 /** Lee, con el contexto del gimnasio, los datos del proveedor y si ya aceptó la versión vigente. */
 export async function estadoDeTerminos(tx: ClienteTx, gimnasioId: string): Promise<EstadoTerminos> {
-  const [ajuste, aceptacion] = await Promise.all([
-    tx.ajustePlataforma.findUnique({ where: { clave: CLAVE_DATOS_PROVEEDOR } }),
-    tx.aceptacionTerminos.findUnique({
-      where: { gimnasioId_version: { gimnasioId, version: VERSION_TERMINOS } },
-      select: { aceptadoEn: true },
-    }),
-  ]);
+  const ajuste = await tx.ajustePlataforma.findUnique({ where: { clave: CLAVE_DATOS_PROVEEDOR } });
+  const aceptacion = await tx.aceptacionTerminos.findUnique({
+    where: { gimnasioId_version: { gimnasioId, version: VERSION_TERMINOS } },
+    select: { aceptadoEn: true },
+  });
   return { proveedor: ajuste?.valor ?? null, aceptadoEn: aceptacion?.aceptadoEn ?? null };
 }
 

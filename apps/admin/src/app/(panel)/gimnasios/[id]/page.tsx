@@ -199,7 +199,7 @@ export default function PaginaDetalleGimnasio() {
   function datosGuardados({ gimnasio: g, admin, passwordTemporal, correo }: GimnasioEditado) {
     cerrar();
     avisar(`${g.nombre} se actualizó.`);
-    if (passwordTemporal !== null && correo !== null) {
+    if (admin !== null && passwordTemporal !== null && correo !== null) {
       setTemporal({
         email: admin.email,
         password: passwordTemporal,

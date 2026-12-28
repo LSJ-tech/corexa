@@ -284,16 +284,14 @@ async function reservarReinscripcion(
 
   // Solo la última cancelada, y solo si no se inscribió de nuevo: ese es el único caso en que
   // `debeReinscribir` sigue siendo cierto.
-  const [vigentes, ultima] = await Promise.all([
-    tx.suscripcionCobro.count({
-      where: { membresiaId: membresia.id, estado: { not: 'cancelada' } },
-    }),
-    tx.suscripcionCobro.findFirst({
-      where: { membresiaId: membresia.id, estado: 'cancelada' },
-      orderBy: { id: 'desc' },
-      select: { id: true },
-    }),
-  ]);
+  const vigentes = await tx.suscripcionCobro.count({
+    where: { membresiaId: membresia.id, estado: { not: 'cancelada' } },
+  });
+  const ultima = await tx.suscripcionCobro.findFirst({
+    where: { membresiaId: membresia.id, estado: 'cancelada' },
+    orderBy: { id: 'desc' },
+    select: { id: true },
+  });
   if (vigentes > 0 || ultima?.id !== id) return { resultado: 'omitido' };
   // El gimnasio ya no lo ofrece: no se invita a algo que la página no deja hacer.
   if (!(await gimnasioPuedeCobrarAutomatico(tx, gimnasioId))) return { resultado: 'omitido' };

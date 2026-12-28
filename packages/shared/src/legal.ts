@@ -11,5 +11,13 @@
  */
 export const VERSION_TERMINOS = '2026-12-27';
 
+/**
+ * Versión del aviso de privacidad de los socios. Es propia: cambiar solo el aviso no obliga a los
+ * administradores a aceptar de nuevo los términos.
+ *
+ * 2026-12-28: el correo del cobro automático se borra 90 días después de cancelarlo.
+ */
+export const VERSION_AVISO_PRIVACIDAD = '2026-12-28';
+
 /** Claves de `ajustes_plataforma` (las edita solo el superadmin). */
 export const CLAVE_DATOS_PROVEEDOR = 'datos_proveedor';

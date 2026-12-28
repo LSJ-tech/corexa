@@ -6,7 +6,7 @@ export interface SeccionLegal {
 
 export interface DocumentoLegal {
   titulo: string;
-  /** Versión del texto (ver `VERSION_TERMINOS` en el paquete compartido). */
+  /** Versión del texto (ver `legal.ts` en el paquete compartido). */
   version: string;
   secciones: readonly SeccionLegal[];
 }

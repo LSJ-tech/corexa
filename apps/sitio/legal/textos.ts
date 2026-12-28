@@ -7,7 +7,7 @@ export interface DatosPublicos {
 }
 
 /** Cambia con cada cambio de estos dos textos (se muestra al comienzo de la página). */
-export const VERSION_PAGINAS = '2026-12-27';
+export const VERSION_PAGINAS = '2026-12-28';
 
 /**
  * Política de privacidad de COREXA, para cualquiera. No reemplaza al aviso de privacidad que cada
@@ -85,6 +85,7 @@ export function politicaDePrivacidad({ proveedor, correo }: DatosPublicos): Docu
         parrafos: [
           [
             'Los datos de los socios: mientras el gimnasio los necesite, según lo que explica su aviso de privacidad.',
+            'El correo que un socio escribe para el cobro automático: hasta 90 días después de que se cancele.',
             'Las cuentas del panel: mientras el gimnasio use COREXA y hasta 2 años después.',
             'El registro de acciones en el panel: 2 años.',
             'Las sesiones, con su dirección IP: 6 meses.',

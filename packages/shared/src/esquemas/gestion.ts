@@ -67,7 +67,10 @@ export const esquemaEditarGimnasio = z.strictObject({
   nombre: texto(2, 120, 'El nombre'),
   telefono: esquemaTelefono,
   rut: esquemaRut.nullable(),
-  admin: z.strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmailDeCuenta }),
+  /** El administrador del gimnasio. Sin él, no cambia. */
+  admin: z
+    .strictObject({ nombre: texto(2, 120, 'El nombre'), email: esquemaEmailDeCuenta })
+    .optional(),
   /** Interruptor de la lista de rescate. Sin él, no cambia. */
   listaRescate: z.boolean().optional(),
   /** Interruptor de "Actualiza tus datos". Sin él, no cambia. */
@@ -161,7 +164,7 @@ export const esquemaDetalleGimnasio = z.object({
 /** La contraseña y el correo solo vienen si cambió el correo del administrador. */
 export const esquemaGimnasioEditado = z.object({
   gimnasio: esquemaGimnasio,
-  admin: esquemaUsuario,
+  admin: esquemaUsuario.nullable(),
   passwordTemporal: z.string().nullable(),
   correo: z.enum(ENVIOS_BIENVENIDA).nullable(),
 });

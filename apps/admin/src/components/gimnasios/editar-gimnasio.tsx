@@ -55,7 +55,7 @@ function Formulario({
       nombre: datos.nombre,
       telefono: datos.telefono,
       rut: datos.rut.trim() === '' ? null : datos.rut,
-      admin: { nombre: datos.adminNombre, email: datos.adminEmail },
+      ...(admin === null ? {} : { admin: { nombre: datos.adminNombre, email: datos.adminEmail } }),
       // Solo si cambió: una API más antigua rechaza el campo.
       ...(listaRescate === gimnasio.listaRescate ? {} : { listaRescate }),
       ...(actualizarDatos === gimnasio.actualizarDatos ? {} : { actualizarDatos }),
@@ -105,16 +105,22 @@ function Formulario({
       </div>
       <fieldset className="flex flex-col gap-4 rounded-control border border-borde p-4">
         <legend className="px-1 text-sm font-semibold text-text-titulo">Administrador</legend>
-        {admin === null && (
+        {admin === null ? (
           <p className="text-sm text-text-muted">
-            Sin administrador. Crea uno en Usuarios para poder guardar.
+            Este gimnasio no tiene administrador. Puedes corregir sus datos igual; para crear uno,
+            ve a Usuarios.
           </p>
+        ) : (
+          <>
+            {campo('adminNombre', 'Nombre', 'admin.nombre')}
+            {campo('adminEmail', 'Correo', 'admin.email', 'email')}
+          </>
         )}
-        {campo('adminNombre', 'Nombre', 'admin.nombre')}
-        {campo('adminEmail', 'Correo', 'admin.email', 'email')}
         {cambiaElCorreo && (
           <p className="rounded-control bg-surface p-3 text-sm text-text-strong">
             Al cambiar el correo se genera una contraseña temporal nueva y se cierran sus sesiones.
+            Si ahora es otra persona, mejor créale su propio usuario en Usuarios: así lo que
+            registró la anterior no queda a su nombre.
           </p>
         )}
       </fieldset>

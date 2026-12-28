@@ -233,7 +233,7 @@ describe('purgar_auditoria_antigua', () => {
  * lleva la misma en `cancelada_en`, salvo que se pida otra.
  */
 async function suscripcion(
-  estado: 'activa' | 'pausada' | 'cancelada',
+  estado: 'pendiente' | 'activa' | 'pausada' | 'cancelada',
   edad: string,
   edadCancelada = edad,
 ) {
@@ -285,6 +285,30 @@ describe('purgar_correos_cobro', () => {
     expect(await leerSuscripcion(pausada.id)).toEqual(pausada);
     expect(noCancelada.canceladaEn).not.toBeNull();
     expect(await leerSuscripcion(noCancelada.id)).toEqual(noCancelada);
+  });
+
+  it('vacía el de una inscripción sin terminar a los 90 días de creada', async () => {
+    const crear = async (estado: 'pendiente' | 'activa' | 'pausada', edad: string) => {
+      const { id } = await suscripcion(estado, '1 day');
+      await migrador.prisma.$executeRaw`
+        UPDATE suscripciones_cobro SET creado_en = now() - ${edad}::interval
+        WHERE id = ${id}::uuid`;
+      return leerSuscripcion(id);
+    };
+    const reciente = await crear('pendiente', '89 days');
+    const vencida = await crear('pendiente', '91 days');
+    // Se purga cada hora: vence una hora antes para no pasarse nunca del plazo.
+    const porVencer = await crear('pendiente', '89 days 23 hours 30 minutes');
+    const activa = await crear('activa', '200 days');
+    const pausada = await crear('pausada', '200 days');
+
+    await purgarCorreosCobro(app.prisma);
+
+    expect(await leerSuscripcion(reciente.id)).toEqual(reciente);
+    expect(await leerSuscripcion(vencida.id)).toEqual({ ...vencida, correoPagador: '' });
+    expect(await leerSuscripcion(porVencer.id)).toEqual({ ...porVencer, correoPagador: '' });
+    expect(await leerSuscripcion(activa.id)).toEqual(activa);
+    expect(await leerSuscripcion(pausada.id)).toEqual(pausada);
   });
 });
 

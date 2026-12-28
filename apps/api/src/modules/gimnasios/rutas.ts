@@ -18,6 +18,7 @@ import { z } from 'zod';
 import {
   enContexto,
   esViolacionDeUnicidad,
+  reintentarBloqueo,
   type ClienteBD,
   type ClienteTx,
   type ContextoBD,
@@ -28,7 +29,7 @@ import { generarPasswordTemporal, hashearPassword } from '../../lib/password.js'
 import { identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
-import { registrarAuditoria } from '../auditoria/registrar.js';
+import { registrarAuditoria, type EventoAuditoria } from '../auditoria/registrar.js';
 import { exigirSinCobrosAutomaticosParaCerrar } from '../cobro-automatico/bloqueos.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import {
@@ -74,9 +75,54 @@ function administradorDe(tx: ClienteTx, gimnasioId: string) {
 }
 
 /**
- * Corrige los datos del gimnasio y de su administrador. Si cambia el correo, la contraseña
- * se reemplaza y se cierran las sesiones: quien recibió la anterior por error no puede entrar.
+ * Corrige los datos del administrador. Si cambia el correo, la contraseña se reemplaza y se
+ * cierran las sesiones: quien recibió la anterior por error no puede entrar.
  */
+async function editarAdministrador(
+  tx: ClienteTx,
+  gimnasioId: string,
+  datos: NonNullable<DatosEditarGimnasio['admin']>,
+  passwordHash: string,
+) {
+  const antes = await administradorDe(tx, gimnasioId);
+  if (antes === null) {
+    throw conflicto('Este gimnasio no tiene administrador. Crea uno en Usuarios.');
+  }
+  const cambioElCorreo = antes.email !== datos.email;
+  if (cambioElCorreo) {
+    // Antes de cambiar la cuenta: se necesita el correo que tenía para quitarlo de la bitácora.
+    await tx.$executeRaw`SELECT olvidar_administrador_anterior(${antes.id}::uuid)`;
+  }
+  const despues = await tx.usuario.update({
+    where: { id: antes.id },
+    data: {
+      ...datos,
+      ...(cambioElCorreo
+        ? { passwordHash, debeCambiarPassword: true, intentosFallidos: 0, bloqueadoHasta: null }
+        : {}),
+    },
+    select: SELECCION_USUARIO,
+  });
+  if (cambioElCorreo) {
+    await tx.$queryRaw`SELECT revocar_sesiones_de_usuario(${despues.id}::uuid, 'cambio_password'::motivo_revocacion)`;
+  }
+  return { antes, despues, cambioElCorreo };
+}
+
+/** Lo que la bitácora guarda del administrador: qué cuenta es, nunca su nombre ni su correo. */
+function rastroDelAdministrador({
+  antes,
+  despues,
+  cambioElCorreo,
+}: Awaited<ReturnType<typeof editarAdministrador>>): NonNullable<EventoAuditoria['datos']> {
+  return {
+    adminId: despues.id,
+    cambioElCorreo,
+    cambioElNombre: antes.nombre !== despues.nombre,
+  };
+}
+
+/** Corrige los datos del gimnasio y, si vienen, los de su administrador. */
 function editarGimnasio(
   prisma: ClienteBD,
   identidad: Identidad,
@@ -90,24 +136,9 @@ function editarGimnasio(
     const { admin: datosAdmin, ...datosGimnasio } = cambios;
     // El gimnasio va primero: queda bloqueado y nadie elimina los datos del administrador a la vez.
     const gimnasio = await tx.gimnasio.update({ where: { id }, data: datosGimnasio });
-    const adminAntes = await administradorDe(tx, id);
-    if (adminAntes === null) {
-      throw conflicto('Este gimnasio no tiene administrador. Crea uno en Usuarios.');
-    }
-    const cambioElCorreo = adminAntes.email !== datosAdmin.email;
-    const admin = await tx.usuario.update({
-      where: { id: adminAntes.id },
-      data: {
-        ...datosAdmin,
-        ...(cambioElCorreo
-          ? { passwordHash, debeCambiarPassword: true, intentosFallidos: 0, bloqueadoHasta: null }
-          : {}),
-      },
-      select: SELECCION_USUARIO,
-    });
-    if (cambioElCorreo) {
-      await tx.$queryRaw`SELECT revocar_sesiones_de_usuario(${admin.id}::uuid, 'cambio_password'::motivo_revocacion)`;
-    }
+    const edicion =
+      datosAdmin === undefined ? null : await editarAdministrador(tx, id, datosAdmin, passwordHash);
+    const admin = edicion === null ? await administradorDe(tx, id) : edicion.despues;
     await registrarAuditoria(tx, {
       gimnasioId: id,
       usuarioId: identidad.usuarioId,
@@ -118,8 +149,7 @@ function editarGimnasio(
         nombre: { antes: antes.nombre, despues: gimnasio.nombre },
         telefono: { antes: antes.telefono, despues: gimnasio.telefono },
         rut: { antes: antes.rut, despues: gimnasio.rut },
-        adminNombre: { antes: adminAntes.nombre, despues: admin.nombre },
-        adminEmail: { antes: adminAntes.email, despues: admin.email },
+        ...(edicion === null ? {} : rastroDelAdministrador(edicion)),
         ...(cambios.listaRescate === undefined
           ? {}
           : { listaRescate: { antes: antes.listaRescate, despues: gimnasio.listaRescate } }),
@@ -136,7 +166,11 @@ function editarGimnasio(
           : { carnetSocio: { antes: antes.carnetSocio, despues: gimnasio.carnetSocio } }),
       },
     });
-    return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin), cambioElCorreo };
+    return {
+      gimnasio: aGimnasio(gimnasio),
+      admin: admin && aUsuario(admin),
+      cambioElCorreo: edicion?.cambioElCorreo ?? false,
+    };
   });
 }
 
@@ -227,7 +261,7 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
                 accion: ACCIONES_AUDITORIA.GIMNASIO_CREAR,
                 entidad: 'gimnasio',
                 entidadId: gimnasio.id,
-                datos: { nombre: gimnasio.nombre, admin: admin.email },
+                datos: { nombre: gimnasio.nombre, adminId: admin.id },
               });
               return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin) };
             },
@@ -291,7 +325,8 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
           throw error;
         }
         const { gimnasio, admin, cambioElCorreo } = editado;
-        if (!cambioElCorreo) return { gimnasio, admin, passwordTemporal: null, correo: null };
+        if (!cambioElCorreo || admin === null)
+          return { gimnasio, admin, passwordTemporal: null, correo: null };
         const correo = await enviarBienvenida(canales, config, {
           usuarioId: admin.id,
           nombre: admin.nombre,
@@ -317,33 +352,35 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
       async (request) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        const gimnasio = await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
-          const actual = await tx.gimnasio.findUnique({ where: { id } });
-          if (actual === null) throw noEncontrado('No encontramos ese gimnasio.');
-          // Desactivarlo deja sin registrar los cargos de sus socios (ver `bloqueos.ts`).
-          const seCierra = !request.body.activo && actual.activo;
-          if (seCierra) await exigirSinCobrosAutomaticosParaCerrar(tx);
-          const canceladaEn = seCierra ? await reiniciarPlazoDeCuentas(tx, id) : null;
-          const actualizado = await tx.gimnasio.update({
-            where: { id },
-            data: { activo: request.body.activo },
-          });
-          if (!request.body.activo) {
-            await tx.$queryRaw`SELECT revocar_sesiones_del_gimnasio('desactivacion'::motivo_revocacion)`;
-          }
-          await registrarAuditoria(tx, {
-            gimnasioId: id,
-            usuarioId: identidad.usuarioId,
-            accion: ACCIONES_AUDITORIA.GIMNASIO_CAMBIAR_ESTADO,
-            entidad: 'gimnasio',
-            entidadId: id,
-            datos: {
-              activo: { antes: actual.activo, despues: actualizado.activo },
-              ...(canceladaEn === null ? {} : { canceladaEn }),
-            },
-          });
-          return actualizado;
-        });
+        const gimnasio = await reintentarBloqueo(() =>
+          enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+            const actual = await tx.gimnasio.findUnique({ where: { id } });
+            if (actual === null) throw noEncontrado('No encontramos ese gimnasio.');
+            // Desactivarlo deja sin registrar los cargos de sus socios (ver `bloqueos.ts`).
+            const seCierra = !request.body.activo && actual.activo;
+            if (seCierra) await exigirSinCobrosAutomaticosParaCerrar(tx);
+            const canceladaEn = seCierra ? await reiniciarPlazoDeCuentas(tx, id) : null;
+            const actualizado = await tx.gimnasio.update({
+              where: { id },
+              data: { activo: request.body.activo },
+            });
+            if (!request.body.activo) {
+              await tx.$queryRaw`SELECT revocar_sesiones_del_gimnasio('desactivacion'::motivo_revocacion)`;
+            }
+            await registrarAuditoria(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              accion: ACCIONES_AUDITORIA.GIMNASIO_CAMBIAR_ESTADO,
+              entidad: 'gimnasio',
+              entidadId: id,
+              datos: {
+                activo: { antes: actual.activo, despues: actualizado.activo },
+                ...(canceladaEn === null ? {} : { canceladaEn }),
+              },
+            });
+            return actualizado;
+          }),
+        );
         return { gimnasio: aGimnasio(gimnasio) };
       },
     );
@@ -354,32 +391,34 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
       async (request, reply) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
-          const actual = await tx.gimnasio.findUnique({ where: { id } });
-          const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
-            SELECT eliminar_gimnasio_vacio() AS resultado`;
-          if (actual === null || fila?.resultado === 'no_existe') {
-            throw noEncontrado('No encontramos ese gimnasio.');
-          }
-          if (fila?.resultado === 'con_pagos') {
-            throw conflicto(
-              'Este gimnasio tiene pagos o cobros registrados con la plataforma, así que no se puede eliminar: sus pagos quedan registrados. Puedes cancelar o suspender su suscripción.',
-            );
-          }
-          if (fila?.resultado !== 'eliminado') {
-            throw conflicto(
-              'Este gimnasio tiene socios, así que no se puede eliminar. Puedes desactivarlo.',
-            );
-          }
-          await registrarAuditoria(tx, {
-            gimnasioId: id,
-            usuarioId: identidad.usuarioId,
-            accion: ACCIONES_AUDITORIA.GIMNASIO_ELIMINAR,
-            entidad: 'gimnasio',
-            entidadId: id,
-            datos: { nombre: actual.nombre },
-          });
-        });
+        await reintentarBloqueo(() =>
+          enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+            const actual = await tx.gimnasio.findUnique({ where: { id } });
+            const [fila] = await tx.$queryRaw<{ resultado: string }[]>`
+              SELECT eliminar_gimnasio_vacio() AS resultado`;
+            if (actual === null || fila?.resultado === 'no_existe') {
+              throw noEncontrado('No encontramos ese gimnasio.');
+            }
+            if (fila?.resultado === 'con_pagos') {
+              throw conflicto(
+                'Este gimnasio tiene pagos o cobros registrados con la plataforma, así que no se puede eliminar: sus pagos quedan registrados. Puedes cancelar o suspender su suscripción.',
+              );
+            }
+            if (fila?.resultado !== 'eliminado') {
+              throw conflicto(
+                'Este gimnasio tiene socios, así que no se puede eliminar. Puedes desactivarlo.',
+              );
+            }
+            await registrarAuditoria(tx, {
+              gimnasioId: id,
+              usuarioId: identidad.usuarioId,
+              accion: ACCIONES_AUDITORIA.GIMNASIO_ELIMINAR,
+              entidad: 'gimnasio',
+              entidadId: id,
+              datos: { nombre: actual.nombre },
+            });
+          }),
+        );
         return reply.status(204).send();
       },
     );
