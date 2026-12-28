@@ -32,10 +32,10 @@ function construir(extra = {}, ...opciones) {
   return { ...resultado, salida, pagina };
 }
 
-/** Lo que se lee en la página, sin etiquetas ni entidades. */
+/** Lo que se lee en la página: el texto entre etiquetas, sin entidades. */
 const visible = (html) =>
-  html
-    .replaceAll(/<[^<>]*>/g, '')
+  Array.from(html.matchAll(/>([^<]*)</g), ([, texto]) => texto)
+    .join('')
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
     .replaceAll('&quot;', '"')
