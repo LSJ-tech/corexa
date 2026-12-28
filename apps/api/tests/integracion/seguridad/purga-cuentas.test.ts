@@ -65,12 +65,26 @@ async function suscribir(gimnasioId: string) {
   });
 }
 
-/** La edad es un intervalo de PostgreSQL: '2 years -1 day' es dos años menos un día. */
-const cancelar = (gimnasioId: string, edad: string) =>
-  migrador.prisma.$executeRaw`
+/**
+ * Como la ruta real, anota la cancelación y cierra el acceso. La edad es un intervalo de
+ * PostgreSQL: '2 years -1 day' es dos años menos un día.
+ */
+async function cancelar(gimnasioId: string, edad: string) {
+  await migrador.prisma.$executeRaw`
     UPDATE suscripciones
     SET cancelada_en = now() - ${edad}::interval, motivo_cancelacion = 'prueba'
     WHERE gimnasio_id = ${gimnasioId}::uuid`;
+  await migrador.prisma.gimnasio.update({ where: { id: gimnasioId }, data: { activo: false } });
+}
+
+/** Como la ruta real de reactivar: anula la cancelación y después abre el acceso. */
+async function reactivar(tx: Pick<typeof migrador.prisma, 'suscripcion' | 'gimnasio'>, id: string) {
+  await tx.suscripcion.update({
+    where: { gimnasioId: id },
+    data: { canceladaEn: null, motivoCancelacion: null },
+  });
+  await tx.gimnasio.update({ where: { id }, data: { activo: true } });
+}
 
 /** Un gimnasio con suscripción y una cuenta de staff, sin actividad. */
 async function gimnasioSuscrito() {
@@ -160,15 +174,16 @@ describe('cuándo se purgan las cuentas', () => {
   it('no toca al que volvió, al suspendido ni al que no tiene suscripción', async () => {
     const reactivado = await gimnasioSuscrito();
     await cancelar(reactivado.gimnasio.id, '3 years');
-    await migrador.prisma.suscripcion.update({
-      where: { gimnasioId: reactivado.gimnasio.id },
-      data: { canceladaEn: null, motivoCancelacion: null },
-    });
+    await reactivar(migrador.prisma, reactivado.gimnasio.id);
     const suspendido = await gimnasioSuscrito();
     await migrador.prisma.$executeRaw`
       UPDATE suscripciones
       SET suspendida_en = now() - interval '3 years', motivo_suspension = 'prueba'
       WHERE gimnasio_id = ${suspendido.gimnasio.id}::uuid`;
+    await migrador.prisma.gimnasio.update({
+      where: { id: suspendido.gimnasio.id },
+      data: { activo: false },
+    });
     const sinSuscripcion = await crearGimnasio(migrador.prisma);
     const solo = await crearUsuario(migrador.prisma, {
       gimnasioId: sinSuscripcion.id,
@@ -180,6 +195,32 @@ describe('cuándo se purgan las cuentas', () => {
     await purgarCuentasCanceladas(app.prisma);
 
     expect(await Promise.all(ids.map(cuenta))).toEqual(antes);
+  });
+
+  it('no toca las cuentas de un cancelado al que le abrieron el acceso', async () => {
+    const { gimnasio, staff } = await gimnasioSuscrito();
+    const conActividad = await crearUsuario(migrador.prisma, {
+      gimnasioId: gimnasio.id,
+      rol: 'staff',
+    });
+    await registrarMembresia(gimnasio.id, conActividad.id);
+    const ids = [staff.id, conActividad.id];
+    for (const id of ids) {
+      await ponerPassword(id);
+      await conAccesos(id, gimnasio.id);
+    }
+    await cancelar(gimnasio.id, '3 years');
+    // "Abrir el acceso" no anula la cancelación: solo lo hace reactivar la suscripción.
+    await pedir('PATCH', `/v1/gimnasios/${gimnasio.id}/estado`, { activo: true });
+    const antes = await Promise.all(ids.map(cuenta));
+
+    await purgarCuentasCanceladas(app.prisma);
+
+    expect(await Promise.all(ids.map(cuenta))).toEqual(antes);
+    for (const id of ids) {
+      expect(await avisosDe(id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
+      expect(await datosEliminados(id)).toEqual([]);
+    }
   });
 
   it('en la segunda pasada devuelve 0 y no agrega auditoría', async () => {
@@ -223,10 +264,7 @@ describe('cuándo se purgan las cuentas', () => {
     let purga: Promise<number> | undefined;
 
     await migrador.prisma.$transaction(async (tx) => {
-      await tx.suscripcion.update({
-        where: { gimnasioId: gimnasio.id },
-        data: { canceladaEn: null, motivoCancelacion: null },
-      });
+      await reactivar(tx, gimnasio.id);
       purga = purgarCuentasCanceladas(app.prisma).finally(() => {
         terminada = true;
       });
@@ -235,6 +273,26 @@ describe('cuándo se purgan las cuentas', () => {
     await purga;
 
     expect(await cuenta(staff.id)).not.toBeNull();
+  });
+
+  it('espera a que terminen de abrir el acceso y respeta las cuentas', async () => {
+    const { gimnasio, staff } = await gimnasioSuscrito();
+    await cancelar(gimnasio.id, '3 years');
+    const antes = await cuenta(staff.id);
+    let terminada = false;
+    let purga: Promise<number> | undefined;
+
+    await migrador.prisma.$transaction(async (tx) => {
+      await tx.gimnasio.update({ where: { id: gimnasio.id }, data: { activo: true } });
+      purga = purgarCuentasCanceladas(app.prisma).finally(() => {
+        terminada = true;
+      });
+      await hastaQueEspere(1, () => terminada);
+    });
+    await purga;
+
+    expect(await cuenta(staff.id)).toEqual(antes);
+    expect(await datosEliminados(staff.id)).toEqual([]);
   });
 
   it('dos pasadas a la vez no repiten ni fallan', async () => {

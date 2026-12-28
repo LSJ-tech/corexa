@@ -189,8 +189,9 @@ $$;
 REVOKE ALL ON FUNCTION _eliminar_datos_cuenta(uuid) FROM PUBLIC;
 
 -- ---------------------------------------------------------------------------
--- Las cuentas de los gimnasios cancelados hace 2 años. La suscripción queda bloqueada para que
--- una reactivación simultánea espere; la cuenta, para que dos pasadas a la vez no la repitan.
+-- Las cuentas de los gimnasios cancelados hace 2 años que siguen cerrados ("Abrir el acceso" no
+-- anula la cancelación). Gimnasio y suscripción quedan bloqueados para que abrirlo o reactivarlo
+-- a la vez espere; la cuenta, para que dos pasadas a la vez no la repitan.
 -- ---------------------------------------------------------------------------
 CREATE FUNCTION purgar_cuentas_canceladas() RETURNS integer
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -203,12 +204,14 @@ BEGIN
   FOR v_cuenta IN
     SELECT u.id, u.gimnasio_id
     FROM public.suscripciones s
+    JOIN public.gimnasios g ON g.id = s.gimnasio_id
     JOIN public.usuarios u ON u.gimnasio_id = s.gimnasio_id
     WHERE s.cancelada_en <= now() - (interval '2 years' - interval '1 hour')
+      AND NOT g.activo
       AND u.soporte_de IS NULL
       AND u.email <> u.id::text || '@eliminado.invalid'
     ORDER BY u.id
-    FOR SHARE OF s FOR UPDATE OF u
+    FOR SHARE OF s, g FOR UPDATE OF u
   LOOP
     PERFORM public._eliminar_datos_cuenta(v_cuenta.id);
     INSERT INTO public.auditoria (gimnasio_id, usuario_id, accion, entidad, entidad_id, datos)

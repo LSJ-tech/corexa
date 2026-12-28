@@ -692,7 +692,7 @@ COREXA necesita que Meta la reconozca como _Tech Provider_. Los menús pueden ca
 
 1. **Empresa:** Meta la verifica con documentos. El nombre legal debe ser igual en Meta y en ellos.
 2. **Páginas públicas:** la aplicación pide enlaces abiertos a la política de privacidad, los términos y
-   cómo pedir que se eliminen los datos. Están en corexa.cl ([Páginas legales](#páginas-legales)).
+   cómo pedir que se eliminen los datos. Están en corexa.cl ([las páginas legales del sitio](#sitio-corexacl-página-de-presentación)).
 3. **Aplicación:** en `developers.facebook.com`, con el caso de uso **Connect with customers through
    WhatsApp**, dentro de la cuenta de la empresa. En **Customize**, elige **Tech Provider onboarding** y
    sigue ahí la verificación de la empresa.
@@ -1339,6 +1339,9 @@ COREXA borra sola los datos que ya cumplieron su plazo: lo hace la tarea de reco
   y el sistema los consulta: sin ellos un cobro podría volver a un precio anterior.
 - **Los plazos** van escritos en la base (cambiarlos exige una migración) y la aplicación no
   puede borrar por su cuenta la bitácora, las sesiones ni las cuentas. Lo borrado no se recupera, salvo desde los respaldos mientras duren.
+- **Cancelado pero con el acceso abierto:** si abres el acceso sin reactivar la suscripción, sus
+  cuentas no se borran mientras siga abierto, pero el plazo sigue corriendo: si lo vuelves a cerrar
+  pasados los 2 años, se borran. Para anular el plazo hay que reactivar la suscripción.
 - **En los registros** quedan cantidades, nunca de quiénes: `papelera_purgada`,
   `envios_datos_purgados`, `sesiones_purgadas` (sesiones borradas e IP quitadas), `auditoria_purgada`,
   `cuentas_purgadas` y `correos_cobro_purgados`. Si una purga falla, las demás siguen y queda su
