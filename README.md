@@ -1291,7 +1291,7 @@ La diferencia es `precio Pro − precio que paga hoy` (cuenta un precio especial
 
 ## Términos de uso y aviso de privacidad
 
-Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md). Primera versión, **pendiente de revisión legal**.
+Diseño: [docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md](docs/superpowers/specs/2026-12-03-terminos-y-privacidad.md). Versión vigente de los textos: `2026-12-27`, aprobada el 2026-12-27.
 
 - **Quién presta el servicio:** el superadmin completa los datos del proveedor (nombre, RUT, domicilio y correo) en `/planes-comerciales` → _Quién presta el servicio_. Es un ajuste, sin redeploy y sin datos personales en el código. Mientras esté vacío, nadie debe aceptar nada.
 - **Términos de uso y acuerdo de tratamiento de datos:** el administrador de cada gimnasio los acepta al entrar (`/aceptar-terminos`), una vez por versión. El staff, el entrenador, el superadmin y el soporte no quedan bloqueados, y el soporte no puede aceptar por el gimnasio. Queda registrado quién, cuándo y qué versión (`aceptaciones_terminos`) y en la auditoría.
