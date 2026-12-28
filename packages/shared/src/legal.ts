@@ -5,8 +5,11 @@
  *
  * 2026-12-03: primera versión. 2026-12-03.2: aprobada tras la revisión legal; el aviso de
  * privacidad agrega la papelera de 7 días al eliminar los datos de un socio.
+ *
+ * 2026-12-27: pago en línea, cobro automático, avisos por WhatsApp, copias de seguridad, menores de 14
+ * años, proveedores y término del servicio; corrige el reclamo ante la Agencia, que aún no funciona.
  */
-export const VERSION_TERMINOS = '2026-12-03.2';
+export const VERSION_TERMINOS = '2026-12-27';
 
 /** Claves de `ajustes_plataforma` (las edita solo el superadmin). */
 export const CLAVE_DATOS_PROVEEDOR = 'datos_proveedor';
