@@ -1135,6 +1135,10 @@ Solo el superadmin.
 
 - **Al crear un gimnasio**, su administrador recibe por correo la contraseña temporal y el enlace de ingreso, y debe cambiarla al entrar. La contraseña se muestra además en pantalla, junto con qué pasó con el correo: enviado, modo simulado, dirección fuera de `CORREO_SOLO_A` o envío fallido. Para que llegue de verdad hacen falta `CORREO_MODO=real` y sus variables.
 - **Eliminar** solo es posible si el gimnasio **no tiene socios ni pagos a la plataforma**: borra el gimnasio, sus usuarios, sesiones, planes y su suscripción, y no se puede deshacer. Con socios se desactiva; con pagos a la plataforma se cancela o suspende su suscripción. La auditoría se conserva hasta los 2 años ([Borrado automático](#borrado-automático)).
+- **Cambiar el correo del administrador** (en "Editar datos") quita de la bitácora el nombre y el
+  correo que tenía; queda qué cuenta era, quién hizo el cambio y cuándo. Si ahora es otra persona,
+  conviene crearle su propio usuario en _Usuarios_: si no, lo que registró la anterior queda a su
+  nombre.
 - **Eliminar un usuario staff o entrenador** (2026-12-04): en la página del gimnasio, tarjeta _Usuarios_, el superadmin pulsa _Eliminar_ y escribe el correo para confirmar. Solo sirve para un usuario **staff o entrenador que nunca hizo nada**: la base lo decide con `eliminar_usuario_sin_actividad()`, y si cualquier tabla lo guarda como autor (un pago, una membresía, un ingreso, un cartel, una importación...) responde 409 y no cambia nada; en ese caso se desactiva desde Usuarios. Al borrarlo se van sus sesiones y enlaces de recuperación, su correo queda libre para crearlo de nuevo, y queda en la auditoría (`usuario.eliminar`). No borra administradores, usuarios de soporte ni al superadmin, y el administrador del gimnasio no puede hacerlo. _Eliminar_ aparece solo en cuentas activas de un gimnasio abierto; en las demás lo reemplaza _Eliminar sus datos_ ([Eliminar los datos de una cuenta del panel](#eliminar-los-datos-de-una-cuenta-del-panel)).
 
 ## Roles del gimnasio
@@ -1324,15 +1328,15 @@ COREXA borra sola los datos que ya cumplieron su plazo: lo hace la tarea de reco
 (a cualquier hora) y, cada hora, el propio servidor. No hay nada que encender. Diseño en
 [2026-12-27-borrado-automatico-design.md](docs/superpowers/specs/2026-12-27-borrado-automatico-design.md).
 
-| Qué                                         | Cuándo                                     | Qué pasa                                                                                                 |
-| ------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Socios eliminados (la papelera)             | a los 7 días                               | Se borran sus datos reales ([Eliminar los datos de un socio](#eliminar-los-datos-de-un-socio-ley-21719)) |
-| Envíos de "Actualiza tus datos" sin revisar | a los 30 días del último envío             | Se borran                                                                                                |
-| Correo del cobro automático                 | 90 días después de cancelado ese cobro     | Se vacía; el resto queda                                                                                 |
-| Sesiones, con su IP y navegador             | 6 meses después de creadas                 | Se borran, salvo las vigentes                                                                            |
-| IP anotada en la bitácora                   | a los 6 meses                              | Se quita; el registro queda                                                                              |
-| Bitácora de acciones                        | a los 2 años                               | Se borra, salvo las dos excepciones                                                                      |
-| Cuentas del panel de un gimnasio cancelado  | 2 años después de cancelada su suscripción | Se borran; de quien registró algo queda solo el nombre                                                   |
+| Qué                                         | Cuándo                                                                                | Qué pasa                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Socios eliminados (la papelera)             | a los 7 días                                                                          | Se borran sus datos reales ([Eliminar los datos de un socio](#eliminar-los-datos-de-un-socio-ley-21719)) |
+| Envíos de "Actualiza tus datos" sin revisar | a los 30 días del último envío                                                        | Se borran                                                                                                |
+| Correo del cobro automático                 | 90 días después de cancelado ese cobro, o de creada una inscripción que no se terminó | Se vacía; el resto queda                                                                                 |
+| Sesiones, con su IP y navegador             | 6 meses después de creadas                                                            | Se borran, salvo las vigentes                                                                            |
+| IP anotada en la bitácora                   | a los 6 meses                                                                         | Se quita; el registro queda                                                                              |
+| Bitácora de acciones                        | a los 2 años                                                                          | Se borra, salvo las dos excepciones                                                                      |
+| Cuentas del panel de un gimnasio cancelado  | 2 años después de cancelada su suscripción                                            | Se borran; de quien registró algo queda solo el nombre                                                   |
 
 - **Las dos excepciones de la bitácora:** la activación del cobro automático
   (`cobro_automatico.activar`) y sus montos (`cobro_automatico.monto`) no se borran. No llevan nombres
@@ -1347,6 +1351,8 @@ COREXA borra sola los datos que ya cumplieron su plazo: lo hace la tarea de reco
   `cuentas_purgadas` y `correos_cobro_purgados`. Si una purga falla, las demás siguen y queda su
   nombre con el tipo de error: la tarea anota `purga_fallida` y termina con código 1; el servidor, un
   error "no se pudo completar una purga".
+- **Si falla el borrado de una cuenta,** las demás se borran igual y queda anotado cuántas fallaron y
+  el código del error de la base, nunca de quién. La pasada siguiente lo intenta de nuevo.
 - **Si se restaura un respaldo,** lo que ya había cumplido su plazo se vuelve a borrar solo. Lo que
   se borró a pedido después de ese punto (socios y cuentas del panel) hay que repetirlo a mano.
 

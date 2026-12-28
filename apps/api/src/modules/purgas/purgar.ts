@@ -3,7 +3,7 @@ import { reintentarBloqueo } from '../../lib/db/reintento.js';
 import {
   purgarAuditoriaAntigua,
   purgarCorreosCobro,
-  purgarCuentasCanceladas,
+  purgarCuentasVencidas,
   purgarEnviosDatos,
   purgarPapeleraSocios,
   purgarSesionesAntiguas,
@@ -19,14 +19,20 @@ export type NombrePurga =
 
 export interface FallaPurga {
   purga: NombrePurga;
-  /** Solo el tipo del error: su mensaje podría incluir datos personales. */
+  /** Solo el tipo o el código del error: su mensaje podría incluir datos personales. */
   error: string;
+}
+
+interface Resultado {
+  /** Qué dejar en el registro, o nada si no había qué borrar. */
+  evento: Parameters<RegistrarPurga>[0] | null;
+  /** Lo que no se pudo borrar, cuando el resto sí. Sin datos personales. */
+  error?: string;
 }
 
 interface Purga {
   nombre: NombrePurga;
-  /** Devuelve qué dejar en el registro, o nada si no había qué borrar. */
-  correr: (prisma: ClienteBD) => Promise<Parameters<RegistrarPurga>[0] | null>;
+  correr: (prisma: ClienteBD) => Promise<Resultado>;
 }
 
 /** Una purga que solo informa cuántos borró. */
@@ -38,7 +44,7 @@ const porCantidad = (
   nombre,
   async correr(prisma) {
     const cantidad = await purgar(prisma);
-    return cantidad > 0 ? { evento, cantidad } : null;
+    return { evento: cantidad > 0 ? { evento, cantidad } : null };
   },
 });
 
@@ -46,7 +52,19 @@ const sesiones: Purga = {
   nombre: 'sesiones',
   async correr(prisma) {
     const { sesiones: cantidad, ips } = await purgarSesionesAntiguas(prisma);
-    return cantidad > 0 || ips > 0 ? { evento: 'sesiones_purgadas', cantidad, ips } : null;
+    const huboAlgo = cantidad > 0 || ips > 0;
+    return { evento: huboAlgo ? { evento: 'sesiones_purgadas', cantidad, ips } : null };
+  },
+};
+
+const cuentas: Purga = {
+  nombre: 'cuentas',
+  async correr(prisma) {
+    const { eliminadas, fallidas, codigo } = await purgarCuentasVencidas(prisma);
+    return {
+      evento: eliminadas > 0 ? { evento: 'cuentas_purgadas', cantidad: eliminadas } : null,
+      ...(fallidas > 0 ? { error: `${String(fallidas)} sin borrar ${String(codigo)}` } : {}),
+    };
   },
 };
 
@@ -55,7 +73,7 @@ const PURGAS: readonly Purga[] = [
   porCantidad('envios_datos', 'envios_datos_purgados', purgarEnviosDatos),
   sesiones,
   porCantidad('auditoria', 'auditoria_purgada', purgarAuditoriaAntigua),
-  porCantidad('cuentas', 'cuentas_purgadas', purgarCuentasCanceladas),
+  cuentas,
   porCantidad('correos_cobro', 'correos_cobro_purgados', purgarCorreosCobro),
 ];
 
@@ -72,8 +90,9 @@ export async function purgarYRegistrar(
   const fallas: FallaPurga[] = [];
   await cadaUnoEnSerie(PURGAS, async ({ nombre, correr }) => {
     try {
-      const evento = await reintentarBloqueo(() => correr(prisma));
+      const { evento, error } = await reintentarBloqueo(() => correr(prisma));
       if (evento !== null) registrar(evento);
+      if (error !== undefined) fallas.push({ purga: nombre, error });
     } catch (error) {
       fallas.push({ purga: nombre, error: tipoDeError(error) });
     }

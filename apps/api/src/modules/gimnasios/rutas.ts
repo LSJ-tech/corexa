@@ -29,7 +29,7 @@ import { generarPasswordTemporal, hashearPassword } from '../../lib/password.js'
 import { identidadDe, type Identidad } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
-import { registrarAuditoria } from '../auditoria/registrar.js';
+import { registrarAuditoria, type EventoAuditoria } from '../auditoria/registrar.js';
 import { exigirSinCobrosAutomaticosParaCerrar } from '../cobro-automatico/bloqueos.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import {
@@ -89,6 +89,10 @@ async function editarAdministrador(
     throw conflicto('Este gimnasio no tiene administrador. Crea uno en Usuarios.');
   }
   const cambioElCorreo = antes.email !== datos.email;
+  if (cambioElCorreo) {
+    // Antes de cambiar la cuenta: se necesita el correo que tenía para quitarlo de la bitácora.
+    await tx.$executeRaw`SELECT olvidar_administrador_anterior(${antes.id}::uuid)`;
+  }
   const despues = await tx.usuario.update({
     where: { id: antes.id },
     data: {
@@ -103,6 +107,17 @@ async function editarAdministrador(
     await tx.$queryRaw`SELECT revocar_sesiones_de_usuario(${despues.id}::uuid, 'cambio_password'::motivo_revocacion)`;
   }
   return { antes, despues, cambioElCorreo };
+}
+
+/** Lo que la bitácora guarda del administrador: qué cuenta es, nunca su correo. */
+function rastroDelAdministrador({
+  antes,
+  despues,
+  cambioElCorreo,
+}: Awaited<ReturnType<typeof editarAdministrador>>): NonNullable<EventoAuditoria['datos']> {
+  return cambioElCorreo
+    ? { adminId: despues.id, cambioElCorreo }
+    : { adminId: despues.id, adminNombre: { antes: antes.nombre, despues: despues.nombre } };
 }
 
 /** Corrige los datos del gimnasio y, si vienen, los de su administrador. */
@@ -132,12 +147,7 @@ function editarGimnasio(
         nombre: { antes: antes.nombre, despues: gimnasio.nombre },
         telefono: { antes: antes.telefono, despues: gimnasio.telefono },
         rut: { antes: antes.rut, despues: gimnasio.rut },
-        ...(edicion === null
-          ? {}
-          : {
-              adminNombre: { antes: edicion.antes.nombre, despues: edicion.despues.nombre },
-              adminEmail: { antes: edicion.antes.email, despues: edicion.despues.email },
-            }),
+        ...(edicion === null ? {} : rastroDelAdministrador(edicion)),
         ...(cambios.listaRescate === undefined
           ? {}
           : { listaRescate: { antes: antes.listaRescate, despues: gimnasio.listaRescate } }),
@@ -249,7 +259,7 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
                 accion: ACCIONES_AUDITORIA.GIMNASIO_CREAR,
                 entidad: 'gimnasio',
                 entidadId: gimnasio.id,
-                datos: { nombre: gimnasio.nombre, admin: admin.email },
+                datos: { nombre: gimnasio.nombre, adminId: admin.id },
               });
               return { gimnasio: aGimnasio(gimnasio), admin: aUsuario(admin) };
             },

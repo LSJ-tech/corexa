@@ -343,7 +343,7 @@ describe('purgarYRegistrar con los envíos', () => {
     ['envios_datos', 'purgar_envios_datos'],
     ['sesiones', 'purgar_sesiones_antiguas'],
     ['auditoria', 'purgar_auditoria_antigua'],
-    ['cuentas', 'purgar_cuentas_canceladas'],
+    ['cuentas', 'purgar_cuentas_vencidas'],
     ['correos_cobro', 'purgar_correos_cobro'],
   ];
   const TODAS = PURGAS.map(([, funcion]) => funcion);
@@ -378,7 +378,7 @@ describe('purgarYRegistrar con los envíos', () => {
 
   it('dos fallas a la vez devuelven las dos y lo demás se purga', async () => {
     const envio = await envioDeHace(31);
-    const { prisma } = sinFuncion('purgar_papelera_socios', 'purgar_cuentas_canceladas');
+    const { prisma } = sinFuncion('purgar_papelera_socios', 'purgar_cuentas_vencidas');
     const eventos: Record<string, unknown>[] = [];
 
     const fallas = await purgarYRegistrar(prisma, (e) => eventos.push(e));

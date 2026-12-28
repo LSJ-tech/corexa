@@ -20,7 +20,7 @@ import {
   crearSocio,
   crearUsuario,
 } from '../../apoyo/fabricas.js';
-import { purgarCuentasCanceladas } from '../../../src/lib/db/sin-contexto.js';
+import { purgarCuentasVencidas } from '../../../src/lib/db/sin-contexto.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 
 /** Eliminar a pedido los datos de una cuenta del panel (solo el superadmin). */
@@ -494,6 +494,7 @@ async function expectSinDatosDeAdministrador(gimnasioId: string) {
   expect(registro.datos).toHaveProperty('nombre');
   expect(registro.datos).not.toHaveProperty('adminNombre');
   expect(registro.datos).not.toHaveProperty('adminEmail');
+  expect(registro.datos).not.toHaveProperty('adminId');
 }
 
 describe('un gimnasio sin administrador', () => {
@@ -687,7 +688,7 @@ describe('el plazo parte de nuevo al cerrar el acceso', () => {
     const nueva = await canceladaEn(gimnasio.id);
     expect(nueva).toBeGreaterThanOrEqual(antesDeCerrar - 1000);
 
-    await purgarCuentasCanceladas(bdApp.prisma);
+    await purgarCuentasVencidas(bdApp.prisma);
     expect((await cuenta(persona.id))?.email).toBe(persona.email);
 
     const [abrir, cerrar] = await registrosDeEstado(gimnasio.id);
@@ -739,5 +740,124 @@ describe('el plazo parte de nuevo al cerrar el acceso', () => {
     expect(await canceladaEn(gimnasio.id)).toBeNull();
     const [, cerrar] = await registrosDeEstado(gimnasio.id);
     expect(cerrar?.datos).not.toHaveProperty('canceladaEn');
+  });
+});
+
+/** El aviso de COREXA que recibió la cuenta: la nombra con una llave. */
+const avisarA = (gimnasioId: string, usuarioId: string) =>
+  migrador.prisma.avisoCorexa.create({
+    data: { gimnasioId, usuarioId, tipo: 'por_vencer', fecha: new Date('2026-01-01') },
+  });
+
+const avisosCorexaDe = (usuarioId: string) =>
+  migrador.prisma.avisoCorexa.count({ where: { usuarioId } });
+
+describe('una cuenta que recibió un aviso de COREXA', () => {
+  async function conAviso(rol: 'admin' | 'staff') {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id, rol);
+    await avisarA(gimnasio.id, persona.id);
+    return { gimnasio, persona };
+  }
+
+  it('si no hizo nada se borra entera, con sus avisos', async () => {
+    const { gimnasio, persona } = await conAviso('admin');
+
+    const respuesta = await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+
+    expect(respuesta.json()).toEqual({ resultado: 'borrada' });
+    expect(await cuenta(persona.id)).toBeNull();
+    expect(await avisosCorexaDe(persona.id)).toBe(0);
+  });
+
+  it('si registró algo queda con su nombre y conserva el aviso', async () => {
+    const { gimnasio, persona } = await conAviso('admin');
+    await registrarActividad(gimnasio.id, persona.id);
+
+    const respuesta = await eliminarDatos(gimnasio.id, persona.id, persona.nombre);
+
+    expect(respuesta.json()).toEqual({ resultado: 'solo_nombre' });
+    expect(await avisosCorexaDe(persona.id)).toBe(1);
+  });
+
+  it('"Eliminar" la borra si no hizo nada, y si hizo algo no toca el aviso', async () => {
+    const sinNada = await conAviso('staff');
+    const conActividad = await conAviso('staff');
+    await registrarActividad(conActividad.gimnasio.id, conActividad.persona.id);
+    const eliminar = ({ gimnasio, persona }: typeof sinNada) =>
+      pedir('DELETE', `/v1/gimnasios/${gimnasio.id}/usuarios/${persona.id}`);
+
+    expect((await eliminar(sinNada)).statusCode).toBe(204);
+    expect((await eliminar(conActividad)).statusCode).toBe(409);
+
+    expect(await avisosCorexaDe(sinNada.persona.id)).toBe(0);
+    expect(await avisosCorexaDe(conActividad.persona.id)).toBe(1);
+  });
+});
+
+describe('reemplazar al administrador desde los datos del gimnasio', () => {
+  const datos = { nombre: 'Gimnasio del reemplazo', telefono: '+56221234567', rut: null };
+  const correoUnico = () => `${randomUUID()}@example.com`;
+
+  async function gimnasioConAdmin() {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const admin = await cuentaDe(gimnasio.id, 'admin', true);
+    await anotarSobre(gimnasio.id, admin);
+    const editar = (nombre: string, email: string) =>
+      pedir('PATCH', `/v1/gimnasios/${gimnasio.id}`, { ...datos, admin: { nombre, email } });
+    return { gimnasio, admin, editar };
+  }
+
+  const bitacora = (gimnasioId: string) =>
+    migrador.prisma.auditoria.findMany({ where: { gimnasioId }, orderBy: { id: 'asc' } });
+
+  const quienYCuando = (filas: Awaited<ReturnType<typeof bitacora>>) =>
+    filas.map(({ id, usuarioId, accion, creadoEn }) => ({ id, usuarioId, accion, creadoEn }));
+
+  const ultimaEdicion = async (gimnasioId: string) =>
+    (await bitacora(gimnasioId))
+      .filter((fila) => fila.accion === ACCIONES_AUDITORIA.GIMNASIO_EDITAR)
+      .at(-1)?.datos;
+
+  it('no quedan su nombre ni su correo, y la bitácora conserva quién y cuándo', async () => {
+    const { gimnasio, admin, editar } = await gimnasioConAdmin();
+    // Una corrección solo del nombre deja el de antes anotado en los datos del gimnasio.
+    const corregido = `${admin.nombre} corregida`;
+    await editar(corregido, admin.email);
+    expect(await ultimaEdicion(gimnasio.id)).toMatchObject({
+      adminId: admin.id,
+      adminNombre: { antes: admin.nombre, despues: corregido },
+    });
+    expect(await ultimaEdicion(gimnasio.id)).not.toHaveProperty('cambioElCorreo');
+    expect(await ultimaEdicion(gimnasio.id)).not.toHaveProperty('adminEmail');
+    const antes = quienYCuando(await bitacora(gimnasio.id));
+
+    const nuevo = correoUnico();
+    expect((await editar('Persona de reemplazo', nuevo)).statusCode).toBe(200);
+
+    expect(await buscarTexto(migrador.prisma, admin.nombre)).toEqual([]);
+    expect(await buscarTexto(migrador.prisma, admin.email)).toEqual([]);
+    // Tampoco el correo nuevo se anota.
+    expect(await buscarTexto(migrador.prisma, nuevo)).toEqual(['usuarios.email']);
+    expect(quienYCuando(await bitacora(gimnasio.id)).slice(0, antes.length)).toEqual(antes);
+    expect(await ultimaEdicion(gimnasio.id)).toEqual({
+      nombre: { antes: datos.nombre, despues: datos.nombre },
+      telefono: { antes: datos.telefono, despues: datos.telefono },
+      rut: { antes: null, despues: null },
+      adminId: admin.id,
+      cambioElCorreo: true,
+    });
+  });
+
+  it('con un correo ya usado responde 409 y la bitácora queda como estaba', async () => {
+    const { gimnasio, admin, editar } = await gimnasioConAdmin();
+    const otra = await cuentaDe(gimnasio.id);
+    const antes = await bitacora(gimnasio.id);
+
+    const respuesta = await editar('Persona de reemplazo', otra.email);
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(await bitacora(gimnasio.id)).toEqual(antes);
+    expect(await cuenta(admin.id)).toMatchObject({ nombre: admin.nombre, email: admin.email });
   });
 });
