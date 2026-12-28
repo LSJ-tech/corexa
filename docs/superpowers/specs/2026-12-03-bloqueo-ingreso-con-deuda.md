@@ -71,7 +71,8 @@ motivo (`recepcionPorDeuda`, `recepcionSinVigencia`).
 
 ## 6. Qué falta o queda fuera
 
-- Aplicar el bloqueo a la **tablet** (necesita su propio mensaje en pantalla): cuando se use.
+- ~~Aplicar el bloqueo a la **tablet**~~: hecho el 2026-12-28, ver
+  `2026-12-28-tablet-bloqueo-con-deuda-design.md`.
 - Un RUT escrito por otra persona sigue pudiendo marcar el ingreso de un socio habilitado (ya era
   así con el cartel): no es nuevo.
 - Encender el bloqueo en Cosmos **solo después** de cargar los socios y revisar la lista de
