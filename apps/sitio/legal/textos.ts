@@ -133,7 +133,7 @@ export function eliminarDatos({ correo }: DatosPublicos): DocumentoLegal {
         parrafos: [
           'Pide al administrador de tu gimnasio que desactive tu cuenta: dejarás de tener acceso de inmediato.',
           `Para pedir que se eliminen tus datos, escribe a ${correo} desde el correo de tu cuenta. Te responderemos dentro de 2 días hábiles y, si corresponde eliminarlos, lo haremos dentro de 30 días.`,
-          'Si registraste pagos, conservaremos tu nombre en ellos, porque el gimnasio necesita saber quién recibió el dinero. Tu correo, tu contraseña y tus sesiones se borran.',
+          'Si registraste pagos u otras acciones, conservaremos tu nombre en ellas, porque el gimnasio necesita saber quién las hizo. Tu correo, tu contraseña y tus sesiones se borran.',
         ],
       },
       {
