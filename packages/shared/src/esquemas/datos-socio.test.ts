@@ -4,6 +4,7 @@ import {
   esquemaDescartarEnvio,
   esquemaEnviarDatos,
   MENSAJE_DATOS_ENVIADOS,
+  MENSAJE_MENOR_DE_14,
 } from './datos-socio.js';
 
 const ENVIO = {
@@ -14,6 +15,7 @@ const ENVIO = {
   email: ' Ana@Ejemplo.CL ',
   aceptaWhatsapp: true,
   aceptaCorreo: true,
+  confirmaEdad: true,
 };
 
 function errores(cambios: Record<string, unknown>) {
@@ -33,6 +35,7 @@ describe('lo que envía el socio', () => {
       email: 'ana@ejemplo.cl',
       aceptaWhatsapp: true,
       aceptaCorreo: true,
+      confirmaEdad: true,
     });
   });
 
@@ -88,6 +91,15 @@ describe('lo que envía el socio', () => {
     const datos = esquemaEnviarDatos.parse({ ...ENVIO, nombre: '\t ana \n', apellido: ' paz\r\n' });
     expect(datos).toMatchObject({ nombre: 'Ana', apellido: 'Paz' });
   });
+
+  it.each([undefined, null, false, 'true', 1])(
+    'sin declarar los 14 años o que es su representante no se envía: %j',
+    (confirmaEdad) => {
+      expect(errores({ confirmaEdad })).toEqual([
+        { campo: 'confirmaEdad', mensaje: MENSAJE_MENOR_DE_14 },
+      ]);
+    },
+  );
 
   it('la respuesta es una sola', () => {
     expect(MENSAJE_DATOS_ENVIADOS).toBe('Listo. El gimnasio revisará tus datos.');

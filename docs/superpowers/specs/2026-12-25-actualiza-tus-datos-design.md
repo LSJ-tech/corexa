@@ -111,3 +111,10 @@ Después de la lista de rescate y antes de Mi carnet, en su propia rama y PR.
 - La deuda se muestra en meses solo en el plan mensual; en los demás, solo el monto.
 - Si la ficha elegida está inactiva, se avisa y sigue inactiva al aprobar.
 - Para la revisión legal se suma un tercer punto: un permiso de avisos ya dado sigue vigente si recepción cambia el número o el correo por el que envió el socio, aunque no haya marcado la casilla, igual que hoy al editar la ficha.
+
+## 13. Respuestas legales aplicadas (2026-12-28, aprobadas por el usuario)
+
+- Casilla obligatoria "Tengo 14 años o más, o soy su mamá, papá o representante". Sin ella no se envía, tampoco directo a la API, y se pide que envíe su mamá, papá o representante. No se pide ni se guarda la edad; al aprobar, la auditoría anota `declaroEdad`.
+- La página avisa: "Si ya aceptaste avisos, llegarán a este número y correo."
+- La casilla de WhatsApp dice para qué es: "Acepto que [gimnasio] me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir". "Nuevo socio" y "Editar socio" usan el mismo texto en tercera persona. Los permisos dados antes no cambian.
+- Sin migración, y sin cambios en el aviso de privacidad ni en los términos.

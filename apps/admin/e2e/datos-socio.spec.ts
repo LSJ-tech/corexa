@@ -14,8 +14,11 @@ import {
 } from './sembrar-datos';
 
 const CLAVE_ADMIN = 'una-clave-del-gimnasio-datos-123';
-const AYUDA_INTERRUPTOR = 'Enciéndela solo con la revisión legal del aviso de privacidad.';
+const AYUDA_INTERRUPTOR = 'El socio completa sus datos con un QR y recepción los aprueba.';
 const INACTIVO = 'Este código ya no está activo. Acércate a recepción.';
+const EDAD = 'Tengo 14 años o más, o soy su mamá, papá o representante';
+const MENOR =
+  'Si tienes menos de 14 años, pide a tu mamá, papá o representante que envíe tus datos.';
 const LISTO = 'Listo. El gimnasio revisará tus datos.';
 const SIN_CONEXION = 'No pudimos conectar con el servidor. Revisa tu conexión.';
 
@@ -109,6 +112,7 @@ const campos = (page: Page) => ({
   rut: page.getByLabel('RUT', { exact: true }),
   celular: page.getByLabel('Celular', { exact: true }),
   correo: page.getByLabel('Correo (opcional)', { exact: true }),
+  edad: page.getByRole('checkbox', { name: EDAD, exact: true }),
 });
 
 async function escribir(page: Page, rut: string) {
@@ -182,18 +186,23 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.correo).toHaveAttribute('autocomplete', 'email');
   await expect(c.correo).toHaveAttribute('inputmode', 'email');
   const whatsapp = celular.getByRole('checkbox', {
-    name: `Acepto recibir avisos de ${gimnasio.nombre} por WhatsApp`,
+    name: `Acepto que ${gimnasio.nombre} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir`,
+    exact: true,
   });
   const porCorreo = celular.getByRole('checkbox', { name: 'Quiero recibir avisos por correo' });
   await expect(whatsapp).not.toBeChecked();
   await expect(porCorreo).not.toBeChecked();
+  await expect(c.edad).not.toBeChecked();
+  await expect(
+    celular.getByText('Si ya aceptaste avisos, llegarán a este número y correo.'),
+  ).toBeVisible();
   await sinDesborde(celular);
   await captura(celular, 'socio');
 
   // Errores por campo antes de enviar, con foco en el primero.
   await enviar(celular).click();
   await expect(c.nombre).toBeFocused();
-  for (const campo of [c.nombre, c.apellido, c.rut, c.celular]) {
+  for (const campo of [c.nombre, c.apellido, c.rut, c.celular, c.edad]) {
     await expect(campo).toHaveAttribute('aria-invalid', 'true');
   }
   await expect(c.rut).toHaveAccessibleDescription(
@@ -205,6 +214,13 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
 
   const rut = rutUnico();
   await escribir(celular, rut);
+  // Con todo lo demás bien, sin declarar la edad no se envía.
+  await enviar(celular).click();
+  await expect(c.edad).toBeFocused();
+  await expect(c.edad).toHaveAccessibleDescription(MENOR);
+  await sinDesborde(celular);
+  await captura(celular, 'socio-edad');
+  await c.edad.check();
   await porCorreo.check();
   await enviar(celular).click();
   await expect(c.correo).toBeFocused();
@@ -238,6 +254,7 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.nombre).toHaveValue('Ana');
   await expect(c.rut).toHaveValue(rut);
   await expect(porCorreo).toBeChecked();
+  await expect(c.edad).toBeChecked();
   await celular.context().setOffline(false);
 
   // Lo que la API rechace se marca en su campo.
@@ -289,6 +306,7 @@ test('al cambiar o desactivar el QR, el enlace anterior deja de servir', async (
   const abierto = await celularDelSocio(browser, antiguo);
   const rut = rutUnico();
   await escribir(abierto, rut);
+  await campos(abierto).edad.check();
 
   await admin.getByRole('button', { name: 'Cambiar QR' }).click();
   const cambio = admin.getByRole('dialog', { name: '¿Cambiar el QR?' });

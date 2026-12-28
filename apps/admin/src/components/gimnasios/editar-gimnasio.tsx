@@ -134,7 +134,7 @@ function Formulario({
       />
       <Casilla
         etiqueta="Actualiza tus datos"
-        descripcion="Enciéndela solo con la revisión legal del aviso de privacidad."
+        descripcion="El socio completa sus datos con un QR y recepción los aprueba."
         checked={actualizarDatos}
         onChange={(e) => {
           setActualizarDatos(e.target.checked);

@@ -1107,6 +1107,12 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   deja de servir.
 - **El socio** abre `/mis-datos/<código>` y envía nombre, apellido, RUT, celular y, si quiere, correo y
   permisos de aviso. La respuesta es siempre la misma: nunca dice si es socio ni muestra lo guardado.
+- **Menores de 14 años:** para enviar hay que marcar "Tengo 14 años o más, o soy su mamá, papá o
+  representante". No se pide la edad ni la fecha de nacimiento. La auditoría de la aprobación anota
+  que se declaró (`declaroEdad`).
+- **Permisos de aviso:** la casilla de WhatsApp dice para qué es ("sobre mi plan y mis pagos, y si dejo
+  de venir"), con el mismo sentido que en "Nuevo socio" y "Editar socio". Un permiso ya dado sigue
+  vigente si cambia el número o el correo, y la página lo avisa.
 - **Recepción** (administrador, staff y entrenador, `datos_socio.revisar`) ve los envíos del más antiguo
   al más nuevo. COREXA propone la ficha por RUT o, si a la ficha le falta el RUT, por nombre y teléfono.
   Si no está segura, se busca a mano. **Nada se aprueba solo.**
@@ -1121,13 +1127,8 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   datos del socio. La auditoría guarda ids y nombres de campos, nunca los datos. Si la ficha eliminada
   no tenía RUT ni teléfono, COREXA no puede reconocer su envío y hay que descartarlo a mano.
 
-**Antes de encenderla, revisión legal:**
-
-1. Frase propuesta para el aviso de privacidad: "Si actualizas tus datos con el QR o el enlace del
-   gimnasio, quedan guardados hasta que el gimnasio los revise, y a lo más 30 días."
-2. Qué hacer cuando quien envía es menor de edad. Hoy la página no pregunta la edad.
-3. Si un socio ya aceptaba avisos y recepción cambia su número o correo por el nuevo, el permiso sigue
-   vigente aunque no haya marcado la casilla, igual que hoy al editar la ficha.
+La revisión legal quedó resuelta: la conservación de los envíos está en el aviso de privacidad desde el
+2026-12-27, y la edad y los permisos, desde el 2026-12-28.
 
 ## Alta y baja de gimnasios
 

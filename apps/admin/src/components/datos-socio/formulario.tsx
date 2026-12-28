@@ -48,6 +48,7 @@ export function FormularioMisDatos({
   const [datos, setDatos] = useState(VACIO);
   const [aceptaWhatsapp, setAceptaWhatsapp] = useState(false);
   const [aceptaCorreo, setAceptaCorreo] = useState(false);
+  const [confirmaEdad, setConfirmaEdad] = useState(false);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -67,6 +68,7 @@ export function FormularioMisDatos({
       email: datos.email.trim() === '' ? null : datos.email,
       aceptaWhatsapp,
       aceptaCorreo,
+      confirmaEdad,
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -115,7 +117,7 @@ export function FormularioMisDatos({
       ))}
       <div className="flex flex-col">
         <Casilla
-          etiqueta={`Acepto recibir avisos de ${gimnasio} por WhatsApp`}
+          etiqueta={`Acepto que ${gimnasio} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir`}
           checked={aceptaWhatsapp}
           onChange={(e) => {
             setAceptaWhatsapp(e.target.checked);
@@ -126,6 +128,17 @@ export function FormularioMisDatos({
           checked={aceptaCorreo}
           onChange={(e) => {
             setAceptaCorreo(e.target.checked);
+          }}
+        />
+        <p className="py-2 text-sm text-text-muted">
+          Si ya aceptaste avisos, llegarán a este número y correo.
+        </p>
+        <Casilla
+          etiqueta="Tengo 14 años o más, o soy su mamá, papá o representante"
+          checked={confirmaEdad}
+          error={errores.confirmaEdad}
+          onChange={(e) => {
+            setConfirmaEdad(e.target.checked);
           }}
         />
       </div>

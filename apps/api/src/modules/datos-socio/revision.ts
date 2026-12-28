@@ -266,6 +266,8 @@ export async function aprobarEnvio(
       envioId,
       campos,
       permisos,
+      // Sin declarar que tiene 14 años o más, o que es su representante, no se puede enviar.
+      declaroEdad: true,
       ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
     },
   });

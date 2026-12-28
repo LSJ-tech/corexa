@@ -130,6 +130,7 @@ interface PropsCasilla extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type
 
 export function Casilla({ etiqueta, descripcion, error, ...resto }: Readonly<PropsCasilla>) {
   const id = useId();
+  const idError = `${id}-error`;
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
@@ -137,6 +138,7 @@ export function Casilla({ etiqueta, descripcion, error, ...resto }: Readonly<Pro
           id={id}
           type="checkbox"
           className="mt-0.5 size-5 shrink-0 accent-brand-primary"
+          {...(error === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': idError })}
           {...resto}
         />
         <span className="flex flex-col">
@@ -146,7 +148,11 @@ export function Casilla({ etiqueta, descripcion, error, ...resto }: Readonly<Pro
           )}
         </span>
       </label>
-      {error !== undefined && <span className="text-sm font-medium text-error">{error}</span>}
+      {error !== undefined && (
+        <span id={idError} className="text-sm font-medium text-error">
+          {error}
+        </span>
+      )}
     </div>
   );
 }
