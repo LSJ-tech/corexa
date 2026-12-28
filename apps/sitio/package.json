@@ -9,11 +9,12 @@
     "lint": "eslint . --max-warnings 0",
     "test": "node --test pruebas/*.test.js pruebas/*.test.ts",
     "vista": "node construir.js && node servir.js",
-    "publicar": "node construir.js && cf deploy publico"
+    "publicar": "pnpm --filter @corexa/shared build && node construir.js --publicar && cf deploy publico"
   },
   "devDependencies": {
     "@corexa/config-eslint": "workspace:*",
     "@corexa/config-typescript": "workspace:*",
+    "@corexa/shared": "workspace:*",
     "@types/node": "catalog:",
     "@types/three": "0.187.0",
     "esbuild": "0.28.2",

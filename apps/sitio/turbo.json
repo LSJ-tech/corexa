@@ -2,6 +2,25 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
-    "build": { "outputs": ["publico/js/escena/**"] }
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/admin/src/legal/**"],
+      "env": ["SITIO_PROVEEDOR", "SITIO_CORREO"],
+      "outputs": [
+        "publico/js/escena/**",
+        "publico/privacidad.html",
+        "publico/terminos.html",
+        "publico/eliminar-datos.html"
+      ]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/admin/src/legal/**"],
+      "env": ["SITIO_PROVEEDOR", "SITIO_CORREO"]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/admin/src/legal/**"]
+    },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/admin/src/legal/**"]
+    }
   }
 }
