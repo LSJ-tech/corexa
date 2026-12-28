@@ -7,15 +7,15 @@ migración que no modifica datos.
 ## 1. Datos que podían quedar
 
 1. **Administrador reemplazado.** "Editar datos" anotaba en la bitácora el nombre y el correo
-   anteriores. Ahora la bitácora del gimnasio guarda la cuenta (`adminId`) y nunca su correo. Si
-   cambia el correo, solo dice que cambió (`cambioElCorreo`), y en ese momento se quitan de la
-   bitácora el correo y el nombre anteriores de esa cuenta. Queda quién lo hizo y cuándo. La pantalla
+   anteriores. Ahora la bitácora del gimnasio guarda la cuenta (`adminId`) y nunca su nombre ni su
+   correo: solo si cambiaron (`cambioElCorreo`, `cambioElNombre`). Al cambiar el correo se quitan de
+   la bitácora el correo y el nombre anteriores de esa cuenta. Queda quién lo hizo y cuándo. La pantalla
    recuerda que, si es otra persona, conviene crearle su propio usuario: si no, lo que registró la
    anterior se ve a nombre de la nueva.
 2. **Inscripción al cobro automático sin terminar.** En un gimnasio cerrado nadie la expira, así que
    su correo podía quedar para siempre. Se vacía a los 90 días de creada.
-3. **Correo que pasó de una cuenta a otra.** Los registros nuevos se limpian por `adminId`. Los
-   anteriores, que no lo tienen, siguen buscándose por correo, pero solo desde que existe la cuenta.
+3. **Correo que pasó de una cuenta a otra.** Los registros nuevos ya no llevan correo ni nombre.
+   Los anteriores siguen buscándose por correo, pero solo desde que existe la cuenta.
    Límite conocido: si una cuenta soltó un correo y otra del mismo gimnasio lo tomó después, en los
    registros anteriores a este cambio se puede quitar de más.
 4. **Avisos de COREXA.** Haber recibido uno (`avisos_corexa`) impedía borrar la cuenta entera. Se

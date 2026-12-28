@@ -368,11 +368,16 @@ describe('una cuenta que no se puede borrar', () => {
     expect(await datosEliminados(rota.id)).toHaveLength(1);
   });
 
-  it('la función anterior sigue respondiendo un número, para la versión anterior de la API', async () => {
-    const [fila] = await app.prisma.$queryRaw<{ cantidad: number }[]>`
-      SELECT purgar_cuentas_canceladas() AS "cantidad"`;
+  it('la función que usa la versión anterior de la API también las borra', async () => {
+    await purgarCuentasVencidas(app.prisma);
+    const { gimnasio, staff } = await gimnasioSuscrito();
+    await cancelar(gimnasio.id, '3 years');
 
-    expect(fila?.cantidad).toEqual(expect.any(Number));
+    const filas = await app.prisma.$queryRaw`SELECT purgar_cuentas_canceladas() AS "cantidad"`;
+
+    expect(filas).toEqual([{ cantidad: 1 }]);
+    expect(await cuenta(staff.id)).toBeNull();
+    expect(await datosEliminados(staff.id)).toHaveLength(1);
   });
 });
 
@@ -683,24 +688,13 @@ describe('los registros anteriores, que solo tienen el correo', () => {
     expect(await datosDelRegistro(despues)).toEqual(posterior);
   });
 
-  it('con el id de la cuenta se le quita el nombre, y el de otra no se toca', async () => {
+  it('un registro que dice de qué cuenta es no se busca por correo', async () => {
     const { gimnasio, admin } = await crearGimnasioCompleto(migrador.prisma);
-    const nombre = { antes: 'Equis', despues: 'Equis' };
-    const propio = await registroDeGimnasio(gimnasio.id, {
-      adminId: admin.id,
-      adminNombre: nombre,
-    });
-    const deOtra = {
-      adminId: randomUUID(),
-      adminNombre: nombre,
-      // Aunque coincida el correo: con id, el correo no decide.
-      adminEmail: { antes: admin.email, despues: admin.email },
-    };
+    const deOtra = { adminId: randomUUID(), ...cambioDeCorreo(admin.email, admin.email) };
     const ajeno = await registroDeGimnasio(gimnasio.id, deOtra);
 
     await quitarCorreos(admin.id);
 
-    expect(await datosDelRegistro(propio)).toEqual({ adminId: admin.id });
     expect(await datosDelRegistro(ajeno)).toEqual(deOtra);
   });
 });
@@ -739,7 +733,14 @@ describe('el correo de la cuenta borrada', () => {
     const editados = await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_EDITAR);
     // Queda qué cuenta era, nunca su nombre ni su correo.
     expect(editados.map((datos) => Object.keys(datos as object).sort())).toEqual(
-      Array.from({ length: 3 }, () => ['adminId', 'cambioElCorreo', 'nombre', 'rut', 'telefono']),
+      Array.from({ length: 3 }, () => [
+        'adminId',
+        'cambioElCorreo',
+        'cambioElNombre',
+        'nombre',
+        'rut',
+        'telefono',
+      ]),
     );
     // Z se borró entero: sus registros tampoco llevan su nombre.
     expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_CREAR)).toEqual([{ rol: 'staff' }]);

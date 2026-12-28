@@ -24,8 +24,8 @@ END
 $$;
 
 -- ---------------------------------------------------------------------------
--- Quita los datos de una cuenta de los registros sobre su gimnasio. Los nuevos dicen de qué
--- cuenta son; en los anteriores solo queda el correo.
+-- Quita los datos de una cuenta de los registros sobre su gimnasio. Los nuevos solo dicen de qué
+-- cuenta son; en los anteriores hay que buscarla por su correo.
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION _quitar_correo_de_auditoria(p_usuario uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -67,12 +67,7 @@ BEGIN
   WHERE entidad = 'usuario' AND entidad_id = p_usuario AND datos ? 'email';
 
   -- En los datos del gimnasio puede estar anotado otro administrador: solo se quitan los suyos.
-  -- Los registros que dicen de qué cuenta son se limpian por ella y nunca por correo.
-  UPDATE public.auditoria SET datos = datos - 'adminNombre'
-  WHERE gimnasio_id = v_gimnasio
-    AND accion IN ('gimnasio.crear', 'gimnasio.editar')
-    AND datos ->> 'adminId' = p_usuario::text;
-
+  -- Los registros que dicen de qué cuenta son no llevan su nombre ni su correo.
   UPDATE public.auditoria SET datos = datos - 'admin' - 'adminEmail' - 'adminNombre'
   WHERE gimnasio_id = v_gimnasio
     AND accion IN ('gimnasio.crear', 'gimnasio.editar')
@@ -97,9 +92,9 @@ BEGIN
     RAISE EXCEPTION 'solo el superadmin puede cambiar al administrador'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public.usuarios WHERE id = p_usuario AND gimnasio_id = v_gimnasio)
-  THEN
+  -- Bloquea la fila: nadie puede editar la cuenta y anotar su correo mientras se limpia.
+  PERFORM 1 FROM public.usuarios WHERE id = p_usuario AND gimnasio_id = v_gimnasio FOR UPDATE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'la cuenta no existe' USING ERRCODE = 'no_data_found';
   END IF;
 

@@ -109,15 +109,17 @@ async function editarAdministrador(
   return { antes, despues, cambioElCorreo };
 }
 
-/** Lo que la bitácora guarda del administrador: qué cuenta es, nunca su correo. */
+/** Lo que la bitácora guarda del administrador: qué cuenta es, nunca su nombre ni su correo. */
 function rastroDelAdministrador({
   antes,
   despues,
   cambioElCorreo,
 }: Awaited<ReturnType<typeof editarAdministrador>>): NonNullable<EventoAuditoria['datos']> {
-  return cambioElCorreo
-    ? { adminId: despues.id, cambioElCorreo }
-    : { adminId: despues.id, adminNombre: { antes: antes.nombre, despues: despues.nombre } };
+  return {
+    adminId: despues.id,
+    cambioElCorreo,
+    cambioElNombre: antes.nombre !== despues.nombre,
+  };
 }
 
 /** Corrige los datos del gimnasio y, si vienen, los de su administrador. */

@@ -821,17 +821,7 @@ describe('reemplazar al administrador desde los datos del gimnasio', () => {
 
   it('no quedan su nombre ni su correo, y la bitácora conserva quién y cuándo', async () => {
     const { gimnasio, admin, editar } = await gimnasioConAdmin();
-    // Una corrección solo del nombre deja el de antes anotado en los datos del gimnasio.
-    const corregido = `${admin.nombre} corregida`;
-    await editar(corregido, admin.email);
-    expect(await ultimaEdicion(gimnasio.id)).toMatchObject({
-      adminId: admin.id,
-      adminNombre: { antes: admin.nombre, despues: corregido },
-    });
-    expect(await ultimaEdicion(gimnasio.id)).not.toHaveProperty('cambioElCorreo');
-    expect(await ultimaEdicion(gimnasio.id)).not.toHaveProperty('adminEmail');
     const antes = quienYCuando(await bitacora(gimnasio.id));
-
     const nuevo = correoUnico();
     expect((await editar('Persona de reemplazo', nuevo)).statusCode).toBe(200);
 
@@ -841,12 +831,33 @@ describe('reemplazar al administrador desde los datos del gimnasio', () => {
     expect(await buscarTexto(migrador.prisma, nuevo)).toEqual(['usuarios.email']);
     expect(quienYCuando(await bitacora(gimnasio.id)).slice(0, antes.length)).toEqual(antes);
     expect(await ultimaEdicion(gimnasio.id)).toEqual({
-      nombre: { antes: datos.nombre, despues: datos.nombre },
+      nombre: { antes: gimnasio.nombre, despues: datos.nombre },
       telefono: { antes: datos.telefono, despues: datos.telefono },
       rut: { antes: null, despues: null },
       adminId: admin.id,
       cambioElCorreo: true,
+      cambioElNombre: true,
     });
+  });
+
+  it.each([
+    ['primero el correo', ['correo', 'nombre']],
+    ['primero el nombre', ['nombre', 'correo']],
+  ])('en dos veces, %s, tampoco queda nada de la anterior', async (_caso, pasos) => {
+    const { gimnasio, admin, editar } = await gimnasioConAdmin();
+    const actual = { nombre: admin.nombre, correo: admin.email };
+    for (const paso of pasos) {
+      if (paso === 'correo') actual.correo = correoUnico();
+      else actual.nombre = 'Persona de reemplazo';
+      expect((await editar(actual.nombre, actual.correo)).statusCode).toBe(200);
+      expect(await ultimaEdicion(gimnasio.id)).toMatchObject({
+        cambioElCorreo: paso === 'correo',
+        cambioElNombre: paso === 'nombre',
+      });
+    }
+
+    expect(await buscarTexto(migrador.prisma, admin.nombre)).toEqual([]);
+    expect(await buscarTexto(migrador.prisma, admin.email)).toEqual([]);
   });
 
   it('con un correo ya usado responde 409 y la bitácora queda como estaba', async () => {
