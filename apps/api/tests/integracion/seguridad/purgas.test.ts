@@ -228,8 +228,15 @@ describe('purgar_auditoria_antigua', () => {
   });
 });
 
-/** Una suscripción de cobro, en su propio gimnasio, cancelada hace ese tiempo. */
-async function suscripcion(estado: 'activa' | 'pausada' | 'cancelada', edad: string) {
+/**
+ * Una suscripción de cobro, en su propio gimnasio, con `actualizado_en` de esa edad. La cancelada
+ * lleva la misma en `cancelada_en`, salvo que se pida otra.
+ */
+async function suscripcion(
+  estado: 'activa' | 'pausada' | 'cancelada',
+  edad: string,
+  edadCancelada = edad,
+) {
   const g = await crearGimnasioCompleto(migrador.prisma);
   const enlace = await crearEnlacePago(migrador.prisma, g.gimnasio.id, g.socio.id);
   const { id } = await crearSuscripcionCobro(migrador.prisma, {
@@ -245,7 +252,7 @@ async function suscripcion(estado: 'activa' | 'pausada' | 'cancelada', edad: str
     await migrador.prisma.$executeRaw`
       UPDATE suscripciones_cobro
       SET estado = 'cancelada', motivo_cancelacion = 'gimnasio',
-          cancelada_en = now() - ${edad}::interval
+          cancelada_en = now() - ${edadCancelada}::interval
       WHERE id = ${id}::uuid`;
   }
   return migrador.prisma.suscripcionCobro.findUniqueOrThrow({ where: { id } });
@@ -256,11 +263,18 @@ const leerSuscripcion = (id: string) =>
 
 describe('purgar_correos_cobro', () => {
   it('vacía el correo a los 90 días de cancelada, sin tocar nada más', async () => {
-    const reciente = await suscripcion('cancelada', '89 days');
-    const vencida = await suscripcion('cancelada', '91 days');
+    // `actualizado_en` va al revés que `cancelada_en`: el plazo se cuenta desde la cancelación.
+    const reciente = await suscripcion('cancelada', '1 year', '89 days');
+    const vencida = await suscripcion('cancelada', '1 day', '91 days');
     const porVencer = await suscripcion('cancelada', '89 days 23 hours 30 minutes');
     const activa = await suscripcion('activa', '1 year');
     const pausada = await suscripcion('pausada', '1 year');
+    // Una activa con fecha de cancelación antigua, puesta a mano: manda el estado.
+    const { id: conFecha } = await suscripcion('activa', '1 year');
+    await migrador.prisma.$executeRaw`
+      UPDATE suscripciones_cobro SET cancelada_en = now() - interval '1 year'
+      WHERE id = ${conFecha}::uuid`;
+    const noCancelada = await leerSuscripcion(conFecha);
 
     await expect(purgarCorreosCobro(app.prisma)).resolves.toBeGreaterThanOrEqual(2);
 
@@ -269,6 +283,8 @@ describe('purgar_correos_cobro', () => {
     expect(await leerSuscripcion(porVencer.id)).toEqual({ ...porVencer, correoPagador: '' });
     expect(await leerSuscripcion(activa.id)).toEqual(activa);
     expect(await leerSuscripcion(pausada.id)).toEqual(pausada);
+    expect(noCancelada.canceladaEn).not.toBeNull();
+    expect(await leerSuscripcion(noCancelada.id)).toEqual(noCancelada);
   });
 });
 
