@@ -152,7 +152,12 @@ async function reiniciarPlazoDeCuentas(tx: ClienteTx, gimnasioId: string) {
   });
   if (!antes?.canceladaEn) return null;
   const despues = new Date();
-  await tx.suscripcion.update({ where: { gimnasioId }, data: { canceladaEn: despues } });
+  // Si la reactivan a la vez, ya no está cancelada y no hay plazo que mover.
+  const { count } = await tx.suscripcion.updateMany({
+    where: { gimnasioId, canceladaEn: { not: null } },
+    data: { canceladaEn: despues },
+  });
+  if (count === 0) return null;
   return { antes: antes.canceladaEn.toISOString(), despues: despues.toISOString() };
 }
 
@@ -413,6 +418,8 @@ export function rutasGimnasios(prisma: ClienteBD, canales: Canales, config: Conf
         const { id, usuarioId } = request.params;
         const identidad = identidadDe(request);
         await enContexto(prisma, contextoSuperadmin(identidad, id), async (tx) => {
+          // Bloquea la fila: si a la vez le están eliminando los datos, se espera y se ve.
+          await tx.$queryRaw`SELECT 1 FROM usuarios WHERE id = ${usuarioId}::uuid FOR UPDATE`;
           const actual = await tx.usuario.findFirst({
             where: { id: usuarioId, gimnasioId: id },
             select: { id: true, nombre: true, email: true },
