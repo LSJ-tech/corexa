@@ -2,7 +2,7 @@ import { fechaADate, hoyEnChile } from '@corexa/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { purgarPapeleraSocios } from '../../../src/lib/db/sin-contexto.js';
-import { purgarYRegistrar } from '../../../src/modules/socios/purga.js';
+import { purgarYRegistrar } from '../../../src/modules/purgas/purgar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { crearGimnasioCompleto, type GimnasioCompleto } from '../../apoyo/fabricas.js';
 
@@ -60,26 +60,30 @@ describe('purga de la papelera', () => {
     expect(await enPapelera(vigente.socio.id)).toHaveLength(1);
   });
 
+  /** Purga lo que haya quedado de otras pruebas, para mirar solo lo propio. */
+  const vaciar = () => purgarYRegistrar(bdApp.prisma, () => {});
+
   it('purgarYRegistrar deja constancia con la cantidad y sin datos personales', async () => {
+    await vaciar();
     const g = await eliminado();
     await vencer(g.socio.id);
     const eventos: Record<string, unknown>[] = [];
 
-    const cantidad = await purgarYRegistrar(bdApp.prisma, (evento) => eventos.push(evento));
+    const fallas = await purgarYRegistrar(bdApp.prisma, (evento) => eventos.push(evento));
 
-    expect(cantidad).toBeGreaterThanOrEqual(1);
-    expect(eventos).toEqual([{ evento: 'papelera_purgada', cantidad }]);
+    expect(fallas).toEqual([]);
+    expect(eventos).toEqual([{ evento: 'papelera_purgada', cantidad: 1 }]);
     expect(JSON.stringify(eventos)).not.toContain(g.socio.rut);
   });
 
   it('sin nada vencido no registra nada', async () => {
     await eliminado();
-    await purgarPapeleraSocios(bdApp.prisma);
+    await vaciar();
     const eventos: Record<string, unknown>[] = [];
 
-    const cantidad = await purgarYRegistrar(bdApp.prisma, (evento) => eventos.push(evento));
+    const fallas = await purgarYRegistrar(bdApp.prisma, (evento) => eventos.push(evento));
 
-    expect(cantidad).toBe(0);
+    expect(fallas).toEqual([]);
     expect(eventos).toEqual([]);
   });
 });

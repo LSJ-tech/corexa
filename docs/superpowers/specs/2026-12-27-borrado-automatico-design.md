@@ -119,3 +119,8 @@ En la base de prueba, con fechas inventadas:
 3. **¿Quitar también la IP de la bitácora a los 6 meses?** Recomiendo que sí: la política promete ese plazo para la IP.
 4. **¿El botón para borrar una cuenta a pedido?** Recomiendo que sí: sin él, cada solicitud habría que resolverla programando.
 5. **Cambiar una frase de la página de eliminación:** dice "Si registraste pagos, conservaremos tu nombre en ellos". Pasaría a "Si registraste pagos u otras acciones, conservaremos tu nombre en ellas". Es lo que hará el sistema.
+
+## 12. Precisiones al construirlo (2026-12-27)
+
+- **Quién queda solo con el nombre:** además de lo que impide una llave foránea (§6), quien actuó en la bitácora sobre algo ajeno (editar un plan o un socio) conserva el nombre, porque la bitácora no tiene llave hacia las cuentas. Quien solo tiene registros sobre su propia cuenta se borra entero.
+- **Correos del administrador en la bitácora:** `admin` y `adminEmail` se quitan solo si son correos que tuvo esa cuenta; los de otro administrador quedan.

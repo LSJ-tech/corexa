@@ -3,7 +3,7 @@ import { ACCIONES_AUDITORIA } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { enContexto, type ClienteBD, type ContextoBD } from '../../../src/lib/db/index.js';
 import { buscarCodigoDatos, purgarEnviosDatos } from '../../../src/lib/db/sin-contexto.js';
-import { purgarYRegistrar } from '../../../src/modules/socios/purga.js';
+import { purgarYRegistrar, type NombrePurga } from '../../../src/modules/purgas/purgar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { SIN_PERMISO, VIOLA_RLS } from '../../apoyo/errores.js';
 import {
@@ -331,49 +331,64 @@ describe('purgarYRegistrar con los envíos', () => {
     const envio = await envioDeHace(31);
     const eventos: Record<string, unknown>[] = [];
 
-    await expect(purgarYRegistrar(app.prisma, (e) => eventos.push(e))).resolves.toBe(0);
+    await expect(purgarYRegistrar(app.prisma, (e) => eventos.push(e))).resolves.toEqual([]);
 
     expect(eventos).toEqual([{ evento: 'envios_datos_purgados', cantidad: 1 }]);
     expect(await quedan(envio.id)).toBe(0);
   });
 
-  /** La base de verdad, salvo la función nombrada, que falla. */
-  const sinFuncion = (nombre: string) =>
-    ({
-      $queryRaw: (sql: TemplateStringsArray, ...valores: unknown[]) =>
-        sql.join('').includes(nombre)
-          ? Promise.reject(new Error(`falló ${nombre}`))
-          : app.prisma.$queryRaw(sql, ...valores),
-    }) as unknown as ClienteBD;
+  /** Las purgas, en el orden en que corren, con la función de la base que llama cada una. */
+  const PURGAS: [NombrePurga, string][] = [
+    ['papelera_socios', 'purgar_papelera_socios'],
+    ['envios_datos', 'purgar_envios_datos'],
+    ['sesiones', 'purgar_sesiones_antiguas'],
+    ['auditoria', 'purgar_auditoria_antigua'],
+    ['cuentas', 'purgar_cuentas_canceladas'],
+    ['correos_cobro', 'purgar_correos_cobro'],
+  ];
+  const TODAS = PURGAS.map(([, funcion]) => funcion);
 
-  it('si falla la de la papelera, igual purga los envíos y devuelve el error', async () => {
-    const envio = await envioDeHace(31);
+  /** La base de verdad, salvo las funciones nombradas, que fallan. Anota las que se llaman. */
+  function sinFuncion(...rotas: string[]) {
+    const llamadas: string[] = [];
+    const prisma = {
+      $queryRaw: (sql: TemplateStringsArray, ...valores: unknown[]) => {
+        const texto = sql.join('');
+        llamadas.push(...TODAS.filter((funcion) => texto.includes(funcion)));
+        const rota = rotas.find((funcion) => texto.includes(funcion));
+        return rota === undefined
+          ? app.prisma.$queryRaw(sql, ...valores)
+          : Promise.reject(new Error(`falló ${rota}`));
+      },
+    } as unknown as ClienteBD;
+    return { prisma, llamadas };
+  }
+
+  it.each(PURGAS)('si falla la de %s, corren las otras cinco', async (purga, funcion) => {
+    const { prisma, llamadas } = sinFuncion(funcion);
     const eventos: Record<string, unknown>[] = [];
 
-    await expect(
-      purgarYRegistrar(sinFuncion('purgar_papelera_socios'), (e) => eventos.push(e)),
-    ).rejects.toThrow('falló purgar_papelera_socios');
+    const fallas = await purgarYRegistrar(prisma, (e) => eventos.push(e));
 
-    expect(await quedan(envio.id)).toBe(0);
-    expect(eventos).toEqual([expect.objectContaining({ evento: 'envios_datos_purgados' })]);
+    expect(fallas).toEqual([{ purga, error: 'Error' }]);
+    expect(llamadas).toEqual(TODAS);
+    // El mensaje del error puede traer datos: no sale en lo que se registra.
+    expect(JSON.stringify({ fallas, eventos })).not.toContain(funcion);
   });
 
-  it('si falla la de los envíos, igual purga la papelera y devuelve el error', async () => {
-    const { gimnasio, admin, socio } = await crearGimnasioCompleto(migrador.prisma);
-    await como(
-      contextoDe(admin.id, gimnasio.id),
-      (tx) => tx.$queryRaw`SELECT eliminar_datos_socio(${socio.id}::uuid)`,
-    );
-    await migrador.prisma.$executeRaw`
-      UPDATE socios_papelera SET purgar_en = now() - interval '1 minute'
-      WHERE socio_id = ${socio.id}::uuid`;
+  it('dos fallas a la vez devuelven las dos y lo demás se purga', async () => {
+    const envio = await envioDeHace(31);
+    const { prisma } = sinFuncion('purgar_papelera_socios', 'purgar_cuentas_canceladas');
     const eventos: Record<string, unknown>[] = [];
 
-    await expect(
-      purgarYRegistrar(sinFuncion('purgar_envios_datos'), (e) => eventos.push(e)),
-    ).rejects.toThrow('falló purgar_envios_datos');
+    const fallas = await purgarYRegistrar(prisma, (e) => eventos.push(e));
 
-    expect(eventos).toEqual([expect.objectContaining({ evento: 'papelera_purgada' })]);
+    expect(fallas).toEqual([
+      { purga: 'papelera_socios', error: 'Error' },
+      { purga: 'cuentas', error: 'Error' },
+    ]);
+    expect(await quedan(envio.id)).toBe(0);
+    expect(eventos).toContainEqual({ evento: 'envios_datos_purgados', cantidad: 1 });
   });
 });
 
