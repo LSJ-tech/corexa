@@ -6,10 +6,12 @@ import { hashearPassword } from '../../../src/lib/password.js';
 import {
   accessTokenDe,
   conToken,
+  cookieDe,
   crearAppDePrueba,
   ipNueva,
   login,
   PASSWORD_DE_PRUEBA,
+  refresh,
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
@@ -102,8 +104,21 @@ const avisosDe = async (id: string) => ({
 async function conAccesos(usuarioId: string, gimnasioId: string) {
   const hash = () => randomBytes(32).toString('hex');
   const expiraEn = new Date(Date.now() + 3_600_000);
+  // Una cadena: la sesión rotada apunta a la que la reemplazó.
+  const familiaId = randomUUID();
+  const actual = await migrador.prisma.sesion.create({
+    data: { usuarioId, familiaId, refreshTokenHash: hash(), expiraEn },
+  });
   await migrador.prisma.sesion.create({
-    data: { usuarioId, familiaId: randomUUID(), refreshTokenHash: hash(), expiraEn },
+    data: {
+      usuarioId,
+      familiaId,
+      refreshTokenHash: hash(),
+      expiraEn,
+      revocadaEn: new Date(),
+      motivoRevocacion: 'rotacion',
+      reemplazadaPorId: actual.id,
+    },
   });
   await migrador.prisma.tokenRecuperacion.create({
     data: { usuarioId, tokenHash: hash(), expiraEn },
@@ -271,8 +286,8 @@ describe('qué queda de cada cuenta', () => {
       },
     });
     await cancelar(g.gimnasio.id, '3 years');
-    expect(await avisosDe(g.admin.id)).toEqual({ sesiones: 1, enlaces: 1, aparatos: 1 });
-    expect(await avisosDe(nada.id)).toEqual({ sesiones: 1, enlaces: 1, aparatos: 1 });
+    expect(await avisosDe(g.admin.id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
+    expect(await avisosDe(nada.id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
 
     await purgarCuentasCanceladas(app.prisma);
 
@@ -306,6 +321,77 @@ describe('qué queda de cada cuenta', () => {
     }
   });
 
+  it('quien solo editó un plan o a un socio queda con su nombre', async () => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    await suscribir(g.gimnasio.id);
+    const editor = async () => {
+      const staff = await crearUsuario(migrador.prisma, {
+        gimnasioId: g.gimnasio.id,
+        rol: 'staff',
+      });
+      await ponerPassword(staff.id);
+      return { id: staff.id, token: accessTokenDe(await login(api.app, staff.email)) };
+    };
+    const dePlan = await editor();
+    const deSocio = await editor();
+    await pedir(
+      'PUT',
+      `/v1/planes/${g.plan.id}`,
+      { nombre: 'Plan corregido', precio: 26_000, duracionDias: 30 },
+      dePlan.token,
+    );
+    await pedir(
+      'PUT',
+      `/v1/socios/${g.socio.id}`,
+      {
+        nombre: 'Socia',
+        rut: g.socio.rut,
+        apellido: 'Corregida',
+        telefono: '+56912345678',
+        aceptaWhatsapp: false,
+        aceptaCorreo: false,
+        activo: true,
+      },
+      deSocio.token,
+    );
+    await cancelar(g.gimnasio.id, '3 years');
+
+    await purgarCuentasCanceladas(app.prisma);
+
+    for (const { id } of [dePlan, deSocio]) {
+      expect(await cuenta(id)).toMatchObject({ email: `${id}@eliminado.invalid`, activo: false });
+    }
+  });
+
+  it('quien solo actuó sobre su propia cuenta se borra entero', async () => {
+    const { gimnasio, staff } = await gimnasioSuscrito();
+    await ponerPassword(staff.id);
+    const nueva = 'otra-clave-de-prueba-larga';
+    await pedir(
+      'POST',
+      '/v1/auth/cambiar-password',
+      { passwordActual: PASSWORD_DE_PRUEBA, passwordNueva: nueva },
+      accessTokenDe(await login(api.app, staff.email)),
+    );
+    const vieja = cookieDe(await login(api.app, staff.email, nueva));
+    await refresh(api.app, vieja);
+    expect((await refresh(api.app, vieja)).statusCode).toBe(401);
+    for (let i = 0; i < 5; i += 1) await login(api.app, staff.email, 'clave-equivocada-larga');
+    const propias = await migrador.prisma.auditoria.findMany({ where: { usuarioId: staff.id } });
+    expect(propias.map((f) => f.accion)).toEqual(
+      expect.arrayContaining([
+        ACCIONES_AUDITORIA.CAMBIO_PASSWORD,
+        ACCIONES_AUDITORIA.REUSO_REFRESH,
+        ACCIONES_AUDITORIA.LOGIN_FALLIDO_REPETIDO,
+      ]),
+    );
+    await cancelar(gimnasio.id, '3 years');
+
+    await purgarCuentasCanceladas(app.prisma);
+
+    expect(await cuenta(staff.id)).toBeNull();
+  });
+
   it('el superadmin y el usuario de soporte quedan intactos', async () => {
     const { gimnasio } = await gimnasioSuscrito();
     const soporte = await migrador.prisma.usuario.create({
@@ -325,7 +411,7 @@ describe('qué queda de cada cuenta', () => {
     await purgarCuentasCanceladas(app.prisma);
 
     expect(await Promise.all([cuenta(soporte.id), cuenta(superadminId)])).toEqual(antes);
-    expect(await avisosDe(soporte.id)).toEqual({ sesiones: 1, enlaces: 1, aparatos: 1 });
+    expect(await avisosDe(soporte.id)).toEqual({ sesiones: 2, enlaces: 1, aparatos: 1 });
     for (const id of [soporte.id, superadminId]) {
       await expect(
         migrador.prisma.$queryRaw`SELECT _eliminar_datos_cuenta(${id}::uuid)`,
@@ -337,7 +423,7 @@ describe('qué queda de cada cuenta', () => {
 const correoNuevo = (quien: string) => `${quien}-${randomUUID()}@example.com`;
 
 async function pedir(
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'PUT',
   url: string,
   payload: object | undefined,
   conUnToken = token,
@@ -353,15 +439,19 @@ async function pedir(
 }
 
 /**
- * Un gimnasio armado por las rutas reales, que anotan los correos en la bitácora: X nace con el
- * gimnasio, se le corrige el correo y deja de ser administrador; Y queda de administrador, edita
- * a Z dos veces y registra una membresía; a Z además se le cambia el rol y se le reenvía el acceso.
+ * Un gimnasio armado por las rutas reales, que anotan los correos en la bitácora. X nace con el
+ * gimnasio, se le corrige el correo dos veces desde el gimnasio y una desde sus usuarios, y deja
+ * de ser administrador. Y queda de administrador y se le corrige el correo desde el gimnasio.
+ * Z es editada dos veces por Y, se le cambia el rol y se le reenvía el acceso.
  */
 async function gimnasioConHistoria() {
   const correos = {
     x1: correoNuevo('x1'),
     x2: correoNuevo('x2'),
-    y: correoNuevo('y'),
+    x3: correoNuevo('x3'),
+    x4: correoNuevo('x4'),
+    y1: correoNuevo('y1'),
+    y2: correoNuevo('y2'),
     z1: correoNuevo('z1'),
     z2: correoNuevo('z2'),
     z3: correoNuevo('z3'),
@@ -373,25 +463,27 @@ async function gimnasioConHistoria() {
   });
   const { gimnasio, admin: x } = alta.json<{ gimnasio: { id: string }; admin: { id: string } }>();
   const base = `/v1/gimnasios/${gimnasio.id}`;
-  await pedir('PATCH', base, {
-    ...datos,
-    rut: null,
-    admin: { nombre: 'Equis', email: correos.x2 },
-  });
+  const corregirAdmin = (nombreAdmin: string, email: string) =>
+    pedir('PATCH', base, { ...datos, rut: null, admin: { nombre: nombreAdmin, email } });
+  await corregirAdmin('Equis', correos.x2);
+  await corregirAdmin('Equis', correos.x3);
   const crear = async (nombre: string, email: string, rol: string) =>
     (await pedir('POST', `${base}/usuarios`, { nombre, email, rol })).json<{
       usuario: { id: string };
     }>().usuario.id;
-  const y = await crear('Ygriega', correos.y, 'admin');
+  const y = await crear('Ygriega', correos.y1, 'admin');
   const z = await crear('Zeta', correos.z1, 'staff');
   await ponerPassword(y);
-  const tokenY = accessTokenDe(await login(api.app, correos.y));
+  const tokenY = accessTokenDe(await login(api.app, correos.y1));
+  await pedir('PATCH', `/v1/usuarios/${x.id}`, { email: correos.x4 }, tokenY);
   await pedir('PATCH', `/v1/usuarios/${z}`, { email: correos.z2 }, tokenY);
   await pedir('PATCH', `/v1/usuarios/${z}`, { nombre: 'Zeta Dos', email: correos.z3 }, tokenY);
   await pedir('PATCH', `${base}/usuarios/${z}/rol`, { rol: 'entrenador' });
   await pedir('POST', `${base}/usuarios/${z}/reenviar-acceso`, undefined);
   await pedir('PATCH', `${base}/usuarios/${x.id}/rol`, { rol: 'staff' });
-  await registrarMembresia(gimnasio.id, y);
+  // Con X fuera, el administrador del gimnasio es Y. Cambiarle el correo le repone la clave.
+  await corregirAdmin('Ygriega', correos.y2);
+  await ponerPassword(y);
   await suscribir(gimnasio.id);
   return { gimnasio, x: x.id, y, z, correos, nombre: datos.nombre };
 }
@@ -408,10 +500,10 @@ describe('el correo de la cuenta borrada', () => {
   it('no queda en ninguna tabla ni en la bitácora, y el resto de cada registro sí', async () => {
     const { gimnasio, x, y, z, correos, nombre } = await gimnasioConHistoria();
     // Antes de purgar el buscador los encuentra donde deben estar: si no, no probaría nada.
-    for (const correo of [correos.x1, correos.z1, correos.z2]) {
+    for (const correo of [correos.x1, correos.x2, correos.x3, correos.y1, correos.z1, correos.z2]) {
       expect(await buscarTexto(migrador.prisma, correo)).toEqual(['auditoria.datos']);
     }
-    for (const correo of [correos.x2, correos.y, correos.z3]) {
+    for (const correo of [correos.x4, correos.y2, correos.z3]) {
       expect(await buscarTexto(migrador.prisma, correo.toUpperCase())).toEqual([
         'auditoria.datos',
         'usuarios.email',
@@ -424,17 +516,14 @@ describe('el correo de la cuenta borrada', () => {
     for (const correo of Object.values(correos)) {
       expect(await buscarTexto(migrador.prisma, correo)).toEqual([]);
     }
-    // X y Z no registraron nada; de Y, que registró una membresía, queda el nombre.
+    // X y Z no hicieron nada; Y editó a otros y su nombre tiene que quedar.
     expect([await cuenta(x), await cuenta(z)]).toEqual([null, null]);
     expect((await cuenta(y))?.nombre).toBe('Ygriega');
     expect(await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_CREAR)).toEqual([{ nombre }]);
-    const [editado] = await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_EDITAR);
-    expect(Object.keys(editado as object).sort()).toEqual([
-      'adminNombre',
-      'nombre',
-      'rut',
-      'telefono',
-    ]);
+    const editados = await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_EDITAR);
+    expect(editados.map((datos) => Object.keys(datos as object).sort())).toEqual(
+      Array.from({ length: 3 }, () => ['adminNombre', 'nombre', 'rut', 'telefono']),
+    );
     expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_CREAR)).toEqual([
       { nombre: 'Zeta', rol: 'staff' },
     ]);
@@ -448,7 +537,7 @@ describe('el correo de la cuenta borrada', () => {
     expect(await bitacoraDe(z, ACCIONES_AUDITORIA.USUARIO_REENVIAR_ACCESO)).toEqual([{}]);
   });
 
-  it('el correo del administrador solo se quita por una cuenta que lo fue', async () => {
+  it('quita solo los correos de esa cuenta, no los de otro administrador', async () => {
     const { gimnasio, x, z, correos } = await gimnasioConHistoria();
     const otro = await gimnasioConHistoria();
     const quitar = (id: string) =>
@@ -459,10 +548,21 @@ describe('el correo de la cuenta borrada', () => {
     expect(await buscarTexto(migrador.prisma, correos.z1)).toEqual([]);
     expect(await buscarTexto(migrador.prisma, correos.x1)).toEqual(['auditoria.datos']);
 
-    // X ya no es administradora, pero lo fue.
+    // X ya no es administradora. Su cadena de correos pasa por las dos rutas.
     await quitar(x);
 
-    expect(await buscarTexto(migrador.prisma, correos.x1)).toEqual([]);
+    for (const correo of [correos.x1, correos.x2, correos.x3]) {
+      expect(await buscarTexto(migrador.prisma, correo)).toEqual([]);
+    }
+    expect(await buscarTexto(migrador.prisma, correos.x4)).toEqual(['usuarios.email']);
+    // Los de Y, que también es administradora, siguen anotados.
+    const editados = await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_EDITAR);
+    expect(editados.at(-1)).toMatchObject({
+      adminEmail: { antes: correos.y1, despues: correos.y2 },
+    });
+    expect(editados.slice(0, -1)).not.toContainEqual(
+      expect.objectContaining({ adminEmail: expect.anything() as unknown }),
+    );
     expect(await buscarTexto(migrador.prisma, otro.correos.x1)).toEqual(['auditoria.datos']);
     expect(await bitacoraDe(gimnasio.id, ACCIONES_AUDITORIA.GIMNASIO_CREAR)).toHaveLength(1);
   });
@@ -485,20 +585,20 @@ describe('el correo de la cuenta borrada', () => {
       const respuesta = await login(api.app, email);
       return { estado: respuesta.statusCode, cuerpo: respuesta.json<unknown>() };
     };
-    expect((await acceso(correos.y)).estado).toBe(200);
-    const antes = enviadosA(correos.y);
-    await olvide(correos.y);
-    expect(enviadosA(correos.y)).toBe(antes + 1);
+    expect((await acceso(correos.y2)).estado).toBe(200);
+    const antes = enviadosA(correos.y2);
+    await olvide(correos.y2);
+    expect(enviadosA(correos.y2)).toBe(antes + 1);
     await cancelar(gimnasio.id, '3 years');
 
     await purgarCuentasCanceladas(app.prisma);
 
     const inexistente = await acceso(correoNuevo('nadie'));
     expect(inexistente.estado).toBe(401);
-    expect(await acceso(correos.y)).toEqual(inexistente);
+    expect(await acceso(correos.y2)).toEqual(inexistente);
     expect(await acceso(`${y}@eliminado.invalid`)).toEqual(inexistente);
     const total = api.canales.correo.correos.length;
-    await olvide(correos.y);
+    await olvide(correos.y2);
     await olvide(`${y}@eliminado.invalid`);
     expect(api.canales.correo.correos).toHaveLength(total);
   });

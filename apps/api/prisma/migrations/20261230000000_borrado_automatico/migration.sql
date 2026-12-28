@@ -85,46 +85,70 @@ GRANT EXECUTE ON FUNCTION purgar_correos_cobro() TO corexa_aplicacion;
 
 -- ---------------------------------------------------------------------------
 -- Cuentas del panel. Las dos primeras funciones son internas: la aplicación no las puede llamar
--- y las usa quien tiene el mismo dueño. La primera quita el correo de una cuenta de la bitácora.
--- El del administrador queda anotado también en los datos de su gimnasio.
+-- y las usa quien tiene el mismo dueño. La primera quita los correos de una cuenta de la
+-- bitácora. Los de un administrador quedan anotados también en los datos de su gimnasio.
 -- ---------------------------------------------------------------------------
 CREATE FUNCTION _quitar_correo_de_auditoria(p_usuario uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
+DECLARE
+  v_gimnasio uuid;
+  v_correos text[];
 BEGIN
+  SELECT gimnasio_id INTO v_gimnasio FROM public.usuarios WHERE id = p_usuario;
+
+  -- Todos los correos que tuvo la cuenta, reunidos antes de limpiar nada: el actual, los de sus
+  -- propios registros y, hacia atrás, los que se le corrigieron desde los datos del gimnasio.
+  WITH RECURSIVE propios(correo) AS (
+    (
+      SELECT email::text FROM public.usuarios WHERE id = p_usuario
+      UNION
+      SELECT v.correo
+      FROM public.auditoria a
+      CROSS JOIN LATERAL (VALUES
+        (CASE WHEN jsonb_typeof(a.datos -> 'email') = 'string' THEN a.datos ->> 'email' END),
+        (a.datos #>> '{email,antes}'),
+        (a.datos #>> '{email,despues}')) AS v(correo)
+      WHERE a.entidad = 'usuario' AND a.entidad_id = p_usuario AND v.correo IS NOT NULL
+    )
+    UNION
+    SELECT a.datos #>> '{adminEmail,antes}'
+    FROM propios p
+    JOIN public.auditoria a ON a.datos #>> '{adminEmail,despues}' = p.correo
+    WHERE a.gimnasio_id = v_gimnasio AND a.accion = 'gimnasio.editar'
+  )
+  SELECT array_agg(correo) INTO v_correos FROM propios;
+
   UPDATE public.auditoria SET datos = datos - 'email'
   WHERE entidad = 'usuario' AND entidad_id = p_usuario AND datos ? 'email';
 
-  -- Solo si es o fue administradora: si no, el correo anotado ahí es de otra persona.
-  UPDATE public.auditoria a SET datos = a.datos - 'admin' - 'adminEmail'
-  FROM public.usuarios u
-  WHERE u.id = p_usuario
-    AND (u.rol = 'admin' OR EXISTS (
-      SELECT 1 FROM public.auditoria r
-      WHERE r.entidad = 'usuario' AND r.entidad_id = p_usuario
-        AND r.accion = 'usuario.cambiar_rol' AND r.datos #>> '{rol,antes}' = 'admin'))
-    AND a.gimnasio_id = u.gimnasio_id
-    AND a.accion IN ('gimnasio.crear', 'gimnasio.editar');
+  -- En los datos del gimnasio puede estar anotado otro administrador: solo se quitan los suyos.
+  UPDATE public.auditoria SET datos = datos - 'admin' - 'adminEmail'
+  WHERE gimnasio_id = v_gimnasio
+    AND accion IN ('gimnasio.crear', 'gimnasio.editar')
+    AND ARRAY[datos ->> 'admin', datos #>> '{adminEmail,antes}', datos #>> '{adminEmail,despues}']
+        && v_correos;
 END
 $$;
 REVOKE ALL ON FUNCTION _quitar_correo_de_auditoria(uuid) FROM PUBLIC;
 
 -- ---------------------------------------------------------------------------
--- Una cuenta. Si ninguna llave foránea la nombra se borra; si no, queda solo el nombre, sin
--- correo ni clave y desactivada. Lo decide la base al intentar borrarla. La bitácora no cuenta:
--- no tiene llave hacia usuarios.
+-- Una cuenta. Si no hizo nada se borra; si hizo algo, queda solo el nombre, sin correo ni clave y
+-- desactivada. Hizo algo si la bitácora la anota actuando sobre algo ajeno (no tiene llave hacia
+-- usuarios, así que se mira aparte) o si una llave foránea impide borrarla.
 -- ---------------------------------------------------------------------------
 CREATE FUNCTION _eliminar_datos_cuenta(p_usuario uuid) RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
 DECLARE
+  v_gimnasio uuid;
   v_rol public.rol_usuario;
   v_soporte uuid;
 BEGIN
   -- Bloquea la fila: nadie puede usar o editar la cuenta mientras se borra.
-  SELECT rol, soporte_de INTO v_rol, v_soporte
+  SELECT gimnasio_id, rol, soporte_de INTO v_gimnasio, v_rol, v_soporte
     FROM public.usuarios WHERE id = p_usuario FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'la cuenta no existe' USING ERRCODE = 'no_data_found';
@@ -139,18 +163,27 @@ BEGIN
   DELETE FROM public.tokens_recuperacion WHERE usuario_id = p_usuario;
   DELETE FROM public.suscripciones_push WHERE usuario_id = p_usuario;
 
-  BEGIN
-    DELETE FROM public.usuarios WHERE id = p_usuario;
-    RETURN 'borrada';
-  EXCEPTION WHEN restrict_violation OR foreign_key_violation THEN
-    -- '.invalid' no existe, así que nunca le llega un correo a nadie; '!' no es un hash.
-    UPDATE public.usuarios
-    SET email = id::text || '@eliminado.invalid', password_hash = '!', activo = false,
-        ultimo_login = NULL, bloqueado_hasta = NULL, intentos_fallidos = 0,
-        actualizado_en = now()
-    WHERE id = p_usuario;
-    RETURN 'solo_nombre';
-  END;
+  -- Sus ingresos fallidos, el reuso de su sesión y sus cambios de clave son sobre sí misma.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.auditoria
+    WHERE gimnasio_id = v_gimnasio AND usuario_id = p_usuario
+      AND entidad <> 'sesion' AND entidad_id IS DISTINCT FROM p_usuario)
+  THEN
+    BEGIN
+      DELETE FROM public.usuarios WHERE id = p_usuario;
+      RETURN 'borrada';
+    EXCEPTION WHEN restrict_violation OR foreign_key_violation THEN
+      NULL; -- Otra tabla la nombra: sigue abajo y queda solo el nombre.
+    END;
+  END IF;
+
+  -- '.invalid' no existe, así que nunca le llega un correo a nadie; '!' no es un hash.
+  UPDATE public.usuarios
+  SET email = id::text || '@eliminado.invalid', password_hash = '!', activo = false,
+      ultimo_login = NULL, bloqueado_hasta = NULL, intentos_fallidos = 0,
+      actualizado_en = now()
+  WHERE id = p_usuario;
+  RETURN 'solo_nombre';
 END
 $$;
 REVOKE ALL ON FUNCTION _eliminar_datos_cuenta(uuid) FROM PUBLIC;
