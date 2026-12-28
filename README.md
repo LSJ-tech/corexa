@@ -692,7 +692,7 @@ COREXA necesita que Meta la reconozca como _Tech Provider_. Los menús pueden ca
 
 1. **Empresa:** Meta la verifica con documentos. El nombre legal debe ser igual en Meta y en ellos.
 2. **Páginas públicas:** la aplicación pide enlaces abiertos a la política de privacidad, los términos y
-   cómo pedir que se eliminen los datos. **COREXA todavía no las tiene.**
+   cómo pedir que se eliminen los datos. Están en corexa.cl ([las páginas legales del sitio](#sitio-corexacl-página-de-presentación)).
 3. **Aplicación:** en `developers.facebook.com`, con el caso de uso **Connect with customers through
    WhatsApp**, dentro de la cuenta de la empresa. En **Customize**, elige **Tech Provider onboarding** y
    sigue ahí la verificación de la empresa.
@@ -1134,7 +1134,7 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
 Solo el superadmin.
 
 - **Al crear un gimnasio**, su administrador recibe por correo la contraseña temporal y el enlace de ingreso, y debe cambiarla al entrar. La contraseña se muestra además en pantalla, junto con qué pasó con el correo: enviado, modo simulado, dirección fuera de `CORREO_SOLO_A` o envío fallido. Para que llegue de verdad hacen falta `CORREO_MODO=real` y sus variables.
-- **Eliminar** solo es posible si el gimnasio **no tiene socios ni pagos a la plataforma**: borra el gimnasio, sus usuarios, sesiones, planes y su suscripción, y no se puede deshacer. Con socios se desactiva; con pagos a la plataforma se cancela o suspende su suscripción. La auditoría se conserva.
+- **Eliminar** solo es posible si el gimnasio **no tiene socios ni pagos a la plataforma**: borra el gimnasio, sus usuarios, sesiones, planes y su suscripción, y no se puede deshacer. Con socios se desactiva; con pagos a la plataforma se cancela o suspende su suscripción. La auditoría se conserva hasta los 2 años ([Borrado automático](#borrado-automático)).
 - **Eliminar un usuario staff o entrenador** (2026-12-04): en la página del gimnasio, tarjeta _Usuarios_, el superadmin pulsa _Eliminar_ y escribe el correo para confirmar. Solo sirve para un usuario **staff o entrenador que nunca hizo nada**: la base lo decide con `eliminar_usuario_sin_actividad()`, y si cualquier tabla lo guarda como autor (un pago, una membresía, un ingreso, un cartel, una importación...) responde 409 y no cambia nada; en ese caso se desactiva desde Usuarios. Al borrarlo se van sus sesiones y enlaces de recuperación, su correo queda libre para crearlo de nuevo, y queda en la auditoría (`usuario.eliminar`). No borra administradores, usuarios de soporte ni al superadmin, y el administrador del gimnasio no puede hacerlo.
 
 ## Roles del gimnasio
@@ -1219,7 +1219,7 @@ Diseño: [docs/superpowers/specs/2026-12-02-plataforma-comercial.md](docs/superp
 - **Planes comerciales** (`/planes-comerciales`): nombre, precio mensual y tope de socios. El tope solo informa; no bloquea.
 - **Suscripción de cada gimnasio** (`/gimnasios/<id>`): plan, precio propio con motivo, prueba gratis y quién lo recomendó. El estado se calcula: sin pago, en prueba, al día, por vencer (7 días), vencida, suspendida o cancelada. Nada cobra ni bloquea por sí solo.
 - **Pagos por transferencia**: los registras tú al verlos en tu banco, por 1 a 24 meses. Pagando a tiempo se suma al vencimiento; atrasado, cuenta desde el pago. Un envío repetido no duplica el pago (`claveEnvio`). Se anula solo el último, con motivo.
-- **Suspender o cancelar** cierra el acceso del gimnasio y sus sesiones, sin borrar datos. El sistema sugiere suspender con más de 7 días de atraso; la decisión es tuya. Reactivar lo devuelve.
+- **Suspender o cancelar** cierra el acceso del gimnasio y sus sesiones, sin borrar datos en ese momento. Si pasa 2 años cancelado, se borran las cuentas de su equipo ([Borrado automático](#borrado-automático)); suspenderlo no borra nada. El sistema sugiere suspender con más de 7 días de atraso; la decisión es tuya. Reactivar lo devuelve.
 - **Lo que ve el superadmin de cada gimnasio son solo cantidades**, que entrega la función `plataforma_uso_gimnasios()` (únicamente para el superadmin): socios por estado, último pago, última asistencia, último ingreso del administrador y seis pasos de puesta en marcha. Nunca datos de socios ni el dinero que cobra el gimnasio. Un test lo comprueba.
 - Las tablas `planes_comerciales`, `suscripciones` y `pagos_suscripcion` las escribe solo el superadmin; cada gimnasio lee lo suyo. Única excepción: al confirmarse un [pago en línea de COREXA](#pagar-corexa-en-línea), el módulo `pago-corexa` registra ese pago y extiende la vigencia de ese gimnasio.
 - **Datos para transferir** (`/planes-comerciales`): el superadmin los escribe una vez y cada administrador los ve en **Mi suscripción**. Es un ajuste de la plataforma, sin redeploy.
@@ -1317,6 +1317,38 @@ Diseño: [docs/superpowers/specs/2026-12-03-eliminar-datos-socio.md](docs/superp
   - **Si haces una exportación o un `pg_dump` de producción, borra el archivo descargado apenas termines:** esa copia queda en tu equipo, fuera del control de la papelera (Render borra la suya a los 7 días).
   - **Si se restaura un respaldo (recuperación a un punto anterior), hay que repetir las eliminaciones hechas después de ese punto.** La restauración también devuelve la auditoría a esa fecha, así que ahí no quedará rastro: avisa a cada gimnasio, pídele la lista de socios que había eliminado desde entonces y repite cada una desde el panel (o con `SELECT eliminar_datos_socio('<id del socio>')` y el rol de migraciones) antes de reabrir el servicio. La papelera también vuelve a ese punto: lo que ya se había purgado reaparece y se vuelve a purgar a su hora.
 - **Sin pantalla de papelera** para el administrador, a propósito.
+
+## Borrado automático
+
+COREXA borra sola los datos que ya cumplieron su plazo: lo hace la tarea de recordatorios al terminar
+(a cualquier hora) y, cada hora, el propio servidor. No hay nada que encender. Diseño en
+[2026-12-27-borrado-automatico-design.md](docs/superpowers/specs/2026-12-27-borrado-automatico-design.md).
+
+| Qué                                         | Cuándo                                     | Qué pasa                                                                                                 |
+| ------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Socios eliminados (la papelera)             | a los 7 días                               | Se borran sus datos reales ([Eliminar los datos de un socio](#eliminar-los-datos-de-un-socio-ley-21719)) |
+| Envíos de "Actualiza tus datos" sin revisar | a los 30 días del último envío             | Se borran                                                                                                |
+| Correo del cobro automático                 | 90 días después de cancelado ese cobro     | Se vacía; el resto queda                                                                                 |
+| Sesiones, con su IP y navegador             | 6 meses después de creadas                 | Se borran, salvo las vigentes                                                                            |
+| IP anotada en la bitácora                   | a los 6 meses                              | Se quita; el registro queda                                                                              |
+| Bitácora de acciones                        | a los 2 años                               | Se borra, salvo las dos excepciones                                                                      |
+| Cuentas del panel de un gimnasio cancelado  | 2 años después de cancelada su suscripción | Se borran; de quien registró algo queda solo el nombre                                                   |
+
+- **Las dos excepciones de la bitácora:** la activación del cobro automático
+  (`cobro_automatico.activar`) y sus montos (`cobro_automatico.monto`) no se borran. No llevan nombres
+  y el sistema los consulta: sin ellos un cobro podría volver a un precio anterior.
+- **Los plazos** van escritos en la base (cambiarlos exige una migración) y la aplicación no
+  puede borrar por su cuenta la bitácora, las sesiones ni las cuentas. Lo borrado no se recupera, salvo desde los respaldos mientras duren.
+- **Cancelado pero con el acceso abierto:** si abres el acceso sin reactivar la suscripción, sus
+  cuentas no se borran mientras siga abierto, pero el plazo sigue corriendo: si lo vuelves a cerrar
+  pasados los 2 años, se borran. Para anular el plazo hay que reactivar la suscripción.
+- **En los registros** quedan cantidades, nunca de quiénes: `papelera_purgada`,
+  `envios_datos_purgados`, `sesiones_purgadas` (sesiones borradas e IP quitadas), `auditoria_purgada`,
+  `cuentas_purgadas` y `correos_cobro_purgados`. Si una purga falla, las demás siguen y queda su
+  nombre con el tipo de error: la tarea anota `purga_fallida` y termina con código 1; el servidor, un
+  error "no se pudo completar una purga".
+- **Si se restaura un respaldo,** lo que ya había cumplido su plazo se vuelve a borrar solo. Las
+  eliminaciones de socios pedidas después de ese punto sí hay que repetirlas a mano.
 
 ## Sitio corexa.cl (página de presentación)
 

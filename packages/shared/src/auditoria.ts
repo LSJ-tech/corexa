@@ -33,6 +33,7 @@ export const ACCIONES_AUDITORIA = {
   USUARIO_ELIMINAR: 'usuario.eliminar',
   USUARIO_CAMBIAR_ROL: 'usuario.cambiar_rol',
   USUARIO_REENVIAR_ACCESO: 'usuario.reenviar_acceso',
+  USUARIO_DATOS_ELIMINADOS: 'usuario.datos_eliminados',
   PLAN_CREAR: 'plan.crear',
   PLAN_EDITAR: 'plan.editar',
   PLAN_ELIMINAR: 'plan.eliminar',

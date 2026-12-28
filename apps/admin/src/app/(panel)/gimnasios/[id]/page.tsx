@@ -542,7 +542,7 @@ export default function PaginaDetalleGimnasio() {
       <DialogoMotivo
         abierto={abierto === 'cancelar'}
         titulo="¿Cancelar la suscripción?"
-        descripcion={`${gimnasio.nombre} deja de ser cliente: se cierra su acceso y sus datos se conservan. Podrás reactivarlo si vuelve.`}
+        descripcion={`${gimnasio.nombre} deja de ser cliente: se cierra su acceso y sus datos se conservan, salvo las cuentas de su equipo, que se borran a los 2 años. Podrás reactivarlo si vuelve.`}
         textoBoton="Cancelar suscripción"
         alCerrar={cerrar}
         alConfirmar={(motivo) => accion('cancelar', 'La suscripción quedó cancelada.', { motivo })}

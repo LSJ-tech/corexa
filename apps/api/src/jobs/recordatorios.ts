@@ -14,17 +14,18 @@
  * cuya mensualidad de COREXA está por vencer (si el superadmin encendió esos avisos). Al final,
  * una vez al día, manda al correo para alertas el resumen de lo que falló o espera respuesta.
  *
+ * Al terminar, borra los datos que cumplieron su plazo (README, "Borrado automático").
+ *
  * Usa las mismas variables que la API. Con `CORREO_MODO` y `WHATSAPP_MODO` en `fake` (el
  * valor por defecto fuera de producción) no sale ningún mensaje real. WhatsApp sale del número
  * de cada gimnasio y necesita además `WHATSAPP_CLAVE_CIFRADO`. Termina con código 1
  * si hubo fallas internas.
  */
-import { tipoDeError } from '../lib/segundo-plano.js';
 import { cargarConfig, limpiarSecretosDeArranque } from '../config/env.js';
 import { conectarBD, verificarRolSeguro } from '../lib/db/index.js';
 import { crearProveedorPagos } from '../modules/cobro-en-linea/fabrica.js';
 import { crearCanales } from '../modules/mensajeria/fabrica.js';
-import { purgarYRegistrar } from '../modules/socios/purga.js';
+import { purgarYRegistrar } from '../modules/purgas/purgar.js';
 import { ejecutarRecordatorios, type Registrar } from '../modules/recordatorios/ejecutar.js';
 import { NOMBRE_JOB } from '../modules/recordatorios/fallas.js';
 import { crearEnvioWhatsapp } from '../modules/whatsapp/canal-gimnasio.js';
@@ -61,10 +62,9 @@ async function main(): Promise<void> {
     });
     if (estado === 'fallida') process.exitCode = 1;
     // Aparte de los avisos: una falla en uno no debe tapar al otro.
-    await purgarYRegistrar(bd.prisma, registrar).catch((error: unknown) => {
-      registrar({ evento: 'papelera_purga_fallida', error: tipoDeError(error) });
-      process.exitCode = 1;
-    });
+    const fallas = await purgarYRegistrar(bd.prisma, registrar);
+    for (const falla of fallas) registrar({ evento: 'purga_fallida', ...falla });
+    if (fallas.length > 0) process.exitCode = 1;
   } finally {
     await bd.cerrar();
   }
