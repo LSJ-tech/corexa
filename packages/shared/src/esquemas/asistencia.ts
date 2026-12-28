@@ -91,8 +91,9 @@ export const esquemaEstadoTablet = z.object({ gimnasio: z.string() });
 export const esquemaLecturaQr = z.strictObject({ codigo: z.string().max(200) });
 
 export const esquemaRespuestaTablet = z.object({
-  resultado: z.enum(['registrado', 'no_registrado']),
-  tono: z.enum(['verde', 'ambar', 'gris']),
+  /** `no_habilitado`: solo con el bloqueo del ingreso con deuda encendido. */
+  resultado: z.enum(['registrado', 'no_registrado', 'no_habilitado']),
+  tono: z.enum(['verde', 'ambar', 'gris', 'rojo']),
   mensaje: z.string(),
   repetido: z.boolean(),
 });

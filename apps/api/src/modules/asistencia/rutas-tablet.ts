@@ -13,8 +13,8 @@ import { noAutenticado } from '../../lib/errores.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { hashDeToken, verificarOrigen } from '../auth/sesion-http.js';
 import { nombreCookieTablet, opcionesCookieTablet } from './cookie.js';
-import { mensajeDeIngreso, NO_REGISTRADO } from './mensajes.js';
-import { registrarIngreso } from './servicio.js';
+import { mensajeDeIngreso, NO_HABILITADO, NO_REGISTRADO } from './mensajes.js';
+import { bloqueaIngreso, IngresoNoHabilitado, registrarIngreso } from './servicio.js';
 
 /** Por IP: en la práctica, una tablet por gimnasio. */
 const LIMITE_TABLET = { max: 60, timeWindow: '1 minute' } as const;
@@ -95,22 +95,32 @@ export function rutasTablet(prisma: ClienteBD, config: Config) {
               },
             },
           });
-          if (socio === null || !socio.activo) return NO_REGISTRADO;
+          if (socio === null) return NO_REGISTRADO;
+          const bloquear = await bloqueaIngreso(tx, dispositivo.gimnasioId);
+          // Con el bloqueo encendido, un socio inactivo no está habilitado: lo decide el bloqueo.
+          if (!bloquear && !socio.activo) return NO_REGISTRADO;
 
-          const { asistencia, repetido } = await registrarIngreso(tx, {
-            gimnasioId: dispositivo.gimnasioId,
-            socioId: socio.id,
-            origen: 'tablet',
-            dispositivoId: dispositivo.id,
-            ahora,
-          });
-          const [membresia] = socio.membresias;
-          return mensajeDeIngreso({
-            nombre: socio.nombre,
-            estadoCobranza: asistencia.estadoCobranza,
-            vencimiento: membresia === undefined ? null : dateAFecha(membresia.vencimiento),
-            repetido,
-          });
+          try {
+            const { asistencia, repetido } = await registrarIngreso(tx, {
+              gimnasioId: dispositivo.gimnasioId,
+              socioId: socio.id,
+              origen: 'tablet',
+              dispositivoId: dispositivo.id,
+              bloquear,
+              ahora,
+            });
+            const [membresia] = socio.membresias;
+            return mensajeDeIngreso({
+              nombre: socio.nombre,
+              estadoCobranza: asistencia.estadoCobranza,
+              vencimiento: membresia === undefined ? null : dateAFecha(membresia.vencimiento),
+              repetido,
+            });
+          } catch (error) {
+            // Dentro de la transacción: si saliera de ella, se perdería el "último uso".
+            if (error instanceof IngresoNoHabilitado) return NO_HABILITADO;
+            throw error;
+          }
         });
       },
     );
