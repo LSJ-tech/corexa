@@ -437,6 +437,35 @@ describe('una cuenta eliminada no se vuelve a usar', () => {
     expect((await cuenta(persona.id))?.nombre).toBe(persona.nombre);
   });
 
+  it('"Eliminar" espera a quien está eliminando los datos de la misma cuenta', async () => {
+    const gimnasio = await crearGimnasio(migrador.prisma);
+    const persona = await cuentaDe(gimnasio.id);
+    // Solo la bitácora la nombra: sin esperar, "Eliminar" la borraría entera.
+    await migrador.prisma.auditoria.create({
+      data: {
+        gimnasioId: gimnasio.id,
+        usuarioId: persona.id,
+        accion: ACCIONES_AUDITORIA.PLAN_EDITAR,
+        entidad: 'plan',
+        entidadId: randomUUID(),
+      },
+    });
+
+    // Como queda una cuenta de la que solo se guarda el nombre.
+    const respuesta = await mientrasSeCambia(
+      (tx) =>
+        tx.usuario.update({
+          where: { id: persona.id },
+          data: { email: `${persona.id}@eliminado.invalid`, activo: false },
+        }),
+      () => pedir('DELETE', `/v1/gimnasios/${gimnasio.id}/usuarios/${persona.id}`),
+    );
+
+    expect(respuesta.statusCode).toBe(409);
+    expect(mensajeDe(respuesta)).toBe('Los datos de esta cuenta ya se eliminaron.');
+    expect((await cuenta(persona.id))?.nombre).toBe(persona.nombre);
+  });
+
   it('nadie puede registrarse con el dominio de las cuentas eliminadas', async () => {
     const gimnasio = await crearGimnasio(migrador.prisma);
     const persona = await cuentaDe(gimnasio.id);
@@ -674,6 +703,28 @@ describe('el plazo parte de nuevo al cerrar el acceso', () => {
     await acceso(gimnasio.id, false);
     expect(await canceladaEn(gimnasio.id)).toBe(nueva);
     expect((await registrosDeEstado(gimnasio.id))[2]?.datos).not.toHaveProperty('canceladaEn');
+  });
+
+  it('cerrar mientras se reactiva la suscripción no le pone fecha de cancelación', async () => {
+    const gimnasio = await canceladoHace('1 day');
+    await acceso(gimnasio.id, true);
+
+    // Como la ruta de reactivar: anula la cancelación y después abre el acceso.
+    const respuesta = await mientrasSeCambia(
+      async (tx) => {
+        await tx.suscripcion.update({
+          where: { gimnasioId: gimnasio.id },
+          data: { canceladaEn: null, motivoCancelacion: null },
+        });
+        await tx.gimnasio.update({ where: { id: gimnasio.id }, data: { activo: true } });
+      },
+      () => acceso(gimnasio.id, false),
+    );
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(await canceladaEn(gimnasio.id)).toBeNull();
+    const [, cerrar] = await registrosDeEstado(gimnasio.id);
+    expect(cerrar?.datos).not.toHaveProperty('canceladaEn');
   });
 
   it('sin cancelación, cerrar no anota ninguna fecha', async () => {
