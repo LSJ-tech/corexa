@@ -6,6 +6,8 @@ const persona = {
   gimnasio: z.string(),
   /** Solo el nombre de pila. */
   nombre: z.string(),
+  /** Con logo, va arriba del carnet. Falso si la API es anterior y no lo dice. */
+  conLogo: z.boolean().default(false),
 };
 
 export const esquemaCarnet = z.discriminatedUnion('tipo', [
