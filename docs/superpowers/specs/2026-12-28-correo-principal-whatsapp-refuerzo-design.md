@@ -249,6 +249,10 @@ Precisiones que aparecieron al construir. No cambian lo aprobado:
 - **Qué cuenta como aviso anterior:** uno que se está enviando, o que no se sabe si salió, cuenta desde el
   día de su último intento y no desde el previsto. Es lo más prudente para el límite de la cobranza: en un
   corte raro, el correo siguiente sale un día después.
+- **La separación entre avisos de deuda se mide sobre el socio, no sobre el vencimiento:** cuentan los que
+  recibió por un vencimiento anterior o por otra membresía. Así, quien paga solo una parte y sigue debiendo
+  no recibe otro aviso al día siguiente. Los contadores (uno de cada tipo, tres de "renovación pendiente")
+  siguen partiendo de cero con cada vencimiento.
 - **El refuerzo pendiente exige exactamente un aviso de "renovación pendiente" en el vencimiento**, haya
   salido o no. Si ya hay un segundo, su turno pasó.
 - **Primero el correo:** en cada pasada se anota a lo más un aviso por plan. Quien solo aceptó WhatsApp y se
@@ -266,6 +270,7 @@ Precisiones que aparecieron al construir. No cambian lo aprobado:
   aparece en los registros de acceso del hosting del panel, igual que en Mi carnet.
 - La baja inicial se anota solo donde la auditoría conserva el retiro del permiso. Si esa auditoría ya se
   había borrado, no se puede saber.
+  Tampoco se anota si el último retiro fue por borrar el correo de la ficha: eso no es un pedido del socio.
 
 **Al publicar:** el cuerpo de los correos cambia y la clave de idempotencia no. Si un correo quedó en duda
 justo antes de publicar y se reintenta dentro de las 24 horas siguientes, Resend lo rechaza y queda como
