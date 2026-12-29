@@ -11,7 +11,7 @@ export const HORAS_ENTRE_RECARGAS = 12;
 
 const FORMATO_ACTIVACION = new RegExp(`^[${ALFABETO_ACTIVACION}]{${LARGO_ACTIVACION}}$`);
 /** De las 03:00 a las 04:59 de Chile el gimnasio está cerrado. */
-const HORAS_DE_RECARGA: readonly number[] = [3, 4];
+const HORAS_DE_RECARGA: ReadonlySet<number> = new Set([3, 4]);
 const MS_POR_HORA = 3_600_000;
 
 /** El código como va a la base, aceptando guion, espacios y minúsculas; o null. */
@@ -42,5 +42,5 @@ export function codigoDeActivacion(texto: string): string | null {
 export function tocaRecargar(p: { cargadaEn: Date; ahora: Date; volvio: boolean }): boolean {
   const horasAbierta = (p.ahora.getTime() - p.cargadaEn.getTime()) / MS_POR_HORA;
   if (horasAbierta < HORAS_ENTRE_RECARGAS) return false;
-  return p.volvio || HORAS_DE_RECARGA.includes(horaEnChile(p.ahora));
+  return p.volvio || HORAS_DE_RECARGA.has(horaEnChile(p.ahora));
 }

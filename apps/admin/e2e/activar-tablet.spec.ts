@@ -1,6 +1,6 @@
 import { contenidoActivacion, esquemaCodigoActivacion, esquemaCodigoSocio } from '@corexa/shared';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { escribirVideo, OPCIONES_CAMARA } from './camara';
+import { dejarCorrerLaCamara, escribirVideo, OPCIONES_CAMARA } from './camara';
 import { entrarComoAdmin, irAlMenu, sinDesborde } from './datos';
 
 /** Activar la tablet de entrada con un código, sin iniciar sesión en ella (diseño 2026-12-29). */
@@ -9,7 +9,9 @@ const RECHAZO = 'Ese código no sirve o ya venció. Crea otro en Asistencia → 
 /** Tiene el formato correcto, pero nadie lo creó. */
 const INVENTADO = '22222222';
 /** Lo que alcanza para que la cámara vuelva a leer muchas veces el mismo QR. */
-const VARIAS_LECTURAS_MS = 3000;
+const SEGUNDOS_DE_LECTURAS = 3;
+/** Más de dos veces lo que la ventana espera entre una consulta y la siguiente. */
+const VARIAS_CONSULTAS_MS = 7000;
 
 test.use(OPCIONES_CAMARA);
 
@@ -162,7 +164,7 @@ test('un QR rechazado se envía una sola vez; escribirlo a mano sí lo intenta',
   escribirVideo(contenidoActivacion(INVENTADO));
   const { contexto, tablet, activaciones } = await abrirTablet(browser);
   await expect(tablet.getByText(RECHAZO)).toBeVisible({ timeout: 30_000 });
-  await tablet.waitForTimeout(VARIAS_LECTURAS_MS);
+  await dejarCorrerLaCamara(tablet, SEGUNDOS_DE_LECTURAS);
   expect(activaciones).toHaveLength(1);
   await revisarAnchos(tablet, 'tablet-rechazo');
 
@@ -197,7 +199,7 @@ test('el QR de un socio no hace nada en una tablet sin activar', async ({ browse
   const { contexto, tablet, activaciones } = await abrirTablet(browser);
   await expect(tablet.getByText('Muestra aquí el QR de activación')).toBeVisible();
   await revisarAnchos(tablet, 'tablet-sin-activar');
-  await tablet.waitForTimeout(VARIAS_LECTURAS_MS);
+  await dejarCorrerLaCamara(tablet, SEGUNDOS_DE_LECTURAS);
   expect(activaciones).toHaveLength(0);
   await contexto.close();
 });
@@ -220,7 +222,7 @@ test('el código vencido se oculta, se puede crear otro y se deja de consultar',
   page.on('request', (r) => {
     if (r.url().endsWith('/asistencia/dispositivos')) consultas += 1;
   });
-  await page.waitForTimeout(VARIAS_LECTURAS_MS * 2);
+  await page.clock.runFor(VARIAS_CONSULTAS_MS);
   expect(consultas).toBe(0);
 
   await ventana.getByRole('button', { name: 'Crear otro código' }).click();

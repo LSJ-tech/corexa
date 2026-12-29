@@ -1,7 +1,7 @@
 import { contenidoActivacion, contenidoQr, esquemaCodigoSocio } from '@corexa/shared';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { URL_PANEL } from '../playwright.config';
-import { escribirVideo, OPCIONES_CAMARA } from './camara';
+import { dejarCorrerLaCamara, escribirVideo, OPCIONES_CAMARA } from './camara';
 import { entrarComoAdmin, irAlMenu, sinDesborde } from './datos';
 
 /** La tablet de entrada como equipo dedicado: ícono propio, pantalla y cámara (diseño 2026-12-29). */
@@ -18,7 +18,7 @@ const MEDIODIA = new Date('2027-01-15T15:00:00Z');
 const HORA_MS = 3_600_000;
 const INTERVALO = '10:00';
 /** Alcanza para que un segundo lector, si existiera, también hubiera enviado. */
-const VARIAS_LECTURAS_MS = 2000;
+const SEGUNDOS_DE_LECTURAS = 2;
 
 test.use(OPCIONES_CAMARA);
 
@@ -303,7 +303,7 @@ test('si el equipo cortó la cámara, al volver la prende y hay un solo lector',
   await apagarYEncender(page);
 
   await expect.poll(() => envios.length, { timeout: 30_000 }).toBe(1);
-  await page.waitForTimeout(VARIAS_LECTURAS_MS);
+  await dejarCorrerLaCamara(page, SEGUNDOS_DE_LECTURAS);
   expect(envios).toHaveLength(1);
   expect(await camarasPedidas(page)).toBe(pedidas + 1);
   await envios[0]?.continue();

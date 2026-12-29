@@ -11,7 +11,7 @@ export class CodigoRechazado extends Error {
   override name = 'CodigoRechazado';
 }
 
-const ESTADOS_DE_RECHAZO: readonly number[] = [400, 429];
+const ESTADOS_DE_RECHAZO: ReadonlySet<number> = new Set([400, 429]);
 
 async function pedirTablet(ruta: string, codigo?: string): Promise<unknown> {
   const respuesta = await fetch(`${URL_API}/v1/asistencia/tablet/${ruta}`, {
@@ -25,7 +25,7 @@ async function pedirTablet(ruta: string, codigo?: string): Promise<unknown> {
         }),
   });
   if (respuesta.status === 401) throw new TabletDesactivada();
-  if (ruta === 'activar' && ESTADOS_DE_RECHAZO.includes(respuesta.status)) {
+  if (ruta === 'activar' && ESTADOS_DE_RECHAZO.has(respuesta.status)) {
     const cuerpo = (await respuesta.json()) as { error: { mensaje: string } };
     throw new CodigoRechazado(cuerpo.error.mensaje);
   }
