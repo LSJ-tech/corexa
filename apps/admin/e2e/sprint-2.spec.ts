@@ -113,6 +113,12 @@ test('el admin importa socios desde Excel, registra un pago y lo anula', async (
       'href',
       /^https:\/\/wa\.me\/56943218765\?text=/,
     );
+    const enlace = await page
+      .getByRole('link', { name: /Enviar por WhatsApp/ })
+      .getAttribute('href');
+    expect(new URL(enlace ?? '').searchParams.get('text')).toContain(
+      ': la renovación de tu plan sigue pendiente. ¿Necesitas ayuda para ponerte al día? Si ya pagaste, ignora este mensaje.',
+    );
   });
 
   await test.step('registrar el pago, sin que se pueda enviar dos veces', async () => {

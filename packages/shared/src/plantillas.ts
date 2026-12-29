@@ -1,6 +1,6 @@
 /**
  * Plantillas de mensajes (CLAUDE.md §13). El nombre es el de la plantilla de WhatsApp;
- * el correo y el WhatsApp manual usan el mismo texto.
+ * el correo usa el mismo texto. El WhatsApp manual tiene el suyo (`whatsapp.ts`).
  */
 const PLANTILLAS = {
   aviso_vencimiento: {

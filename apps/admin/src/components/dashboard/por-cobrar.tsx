@@ -150,10 +150,9 @@ function FilaPorCobrar({
             apellido: socio.apellido,
             telefono: socio.telefono,
             aceptaWhatsapp: socio.aceptaWhatsapp,
-            // La lista solo trae socios activos con membresía.
+            // La lista solo trae socios activos.
             activo: true,
             estadoCobranza: socio.estadoCobranza,
-            membresia: { vencimiento: socio.vencimiento },
           }}
         />
         {puedeCobrar && (

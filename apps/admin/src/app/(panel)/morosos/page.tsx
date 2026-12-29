@@ -140,7 +140,6 @@ function TarjetaMoroso({ moroso, gimnasio }: Readonly<{ moroso: Moroso; gimnasio
             // La lista solo trae socios activos en estado moroso.
             activo: true,
             estadoCobranza: 'moroso',
-            membresia: { vencimiento: moroso.vencimiento },
           }}
         />
       </div>

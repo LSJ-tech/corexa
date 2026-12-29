@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  enlaceWhatsapp,
-  esCelular,
-  textoWhatsappManual,
-  type FechaISO,
-  type SocioDetalle,
-  type TipoWhatsappManual,
-} from '@corexa/shared';
+import { enlaceWhatsapp, esCelular, textoWhatsappManual, type SocioDetalle } from '@corexa/shared';
 import { useId } from 'react';
 import { Icono, TRAZOS } from '@/components/ui/icono';
 
@@ -15,14 +8,7 @@ import { Icono, TRAZOS } from '@/components/ui/icono';
 type SocioWhatsapp = Pick<
   SocioDetalle,
   'nombre' | 'apellido' | 'telefono' | 'aceptaWhatsapp' | 'activo' | 'estadoCobranza'
-> & { membresia: { vencimiento: string } | null };
-
-/** Estados de cobranza con aviso manual y la plantilla que corresponde a cada uno. */
-const PLANTILLAS: Partial<Record<NonNullable<SocioDetalle['estadoCobranza']>, TipoWhatsappManual>> =
-  {
-    vencido: 'plan_vencido',
-    moroso: 'recordatorio_moroso',
-  };
+>;
 
 /**
  * El número al que se le puede escribir a mano: el de un socio activo, con celular y
@@ -61,18 +47,12 @@ export function BotonWhatsapp({
   // En una lista la explicación va una sola vez arriba; en cada fila queda para lectores
   // de pantalla y el botón es secundario.
   const idAyuda = useId();
-  const tipo = socio.estadoCobranza === null ? undefined : PLANTILLAS[socio.estadoCobranza];
-  const { membresia } = socio;
+  const conAviso = socio.estadoCobranza === 'vencido' || socio.estadoCobranza === 'moroso';
   const telefono = celularParaWhatsapp(socio);
-  if (tipo === undefined || membresia === null || telefono === null) {
+  if (!conAviso || telefono === null) {
     return null;
   }
-  const texto = textoWhatsappManual(tipo, {
-    nombre: socio.nombre,
-    gimnasio,
-    vencimiento: membresia.vencimiento as FechaISO,
-    urlPago,
-  });
+  const texto = textoWhatsappManual({ nombre: socio.nombre, gimnasio, urlPago });
 
   if (compacto) {
     return (

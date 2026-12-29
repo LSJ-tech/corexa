@@ -1,18 +1,14 @@
-import { formatearFecha, type FechaISO } from './fechas.js';
-import { textoPlantilla } from './plantillas.js';
-
-export type TipoWhatsappManual = 'plan_vencido' | 'recordatorio_moroso';
-
 /**
- * Texto del WhatsApp manual (respaldo mientras no hay envío automático): el de la
- * plantilla correspondiente, sin datos sensibles. Con `urlPago` (cobro en línea encendido)
- * agrega el enlace de pago del socio.
+ * Texto del WhatsApp manual, para quien está vencido o moroso. Es un refuerzo del aviso y por
+ * eso no repite el texto del correo; sin datos sensibles. Con `urlPago` (cobro en línea
+ * encendido) agrega el enlace de pago del socio.
  */
-export function textoWhatsappManual(
-  tipo: TipoWhatsappManual,
-  d: { nombre: string; gimnasio: string; vencimiento: FechaISO; urlPago?: string },
-): string {
-  const texto = textoPlantilla(tipo, [d.nombre, d.gimnasio, formatearFecha(d.vencimiento)]);
+export function textoWhatsappManual(d: {
+  nombre: string;
+  gimnasio: string;
+  urlPago?: string;
+}): string {
+  const texto = `Hola ${d.nombre}, te escribimos de ${d.gimnasio}: la renovación de tu plan sigue pendiente. ¿Necesitas ayuda para ponerte al día? Si ya pagaste, ignora este mensaje.`;
   return d.urlPago === undefined ? texto : `${texto}\nPuedes pagar aquí: ${d.urlPago}`;
 }
 
