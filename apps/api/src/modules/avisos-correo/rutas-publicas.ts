@@ -72,10 +72,10 @@ export function rutasAvisosCorreo(prisma: ClienteBD, config: Config) {
     app.get(
       '/:codigo/baja',
       { config: ruta, schema: { params: parametros } },
-      async (request, respuesta) => {
+      (request, respuesta) => {
         sinCache(respuesta);
         const codigo = encodeURIComponent(request.params.codigo);
-        return respuesta.redirect(`${config.APP_URL}/avisos-correo/${codigo}`, 302);
+        void respuesta.redirect(`${config.APP_URL}/avisos-correo/${codigo}`, 302);
       },
     );
 

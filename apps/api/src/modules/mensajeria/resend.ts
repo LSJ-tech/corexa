@@ -34,6 +34,25 @@ function cabecerasDeBaja(baja: BajaCorreo | undefined) {
   };
 }
 
+function cuerpoDelCorreo(correo: CorreoSimple, remitente: string) {
+  const baja = correo.baja === undefined ? '' : textoDeBaja(correo.baja);
+  const adjuntos = correo.adjuntos?.map((adjunto) => ({
+    filename: adjunto.nombre,
+    content: adjunto.contenidoBase64,
+    content_type: adjunto.tipo,
+    ...(adjunto.idContenido === undefined ? {} : { content_id: adjunto.idContenido }),
+  }));
+  return {
+    from: remitente,
+    to: [correo.destino],
+    subject: correo.asunto,
+    text: `${correo.texto}${baja}${PIE_TEXTO}`,
+    ...cabecerasDeBaja(correo.baja),
+    ...(correo.html === undefined ? {} : { html: correo.html }),
+    ...(adjuntos === undefined ? {} : { attachments: adjuntos }),
+  };
+}
+
 /**
  * Correo por la API HTTP de Resend (Render bloquea SMTP). La cabecera Idempotency-Key
  * hace seguro repetir un envío cuyo resultado se perdió.
@@ -79,24 +98,7 @@ export class ResendCorreo implements CanalCorreo {
       url: URL_RESEND,
       token: this.opciones.apiKey,
       cabeceras: { 'idempotency-key': correo.claveIdempotencia },
-      cuerpo: {
-        from: this.opciones.remitente,
-        to: [correo.destino],
-        subject: correo.asunto,
-        text: `${correo.texto}${correo.baja === undefined ? '' : textoDeBaja(correo.baja)}${PIE_TEXTO}`,
-        ...cabecerasDeBaja(correo.baja),
-        ...(correo.html === undefined ? {} : { html: correo.html }),
-        ...(correo.adjuntos === undefined
-          ? {}
-          : {
-              attachments: correo.adjuntos.map((adjunto) => ({
-                filename: adjunto.nombre,
-                content: adjunto.contenidoBase64,
-                content_type: adjunto.tipo,
-                ...(adjunto.idContenido === undefined ? {} : { content_id: adjunto.idContenido }),
-              })),
-            }),
-      },
+      cuerpo: cuerpoDelCorreo(correo, this.opciones.remitente),
       esperaMs: this.opciones.esperaMs,
     });
 

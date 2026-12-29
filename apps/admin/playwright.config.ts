@@ -17,6 +17,32 @@ export const URL_API = `http://localhost:${String(PUERTO_API)}`;
 /** Secreto ficticio con que las pruebas firman los avisos de Meta. */
 export const SECRETO_META_E2E = 'secreto-de-meta-solo-para-e2e';
 
+/** Las pruebas que se repiten en un celular. */
+const EN_CELULAR = [
+  'celular',
+  'sprint-2',
+  'sprint-3',
+  'cartel',
+  'eliminar-datos-socio',
+  'solicitudes',
+  'solicitudes-planes',
+  'avisos',
+  'rut-pendiente',
+  'importacion-flexible',
+  'cambiar-plan',
+  'pago-en-linea',
+  'cobro-automatico',
+  'pedir-pro',
+  'pagar-corexa',
+  'avisos-corexa',
+  'rescate',
+  'datos-socio',
+  'carnet',
+  'baja-correo',
+  'whatsapp',
+  'gimnasios',
+];
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 90_000,
@@ -37,8 +63,7 @@ export default defineConfig({
     {
       name: 'celular',
       use: { ...devices['Pixel 7'] },
-      testMatch:
-        /(celular|sprint-2|sprint-3|cartel|eliminar-datos-socio|solicitudes|solicitudes-planes|avisos|rut-pendiente|importacion-flexible|cambiar-plan|pago-en-linea|cobro-automatico|pedir-pro|pagar-corexa|avisos-corexa|rescate|datos-socio|carnet|baja-correo|whatsapp|gimnasios)\.spec/,
+      testMatch: EN_CELULAR.map((nombre) => `**/${nombre}.spec.ts`),
     },
   ],
   webServer: [
