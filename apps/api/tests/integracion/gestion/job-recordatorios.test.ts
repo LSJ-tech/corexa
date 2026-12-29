@@ -45,6 +45,8 @@ let whatsapp: ReturnType<typeof envioWhatsappDePrueba>;
 
 beforeEach(async () => {
   await migrador.prisma.gimnasio.updateMany({ data: { activo: false } });
+  // El job los revisa en todos los gimnasios: los que dejan otras pruebas sumarían errores.
+  await migrador.prisma.cobroCorexa.deleteMany();
   g = await crearGimnasioCompleto(migrador.prisma);
   // La membresía de la fábrica no genera avisos: cada prueba crea las suyas.
   await migrador.prisma.membresia.update({
