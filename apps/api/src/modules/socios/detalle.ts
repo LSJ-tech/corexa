@@ -108,6 +108,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     whatsappBajaEn: socio.whatsappBajaEn?.toISOString() ?? null,
     aceptaCorreo: socio.aceptaCorreo,
     aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
+    correoBajaEn: socio.correoBajaEn?.toISOString() ?? null,
     cobroAutomatico,
     puedeInvitarCobroAutomatico: await puedeInvitar(tx, socio, membresia),
     ultimoRecordatorio: await ultimoRecordatorioDeSocio(tx, id),

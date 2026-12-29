@@ -618,6 +618,46 @@ describe('permisos de contacto al aprobar', () => {
     });
   });
 
+  const conBajaDeCorreo = async (g: Gimnasio, baja: Date) => {
+    const socio = await ficha(g, { email: 'ana@ejemplo.cl' });
+    return migrador.prisma.socio.update({
+      where: { id: socio.id },
+      data: { correoBajaEn: baja },
+    });
+  };
+
+  it.each([
+    ['anterior a la baja de correo', HORA],
+    ['del mismo instante que la baja de correo', 0],
+  ])('un envío %s no vuelve a activar el correo', async (_caso, despues) => {
+    const g = await gimnasio();
+    const baja = new Date(ENVIADO.getTime() + despues);
+    const socio = await conBajaDeCorreo(g, baja);
+    const enviado = await envio(g, { rut: socio.rut, aceptaCorreo: true });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+
+    expect(await socioEnBase(socio.id)).toMatchObject({
+      aceptaCorreo: false,
+      aceptaCorreoEn: null,
+      correoBajaEn: baja,
+    });
+    const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+    expect(evento?.datos).toMatchObject({ permisos: [] });
+  });
+
+  it('un envío posterior a la baja de correo sí lo activa y la borra', async () => {
+    const g = await gimnasio();
+    const socio = await conBajaDeCorreo(g, new Date(ENVIADO.getTime() - HORA));
+    const enviado = await envio(g, { rut: socio.rut, aceptaCorreo: true });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+
+    expect(await socioEnBase(socio.id)).toMatchObject({
+      aceptaCorreo: true,
+      aceptaCorreoEn: ENVIADO,
+      correoBajaEn: null,
+    });
+  });
+
   it('un canal nuevo repone el aviso que se omitió', async () => {
     const g = await gimnasio();
     const socio = await fichaSinRut(g);

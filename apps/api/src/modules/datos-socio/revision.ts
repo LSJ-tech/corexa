@@ -149,7 +149,7 @@ function camposAAplicar(envio: Envio, ficha: Ficha, cambiar: CampoDatos[]): Camp
 function permisosDe(
   envio: Envio,
   ficha: Ficha,
-  final: Pick<Ficha, 'telefono' | 'email' | 'whatsappBajaEn'>,
+  final: Pick<Ficha, 'telefono' | 'email' | 'whatsappBajaEn' | 'correoBajaEn'>,
 ) {
   const dados = permisosNuevos(envio, final);
   // Uno anterior conserva su fecha solo si era para este mismo número o correo.
@@ -173,11 +173,13 @@ function permisosDe(
   return {
     nuevos,
     datos: {
-      // Aceptarlo de nuevo deja atrás la BAJA.
+      // Aceptarlo de nuevo deja atrás la baja de ese canal.
       ...(whatsappEn === null
         ? {}
         : { aceptaWhatsapp: true, aceptaWhatsappEn: whatsappEn, whatsappBajaEn: null }),
-      ...(correoEn === null ? {} : { aceptaCorreo: true, aceptaCorreoEn: correoEn }),
+      ...(correoEn === null
+        ? {}
+        : { aceptaCorreo: true, aceptaCorreoEn: correoEn, correoBajaEn: null }),
     },
   };
 }

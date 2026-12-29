@@ -5,6 +5,7 @@ import type { ClienteBD } from './lib/db/index.js';
 import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
 import { crearSegundoPlano, tipoDeError, type SegundoPlano } from './lib/segundo-plano.js';
 import { crearServicioRecuperacion } from './modules/auth/recuperacion.js';
+import { rutasAvisosCorreo } from './modules/avisos-correo/rutas-publicas.js';
 import { rutasRecuperacion } from './modules/auth/rutas-recuperacion.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
@@ -253,6 +254,9 @@ export async function construirApp({
   });
   await app.register(rutasCarnetPublicas(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/carnet',
+  });
+  await app.register(rutasAvisosCorreo(prisma, opciones.config), {
+    prefix: '/v1/avisos-correo',
   });
   // Solo para los E2E: fuera de NODE_ENV=test con el cobro simulado, la ruta no existe.
   if (

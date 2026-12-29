@@ -310,6 +310,39 @@ describe('eliminar_datos_socio', () => {
     }
   });
 
+  it.each([
+    ['con historial', 'completa'],
+    ['sin historial', 'completa'],
+    ['con historial', 'sin la clave codigo_avisos'],
+    ['sin historial', 'sin la clave codigo_avisos'],
+  ])('la baja de correo sobrevive a eliminar y restaurar %s, papelera %s', async (caso, forma) => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    const baja = new Date('2026-05-05T15:00:00Z');
+    const antes = await migrador.prisma.socio.update({
+      where: { id: g.socio.id },
+      data: { correoBajaEn: baja },
+    });
+    const conHistorial = caso === 'con historial';
+    if (conHistorial) await conPago(g);
+    await eliminar(g, g.socio.id);
+    // Como la que quedó guardada de un socio eliminado antes de publicar la baja.
+    if (forma !== 'completa') {
+      await migrador.prisma.$executeRaw`
+        UPDATE socios_papelera SET socio = socio - 'codigo_avisos' - 'correo_baja_en'
+        WHERE socio_id = ${g.socio.id}::uuid`;
+    }
+
+    const [guardado] = await papelera(g.socio.id);
+    await migrador.prisma.$queryRaw`SELECT restaurar_socio(${guardado?.id}::uuid)::text`;
+
+    const socio = await migrador.prisma.socio.findUniqueOrThrow({ where: { id: g.socio.id } });
+    // La fila anonimizada nunca perdió sus columnas; la borrada sale de la papelera.
+    const salioDeLaPapelera = !conHistorial && forma !== 'completa';
+    expect(socio.correoBajaEn).toEqual(salioDeLaPapelera ? null : baja);
+    expect(socio.codigoAvisos).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(socio.codigoAvisos === antes.codigoAvisos).toBe(!salioDeLaPapelera);
+  });
+
   it('no deja el RUT ni el nombre en la auditoría ni en el detalle de las importaciones', async () => {
     const g = await crearGimnasioCompleto(migrador.prisma);
     await conPago(g);

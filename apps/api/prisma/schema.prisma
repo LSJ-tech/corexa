@@ -297,6 +297,10 @@ model Socio {
   carnetEnviadoEn       DateTime? @map("carnet_enviado_en") @db.Timestamptz(6)
   /// Cuándo respondió BAJA por WhatsApp. Volver a aceptarlo la borra.
   whatsappBajaEn        DateTime? @map("whatsapp_baja_en") @db.Timestamptz(6)
+  /// Cuándo pidió no recibir correos. Volver a aceptarlo la borra.
+  correoBajaEn          DateTime? @map("correo_baja_en") @db.Timestamptz(6)
+  /// Código secreto del enlace para dejar de recibir correos. No sale en respuestas ni auditoría.
+  codigoAvisos          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @map("codigo_avisos") @db.VarChar(22)
   /// Datos personales eliminados (Ley 21.719): sin valor mientras el socio exista con sus datos.
   eliminadoEn           DateTime? @map("eliminado_en") @db.Timestamptz(6)
 

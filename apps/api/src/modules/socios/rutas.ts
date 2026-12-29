@@ -29,6 +29,7 @@ import {
   noEncontrado,
   prohibido,
   socioPidioBaja,
+  socioPidioBajaCorreo,
 } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
@@ -95,6 +96,31 @@ function pideVolverTrasBaja(
 function mensajeDeBaja(baja: Date): string {
   const fecha = formatearFecha(hoyEnChile(baja));
   return `El socio respondió BAJA el ${fecha}. Vuelve a marcar WhatsApp solo si te lo pidió.`;
+}
+
+/** Como `pideVolverTrasBaja`, para el correo. */
+function pideCorreoTrasBaja(
+  actual: { aceptaCorreo: boolean; correoBajaEn: Date | null },
+  acepta: boolean,
+): Date | null {
+  return acepta && !actual.aceptaCorreo ? actual.correoBajaEn : null;
+}
+
+function mensajeDeBajaCorreo(baja: Date): string {
+  const fecha = formatearFecha(hoyEnChile(baja));
+  return `El socio pidió no recibir correos el ${fecha}. Vuelve a marcar el correo solo si te lo pidió.`;
+}
+
+/**
+ * Lo que la edición hace con la baja de correo: aceptarlo la borra, y quitar el permiso dejando el
+ * correo en la ficha la anota. En los demás casos no la toca.
+ */
+function bajaDeCorreoAlEditar(
+  antes: { aceptaCorreo: boolean },
+  datos: { aceptaCorreo: boolean; email: string | null },
+): { correoBajaEn?: Date | null } {
+  if (datos.aceptaCorreo) return { correoBajaEn: null };
+  return antes.aceptaCorreo && datos.email !== null ? { correoBajaEn: new Date() } : {};
 }
 
 /** La invitación del alta nunca la hace fallar: cualquier error es "fallida". */
@@ -387,11 +413,11 @@ export function rutasSocios(
       async (request) => {
         const identidad = identidadDe(request);
         const { id } = request.params;
-        const { confirmarPermisoWhatsapp, ...datos } = request.body;
+        const { confirmarPermisoWhatsapp, confirmarPermisoCorreo, ...datos } = request.body;
         let tocadas: string[] = [];
         try {
           const socio = await enContexto(prisma, contextoDe(identidad), async (tx) => {
-            // Tomada hasta el final: una BAJA que llegue mientras tanto no se pisa.
+            // Tomada hasta el final: una baja que llegue mientras tanto no se pisa.
             await tx.$queryRaw`SELECT id FROM socios WHERE id = ${id}::uuid FOR UPDATE`;
             const actual = await tx.socio.findUnique({ where: { id, eliminadoEn: null } });
             if (actual === null) throw noEncontrado('No encontramos ese socio.');
@@ -400,6 +426,10 @@ export function rutasSocios(
             const vuelveTrasBaja = pideVolverTrasBaja(actual, datos.aceptaWhatsapp);
             if (vuelveTrasBaja !== null && !confirmarPermisoWhatsapp) {
               throw socioPidioBaja(mensajeDeBaja(vuelveTrasBaja));
+            }
+            const correoTrasBaja = pideCorreoTrasBaja(actual, datos.aceptaCorreo);
+            if (correoTrasBaja !== null && !confirmarPermisoCorreo) {
+              throw socioPidioBajaCorreo(mensajeDeBajaCorreo(correoTrasBaja));
             }
             const nuevos = {
               ...datos,
@@ -415,6 +445,7 @@ export function rutasSocios(
                 en: actual.aceptaCorreoEn,
               }),
               ...(datos.aceptaWhatsapp ? { whatsappBajaEn: null } : {}),
+              ...bajaDeCorreoAlEditar(actual, datos),
             };
             await tx.socio.update({ where: { id }, data: nuevos });
             // Un socio inactivo no paga: sus suscripciones de cobro automático se cancelan.
@@ -435,6 +466,7 @@ export function rutasSocios(
               datos: {
                 ...cambios(actual, nuevos),
                 ...(vuelveTrasBaja === null ? {} : { permisoWhatsappConfirmado: true }),
+                ...(correoTrasBaja === null ? {} : { permisoCorreoConfirmado: true }),
                 ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
               },
             });

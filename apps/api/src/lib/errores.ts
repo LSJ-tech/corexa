@@ -47,6 +47,10 @@ export function socioPidioBaja(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA, mensaje);
 }
 
+export function socioPidioBajaCorreo(mensaje: string): ErrorApp {
+  return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA_CORREO, mensaje);
+}
+
 /** La función es parte de un plan comercial que el gimnasio no tiene (hoy, el plan Pro). */
 export function funcionNoIncluida(): ErrorApp {
   return new ErrorApp(
