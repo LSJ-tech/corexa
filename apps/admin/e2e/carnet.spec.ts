@@ -26,6 +26,7 @@ import {
   abrirConfiguracion,
   elegirArchivo,
   guardar as guardarLogo,
+  medirVisible,
   mirarImagen,
   quitar as quitarLogo,
 } from './logo-panel';
@@ -380,17 +381,14 @@ test('el ícono abre el carnet y no el panel', async ({ page }) => {
     scope: ruta,
     display: 'standalone',
   });
-  // Los íconos se piden a la API por el código del carnet; como antes, sin `purpose`.
+  // Los íconos se piden a la API por el código del carnet. Solo el de 512 es adaptable.
   const { icons } = (await (await page.request.get(`${ruta}/manifest.webmanifest`)).json()) as {
     icons: unknown;
   };
-  expect(icons).toEqual(
-    [192, 512].map((lado) => ({
-      src: iconoDe('Ana María', lado),
-      sizes: `${String(lado)}x${String(lado)}`,
-      type: 'image/png',
-    })),
-  );
+  expect(icons).toEqual([
+    { src: iconoDe('Ana María', 192), sizes: '192x192', type: 'image/png' },
+    { src: iconoDe('Ana María', 512), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ]);
   expect((await page.request.get('/carnet/corto/manifest.webmanifest')).status()).toBe(404);
 
   // El resto del panel sigue con el suyo.
@@ -465,10 +463,18 @@ test('sin logo el carnet se ve como siempre y los íconos son los de COREXA', as
   const page = await celular(browser, 'Ana María');
   sinLogo = await medidas(page);
   await expect(logo(page)).toHaveCount(0);
-  const deCorexa = await Promise.all(
-    [192, 512, 192].map((lado) => bytesDe(page, `/brand/icono-${String(lado)}.png`)),
+  const [de192, de512, deIphone] = await iconosEntregados(page, 'Ana María');
+  const delPanel = await bytesDe(page, '/brand/icono-192.png');
+  expect([de192, deIphone]).toEqual([delPanel, delPanel]);
+
+  // El de 512 es el mismo ícono sobre blanco, dentro del círculo que muestra Android.
+  const adaptable = `data:image/png;base64,${de512?.toString('base64') ?? ''}`;
+  const esquinas = await Promise.all(
+    [0, 1].flatMap((x) => [0, 1].map((y) => mirarImagen(page, adaptable, x, y))),
   );
-  expect(await iconosEntregados(page, 'Ana María')).toEqual(deCorexa);
+  expect(esquinas).toEqual(Array(4).fill({ color: [...BLANCO, 255], lado: 512 }));
+  const { radio } = await medirVisible(page, adaptable, BLANCO);
+  expect(radio).toBeLessThanOrEqual(0.31);
   await sinDesborde(page);
   await captura(page, 'carnet-sin-logo');
 

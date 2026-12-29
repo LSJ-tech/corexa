@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 
 export type LadoIcono = (typeof LADOS_ICONO)[number];
 
-/** Copia del ícono del panel. La ruta sirve igual desde `src` y desde `dist`. */
+/**
+ * El de 192 es copia del ícono del panel; el de 512 es ese mismo ícono sobre blanco, dentro del
+ * círculo que muestra Android. La ruta sirve igual desde `src` y desde `dist`.
+ */
 const leer = (lado: LadoIcono) =>
   readFileSync(new URL(`../../../recursos/icono-corexa-${lado}.png`, import.meta.url));
 
