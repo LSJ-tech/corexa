@@ -44,7 +44,11 @@ const TELEFONO = { width: 360, height: 740 } as const;
 const COPIADO = 'Enlace copiado.';
 const NO_COPIADO = 'No pudimos copiar el enlace. Selecciónalo y cópialo a mano.';
 const AVISO_CAMBIO =
-  'El código, la tarjeta y el enlace anteriores dejarán de servir de inmediato. El socio necesitará el enlace nuevo.';
+  'El QR de ahora, la tarjeta impresa y las fotos dejarán de servir de inmediato.';
+const CUANDO_SOLO_QR =
+  'Si perdió la tarjeta o anda circulando una foto de su QR. Su enlace y su ícono siguen sirviendo: mostrarán el QR nuevo la próxima vez que los abra.';
+const CUANDO_QR_Y_ENLACE =
+  'Si el enlace le llegó a otra persona o perdió el celular. Necesitará el enlace nuevo y agregar el ícono otra vez.';
 const AVISO_CAMBIO_SIN_CARNET =
   'El código y la tarjeta anteriores dejarán de servir de inmediato. Hazlo si el socio los perdió o los prestó.';
 
@@ -545,6 +549,8 @@ async function abrirFicha(page: Page, nombre: string): Promise<Locator> {
 /** Copia con el botón y entrega lo que quedó en el portapapeles. */
 async function copiado(page: Page, tarjeta: Locator): Promise<string> {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // El aviso de una copia anterior dura unos segundos: hay que esperar a que se vaya.
+  await expect(page.getByText(COPIADO)).toHaveCount(0);
   await copiarEnlace(tarjeta).click();
   await expect(page.getByText(COPIADO)).toBeVisible();
   return page.evaluate(() => navigator.clipboard.readText());
@@ -622,8 +628,23 @@ test('un entrenador cambia el código: el enlace nuevo reemplaza al anterior', a
   await tarjeta.getByRole('button', { name: 'Cambiar código' }).click();
   const dialogo = entrenador.getByRole('dialog', { name: '¿Cambiar el código?' });
   await expect(dialogo.getByText(AVISO_CAMBIO, { exact: true })).toBeVisible();
-  await dialogo.getByRole('button', { name: 'Sí, cambiar el código' }).click();
-  await expect(entrenador.getByText('Código cambiado. El anterior ya no sirve.')).toBeVisible();
+  const soloQr = dialogo.getByRole('button', { name: 'Cambiar solo el QR' });
+  const losDos = dialogo.getByRole('button', { name: 'Cambiar QR y enlace' });
+  await expect(soloQr).toHaveAccessibleDescription(CUANDO_SOLO_QR);
+  await expect(losDos).toHaveAccessibleDescription(CUANDO_QR_Y_ENLACE);
+  // Ninguna viene elegida: un Enter por descuido cancela.
+  await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await sinDesborde(entrenador);
+  await captura(entrenador, 'ventana-cambiar-codigo');
+  const pantalla = entrenador.viewportSize();
+  await entrenador.setViewportSize({ width: 390, height: 844 });
+  await sinDesborde(entrenador);
+  await captura(entrenador, 'ventana-cambiar-codigo-390');
+  if (pantalla !== null) await entrenador.setViewportSize(pantalla);
+  await losDos.click();
+  await expect(
+    entrenador.getByText('QR y enlace cambiados. Los anteriores ya no sirven.'),
+  ).toBeVisible();
   await expect(tarjeta.getByText(anterior, { exact: true })).toHaveCount(0);
 
   const nuevo = await copiado(entrenador, tarjeta);
@@ -638,6 +659,44 @@ test('un entrenador cambia el código: el enlace nuevo reemplaza al anterior', a
   await expect(viejo.getByText(NO_DISPONIBLE)).toBeVisible();
   await viejo.context().close();
   await entrenador.context().close();
+});
+
+test('al cambiar solo el QR, el enlace sigue y el carnet abierto muestra el nuevo', async ({
+  browser,
+  page,
+}) => {
+  const carnet = await celular(browser, 'Ana María');
+  await expect(qr(carnet)).toBeVisible();
+  const qrAnterior = await leerQr(await qr(carnet).screenshot());
+  expect(qrAnterior).toEqual([`CXA1:${socio('Ana María').codigoAcceso}`]);
+
+  await entrar(page, correoAdmin, CLAVE_ADMIN);
+  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
+  const tarjeta = await abrirFicha(page, 'Ana María');
+  const anterior = await copiado(page, tarjeta);
+
+  await tarjeta.getByRole('button', { name: 'Cambiar código' }).click();
+  await page.getByRole('button', { name: 'Cambiar solo el QR' }).click();
+  await expect(
+    page.getByText('QR cambiado. Su enlace y su ícono muestran el nuevo.'),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await copiado(page, tarjeta)).toBe(anterior);
+
+  await volverALaPagina(carnet);
+  let guardado = '';
+  await comoMigrador(async (cliente) => {
+    const { rows } = await cliente.query('SELECT codigo_acceso FROM socios WHERE id = $1', [
+      socio('Ana María').id,
+    ]);
+    guardado = `CXA1:${(rows[0] as unknown as { codigo_acceso: string }).codigo_acceso}`;
+  });
+  expect([guardado]).not.toEqual(qrAnterior);
+  // El QR se vuelve a dibujar en la página: la foto se reintenta hasta que sea el nuevo.
+  await expect(async () => {
+    expect(await leerQr(await qr(carnet).screenshot())).toEqual([guardado]);
+  }).toPass({ timeout: 15_000 });
+  await carnet.context().close();
 });
 
 test('con Mi carnet apagado la ficha queda como antes', async ({ page }) => {

@@ -1055,13 +1055,22 @@ lo único que lee el QR del socio. Apagada, el enlace no abre y la ficha y los c
 - **A todos a la vez:** Asistencia → Tablets y códigos → "Enviar los pendientes" manda el correo a quien
   todavía no recibe su enlace, aunque ya tuviera el QR. Si se agota el cupo diario de Resend se
   detiene, y los que faltan salen al volver a pulsarlo otro día.
-- **"Cambiar código"** cambia juntos el QR y el enlace. El socio necesita el enlace nuevo y tiene que
-  volver a agregar el ícono.
+- **"Cambiar código"** ofrece dos acciones. En las dos, el QR anterior, la tarjeta impresa y las fotos
+  dejan de servir de inmediato.
+  - **Cambiar solo el QR:** perdió la tarjeta o anda circulando una foto de su QR. El enlace y el ícono
+    siguen sirviendo y muestran el QR nuevo la próxima vez que se abren. "Enviar los pendientes" no le
+    escribe de nuevo a quien ya tenía el enlace.
+  - **Cambiar QR y enlace:** el enlace le llegó a otra persona o perdió el celular. Necesita el enlace
+    nuevo y agregar el ícono otra vez.
+
+  Con Mi carnet apagado no hay que elegir: cambian siempre los dos.
+
 - **Seguridad:** el código del enlace es distinto al del QR y al del enlace de pago, y no va en los
   registros ni en la auditoría. La página no se guarda en el celular ni aparece en buscadores. Quien
-  tenga el enlace ve el QR: si se filtra, se cambia el código. Si además mostraba "Pagar", se genera
-  también un enlace nuevo en "Pago en línea": son dos códigos distintos. Máximo 300 solicitudes cada 15 minutos
-  por conexión, porque muchos socios comparten el wifi del gimnasio.
+  tenga el enlace ve el QR: si se filtra, hay que usar "Cambiar QR y enlace", porque cambiar solo el QR
+  no sirve. Si además mostraba "Pagar", se genera también un enlace nuevo en "Pago en línea": son dos
+  códigos distintos. Máximo 300 solicitudes cada 15 minutos por conexión, porque muchos socios
+  comparten el wifi del gimnasio.
 
 **Antes de encenderla, probar a mano:** que la tablet lea el QR desde la pantalla de un celular, y
 agregar el ícono en un iPhone y en un Android reales (también en uno que ya tenga instalado el panel).

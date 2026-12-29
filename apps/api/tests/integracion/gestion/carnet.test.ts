@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ACCIONES_AUDITORIA,
   contenidoQr,
   fechaADate,
   hoyEnChile,
   sumarDias,
   type Carnet,
   type CodigoSocio,
+  type RespuestaTablet,
 } from '@corexa/shared';
 import readXlsxFile from 'read-excel-file/node';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -439,6 +441,127 @@ describe('el código del socio con el carnet', () => {
   );
 });
 
+describe('cambiar solo el QR', () => {
+  const COOKIE_TABLET = 'corexa_tablet';
+  const cambiar = (e: Escenario, token: string, payload?: object) =>
+    prueba.app.inject({
+      method: 'POST',
+      url: `/v1/socios/${e.socio.id}/codigo/regenerar`,
+      headers: conToken(token),
+      ...(payload === undefined ? {} : { payload }),
+    });
+  const auditoriaDe = (e: Escenario) =>
+    migrador.prisma.auditoria.findMany({
+      where: { gimnasioId: e.gimnasio.id, accion: ACCIONES_AUDITORIA.ASISTENCIA_REGENERAR_CODIGO },
+    });
+  const marcarEnviados = (e: Escenario) =>
+    migrador.prisma.socio.update({
+      where: { id: e.socio.id },
+      data: { codigoAccesoEnviadoEn: new Date(), carnetEnviadoEn: new Date() },
+    });
+
+  /** Activa una tablet y devuelve cómo leer un QR con ella. */
+  async function tablet(e: Escenario) {
+    const activada = await prueba.app.inject({
+      method: 'POST',
+      url: '/v1/asistencia/dispositivos',
+      headers: conToken(await tokenDe(e)),
+      payload: { nombre: 'Tablet entrada' },
+    });
+    const valor = activada.cookies.find((c) => c.name === COOKIE_TABLET)?.value ?? '';
+    return async (codigoAcceso: string) => {
+      const respuesta = await prueba.app.inject({
+        method: 'POST',
+        url: '/v1/asistencia/tablet/ingresos',
+        headers: { origin: origen },
+        cookies: { [COOKIE_TABLET]: valor },
+        payload: { codigo: contenidoQr(codigoAcceso) },
+      });
+      return respuesta.json<RespuestaTablet>().resultado;
+    };
+  }
+
+  it('el enlace y su marca siguen, y el QR anterior deja de servir', async () => {
+    const e = await escenario();
+    await marcarEnviados(e);
+    const antes = await enBase(e.socio.id);
+    const leer = await tablet(e);
+    const token = await tokenDe(e, 'entrenador');
+
+    const respuesta = await cambiar(e, token, { alcance: 'qr' });
+
+    expect(respuesta.statusCode).toBe(200);
+    const despues = await enBase(e.socio.id);
+    expect(despues.codigoAcceso).not.toBe(antes.codigoAcceso);
+    expect(despues.codigoAccesoCreadoEn.getTime()).toBeGreaterThan(
+      antes.codigoAccesoCreadoEn.getTime(),
+    );
+    expect(despues.codigoAccesoEnviadoEn).toBeNull();
+    expect(despues.codigoCarnet).toBe(antes.codigoCarnet);
+    expect(despues.carnetEnviadoEn).toEqual(antes.carnetEnviadoEn);
+    expect(respuesta.json<CodigoSocio>().enlaceCarnet).toBe(urlDelCarnet(antes.codigoCarnet));
+    expect((await ver(antes.codigoCarnet)).json()).toMatchObject({
+      tipo: 'carnet',
+      contenido: contenidoQr(despues.codigoAcceso),
+    });
+    expect(await leer(antes.codigoAcceso)).toBe('no_registrado');
+    expect(await leer(despues.codigoAcceso)).toBe('registrado');
+
+    const auditoria = await auditoriaDe(e);
+    expect(auditoria.map((fila) => fila.datos)).toEqual([{ alcance: 'qr' }]);
+    const todo = JSON.stringify(auditoria) + prueba.lineasLog.join('');
+    for (const codigo of [antes.codigoAcceso, despues.codigoAcceso, antes.codigoCarnet]) {
+      expect(todo).not.toContain(codigo);
+    }
+  });
+
+  it.each([
+    ['sin cuerpo', undefined],
+    ['con un cuerpo vacío', {}],
+    ['con qr_y_enlace', { alcance: 'qr_y_enlace' }],
+  ] as const)('%s cambian los dos', async (_caso, payload) => {
+    const e = await escenario();
+
+    const respuesta = await cambiar(e, await tokenDe(e), payload);
+
+    expect(respuesta.statusCode).toBe(200);
+    const despues = await enBase(e.socio.id);
+    expect(despues.codigoAcceso).not.toBe(e.socio.codigoAcceso);
+    expect(despues.codigoCarnet).not.toBe(e.socio.codigoCarnet);
+    expect((await auditoriaDe(e)).map((fila) => fila.datos)).toEqual([{ alcance: 'qr_y_enlace' }]);
+  });
+
+  it('con la función apagada cambian los dos aunque pidan solo el QR', async () => {
+    const e = await escenario({ carnet: false });
+    await marcarEnviados(e);
+
+    expect((await cambiar(e, await tokenDe(e), { alcance: 'qr' })).statusCode).toBe(200);
+
+    const despues = await enBase(e.socio.id);
+    expect(despues.codigoAcceso).not.toBe(e.socio.codigoAcceso);
+    expect(despues.codigoCarnet).not.toBe(e.socio.codigoCarnet);
+    expect(despues.codigoAccesoEnviadoEn).toBeNull();
+    expect(despues.carnetEnviadoEn).toBeNull();
+    expect((await auditoriaDe(e)).map((fila) => fila.datos)).toEqual([{ alcance: 'qr_y_enlace' }]);
+  });
+
+  it('un alcance desconocido o de otro gimnasio no cambia nada', async () => {
+    const e = await escenario();
+    const otro = await escenario();
+    const antes = await enBase(e.socio.id);
+
+    const invalido = await cambiar(e, await tokenDe(e), { alcance: 'enlace' });
+    const ajeno = await cambiar(e, await tokenDe(otro), { alcance: 'qr' });
+
+    expect(invalido.statusCode).toBe(400);
+    expect(ajeno.statusCode).toBe(404);
+    const despues = await enBase(e.socio.id);
+    expect(despues.codigoAcceso).toBe(antes.codigoAcceso);
+    expect(despues.codigoCarnet).toBe(antes.codigoCarnet);
+    expect(await auditoriaDe(e)).toEqual([]);
+  });
+});
+
 describe('los correos con el carnet', () => {
   const enviar = (e: Escenario, token: string) =>
     pedir('POST', `/v1/socios/${e.socio.id}/codigo/enviar`, token);
@@ -502,6 +625,58 @@ describe('los correos con el carnet', () => {
       expect(despues.carnetEnviadoEn).toBeNull();
     },
   );
+
+  const cambiarSoloElQr = (e: Escenario, token: string) =>
+    prueba.app.inject({
+      method: 'POST',
+      url: `/v1/socios/${e.socio.id}/codigo/regenerar`,
+      headers: conToken(token),
+      payload: { alcance: 'qr' },
+    });
+
+  it('tras cambiar solo el QR, el envío a todos no le escribe a quien ya tenía el enlace', async () => {
+    const e = await escenario();
+    const token = await tokenDe(e);
+    await enviarTodos(token);
+    const otro = await crearSocio(migrador.prisma, e.gimnasio.id);
+    const email = `socio.${randomUUID()}@example.com`;
+    await migrador.prisma.socio.update({
+      where: { id: otro.id },
+      data: { email, aceptaCorreo: true, aceptaCorreoEn: new Date() },
+    });
+    expect((await cambiarSoloElQr(e, token)).statusCode).toBe(200);
+
+    expect((await enviarTodos(token)).json()).toEqual({ encolados: 1 });
+
+    expect(correosA(e.socio.email)).toHaveLength(1);
+    expect(correosA(email)).toHaveLength(1);
+  });
+
+  it('si cambian solo el QR durante el envío a todos, queda pendiente y usa otra clave', async () => {
+    const e = await escenario();
+    const token = await tokenDe(e);
+    const { correo } = prueba.canales;
+    const original = correo.enviarCorreo.bind(correo);
+    const espia = vi.spyOn(correo, 'enviarCorreo').mockImplementationOnce(async (mensaje) => {
+      await cambiarSoloElQr(e, token);
+      return original(mensaje);
+    });
+    try {
+      await enviarTodos(token);
+    } finally {
+      espia.mockRestore();
+    }
+    const pendiente = await enBase(e.socio.id);
+    expect(pendiente.codigoAccesoEnviadoEn).toBeNull();
+    expect(pendiente.carnetEnviadoEn).toBeNull();
+
+    expect((await enviarTodos(token)).json()).toEqual({ encolados: 1 });
+
+    const correos = correosA(e.socio.email);
+    expect(correos).toHaveLength(2);
+    expect(correos[1]?.claveIdempotencia).not.toBe(correos[0]?.claveIdempotencia);
+    expect((await enBase(e.socio.id)).carnetEnviadoEn).not.toBeNull();
+  });
 
   it('el envío a todos llega también a quien ya tenía el QR, y no repite', async () => {
     const e = await escenario({ carnet: false });
