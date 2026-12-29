@@ -990,8 +990,8 @@ Los socios registran su ingreso mostrando su código QR a una tablet en la entra
 `docs/superpowers/specs/2026-12-29-tablet-activar-y-pantalla-completa-design.md`.
 
 1. **En la tablet:** abrir `app.corexa.cl/tablet`, agregarla a la pantalla de inicio y abrir el ícono
-   **"Ingreso"**. Primero el ícono y después el código: en iPad el ícono no comparte la activación con
-   Safari.
+   **"Ingreso"**. En Android hay que elegir "Instalar": "Crear acceso directo" abre con las barras de
+   Chrome. Primero el ícono y después el código: en iPad el ícono no comparte la activación con Safari.
 2. **En el celular o el computador** de un administrador o staff: Asistencia → Tablets y códigos →
    "Activar una tablet", poner el nombre y pulsar "Crear código".
 3. Mostrar el QR a la cámara de la tablet, o escribir el código en ella, y permitir la cámara cuando
@@ -1004,8 +1004,8 @@ misma sección. No borrar los datos del navegador de la tablet: habría que acti
 
 **Dejarla solo para ingresos.** COREXA no puede bloquear los botones del equipo; lo hace la tablet:
 
-- **Android:** ajustes → seguridad → "Fijar aplicación" (el nombre cambia según la marca), con la
-  opción de pedir el PIN para salir. Abrir "Ingreso" y fijarlo.
+- **Android:** ajustes → seguridad → "Fijar aplicación" (según la marca, "Fijación de apps" o "Fijar
+  pantalla"), con la opción de pedir el PIN para salir. Abrir "Ingreso" y fijarlo.
 - **iPad:** ajustes → accesibilidad → "Acceso guiado", con un código. Abrir "Ingreso" y pulsar tres
   veces el botón.
 - En los dos: enchufada, con un PIN que solo sepa quien administra y sin contraseñas guardadas en el

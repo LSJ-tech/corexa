@@ -151,8 +151,9 @@ function ComoDejarlaDedicada() {
       </summary>
       <ul className="mt-2 list-disc space-y-2 pl-5">
         <li>
-          <strong>Android:</strong> en los ajustes de seguridad, activa «Fijar aplicación» (el
-          nombre cambia según la marca) y que pida el PIN para salir. Abre «Ingreso» y fíjalo.
+          <strong>Android:</strong> en los ajustes de seguridad, activa «Fijar aplicación» (según la
+          marca, «Fijación de apps» o «Fijar pantalla») y que pida el PIN para salir. Abre «Ingreso»
+          y fíjalo.
         </li>
         <li>
           <strong>iPad:</strong> en los ajustes de accesibilidad, activa «Acceso guiado» y ponle un
@@ -216,7 +217,7 @@ export function ActivarTablet({ alCambiar }: Readonly<{ alCambiar: () => void }>
       <ol className="mb-4 list-decimal space-y-1 pl-5 text-sm text-text-strong">
         <li>
           En la tablet, abre <strong className="break-all">{origen}/tablet</strong> y agrégala a la
-          pantalla de inicio.
+          pantalla de inicio. En Android elige «Instalar», no «Crear acceso directo».
         </li>
         <li>Abre el ícono «Ingreso».</li>
         <li>Crea el código y muéstraselo a la cámara.</li>
