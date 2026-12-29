@@ -15,10 +15,11 @@ function parte(tipo: string, datos: Buffer = Buffer.alloc(0)): Buffer {
   return Buffer.concat([numero(datos.length), cuerpo, numero(crc32(cuerpo))]);
 }
 
-/** Un PNG RGB a partir de sus filas, cada una con el byte de su filtro por delante. */
-function png(ancho: number, alto: number, filas: Buffer): Buffer {
-  // 8 bits, RGB, sin entrelazado.
-  const cabecera = Buffer.concat([numero(ancho), numero(alto), Buffer.from([8, 2, 0, 0, 0])]);
+/** Un PNG a partir de sus filas, cada una con el byte de su filtro por delante. */
+function png(ancho: number, alto: number, filas: Buffer, conAlfa = false): Buffer {
+  // 8 bits por canal, RGB (2) o RGBA (6), sin entrelazado.
+  const formato = Buffer.from([8, conAlfa ? 6 : 2, 0, 0, 0]);
+  const cabecera = Buffer.concat([numero(ancho), numero(alto), formato]);
   return Buffer.concat([
     FIRMA,
     parte('IHDR', cabecera),
@@ -34,17 +35,20 @@ export function pngDePrueba(lado: number, color: [number, number, number], alto 
   return png(lado, alto, Buffer.alloc(fila.length * alto, fila));
 }
 
-/** Un PNG RGB pintado punto por punto, para dibujar formas. */
+type Color = [number, number, number] | [number, number, number, number];
+
+/** Un PNG pintado punto por punto, para dibujar formas; con un cuarto canal, transparente. */
 export function pngPintado(
   ancho: number,
   alto: number,
-  color: (x: number, y: number) => [number, number, number],
+  color: (x: number, y: number) => Color,
 ): Buffer {
-  const largo = 1 + ancho * 3;
+  const canales = color(0, 0).length;
+  const largo = 1 + ancho * canales;
   // En cero, el byte del filtro de cada fila queda en «ninguno».
   const filas = Buffer.alloc(largo * alto);
   for (let y = 0; y < alto; y += 1) {
-    for (let x = 0; x < ancho; x += 1) filas.set(color(x, y), y * largo + 1 + x * 3);
+    for (let x = 0; x < ancho; x += 1) filas.set(color(x, y), y * largo + 1 + x * canales);
   }
-  return png(ancho, alto, filas);
+  return png(ancho, alto, filas, canales === 4);
 }

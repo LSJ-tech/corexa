@@ -147,11 +147,17 @@ function pixelesVisibles({ data, width }: ImageData, fondo: string): { x: number
   return visibles;
 }
 
+interface Visible {
+  x: number;
+  y: number;
+  radio: number;
+}
+
 /**
  * El centro de la caja que encierra lo visible y la distancia hasta su punto más lejano, en
  * píxeles de la imagen. Sin nada visible, cuenta la imagen completa.
  */
-function medirVisible(imagen: ImageBitmap, fondo: string) {
+function medirVisible(imagen: ImageBitmap, fondo: string): Visible {
   const reduccion = Math.min(1, LADO_DE_MEDICION / Math.max(imagen.width, imagen.height));
   const ancho = Math.max(1, Math.round(imagen.width * reduccion));
   const alto = Math.max(1, Math.round(imagen.height * reduccion));
@@ -183,6 +189,17 @@ function medirVisible(imagen: ImageBitmap, fondo: string) {
   return { x: centro.x * pasoX, y: centro.y * pasoY, radio };
 }
 
+const medidas = new WeakMap<ImageBitmap, { fondo: string; visible: Visible }>();
+
+/** La medición se guarda: solo cambia con el fondo, y «Tamaño» redibuja en cada paso. */
+function visibleEn(imagen: ImageBitmap, fondo: string): Visible {
+  const previa = medidas.get(imagen);
+  if (previa?.fondo === fondo) return previa.visible;
+  const visible = medirVisible(imagen, fondo);
+  medidas.set(imagen, { fondo, visible });
+  return visible;
+}
+
 /** Android solo garantiza mostrar el círculo central: el 61 % del lado. */
 const RADIO_SEGURO = 0.305;
 
@@ -196,7 +213,7 @@ export function dibujarIconoAndroid(
 ): Promise<string> {
   return new Promise((resolver) => {
     const lado = 512;
-    const visible = medirVisible(imagen, fondo);
+    const visible = visibleEn(imagen, fondo);
     const radio = RADIO_SEGURO * lado * Math.min(1, tamano / TAMANO_INICIAL);
     const escala = radio / visible.radio;
     const contexto = lienzoConFondo(lado, lado, fondo);

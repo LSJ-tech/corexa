@@ -59,7 +59,7 @@ Sin cambios: ni tablas, ni permisos, ni auditoría, ni textos legales, ni variab
 
 ## 6. Al publicar
 
-- **Los logos guardados antes hay que subirlos de nuevo.** Se dibujaron para la versión anterior y Android podría recortarles las esquinas. COREXA no puede rehacerlos, porque la imagen original nunca sale del equipo.
+- **Los logos guardados antes hay que subirlos de nuevo.** Se dibujaron para la versión anterior y Android podría cortarles los bordes. COREXA no puede rehacerlos, porque la imagen original nunca sale del equipo.
 - Si el panel se publica antes que la API, por unos minutos el ícono de COREXA sale algo recortado. Ningún gimnasio real tiene Mi carnet encendida.
 - Quien ya agregó el ícono tiene que agregarlo de nuevo para verlo más grande.
 

@@ -226,6 +226,11 @@ test('en Android el logo llena el círculo y no se corta', async ({ page }) => {
   ];
   const casos: [string, Buffer][] = [
     ['circulo.png', pngPintado(300, 300, circulo)],
+    // Lo transparente no cuenta, aunque guarde el mismo color debajo.
+    [
+      'transparente.png',
+      pngPintado(300, 300, (x, y) => [...VERDE, circulo(x, y) === AZUL ? 255 : 0]),
+    ],
     ['cuadrado.png', pngDePrueba(300, AZUL)],
     ['alargado.png', pngDePrueba(4000, VERDE, 1000)],
     ['esquina.png', pngPintado(400, 400, (x, y) => (esquina(x, y) ? AZUL : BLANCO))],
