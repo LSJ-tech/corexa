@@ -613,7 +613,7 @@ Y puede llegar un correo de más: el conteo de errores vive en la memoria de la 
 
 ## WhatsApp manual
 
-Para escribirle a un socio a mano, con o sin [WhatsApp automático](#whatsapp-automático). En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con el texto de la plantilla `plan_vencido` o `recordatorio_moroso`. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
+Para escribirle a un socio a mano, con o sin [WhatsApp automático](#whatsapp-automático). En la ficha (y en la lista de morosos) aparece **"Enviar por WhatsApp"** solo si el socio está activo, **vencido** o **moroso**, tiene celular y autorizó los avisos por WhatsApp. Abre `https://wa.me/<número>?text=<mensaje>` con un texto propio, el mismo para vencidos y morosos: pregunta si necesita ayuda para ponerse al día. No repite el del correo, porque es un refuerzo. Con el cobro en línea encendido agrega el enlace de pago. La persona lo revisa y lo envía: el sistema no envía ni registra nada.
 
 ## WhatsApp automático
 
@@ -1110,12 +1110,17 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
 - **El QR:** en Socios → **Datos por aprobar**, el administrador o el staff lo crean, copian el enlace
   e imprimen el cartel. Es distinto al del cartel de ingreso. Al cambiarlo o desactivarlo, el anterior
   deja de servir.
-- **El socio** abre `/mis-datos/<código>` y envía nombre, apellido, RUT, celular y, si quiere, correo y
-  permisos de aviso. La respuesta es siempre la misma: nunca dice si es socio ni muestra lo guardado.
+- **El socio** abre `/mis-datos/<código>` y envía nombre, apellido, RUT, celular y correo. La respuesta
+  es siempre la misma: nunca dice si es socio ni muestra lo guardado.
+- **El correo es obligatorio**, y también la casilla "Acepto recibir por correo los avisos de mi plan y
+  mis pagos": sin ellos no se envía, tampoco directo a la API. Quien no quiera recibir correos actualiza
+  sus datos en recepción, donde el correo sigue siendo opcional ("Nuevo socio", "Editar socio" y la
+  importación no cambian). Los envíos recibidos antes de este cambio pueden venir sin correo o sin permiso, y
+  se aprueban igual.
 - **Menores de 14 años:** para enviar hay que marcar "Tengo 14 años o más, o soy su mamá, papá o
   representante". No se pide la edad ni la fecha de nacimiento. La auditoría de la aprobación anota
   que se declaró (`declaroEdad`).
-- **Permisos de aviso:** la casilla de WhatsApp dice para qué es ("sobre mi plan y mis pagos, y si dejo
+- **Permisos de aviso:** la casilla de WhatsApp es opcional y dice para qué es ("sobre mi plan y mis pagos, y si dejo
   de venir"), con el mismo sentido que en "Nuevo socio" y "Editar socio". Un permiso ya dado sigue
   vigente si cambia el número o el correo, y la página lo avisa.
 - **Recepción** (administrador, staff y entrenador, `datos_socio.revisar`) ve los envíos del más antiguo
