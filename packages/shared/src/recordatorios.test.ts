@@ -5,8 +5,13 @@ import {
   DIAS_ENTRE_AVISOS_DE_DEUDA,
   DIAS_ENTRE_AVISOS_MOROSO,
   enVentanaDeEnvio,
+  esRefuerzo,
   MAX_AVISOS_MOROSO,
+  refuerzoQueCorresponde,
+  respetaSeparacion,
   TIPOS_AVISO,
+  TIPOS_REFUERZO,
+  type AvisoDelCiclo,
   type AvisoEnviado,
 } from './recordatorios.js';
 
@@ -143,6 +148,212 @@ describe('aviso de moroso', () => {
   it('rechaza días de aviso o de gracia inválidos', () => {
     expect(() => aviso(-1, [], { diasGracia: -1 })).toThrow(RangeError);
     expect(() => aviso(1, [], { diasAviso: 1.5 })).toThrow(RangeError);
+  });
+});
+
+/** Un aviso del ciclo enviado `n` días después del vencimiento (negativo: antes). */
+function delCiclo(tipo: AvisoDelCiclo['tipo'], n: number, llego = true): AvisoDelCiclo {
+  return { tipo, fecha: sumarDias(vencimiento, n), llego };
+}
+
+/** El refuerzo que toca `n` días después del vencimiento. */
+function refuerzo(n: number, avisos: AvisoDelCiclo[] = [], diasGracia = 5, diasAviso = 3) {
+  return refuerzoQueCorresponde({
+    vencimiento,
+    hoy: sumarDias(vencimiento, n),
+    diasAviso,
+    diasGracia,
+    avisos,
+  });
+}
+
+interface Simulacion {
+  diasGracia: number;
+  diasAviso?: number;
+  sinTarea?: number;
+  conWhatsapp?: boolean;
+}
+
+/** Corre la tarea una vez al día, del −10 al 60: primero el correo y, si no hay, el refuerzo. */
+function simular({ diasGracia, diasAviso = 3, sinTarea, conWhatsapp = true }: Simulacion) {
+  const avisos: AvisoDelCiclo[] = [];
+  const salidas: { tipo: AvisoDelCiclo['tipo']; n: number }[] = [];
+  for (let n = -10; n <= 60; n += 1) {
+    if (n === sinTarea) continue;
+    const hoy = sumarDias(vencimiento, n);
+    const base = { vencimiento, hoy, diasAviso, diasGracia };
+    const tipo =
+      avisoQueCorresponde({ ...base, enviados: avisos })?.tipo ??
+      (conWhatsapp ? refuerzoQueCorresponde({ ...base, avisos }) : null);
+    if (tipo === null) continue;
+    avisos.push({ tipo, fecha: hoy, llego: true });
+    salidas.push({ tipo, n });
+  }
+  return salidas;
+}
+
+const SIGLAS: Record<AvisoDelCiclo['tipo'], string> = {
+  preventivo: 'P',
+  vencido: 'V',
+  moroso: 'M',
+  pago_recibido: 'R',
+  refuerzo_vence_hoy: 'H',
+  refuerzo_pendiente: 'W',
+};
+
+function calendario(salidas: ReturnType<typeof simular>): string {
+  return salidas.map(({ tipo, n }) => `${SIGLAS[tipo]}${n < 0 ? n : `+${n}`}`).join(' ');
+}
+
+const GRACIAS = Array.from({ length: 31 }, (_, g) => g);
+const DIAS_SIN_TAREA = Array.from({ length: 16 }, (_, i) => i - 3);
+
+describe('tipos de refuerzo', () => {
+  it('son dos y no se confunden con los avisos', () => {
+    expect(TIPOS_REFUERZO).toEqual(['refuerzo_vence_hoy', 'refuerzo_pendiente']);
+    expect(TIPOS_REFUERZO.every(esRefuerzo)).toBe(true);
+    expect(TIPOS_AVISO.some(esRefuerzo)).toBe(false);
+  });
+});
+
+describe('respetaSeparacion', () => {
+  const hoy = sumarDias(vencimiento, 10);
+  const respeta = (...avisos: AvisoDelCiclo[]) => respetaSeparacion(hoy, avisos);
+
+  it.each(['vencido', 'moroso', 'refuerzo_pendiente'] as const)(
+    'pide 3 días desde un %s',
+    (tipo) => {
+      expect(respeta(delCiclo(tipo, 8))).toBe(false);
+      expect(respeta(delCiclo(tipo, 7))).toBe(true);
+    },
+  );
+
+  it('no deja pasar de 2 avisos de deuda en 7 días', () => {
+    expect(respeta(delCiclo('vencido', 4), delCiclo('moroso', 7))).toBe(false);
+    expect(respeta(delCiclo('vencido', 3), delCiclo('moroso', 7))).toBe(true);
+  });
+
+  it('no cuenta los avisos que no son de deuda', () => {
+    expect(
+      respeta(
+        delCiclo('preventivo', 10),
+        delCiclo('refuerzo_vence_hoy', 10),
+        delCiclo('pago_recibido', 10),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('calendario con los refuerzos (3 días de aviso)', () => {
+  const esperado = (deuda: string) => `P-3 H+0 ${deuda}`;
+
+  it.each([0, 1, 2, 3])('con %i días de gracia', (diasGracia) => {
+    expect(calendario(simular({ diasGracia }))).toBe(esperado('V+1 M+4 W+8 M+11 M+18'));
+  });
+
+  it.each([
+    [4, 'V+1 M+5 W+8 M+12 M+19'],
+    [5, 'V+1 M+6 W+9 M+13 M+20'],
+  ])('con %i días de gracia', (diasGracia, deuda) => {
+    expect(calendario(simular({ diasGracia }))).toBe(esperado(deuda));
+  });
+
+  it.each([6, 7, 8, 30])('con %i días de gracia', (g) => {
+    const deuda = `V+1 M+${g + 1} W+${g + 4} M+${g + 8} M+${g + 15}`;
+    expect(calendario(simular({ diasGracia: g }))).toBe(esperado(deuda));
+  });
+
+  it.each(GRACIAS)('con %i días de gracia los correos no cambian de fecha', (diasGracia) => {
+    const correos = (conWhatsapp: boolean) =>
+      simular({ diasGracia, conWhatsapp }).filter(({ tipo }) => !esRefuerzo(tipo));
+    expect(correos(true)).toEqual(correos(false));
+  });
+});
+
+describe('límite de cobranza aunque la tarea no corra algún día', () => {
+  const DEUDA: ReadonlySet<string> = new Set(['vencido', 'moroso', 'refuerzo_pendiente']);
+
+  it.each(GRACIAS)('con %i días de gracia', (diasGracia) => {
+    for (const sinTarea of DIAS_SIN_TAREA) {
+      const salidas = simular({ diasGracia, sinTarea });
+      const caso = `sin tarea el día ${sinTarea}: ${calendario(salidas)}`;
+      const dias = salidas.map(({ n }) => n);
+      expect(new Set(dias).size, caso).toBe(dias.length);
+
+      const deuda = salidas.filter(({ tipo }) => DEUDA.has(tipo)).map(({ n }) => n);
+      deuda.forEach((n, i) => {
+        const anterior = deuda[i - 1] ?? -Infinity;
+        const dosAntes = deuda[i - 2] ?? -Infinity;
+        expect(n - anterior, caso).toBeGreaterThanOrEqual(DIAS_ENTRE_AVISOS_DE_DEUDA);
+        expect(n - dosAntes, caso).toBeGreaterThanOrEqual(7);
+      });
+
+      for (const tipo of TIPOS_REFUERZO) {
+        expect(salidas.filter((s) => s.tipo === tipo).length, caso).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe('refuerzo del día del vencimiento', () => {
+  it('sale solo el día en que vence', () => {
+    expect(refuerzo(-1)).toBeNull();
+    expect(refuerzo(0)).toBe('refuerzo_vence_hoy');
+    expect(refuerzo(1)).toBeNull();
+  });
+
+  it('no se repite, aunque no haya llegado', () => {
+    expect(refuerzo(0, [delCiclo('refuerzo_vence_hoy', 0, false)])).toBeNull();
+  });
+
+  it('con diasAviso = 0 ese día sale el correo y no el WhatsApp', () => {
+    const salidas = simular({ diasGracia: 5, diasAviso: 0 });
+    expect(calendario(salidas)).toBe('P+0 V+1 M+6 W+9 M+13 M+20');
+  });
+});
+
+describe('refuerzo de renovación pendiente', () => {
+  const vencido = delCiclo('vencido', 1);
+  const primero = delCiclo('moroso', 6);
+
+  it('espera 3 días desde el primer correo de moroso', () => {
+    expect(refuerzo(8, [vencido, primero])).toBeNull();
+    expect(refuerzo(9, [vencido, primero])).toBe('refuerzo_pendiente');
+  });
+
+  it('no sale si no hay correo de moroso', () => {
+    expect(refuerzo(9, [vencido])).toBeNull();
+  });
+
+  it('no sale si ya van dos correos de moroso', () => {
+    expect(refuerzo(16, [vencido, primero, delCiclo('moroso', 13)])).toBeNull();
+  });
+
+  it('no se repite, aunque no haya llegado', () => {
+    const enviados = [vencido, primero, delCiclo('refuerzo_pendiente', 9, false)];
+    expect(refuerzo(12, enviados)).toBeNull();
+  });
+
+  it('solo sale si el socio sigue moroso', () => {
+    expect(refuerzo(9, [vencido, primero], 30)).toBeNull();
+  });
+
+  it('un correo de moroso que no salió igual le abre el turno', () => {
+    expect(refuerzo(9, [vencido, delCiclo('moroso', 6, false)])).toBe('refuerzo_pendiente');
+  });
+
+  it('un aviso de hoy lo bloquea solo si llegó o pudo llegar', () => {
+    const comprobante = (llego: boolean) => [primero, delCiclo('pago_recibido', 9, llego)];
+    expect(refuerzo(9, comprobante(true))).toBeNull();
+    expect(refuerzo(9, comprobante(false))).toBe('refuerzo_pendiente');
+  });
+
+  it('un WhatsApp atrasado hace esperar al segundo correo de moroso', () => {
+    const atrasado = [vencido, primero, delCiclo('refuerzo_pendiente', 12)];
+    expect(refuerzo(12, [vencido, primero])).toBe('refuerzo_pendiente');
+    expect(aviso(-13, atrasado)).toBeNull();
+    expect(aviso(-14, atrasado)).toBeNull();
+    expect(aviso(-15, atrasado)).toEqual({ tipo: 'moroso', numero: 2 });
   });
 });
 
