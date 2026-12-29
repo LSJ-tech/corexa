@@ -142,6 +142,31 @@ function CodigoVigente({
   );
 }
 
+/** Lo que una página no puede hacer sola: bloquear los botones del equipo. */
+function ComoDejarlaDedicada() {
+  return (
+    <details className="mt-4 text-sm text-text-strong">
+      <summary className="min-h-8 cursor-pointer font-semibold text-text-titulo">
+        Cómo dejar la tablet solo para ingresos
+      </summary>
+      <ul className="mt-2 list-disc space-y-2 pl-5">
+        <li>
+          <strong>Android:</strong> en los ajustes de seguridad, activa «Fijar aplicación» (el
+          nombre cambia según la marca) y que pida el PIN para salir. Abre «Ingreso» y fíjalo.
+        </li>
+        <li>
+          <strong>iPad:</strong> en los ajustes de accesibilidad, activa «Acceso guiado» y ponle un
+          código. Abre «Ingreso» y pulsa tres veces el botón.
+        </li>
+        <li>
+          En los dos: déjala enchufada, con un PIN que solo sepa quien administra, y no guardes
+          contraseñas en el navegador.
+        </li>
+      </ul>
+    </details>
+  );
+}
+
 /** Activar otra tablet con un código, sin iniciar sesión en ella. */
 export function ActivarTablet({ alCambiar }: Readonly<{ alCambiar: () => void }>) {
   const { avisar } = useAvisos();
@@ -209,6 +234,7 @@ export function ActivarTablet({ alCambiar }: Readonly<{ alCambiar: () => void }>
           Crear código
         </Boton>
       </form>
+      <ComoDejarlaDedicada />
       <Dialogo
         abierto={activacion !== null}
         titulo={`Activar "${activacion?.nombre ?? ''}"`}

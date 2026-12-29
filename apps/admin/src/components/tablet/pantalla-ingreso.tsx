@@ -1,10 +1,12 @@
 'use client';
 
 import { PREFIJO_QR, type RespuestaTablet } from '@corexa/shared';
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FormularioActivacion, SIN_CONEXION, useActivacion } from './activar';
 import { gimnasioDeLaTablet, registrarLectura, TabletDesactivada } from './api';
 import { dormir, useCamara } from './usar-camara';
+import { usePantallaEncendida } from './usar-pantalla-encendida';
+import { useRecarga } from './usar-recarga';
 
 /** Cuánto se muestra el resultado antes de volver a leer. */
 const PAUSA_RESULTADO_MS = 4000;
@@ -29,7 +31,7 @@ const COLORES: Record<RespuestaTablet['tono'], string> = {
 function avisoDe(tablet: Tablet, lectura: Lectura, hayCamara: boolean | null): string | null {
   if (tablet.tipo === 'sin_conexion' || lectura?.tipo === 'sin_conexion') return SIN_CONEXION;
   if (tablet.tipo === 'activa' && hayCamara === false) {
-    return 'No pudimos usar la cámara. Permite el acceso en los ajustes del navegador y recarga la página.';
+    return 'No pudimos usar la cámara. Permite el acceso en los ajustes del equipo y vuelve a esta pantalla.';
   }
   if (tablet.tipo === 'cargando' || hayCamara === null) return 'Preparando la cámara…';
   return null;
@@ -107,18 +109,24 @@ export function PantallaIngreso() {
     setTablet({ tipo: 'activa', gimnasio });
   });
 
+  /** Desde que se envía una lectura hasta que su resultado sale de la pantalla. */
+  const leyendo = useRef(false);
+
   async function registrar(codigo: string): Promise<void> {
+    leyendo.current = true;
     try {
       setLectura({ tipo: 'resultado', respuesta: await registrarLectura(codigo) });
     } catch (error) {
       if (error instanceof TabletDesactivada) {
         setTablet({ tipo: 'sin_activar' });
+        leyendo.current = false;
         return;
       }
       setLectura({ tipo: 'sin_conexion' });
     }
     await dormir(PAUSA_RESULTADO_MS);
     setLectura(null);
+    leyendo.current = false;
   }
 
   // Sin activar solo sirven los QR de activación; activada, solo los de los socios.
@@ -127,9 +135,8 @@ export function PantallaIngreso() {
     else if (tablet.tipo === 'activa' && texto.startsWith(PREFIJO_QR)) await registrar(texto);
   });
 
-  useEffect(() => {
-    document.title = 'Ingreso · Corexa Gym';
-  }, []);
+  usePantallaEncendida();
+  useRecarga(tablet.tipo === 'activa', leyendo);
 
   const sinActivar = tablet.tipo === 'sin_activar';
   const activa = tablet.tipo === 'activa';
