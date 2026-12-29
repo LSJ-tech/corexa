@@ -80,3 +80,11 @@ El socio agrega Mi carnet a la pantalla de inicio de su celular y ve el ícono d
 - **Automáticas:** permisos por rol; un gimnasio no ve ni cambia el logo de otro; archivos falsos, de otro tamaño, dañados o demasiado grandes se rechazan; los datos ocultos se descartan; códigos sin logo, inventados y con la función apagada reciben el ícono de COREXA; subir, reemplazar y quitar desde el panel en celular y escritorio.
 - **En el emulador Android:** agregar el ícono y ver que lleve el logo.
 - **A mano, antes de enviar los enlaces:** subir el logo en el gimnasio de prueba y agregar el ícono en un iPhone y en un Android reales.
+
+## 8. Precisiones de lo construido
+
+- "Quitar logo" vacía las dos imágenes y no borra la fila: la aplicación no tiene permiso de borrar en la tabla.
+- El ícono de COREXA que entrega la API es una copia de los dos archivos del panel (`apps/api/recursos/`), y una prueba exige que sean idénticos. No se usa una redirección, porque no está comprobado que el iPhone la siga al guardar un ícono.
+- La API revisa cada PNG por dentro: tamaño exacto, sin transparencia ni animación, suma de verificación de cada parte y cantidad justa de píxeles. Solo guarda las partes que dibujan.
+- La imagen que elige la persona puede tener hasta 60 millones de píxeles; una más grande se rechaza sin abrirla, porque agotaría la memoria del equipo.
+- El celular puede tardar hasta 5 minutos en mostrar un logo recién cambiado.
