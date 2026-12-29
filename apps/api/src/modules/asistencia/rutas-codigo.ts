@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
   contenidoQr,
+  esquemaCambiarCodigo,
   esquemaCodigoEnviado,
   esquemaCodigosEncolados,
   esquemaCodigoSocio,
@@ -10,6 +11,7 @@ import {
   type EnvioBienvenida,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../../lib/db/index.js';
 import { conflicto, noEncontrado, prohibido } from '../../lib/errores.js';
@@ -79,7 +81,7 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
     tx: ClienteTx,
     contexto: { gimnasioId: string; usuarioId: string },
     accion: AccionAuditoria,
-    entidad: { entidad: string; entidadId: string; datos?: Record<string, number> },
+    entidad: { entidad: string; entidadId: string; datos?: Record<string, number | string> },
   ) => registrarAuditoria(tx, { ...contexto, accion, datos: {}, ...entidad });
 
   /** Envía el correo y, si salió, deja la marca de enviado. Nunca lanza por el proveedor. */
@@ -129,9 +131,10 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
     const cuenta = { encolados: pendientes.length, enviados: 0, fallidos: 0 };
     await enSerie(pendientes, async (socio) => {
       // La misma clave por código: dos clics seguidos no duplican el correo. El que lleva el
-      // carnet usa otra, para que el proveedor no lo descarte por el enviado antes sin enlace.
+      // carnet usa otra, para que el proveedor no lo descarte por el enviado antes sin enlace,
+      // y sale de los dos códigos: el QR puede cambiar sin que cambie el enlace.
       const [tipo, codigo] = socio.gimnasio.carnetSocio
-        ? ['carnet', socio.codigoCarnet]
+        ? ['carnet', `${socio.codigoAcceso}:${socio.codigoCarnet}`]
         : ['qr', socio.codigoAcceso];
       const huella = createHash('sha256').update(codigo).digest('hex');
       const clave = `${tipo}:${socio.id}:${huella.slice(0, 16)}`;
@@ -170,27 +173,43 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
 
     app.post(
       '/socios/:id/codigo/regenerar',
-      { preHandler: registrar, schema: { ...parametros, response: { 200: esquemaCodigoSocio } } },
+      {
+        preHandler: registrar,
+        schema: {
+          ...parametros,
+          // El cuerpo es opcional: sin él, Fastify valida `null`.
+          body: z.preprocess((cuerpo) => cuerpo ?? {}, esquemaCambiarCodigo),
+          response: { 200: esquemaCodigoSocio },
+        },
+      },
       async (request) => {
         const identidad = identidadDe(request);
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
         const { id } = request.params;
+        const { alcance } = request.body;
         return enContexto(prisma, contextoDe(identidad), async (tx) => {
-          await socioConCodigo(tx, id);
-          // El QR y el enlace del carnet cambian juntos: quien tenga el enlace viejo vería el
-          // QR nuevo.
-          await tx.$executeRaw`
-            UPDATE socios
-            SET codigo_acceso = generar_codigo_acceso(), codigo_acceso_creado_en = now(),
-                codigo_acceso_enviado_en = NULL,
-                codigo_carnet = generar_codigo_acceso(), carnet_enviado_en = NULL
-            WHERE id = ${id}::uuid`;
+          const socio = await socioConCodigo(tx, id);
+          // Quien tenga el enlace del carnet ve también el QR nuevo: conservarlo se pide aparte.
+          // Con la función apagada cambian los dos, o el enlace viejo volvería al encenderla.
+          const soloQr = alcance === 'qr' && socio.gimnasio.carnetSocio;
+          await (soloQr
+            ? tx.$executeRaw`
+                UPDATE socios
+                SET codigo_acceso = generar_codigo_acceso(), codigo_acceso_creado_en = now(),
+                    codigo_acceso_enviado_en = NULL
+                WHERE id = ${id}::uuid`
+            : tx.$executeRaw`
+                UPDATE socios
+                SET codigo_acceso = generar_codigo_acceso(), codigo_acceso_creado_en = now(),
+                    codigo_acceso_enviado_en = NULL,
+                    codigo_carnet = generar_codigo_acceso(), carnet_enviado_en = NULL
+                WHERE id = ${id}::uuid`);
           await auditar(
             tx,
             { gimnasioId, usuarioId },
             ACCIONES_AUDITORIA.ASISTENCIA_REGENERAR_CODIGO,
-            { entidad: 'socio', entidadId: id },
+            { entidad: 'socio', entidadId: id, datos: { alcance: soloQr ? 'qr' : 'qr_y_enlace' } },
           );
           return aCodigoSocio(config, await socioConCodigo(tx, id));
         });

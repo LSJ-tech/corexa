@@ -155,7 +155,7 @@ Las políticas, los permisos y las restricciones que Prisma no modela (CHECK y e
 | GET    | `/v1/auth/yo`                   | Con sesión, aunque la contraseña sea temporal | Datos del usuario y de su gimnasio                                     |
 
 - **Access token:** JWT HS256 de 15 minutos. Contiene solo los ids de usuario, gimnasio y familia de sesión, y el rol. El panel lo guarda en memoria, nunca en `localStorage`, y lo envía en `Authorization: Bearer`.
-- **Refresh token:** valor aleatorio de 256 bits. En la base se guarda solo su SHA-256. Viaja en la cookie `corexa_rt` (`__Secure-corexa_rt` en producción): HttpOnly, SameSite=Strict, ruta `/v1/auth`. Se rota en cada uso. Si se vuelve a usar un token ya rotado (posible robo), se revocan todas las sesiones de esa familia y queda en la auditoría.
+- **Refresh token:** valor aleatorio de 256 bits. En la base se guarda solo su SHA-256. Viaja en la cookie `corexa_rt` (`__Secure-corexa_rt` en producción): HttpOnly, SameSite=Strict, ruta `/v1/auth`. Se rota en cada uso. Si se vuelve a usar un token ya rotado (posible robo), se revocan todas las sesiones de esa familia y queda en la auditoría. La excepción es un margen de 30 segundos mientras su reemplazo no se haya usado, por si la respuesta se perdió al recargar o por un corte ([diseño](docs/superpowers/specs/2026-12-29-margen-renovar-sesion-design.md)).
 - **En cada request** se verifica en la base que el usuario, el gimnasio y la sesión sigan activos. Cerrar sesión o desactivar a alguien corta el acceso de inmediato.
 - **Toda ruta es protegida por defecto.** Las públicas se marcan con `config: { publica: true }`. Los permisos por rol salen de [packages/shared/src/permisos.ts](packages/shared/src/permisos.ts), la tabla de la sección 7 del CLAUDE.md, y se exigen con `requierePermiso(...)`.
 - **Contraseñas:** Argon2id, de 10 a 128 caracteres. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos y queda en la auditoría. El mensaje de error es siempre el mismo, para no revelar si una cuenta existe.
@@ -786,7 +786,7 @@ Un enlace deja de servir si se pide otro, o si cambian la contraseña, el correo
 | `moroso`        | Primer día moroso (ver la espera) y luego cada 7 días        | 3 por ciclo que hayan podido llegar       |
 | `pago_recibido` | Al registrar un pago (no depende de la tarea diaria)         | Uno por pago; si falla, el pago no cambia |
 
-**Espera entre avisos de deuda.** Entre el aviso `vencido` y el primero de `moroso` quedan siempre al menos dos días completos, porque la Ley 21.320 exige separar las gestiones de cobranza. Con 3 días de gracia o más no cambia nada, salvo que el de `vencido` haya salido atrasado; con 0, 1 o 2 días, el de `moroso` sale 3 días después del de `vencido` (`DIAS_ENTRE_AVISOS_DE_DEUDA`). El de `vencido` cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
+**Espera entre avisos de deuda.** Entre el aviso `vencido` y el primero de `moroso` quedan siempre al menos dos días completos, porque la Ley 21.320 exige separar las gestiones de cobranza. Con 3 días de gracia o más no cambia nada, salvo que el de `vencido` haya salido atrasado; con 0, 1 o 2 días, el de `moroso` sale 3 días después del de `vencido` (`DIAS_ENTRE_AVISOS_DE_DEUDA`). Además, no salen más de 2 avisos de deuda en 7 días, y cuenta también lo que el socio recibió por un vencimiento anterior (por ejemplo, si paga solo una parte y sigue debiendo). El de `vencido` del vencimiento actual cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
 
 Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, correo si lo autorizó. Sin un canal autorizado y disponible queda `omitido` con el motivo.
 
@@ -1055,13 +1055,22 @@ lo único que lee el QR del socio. Apagada, el enlace no abre y la ficha y los c
 - **A todos a la vez:** Asistencia → Tablets y códigos → "Enviar los pendientes" manda el correo a quien
   todavía no recibe su enlace, aunque ya tuviera el QR. Si se agota el cupo diario de Resend se
   detiene, y los que faltan salen al volver a pulsarlo otro día.
-- **"Cambiar código"** cambia juntos el QR y el enlace. El socio necesita el enlace nuevo y tiene que
-  volver a agregar el ícono.
+- **"Cambiar código"** ofrece dos acciones. En las dos, el QR anterior, la tarjeta impresa y las fotos
+  dejan de servir de inmediato.
+  - **Cambiar solo el QR:** perdió la tarjeta o anda circulando una foto de su QR. El enlace y el ícono
+    siguen sirviendo y muestran el QR nuevo la próxima vez que se abren. "Enviar los pendientes" no le
+    escribe de nuevo a quien ya tenía el enlace.
+  - **Cambiar QR y enlace:** el enlace le llegó a otra persona o perdió el celular. Necesita el enlace
+    nuevo y agregar el ícono otra vez.
+
+  Con Mi carnet apagado no hay que elegir: cambian siempre los dos.
+
 - **Seguridad:** el código del enlace es distinto al del QR y al del enlace de pago, y no va en los
   registros ni en la auditoría. La página no se guarda en el celular ni aparece en buscadores. Quien
-  tenga el enlace ve el QR: si se filtra, se cambia el código. Si además mostraba "Pagar", se genera
-  también un enlace nuevo en "Pago en línea": son dos códigos distintos. Máximo 300 solicitudes cada 15 minutos
-  por conexión, porque muchos socios comparten el wifi del gimnasio.
+  tenga el enlace ve el QR: si se filtra, hay que usar "Cambiar QR y enlace", porque cambiar solo el QR
+  no sirve. Si además mostraba "Pagar", se genera también un enlace nuevo en "Pago en línea": son dos
+  códigos distintos. Máximo 300 solicitudes cada 15 minutos por conexión, porque muchos socios
+  comparten el wifi del gimnasio.
 
 **Antes de encenderla, probar a mano:** que la tablet lea el QR desde la pantalla de un celular, y
 agregar el ícono en un iPhone y en un Android reales (también en uno que ya tenga instalado el panel).
@@ -1084,7 +1093,11 @@ Apagada, la pestaña no aparece y la API responde 403.
 - **Quién no:** los congelados y los morosos (ya están en Morosos). De quienes nunca han marcado solo
   se muestra la cantidad: puede que vengan y no marquen.
 - **WhatsApp:** abre el mensaje listo y la persona lo envía. Solo si el socio tiene celular y aceptó
-  WhatsApp. El mensaje no menciona días, plan ni deuda, y abrirlo no anota nada.
+  WhatsApp desde el 2026-12-28 a las 11:44 de Chile, cuando el permiso empezó a decir "y si dejo de
+  venir". Quien lo aceptó antes muestra "Falta el permiso nuevo" y sigue en la lista; se renueva al
+  completar "Actualiza tus datos". El resto de los usos de WhatsApp no cambia. El mensaje no menciona
+  días, plan ni deuda, y abrirlo no anota nada. Límite conocido: un "Sí" importado de un Excel queda
+  con la fecha de la importación y cuenta como permiso nuevo.
 - **"Ya lo contacté"** se marca a mano y se puede deshacer el mismo día. El socio sale de la lista por
   14 días y pasa a "Contactados en los últimos 30 días", que dice si volvió.
 - **Si el gimnasio no registra ingresos hace 7 días o más**, la lista lo avisa y no muestra a nadie:
@@ -1122,7 +1135,10 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   que se declaró (`declaroEdad`).
 - **Permisos de aviso:** la casilla de WhatsApp es opcional y dice para qué es ("sobre mi plan y mis pagos, y si dejo
   de venir"), con el mismo sentido que en "Nuevo socio" y "Editar socio". Un permiso ya dado sigue
-  vigente si cambia el número o el correo, y la página lo avisa.
+  vigente si cambia el número o el correo, y la página lo avisa. Aceptar de nuevo WhatsApp renueva la
+  fecha del permiso con la del envío (nunca retrocede): "Datos por aprobar" lo muestra como "permiso
+  antiguo → permiso nuevo" si el anterior no servía para la lista de rescate, y la auditoría anota
+  `whatsappRenovado`. El permiso de correo conserva su fecha.
 - **Recepción** (administrador, staff y entrenador, `datos_socio.revisar`) ve los envíos del más antiguo
   al más nuevo. COREXA propone la ficha por RUT o, si a la ficha le falta el RUT, por nombre y teléfono.
   Si no está segura, se busca a mano. **Nada se aprueba solo.**

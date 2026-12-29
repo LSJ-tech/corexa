@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ACCIONES_AUDITORIA, CODIGOS_ERROR } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
+import { envejecerRotacion } from '../../apoyo/sesiones.js';
 import { CONFIG_MINIMA, ORIGEN_PANEL } from '../../apoyo/config.js';
 import {
   accessTokenDe,
@@ -18,6 +19,7 @@ import {
   refresh,
   type AppDePrueba,
 } from '../../apoyo/app.js';
+import { hashDeToken } from '../../../src/modules/auth/sesion-http.js';
 
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
@@ -36,6 +38,30 @@ afterAll(async () => {
 
 const yo = (token: string) =>
   prueba.app.inject({ method: 'GET', url: '/v1/auth/yo', headers: conToken(token) });
+
+const salir = (cookie: string | undefined) =>
+  prueba.app.inject({
+    method: 'POST',
+    url: '/v1/auth/logout',
+    headers: { origin: ORIGEN_PANEL, cookie: `${COOKIE}=${cookie ?? ''}` },
+  });
+
+const vigentes = (usuarioId: string) =>
+  migrador.prisma.sesion.count({ where: { usuarioId, revocadaEn: null } });
+
+const alertasDeReuso = (usuarioId: string) =>
+  migrador.prisma.auditoria.count({
+    where: { usuarioId, accion: ACCIONES_AUDITORIA.REUSO_REFRESH },
+  });
+
+/** Ingresa y renueva una vez: `anterior` quedó rotada y `nueva` es su reemplazo sin usar. */
+async function ingresarYRenovar() {
+  const { usuario, gimnasio } = await crearUsuarioConPassword(migrador.prisma);
+  const anterior = cookieDe(await login(prueba.app, usuario.email));
+  const respuesta = await refresh(prueba.app, anterior);
+  expect(respuesta.statusCode).toBe(200);
+  return { usuario, gimnasio, anterior, nueva: cookieDe(respuesta), respuesta };
+}
 
 describe('login', () => {
   it('entrega access token, cookie segura y los datos del usuario', async () => {
@@ -306,34 +332,16 @@ describe('refresh', () => {
     expect(new Set(sesiones.map((s) => s.familiaId)).size).toBe(1);
   });
 
-  it('reutilizar un token ya rotado revoca toda la familia y queda auditado', async () => {
-    const { usuario } = await crearUsuarioConPassword(migrador.prisma);
-    const vieja = cookieDe(await login(prueba.app, usuario.email));
-    const rotada = await refresh(prueba.app, vieja);
-    const nueva = cookieDe(rotada);
+  it('reutilizar un token rotado hace más de 30 segundos revoca toda la familia y queda auditado', async () => {
+    const { usuario, anterior, nueva, respuesta } = await ingresarYRenovar();
+    await envejecerRotacion(migrador.prisma, anterior, 31);
 
-    const reuso = await refresh(prueba.app, vieja);
+    const reuso = await refresh(prueba.app, anterior);
     expect(reuso.statusCode).toBe(401);
     // La sesión legítima también queda revocada: el atacante y la víctima deben volver a entrar.
     expect((await refresh(prueba.app, nueva)).statusCode).toBe(401);
-    expect((await yo(accessTokenDe(rotada))).statusCode).toBe(401);
-
-    const auditoria = await migrador.prisma.auditoria.findMany({
-      where: { usuarioId: usuario.id, accion: ACCIONES_AUDITORIA.REUSO_REFRESH },
-    });
-    expect(auditoria).toHaveLength(1);
-  });
-
-  it('con dos renovaciones simultáneas del mismo token, solo una gana y la familia se revoca', async () => {
-    const { usuario } = await crearUsuarioConPassword(migrador.prisma);
-    const token = cookieDe(await login(prueba.app, usuario.email));
-    const respuestas = await Promise.all([refresh(prueba.app, token), refresh(prueba.app, token)]);
-
-    expect(respuestas.map((r) => r.statusCode).sort()).toEqual([200, 401]);
-    const ganadora = respuestas.find((r) => r.statusCode === 200);
-    expect((await refresh(prueba.app, ganadora ? cookieDe(ganadora) : undefined)).statusCode).toBe(
-      401,
-    );
+    expect((await yo(accessTokenDe(respuesta))).statusCode).toBe(401);
+    expect(await alertasDeReuso(usuario.id)).toBe(1);
   });
 
   it('exige un Origin permitido', async () => {
@@ -383,6 +391,152 @@ describe('refresh', () => {
       await conFactor.cerrar();
     }
   });
+});
+
+describe('margen al renovar la sesión', () => {
+  it('acepta el token anterior si su reemplazo no se ha usado, sin alarma', async () => {
+    const { usuario, anterior, nueva } = await ingresarYRenovar();
+    await envejecerRotacion(migrador.prisma, anterior, 29);
+    prueba.lineasLog.length = 0;
+
+    const repetida = await refresh(prueba.app, anterior);
+    expect(repetida.statusCode).toBe(200);
+    const tercera = cookieDe(repetida);
+    expect(tercera).toBeDefined();
+    expect([anterior, nueva]).not.toContain(tercera);
+    expect((await yo(accessTokenDe(repetida))).statusCode).toBe(200);
+    expect(await vigentes(usuario.id)).toBe(1);
+    expect(await alertasDeReuso(usuario.id)).toBe(0);
+
+    const logs = prueba.lineasLog.join('\n');
+    expect(logs).toContain('renovación repetida');
+    expect(logs).toContain(usuario.id);
+    for (const secreto of [anterior, tercera]) expect(logs).not.toContain(secreto);
+
+    expect((await refresh(prueba.app, tercera)).statusCode).toBe(200);
+    expect(await vigentes(usuario.id)).toBe(1);
+  });
+
+  it('si el reemplazo ya se usó para renovar, es reutilización', async () => {
+    const { usuario, anterior, nueva } = await ingresarYRenovar();
+    const tercera = cookieDe(await refresh(prueba.app, nueva));
+
+    expect((await refresh(prueba.app, anterior)).statusCode).toBe(401);
+    expect((await refresh(prueba.app, tercera)).statusCode).toBe(401);
+    expect(await vigentes(usuario.id)).toBe(0);
+    expect(await alertasDeReuso(usuario.id)).toBe(1);
+  });
+
+  it.each([
+    { cuando: 'de inmediato', segundos: 0 },
+    { cuando: 'pasados los 30 segundos', segundos: 31 },
+  ])(
+    'un token robado y usado dentro del margen se delata cuando la persona vuelve $cuando',
+    async ({ segundos }) => {
+      // La persona renueva y guarda la cookie nueva; el ladrón tiene la anterior.
+      const { usuario, anterior, nueva, respuesta } = await ingresarYRenovar();
+      const ladron = await refresh(prueba.app, anterior);
+      expect(ladron.statusCode).toBe(200);
+      await envejecerRotacion(migrador.prisma, anterior, segundos);
+      await envejecerRotacion(migrador.prisma, nueva, segundos);
+
+      expect((await refresh(prueba.app, nueva)).statusCode).toBe(401);
+      expect((await refresh(prueba.app, cookieDe(ladron))).statusCode).toBe(401);
+      expect((await yo(accessTokenDe(respuesta))).statusCode).toBe(401);
+      expect((await yo(accessTokenDe(ladron))).statusCode).toBe(401);
+      expect(await vigentes(usuario.id)).toBe(0);
+      expect(await alertasDeReuso(usuario.id)).toBeGreaterThanOrEqual(1);
+    },
+  );
+
+  it('se puede repetir dos veces, sin alargar el plazo desde la primera rotación', async () => {
+    const { usuario, anterior } = await ingresarYRenovar();
+    const rotadaEn = async () =>
+      (
+        await migrador.prisma.sesion.findUniqueOrThrow({
+          where: { refreshTokenHash: hashDeToken(anterior ?? '') },
+        })
+      ).revocadaEn;
+    await envejecerRotacion(migrador.prisma, anterior, 20);
+    const primeraRotacion = await rotadaEn();
+
+    expect((await refresh(prueba.app, anterior)).statusCode).toBe(200);
+    expect((await refresh(prueba.app, anterior)).statusCode).toBe(200);
+    expect(await rotadaEn()).toEqual(primeraRotacion);
+    expect(await vigentes(usuario.id)).toBe(1);
+    expect(await alertasDeReuso(usuario.id)).toBe(0);
+
+    // La última repetición fue recién, pero el plazo cuenta desde la primera rotación.
+    await envejecerRotacion(migrador.prisma, anterior, 31);
+    expect((await refresh(prueba.app, anterior)).statusCode).toBe(401);
+    expect(await vigentes(usuario.id)).toBe(0);
+    expect(await alertasDeReuso(usuario.id)).toBe(1);
+  });
+
+  it('después de cerrar sesión, el token anterior no la revive', async () => {
+    const { usuario, anterior, nueva } = await ingresarYRenovar();
+    expect((await salir(nueva)).statusCode).toBe(204);
+
+    expect((await refresh(prueba.app, anterior)).statusCode).toBe(401);
+    expect(await vigentes(usuario.id)).toBe(0);
+  });
+
+  it('después de cambiar la contraseña en otro equipo, el token anterior no la revive', async () => {
+    const { usuario, anterior } = await ingresarYRenovar();
+    const otroEquipo = await login(prueba.app, usuario.email);
+    const cambio = await prueba.app.inject({
+      method: 'POST',
+      url: '/v1/auth/cambiar-password',
+      headers: conToken(accessTokenDe(otroEquipo)),
+      payload: { passwordActual: PASSWORD_DE_PRUEBA, passwordNueva: 'mi-clave-nueva-segura' },
+    });
+    expect(cambio.statusCode).toBe(204);
+
+    expect((await refresh(prueba.app, anterior)).statusCode).toBe(401);
+  });
+
+  it.each(['usuario', 'gimnasio'] as const)(
+    'con el %s desactivado, el token anterior no renueva y la familia queda revocada',
+    async (cual) => {
+      const { usuario, gimnasio, anterior } = await ingresarYRenovar();
+      const data = { activo: false };
+      if (cual === 'usuario') {
+        await migrador.prisma.usuario.update({ where: { id: usuario.id }, data });
+      } else {
+        await migrador.prisma.gimnasio.update({ where: { id: gimnasio.id }, data });
+      }
+
+      expect((await refresh(prueba.app, anterior)).statusCode).toBe(401);
+      expect(await vigentes(usuario.id)).toBe(0);
+    },
+  );
+
+  it('un token anterior ya vencido no renueva', async () => {
+    const { usuario, anterior } = await ingresarYRenovar();
+    await migrador.prisma.sesion.update({
+      where: { refreshTokenHash: hashDeToken(anterior ?? '') },
+      data: { expiraEn: new Date(Date.now() - 1000) },
+    });
+
+    expect((await refresh(prueba.app, anterior)).statusCode).toBe(401);
+    expect(await vigentes(usuario.id)).toBe(1);
+  });
+
+  it.each([2, 5])(
+    '%i renovaciones simultáneas del mismo token responden 200 y dejan una sola sesión vigente',
+    async (cantidad) => {
+      const { usuario } = await crearUsuarioConPassword(migrador.prisma);
+      const token = cookieDe(await login(prueba.app, usuario.email));
+      const respuestas = await Promise.all(
+        Array.from({ length: cantidad }, () => refresh(prueba.app, token)),
+      );
+
+      expect(respuestas.map((r) => r.statusCode)).toEqual(Array(cantidad).fill(200));
+      expect(new Set(respuestas.map(cookieDe)).size).toBe(cantidad);
+      expect(await vigentes(usuario.id)).toBe(1);
+      expect(await alertasDeReuso(usuario.id)).toBe(0);
+    },
+  );
 });
 
 describe('logout', () => {

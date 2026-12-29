@@ -6,6 +6,7 @@ import {
   DIAS_ENTRE_AVISOS_MOROSO,
   enVentanaDeEnvio,
   MAX_AVISOS_MOROSO,
+  respetaSeparacion,
   TIPOS_AVISO,
   type AvisoEnviado,
 } from './recordatorios.js';
@@ -143,6 +144,72 @@ describe('aviso de moroso', () => {
   it('rechaza días de aviso o de gracia inválidos', () => {
     expect(() => aviso(-1, [], { diasGracia: -1 })).toThrow(RangeError);
     expect(() => aviso(1, [], { diasAviso: 1.5 })).toThrow(RangeError);
+  });
+});
+
+describe('respetaSeparacion', () => {
+  const hoy = sumarDias(vencimiento, 10);
+  const respeta = (...avisos: AvisoEnviado[]) => respetaSeparacion(hoy, avisos);
+
+  it.each(['vencido', 'moroso'] as const)('pide 3 días desde un %s', (tipo) => {
+    expect(respeta(enviado(tipo, -8))).toBe(false);
+    expect(respeta(enviado(tipo, -7))).toBe(true);
+  });
+
+  it('no deja pasar de 2 avisos de deuda en 7 días', () => {
+    expect(respeta(enviado('vencido', -4), enviado('moroso', -7))).toBe(false);
+    expect(respeta(enviado('vencido', -3), enviado('moroso', -7))).toBe(true);
+  });
+
+  it('no cuenta los avisos que no son de deuda', () => {
+    expect(respeta(enviado('preventivo', -10), enviado('pago_recibido', -10))).toBe(true);
+  });
+});
+
+describe('avisos que llegaron por otro vencimiento', () => {
+  /** Moroso del ciclo actual (d = −10) con avisos de otro ciclo de hace `hace` días. */
+  const hoy = sumarDias(vencimiento, 10);
+  const otro = (tipo: AvisoEnviado['tipo'], hace: number): AvisoEnviado => ({
+    tipo,
+    fecha: sumarDias(hoy, -hace),
+  });
+  const base = { vencimiento, hoy, diasAviso: 3, diasGracia: 5 };
+  const moroso = (...deOtrosCiclos: AvisoEnviado[]) =>
+    avisoQueCorresponde({ ...base, enviados: [], deOtrosCiclos });
+
+  it.each([1, 2])('el moroso espera si salió uno hace %i día(s)', (hace) => {
+    expect(moroso(otro('moroso', hace))).toBeNull();
+  });
+
+  it('a los 3 días sale, con el número 1 del ciclo nuevo', () => {
+    expect(moroso(otro('moroso', 3))).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  it('dos en 7 días bloquean aunque el último sea de hace 3', () => {
+    expect(moroso(otro('moroso', 6), otro('vencido', 3))).toBeNull();
+  });
+
+  it('no cuentan para el máximo ni para los 7 días entre morosos', () => {
+    const viejos = [otro('moroso', 24), otro('moroso', 17), otro('moroso', 4)];
+    expect(moroso(...viejos)).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  it('el de plan vencido también espera, y no cuenta como ya enviado', () => {
+    const ayer = { ...base, hoy: sumarDias(vencimiento, 1), enviados: [] };
+    const haceDosDias = sumarDias(vencimiento, -1);
+    expect(
+      avisoQueCorresponde({ ...ayer, deOtrosCiclos: [{ tipo: 'moroso', fecha: haceDosDias }] }),
+    ).toBeNull();
+    expect(
+      avisoQueCorresponde({
+        ...ayer,
+        deOtrosCiclos: [{ tipo: 'vencido', fecha: sumarDias(vencimiento, -20) }],
+      }),
+    ).toEqual({ tipo: 'vencido', numero: 1 });
+  });
+
+  it('un preventivo de otro ciclo no bloquea la separación de deuda', () => {
+    expect(moroso(otro('preventivo', 1))).toEqual({ tipo: 'moroso', numero: 1 });
   });
 });
 

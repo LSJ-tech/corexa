@@ -9,6 +9,7 @@ import {
   fechaADate,
   grupoDeRescate,
   hoyEnChile,
+  permisoValeParaRescate,
   sumarDias,
   type ContactadoRescate,
   type FechaISO,
@@ -52,6 +53,7 @@ interface FilaConPlan {
   apellido: string;
   telefono: string | null;
   aceptaWhatsapp: boolean;
+  aceptaWhatsappEn: Date | null;
   plan: string;
   vencimiento: Date;
   haMarcado: boolean;
@@ -67,7 +69,8 @@ async function conPlanSinMora(tx: ClienteTx, hoy: FechaISO, reglas: ReglasDeCobr
       WHERE anulada_en IS NULL GROUP BY socio_id
     )
     SELECT s.id::text AS "socioId", s.nombre, s.apellido, s.telefono,
-           s.acepta_whatsapp AS "aceptaWhatsapp", p.nombre AS "plan", m.vencimiento,
+           s.acepta_whatsapp AS "aceptaWhatsapp", s.acepta_whatsapp_en AS "aceptaWhatsappEn",
+           p.nombre AS "plan", m.vencimiento,
            u.ultima IS NOT NULL AS "haMarcado",
            greatest(u.ultima, m.inicio, m.reactivada_el) AS "desde"
     FROM socios s
@@ -89,7 +92,8 @@ async function conPlanSinMora(tx: ClienteTx, hoy: FechaISO, reglas: ReglasDeCobr
 }
 
 function aSocioRescate(fila: FilaConPlan, dias: number): SocioRescate {
-  const puedeEscribirle = fila.aceptaWhatsapp && fila.telefono !== null && esCelular(fila.telefono);
+  const acepto = fila.aceptaWhatsapp && fila.telefono !== null && esCelular(fila.telefono);
+  const vale = permisoValeParaRescate(fila.aceptaWhatsappEn);
   return {
     socioId: fila.socioId,
     nombre: fila.nombre,
@@ -97,7 +101,8 @@ function aSocioRescate(fila: FilaConPlan, dias: number): SocioRescate {
     plan: fila.plan,
     dias,
     grupo: grupoDeRescate(dias),
-    telefono: puedeEscribirle ? fila.telefono : null,
+    telefono: acepto && vale ? fila.telefono : null,
+    permisoAntiguo: acepto && !vale,
   };
 }
 
