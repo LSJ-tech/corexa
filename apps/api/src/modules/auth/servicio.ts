@@ -15,6 +15,7 @@ import {
   type ClienteTx,
   type ContextoBD,
   type Credenciales,
+  type SesionGuardada,
 } from '../../lib/db/index.js';
 import { errorDeValidacion, noAutenticado } from '../../lib/errores.js';
 import { hashearPassword, necesitaRehash, verificarPassword } from '../../lib/password.js';
@@ -27,6 +28,13 @@ import { HORAS_DE_SOPORTE, prepararSoporte } from './soporte.js';
 /** Tras 5 contraseñas incorrectas seguidas, la cuenta se bloquea 15 minutos. */
 export const MAX_INTENTOS_FALLIDOS = 5;
 export const MINUTOS_DE_BLOQUEO = 15;
+
+/**
+ * Plazo en que un refresh token recién rotado se acepta otra vez si su reemplazo no se ha usado: la
+ * respuesta pudo perderse al recargar o por un corte (diseño 2026-12-29). Cuenta desde la primera
+ * rotación.
+ */
+export const MARGEN_RENOVACION_SEGUNDOS = 30;
 
 /** Mismo mensaje para todo fallo de login: no revela si la cuenta existe, está bloqueada o inactiva. */
 const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.';
@@ -51,8 +59,15 @@ export interface DependenciasAuth {
   ahora?: () => Date;
 }
 
-/** La rotación encontró la sesión ya revocada: otra solicitud usó el mismo token. */
+/** La rotación encontró la sesión ya revocada: otra solicitud se adelantó. */
 class CarreraDeRefresh extends Error {}
+
+/** Lo que cambia al renovar: el refresh token nuevo y los datos vigentes del usuario. */
+type Renovacion = Pick<SesionIniciada, 'refreshToken' | 'usuario'>;
+
+function contextoDeSesion(s: { usuarioId: string; gimnasioId: string | null }): ContextoBD {
+  return { usuarioId: s.usuarioId, gimnasioId: s.gimnasioId };
+}
 
 function contextoDeCredenciales(c: { id: string; gimnasioId: string | null }): ContextoBD {
   return { usuarioId: c.id, gimnasioId: c.gimnasioId };
@@ -194,23 +209,125 @@ export function crearServicioAuth({
     sesion: { usuarioId: string; gimnasioId: string | null; familiaId: string },
     ip: string,
   ): Promise<never> {
-    await enContexto(
-      prisma,
-      { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId },
-      async (tx) => {
-        await revocarFamilia(tx, sesion.familiaId, 'reuso');
-        await registrarAuditoria(tx, {
-          gimnasioId: sesion.gimnasioId,
-          usuarioId: sesion.usuarioId,
-          accion: ACCIONES_AUDITORIA.REUSO_REFRESH,
-          entidad: 'sesion',
-          entidadId: sesion.familiaId,
-          datos: { ip },
-        });
-      },
-    );
+    await enContexto(prisma, contextoDeSesion(sesion), async (tx) => {
+      await revocarFamilia(tx, sesion.familiaId, 'reuso');
+      await registrarAuditoria(tx, {
+        gimnasioId: sesion.gimnasioId,
+        usuarioId: sesion.usuarioId,
+        accion: ACCIONES_AUDITORIA.REUSO_REFRESH,
+        entidad: 'sesion',
+        entidadId: sesion.familiaId,
+        datos: { ip },
+      });
+    });
     log.warn({ usuarioId: sesion.usuarioId }, 'reutilización de refresh token: familia revocada');
     throw noAutenticado();
+  }
+
+  /** Lo que exige toda renovación: sesión sin vencer y usuario y gimnasio activos. */
+  async function exigirSesionUtilizable(sesion: SesionGuardada): Promise<void> {
+    if (sesion.expiraEn <= ahora()) throw noAutenticado();
+    if (sesion.usuarioActivo && sesion.gimnasioActivo !== false) return;
+    await enContexto(prisma, contextoDeSesion(sesion), (tx) =>
+      revocarFamilia(tx, sesion.familiaId, 'desactivacion'),
+    );
+    throw noAutenticado();
+  }
+
+  /** La renovación normal: revoca el token presentado y entrega su reemplazo. */
+  function rotar(sesion: SesionGuardada, dispositivo: Dispositivo): Promise<Renovacion> {
+    return enContexto(prisma, contextoDeSesion(sesion), async (tx) => {
+      const nueva = await crearSesion(tx, sesion.usuarioId, sesion.familiaId, dispositivo);
+      // Solo una solicitud puede rotar la sesión: la condición revocadaEn = null lo garantiza.
+      const { count } = await tx.sesion.updateMany({
+        where: { id: sesion.id, revocadaEn: null },
+        data: {
+          revocadaEn: ahora(),
+          motivoRevocacion: 'rotacion',
+          reemplazadaPorId: nueva.sesionId,
+        },
+      });
+      if (count === 0) throw new CarreraDeRefresh();
+      return {
+        refreshToken: nueva.refreshToken,
+        usuario: await usuarioDeSesion(tx, sesion.usuarioId),
+      };
+    });
+  }
+
+  /**
+   * Repite la rotación de un token ya rotado: su reemplazo sin usar se revoca y se entrega otro, así
+   * nunca quedan dos vigentes. Devuelve null, sin cambiar nada, si el reemplazo ya se usó o se cerró.
+   */
+  function repetirRotacion(
+    sesion: SesionGuardada,
+    dispositivo: Dispositivo,
+  ): Promise<Renovacion | null> {
+    return enContexto(prisma, contextoDeSesion(sesion), async (tx) => {
+      // El bloqueo pone en fila a las repeticiones del mismo token: el reemplazo se lee después.
+      await tx.$queryRaw`SELECT id FROM sesiones WHERE id = ${sesion.id}::uuid FOR UPDATE`;
+      const { reemplazadaPorId } = await tx.sesion.findUniqueOrThrow({
+        where: { id: sesion.id },
+        select: { reemplazadaPorId: true },
+      });
+      if (reemplazadaPorId === null) return null;
+      const { count } = await tx.sesion.updateMany({
+        where: { id: reemplazadaPorId, revocadaEn: null },
+        data: { revocadaEn: ahora(), motivoRevocacion: 'rotacion' },
+      });
+      if (count === 0) return null;
+      const nueva = await crearSesion(tx, sesion.usuarioId, sesion.familiaId, dispositivo);
+      // Su revocadaEn no cambia: el margen no se alarga.
+      await tx.sesion.update({
+        where: { id: sesion.id },
+        data: { reemplazadaPorId: nueva.sesionId },
+        select: { id: true },
+      });
+      return {
+        refreshToken: nueva.refreshToken,
+        usuario: await usuarioDeSesion(tx, sesion.usuarioId),
+      };
+    });
+  }
+
+  /** Un token revocado solo pasa si se rotó hace muy poco y su reemplazo sigue sin usar. */
+  async function renovarRevocada(
+    sesion: SesionGuardada,
+    dispositivo: Dispositivo,
+  ): Promise<Renovacion> {
+    // Uno de una sesión cerrada (logout, cambio de contraseña, desactivación) solo deja de servir.
+    // Uno ya rotado que vuelve a aparecer fuera de las condiciones es una posible copia robada.
+    const { revocadaEn, motivoRevocacion } = sesion;
+    if (revocadaEn === null || motivoRevocacion !== 'rotacion') throw noAutenticado();
+    const transcurrido = ahora().getTime() - revocadaEn.getTime();
+    if (transcurrido > MARGEN_RENOVACION_SEGUNDOS * 1000) {
+      return tratarReuso(sesion, dispositivo.ip);
+    }
+    await exigirSesionUtilizable(sesion);
+    const repetida = await repetirRotacion(sesion, dispositivo);
+    if (repetida === null) return tratarReuso(sesion, dispositivo.ip);
+    log.info(
+      { usuarioId: sesion.usuarioId },
+      'renovación repetida dentro del margen: se reemplaza el refresh token sin usar',
+    );
+    return repetida;
+  }
+
+  async function renovarVigente(
+    sesion: SesionGuardada,
+    hash: string,
+    dispositivo: Dispositivo,
+  ): Promise<Renovacion> {
+    await exigirSesionUtilizable(sesion);
+    try {
+      return await rotar(sesion, dispositivo);
+    } catch (error) {
+      if (!(error instanceof CarreraDeRefresh)) throw error;
+    }
+    // Otra solicitud la revocó primero: se aplica la regla una sola vez, con lo que hay en la base.
+    const actual = await buscarSesionPorHash(prisma, hash);
+    if (actual === null) throw noAutenticado();
+    return renovarRevocada(actual, dispositivo);
   }
 
   /** Cierra toda la familia de sesiones del refresh token, si sigue vigente. */
@@ -276,54 +393,16 @@ export function crearServicioAuth({
     },
 
     async renovarSesion(refreshToken: string, dispositivo: Dispositivo): Promise<SesionIniciada> {
-      const sesion = await buscarSesionPorHash(prisma, hashDeToken(refreshToken));
+      const hash = hashDeToken(refreshToken);
+      const sesion = await buscarSesionPorHash(prisma, hash);
       if (sesion === null) throw noAutenticado();
 
-      if (sesion.revocadaEn !== null) {
-        // Un token ya rotado que vuelve a aparecer es una posible copia robada. Uno de una
-        // sesión cerrada (logout, cambio de contraseña, desactivación) solo deja de servir.
-        if (sesion.motivoRevocacion === 'rotacion') return tratarReuso(sesion, dispositivo.ip);
-        throw noAutenticado();
-      }
-      if (sesion.expiraEn <= ahora()) throw noAutenticado();
+      const renovacion =
+        sesion.revocadaEn === null
+          ? await renovarVigente(sesion, hash, dispositivo)
+          : await renovarRevocada(sesion, dispositivo);
 
-      const contexto = { usuarioId: sesion.usuarioId, gimnasioId: sesion.gimnasioId };
-      if (!sesion.usuarioActivo || sesion.gimnasioActivo === false) {
-        await enContexto(prisma, contexto, (tx) =>
-          revocarFamilia(tx, sesion.familiaId, 'desactivacion'),
-        );
-        throw noAutenticado();
-      }
-
-      let rotada: { refreshToken: string; usuario: UsuarioSesion };
-      try {
-        rotada = await enContexto(prisma, contexto, async (tx) => {
-          const nueva = await crearSesion(tx, sesion.usuarioId, sesion.familiaId, dispositivo);
-          // Solo una solicitud puede rotar la sesión: la condición revocadaEn = null lo garantiza.
-          const { count } = await tx.sesion.updateMany({
-            where: { id: sesion.id, revocadaEn: null },
-            data: {
-              revocadaEn: ahora(),
-              motivoRevocacion: 'rotacion',
-              reemplazadaPorId: nueva.sesionId,
-            },
-          });
-          if (count === 0) throw new CarreraDeRefresh();
-          return {
-            refreshToken: nueva.refreshToken,
-            usuario: await usuarioDeSesion(tx, sesion.usuarioId),
-          };
-        });
-      } catch (error) {
-        if (error instanceof CarreraDeRefresh) return tratarReuso(sesion, dispositivo.ip);
-        throw error;
-      }
-
-      return {
-        ...(await emitirAcceso(rotada.usuario, sesion.familiaId)),
-        refreshToken: rotada.refreshToken,
-        usuario: rotada.usuario,
-      };
+      return { ...(await emitirAcceso(renovacion.usuario, sesion.familiaId)), ...renovacion };
     },
 
     /**
