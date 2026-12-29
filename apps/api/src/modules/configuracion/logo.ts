@@ -8,6 +8,7 @@ import {
   type Logo,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { ErrorApp, prohibido } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
@@ -18,6 +19,9 @@ import { limpiarPng } from './png.js';
 
 /** Las dos imágenes en base64 pasan el límite general del cuerpo (ver app.ts). */
 const LIMITE_CUERPO = 1.5 * 1024 * 1024;
+
+/** Cada guardado reescribe casi 1 MB en una base que comparten todos los gimnasios. */
+const LIMITE_SUBIR = { max: 60, timeWindow: '15 minutes' } as const;
 
 const comoRespuesta = (icono192: Uint8Array | null | undefined): Logo => ({
   logo: icono192 ? `data:image/png;base64,${Buffer.from(icono192).toString('base64')}` : null,
@@ -36,7 +40,7 @@ function imagenLimpia(base64: string, lado: keyof typeof MAXIMO_ICONO) {
  * El logo del gimnasio de la sesión, para el ícono de Mi carnet. La imagen no va en la auditoría
  * ni en los registros.
  */
-export function rutasLogo(prisma: ClienteBD) {
+export function rutasLogo(prisma: ClienteBD, config: Config) {
   /** Corre la operación en el contexto del gimnasio de la sesión, con cómo anotar el cambio. */
   function enGimnasio<T>(
     request: FastifyRequest,
@@ -80,7 +84,14 @@ export function rutasLogo(prisma: ClienteBD) {
 
     app.put(
       '/',
-      { preHandler, bodyLimit: LIMITE_CUERPO, schema: { body: esquemaLogoEntrada, response } },
+      {
+        preHandler,
+        bodyLimit: LIMITE_CUERPO,
+        config: {
+          rateLimit: { ...LIMITE_SUBIR, max: LIMITE_SUBIR.max * config.FACTOR_LIMITES_AUTH },
+        },
+        schema: { body: esquemaLogoEntrada, response },
+      },
       (request) => {
         const icono192 = imagenLimpia(request.body.icono192, 192);
         const icono512 = imagenLimpia(request.body.icono512, 512);

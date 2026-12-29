@@ -272,9 +272,21 @@ function Contenido({ inicial }: Readonly<{ inicial: string | null }>) {
   const cerrar = () => {
     setConfirmando(false);
   };
+  const eleccionDeImagen = useRef<HTMLDivElement>(null);
+  const habiaLogo = useRef(logo !== null);
+
+  // Al quitarlo desaparece el botón que abrió la pregunta: el foco pasa a "Elegir imagen".
+  useEffect(() => {
+    if (confirmando) return;
+    if (habiaLogo.current && logo === null) {
+      eleccionDeImagen.current?.querySelector('button')?.focus();
+    }
+    habiaLogo.current = logo !== null;
+  }, [confirmando, logo]);
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-4 sm:gap-6">
+      <div ref={eleccionDeImagen} className="flex items-start gap-4 sm:gap-6">
         <VistaPrevia src={eleccion.vista ?? logo ?? ICONO_COREXA} />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <SelectorImagen ocupado={ocupado !== null} alElegir={(a) => void elegir(a)} />

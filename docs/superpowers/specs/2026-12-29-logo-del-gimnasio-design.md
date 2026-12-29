@@ -85,6 +85,9 @@ El socio agrega Mi carnet a la pantalla de inicio de su celular y ve el ícono d
 
 - "Quitar logo" vacía las dos imágenes y no borra la fila: la aplicación no tiene permiso de borrar en la tabla.
 - El ícono de COREXA que entrega la API es una copia de los dos archivos del panel (`apps/api/recursos/`), y una prueba exige que sean idénticos. No se usa una redirección, porque no está comprobado que el iPhone la siga al guardar un ícono.
-- La API revisa cada PNG por dentro: tamaño exacto, sin transparencia ni animación, suma de verificación de cada parte y cantidad justa de píxeles. Solo guarda las partes que dibujan.
+- La API revisa cada PNG por dentro: tamaño exacto, suma de verificación de cada parte y cantidad justa de píxeles. Solo guarda las partes que dibujan; las de una animación se descartan.
+- La API acepta el canal de transparencia, porque Chrome y Firefox lo escriben siempre, aunque el dibujo sea opaco. Que el ícono no sea transparente lo asegura el panel, que dibuja sobre el color de fondo.
+- Guardar el logo admite 60 intentos cada 15 minutos por conexión: es la ruta que más ocupa en la base.
+- Una foto muy granulada a tamaño completo puede pasar los 800 KB y se rechaza con "No pudimos usar esa imagen". A un logo no le ocurre.
 - La imagen que elige la persona puede tener hasta 60 millones de píxeles; una más grande se rechaza sin abrirla, porque agotaría la memoria del equipo.
 - El celular puede tardar hasta 5 minutos en mostrar un logo recién cambiado.

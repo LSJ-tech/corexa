@@ -123,8 +123,8 @@ test('elegir, ajustar, guardar, reemplazar y quitar el logo', async ({ page }) =
     await captura(page, 'logo-guardado');
   });
 
-  await test.step('reemplazar el logo, con una imagen que no es cuadrada', async () => {
-    await elegirArchivo(page, 'ancho.png', pngDePrueba(400, VERDE, 100));
+  await test.step('reemplazar el logo, con una imagen grande que no es cuadrada', async () => {
+    await elegirArchivo(page, 'ancho.png', pngDePrueba(4000, VERDE, 1000));
     await expect.poll(() => origen(page)).not.toBe(guardado);
     // Entra completa y centrada: verde al medio, fondo arriba y abajo.
     await expect.poll(() => colorEn(page, 0.5, 0.5)).toEqual([...VERDE, 255]);
@@ -149,6 +149,8 @@ test('elegir, ajustar, guardar, reemplazar y quitar el logo', async ({ page }) =
     await expect(page.getByText('Logo quitado.')).toBeVisible();
     await expect(vista(page)).toHaveAttribute('src', ICONO_COREXA);
     await expect(quitar(page)).toHaveCount(0);
+    // Con teclado se sigue desde ahí: el botón que abrió la pregunta ya no está.
+    await expect(elegir(page)).toBeFocused();
   });
 
   await test.step('el mismo archivo se puede volver a elegir después de quitar', async () => {

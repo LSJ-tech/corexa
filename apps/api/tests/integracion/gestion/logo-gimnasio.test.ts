@@ -6,6 +6,7 @@ import {
   conToken,
   crearAppDePrueba,
   crearUsuarioConPassword,
+  ipNueva,
   login,
   PASSWORD_DE_PRUEBA,
   type AppDePrueba,
@@ -212,6 +213,28 @@ describe('logo del gimnasio', () => {
       payload: { diasAviso: 3, diasGracia: 5, relleno: 'A'.repeat(200_000) },
     });
     expect(otraRuta.statusCode).toBe(413);
+  });
+
+  it('desde el guardado 61 en 15 minutos responde 429, y se puede seguir viendo y quitando', async () => {
+    const g = await gimnasioConAdmin();
+    const ip = ipNueva();
+    const desde = (method: 'GET' | 'PUT' | 'DELETE', payload?: object) =>
+      prueba.app.inject({
+        method,
+        url: URL_LOGO,
+        headers: conToken(g.token),
+        remoteAddress: ip,
+        ...(payload && { payload }),
+      });
+    expect((await desde('PUT', imagenes())).statusCode).toBe(200);
+    // También cuentan los rechazados.
+    const intentos = await Promise.all(Array.from({ length: 59 }, () => desde('PUT', {})));
+    expect(intentos.every((r) => r.statusCode === 400)).toBe(true);
+
+    expect((await desde('PUT', imagenes([1, 2, 3]))).statusCode).toBe(429);
+
+    expect((await desde('GET')).statusCode).toBe(200);
+    expect((await desde('DELETE')).statusCode).toBe(200);
   });
 
   it('dos guardados a la vez terminan bien', async () => {
