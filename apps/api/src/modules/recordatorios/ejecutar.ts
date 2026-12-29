@@ -64,6 +64,8 @@ export interface OpcionesJob {
   canales: Canales;
   /** El WhatsApp de cada gimnasio; sin esto (apagado o sin clave) los avisos salen sin él. */
   whatsapp?: EnvioWhatsapp | null;
+  /** Para el enlace de cada correo con que el socio deja de recibirlos. */
+  enlaces: Pick<Config, 'APP_URL' | 'API_URL'>;
   /** Instante en que parte la ejecución. */
   ahora: Date;
   /** Hora real durante la ejecución; por defecto, `ahora` más lo que va pasando. */
@@ -127,6 +129,7 @@ async function procesarGimnasio(
           prisma,
           canales,
           whatsapp: contexto.whatsapp ?? null,
+          enlaces: contexto.enlaces,
           alFallarWhatsapp,
           ahora: momento,
           reloj,

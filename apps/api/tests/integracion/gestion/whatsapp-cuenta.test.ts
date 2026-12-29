@@ -27,7 +27,7 @@ import {
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake } from '../../apoyo/canales.js';
-import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { crearGimnasio, crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
 import { darFunciones, envioWhatsappDePrueba } from '../../apoyo/whatsapp.js';
 
@@ -916,6 +916,7 @@ describe('encender', () => {
       const ahora = new Date(`${hoy}T${hora}:00Z`);
       return ejecutarRecordatorios({
         prisma: app.prisma,
+        enlaces: ENLACES_PRUEBA,
         canales: canalesFake(),
         whatsapp: envio,
         ahora,

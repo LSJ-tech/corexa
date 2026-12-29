@@ -1,5 +1,6 @@
 import { formatearFecha, hoyEnChile, type FechaISO } from '@corexa/shared';
 import { correoConQr, INSTRUCCIONES_QR } from '../asistencia/qr.js';
+import type { BajaCorreo } from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 
 export interface BienvenidaSocio {
@@ -14,6 +15,7 @@ export interface BienvenidaSocio {
   codigo: string;
   /** Con Mi carnet encendido, el enlace a su carnet. */
   enlaceCarnet?: string;
+  baja: BajaCorreo;
 }
 
 /**
@@ -33,6 +35,7 @@ export async function enviarBienvenidaSocio(
     email: datos.email,
     codigo: datos.codigo,
     enlaceCarnet: datos.enlaceCarnet,
+    baja: datos.baja,
     asunto: `Te damos la bienvenida a ${datos.gimnasio}`,
     parrafos: [
       `Hola ${datos.nombre}, te damos la bienvenida a ${datos.gimnasio}. ` +

@@ -227,7 +227,9 @@ export async function construirApp({
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
-  await app.register(rutasPagos(prisma, canales, segundoPlano, whatsapp), { prefix: '/v1' });
+  await app.register(rutasPagos(prisma, canales, segundoPlano, whatsapp, opciones.config), {
+    prefix: '/v1',
+  });
   await app.register(rutasCuentaCobro(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });

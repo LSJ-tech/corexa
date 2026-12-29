@@ -19,7 +19,7 @@ import {
 import { conToken, crearAppDePrueba, ipNueva, type AppDePrueba } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake } from '../../apoyo/canales.js';
-import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { crearCuentaCobro, crearGimnasio } from '../../apoyo/fabricas.js';
 import {
   abrirCobro,
@@ -337,6 +337,7 @@ describe('la tarea programada', () => {
   function ejecutar(ahora = deNoche(), opciones: Partial<OpcionesJob> = {}) {
     return ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: ENLACES_PRUEBA,
       canales: canalesFake(),
       ahora,
       reloj: () => ahora,

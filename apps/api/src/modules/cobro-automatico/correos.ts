@@ -1,12 +1,14 @@
 import { cadaPeriodo, formatearFecha, formatearPesos, type FechaISO } from '@corexa/shared';
-import type { CorreoSimple } from '../mensajeria/canal.js';
+import type { BajaCorreo, CorreoSimple } from '../mensajeria/canal.js';
 import { boton, nota, paginaCorreo, parrafo } from '../mensajeria/diseno.js';
 
 /**
  * Los correos del cobro automático al socio, con el diseño de los demás correos al socio. El aviso de
  * subida va al correo del pagador (el que dio al inscribirse) y la invitación a volver a inscribirse,
- * al correo del propio socio si aceptó recibirlos. Lo mismo la invitación que manda recepción. Llevan solo su
- * nombre de pila, el gimnasio, los montos y un enlace a su página de pago: nunca RUT ni teléfono.
+ * al correo del propio socio si aceptó recibirlos. Lo mismo la invitación que manda recepción. Llevan
+ * solo su nombre de pila, el gimnasio, los montos y un enlace a su página de pago: nunca RUT ni
+ * teléfono. Las dos invitaciones llevan además el enlace para dejar de recibir correos; el aviso de
+ * subida, no.
  */
 
 interface Base {
@@ -18,18 +20,23 @@ interface Base {
   claveIdempotencia: string;
 }
 
+/** Los que dependen del permiso del socio; el de subida de monto se le debe y no lo lleva. */
+type ConBaja = Base & { baja: BajaCorreo };
+
 function armar(
-  base: Base,
+  base: Base & { baja?: BajaCorreo },
   p: { asunto: string; titular: string; bajada: string; frase: string; etiquetaBoton: string },
 ): CorreoSimple {
   return {
     destino: base.destino,
     asunto: p.asunto,
     texto: `${p.frase} ${base.enlace}`,
-    html: paginaCorreo({ gimnasio: base.gimnasio, titular: p.titular, bajada: p.bajada }, [
-      parrafo(p.frase),
-      boton(p.etiquetaBoton, base.enlace),
-    ]),
+    html: paginaCorreo(
+      { gimnasio: base.gimnasio, titular: p.titular, bajada: p.bajada },
+      [parrafo(p.frase), boton(p.etiquetaBoton, base.enlace)],
+      base.baja,
+    ),
+    ...(base.baja === undefined ? {} : { baja: base.baja }),
     claveIdempotencia: base.claveIdempotencia,
   };
 }
@@ -54,7 +61,7 @@ export function correoSubidaDeMonto(
  * Invitación a volver a inscribirse. `porCongelar`: el cobro se detuvo al congelar el plan y el
  * socio lo supo recién al reactivarlo; si no, se detuvo porque cambió la fecha de su plan.
  */
-export function correoReinscripcion(p: Base & { porCongelar: boolean }): CorreoSimple {
+export function correoReinscripcion(p: ConBaja & { porCongelar: boolean }): CorreoSimple {
   const frase = p.porCongelar
     ? `Hola ${p.nombre}, tu plan en ${p.gimnasio} se reactivó. Tu cobro automático se había ` +
       'detenido al congelarlo; si quieres seguir pagando de forma automática, actívalo de nuevo aquí:'
@@ -77,7 +84,7 @@ const AVISO_SI_NO_LO_PEDIO = 'Si no lo pediste, ignora este correo.';
  * disponible, así que el enlace no vence.
  */
 export function correoInvitacion(
-  p: Base & { monto: number; periodoMeses: number; desde: FechaISO },
+  p: ConBaja & { monto: number; periodoMeses: number; desde: FechaISO },
 ): CorreoSimple {
   const frase =
     `Hola ${p.nombre}, en ${p.gimnasio} puedes pagar tu plan de forma automática: se cobrará ` +
@@ -94,7 +101,9 @@ export function correoInvitacion(
         bajada: `${formatearPesos(p.monto)} ${cadaPeriodo(p.periodoMeses)}, desde el ${formatearFecha(p.desde)}.`,
       },
       [parrafo(frase), boton('Activar el pago automático', p.enlace), nota(AVISO_SI_NO_LO_PEDIO)],
+      p.baja,
     ),
+    baja: p.baja,
     claveIdempotencia: p.claveIdempotencia,
   };
 }

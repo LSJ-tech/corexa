@@ -18,6 +18,7 @@ import { sembrar, type ResumenGimnasio } from '../../../prisma/seed/sembrar.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { verificarPassword } from '../../../src/lib/password.js';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
+import { ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { crearCobroCorexa, crearCuentaWhatsapp } from '../../apoyo/fabricas.js';
 import { canalesFake } from '../../apoyo/canales.js';
@@ -291,6 +292,7 @@ describe('seed de desarrollo', () => {
     const ejecutar = () =>
       ejecutarRecordatorios({
         prisma: app.prisma,
+        enlaces: ENLACES_PRUEBA,
         canales,
         whatsapp,
         ahora: new Date(`${hoy}T15:00:00Z`),

@@ -10,9 +10,16 @@ import {
   mensajeWhatsapp,
   type NombrePlantilla,
 } from '@corexa/shared';
+import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
+import { bajaDeCorreo } from '../avisos-correo/enlace.js';
 import { enlacePagoParaAviso, type CobroEnAvisos } from '../cobro-en-linea/enlace-de-aviso.js';
-import type { CanalCorreo, MensajeSaliente, ResultadoEnvio } from '../mensajeria/canal.js';
+import type {
+  BajaCorreo,
+  CanalCorreo,
+  MensajeSaliente,
+  ResultadoEnvio,
+} from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarAviso, type IntentoWhatsapp } from '../whatsapp/aviso.js';
 import {
@@ -82,6 +89,8 @@ export interface DependenciasEnvio {
   canales: Canales;
   /** `null`: la instalación no envía WhatsApp. */
   whatsapp: EnvioWhatsapp | null;
+  /** Para el enlace de cada correo con que el socio deja de recibirlos. */
+  enlaces: Pick<Config, 'APP_URL' | 'API_URL'>;
   /** Para anotar el tipo de una falla al registrar un problema de WhatsApp. */
   alFallarWhatsapp?: (error: unknown) => void;
   ahora: Date;
@@ -112,6 +121,8 @@ interface Tomada {
   urlPago: string | undefined;
   /** El mismo enlace, para el botón de WhatsApp. */
   codigoPago: string | undefined;
+  /** Lleva el código del socio: no se guarda ni se anota. */
+  baja: BajaCorreo;
   intentos: number;
   /** En orden de preferencia: el segundo es el respaldo si el primero falla. */
   destinos: [Destinatario, ...Destinatario[]];
@@ -365,6 +376,10 @@ async function preparar(
         gimnasio: fila.gimnasio.nombre,
         urlPago: enlace?.url,
         codigoPago: enlace?.codigo,
+        baja: bajaDeCorreo(envio.enlaces, {
+          gimnasio: fila.gimnasio.nombre,
+          codigoAvisos: socio.codigoAvisos,
+        }),
         intentos: fila.intentos,
         destinos: [principal, ...respaldos],
       };
@@ -459,6 +474,7 @@ function enviarPor(
       variables,
       gimnasio: tomada.gimnasio,
       ...(tomada.urlPago === undefined ? {} : { urlPago: tomada.urlPago }),
+      baja: tomada.baja,
       claveIdempotencia: tomada.clave,
     });
   }

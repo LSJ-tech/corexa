@@ -124,6 +124,7 @@ describe('aviso de pago recibido', () => {
     const repetido = await enviarRecordatorio(
       {
         prisma: bdApp.prisma,
+        enlaces: prueba.config,
         canales: prueba.canales,
         whatsapp: envioWhatsappDePrueba(prueba.whatsapp),
         ahora: new Date(),
@@ -206,5 +207,33 @@ describe('aviso de pago recibido', () => {
 
     expect(await avisosDe(membresia.id)).toHaveLength(1);
     expect(prueba.whatsapp.enviados).toHaveLength(1);
+  });
+});
+
+describe('el comprobante por correo', () => {
+  it('lleva el enlace para dejar de recibir correos', async () => {
+    const { socio } = await crearSocioConPlan(false);
+    const email = `socia.${socio.id}@example.com`;
+    await migrador.prisma.socio.update({
+      where: { id: socio.id },
+      data: { email, aceptaCorreo: true, aceptaCorreoEn: new Date() },
+    });
+    const { codigoAvisos } = await migrador.prisma.socio.findUniqueOrThrow({
+      where: { id: socio.id },
+    });
+
+    expect((await pagar(socio.id)).statusCode).toBe(201);
+    await prueba.esperarSegundoPlano();
+
+    expect(prueba.canales.correo.enviados).toMatchObject([
+      {
+        destino: email,
+        plantilla: 'pago_recibido',
+        baja: {
+          gimnasio: g.gimnasio.nombre,
+          pagina: `${prueba.config.APP_URL}/avisos-correo/${codigoAvisos}`,
+        },
+      },
+    ]);
   });
 });

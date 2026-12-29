@@ -41,6 +41,7 @@ import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import type { EnvioWhatsapp } from '../whatsapp/canal-gimnasio.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
+import { bajaDeCorreo } from '../avisos-correo/enlace.js';
 import { enviarBienvenidaSocio } from './bienvenida.js';
 import { completarRut } from './completar-rut.js';
 import { cambios, registrarAuditoria } from '../auditoria/registrar.js';
@@ -129,7 +130,7 @@ async function invitarSinFallar(
   p: {
     prisma: ClienteBD;
     canales: Canales;
-    config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
+    config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
     hayServicioDePagos: boolean;
     gimnasioId: string;
     socioId: string;
@@ -167,7 +168,10 @@ export function rutasSocios(
   prisma: ClienteBD,
   canales: Canales,
   segundoPlano: SegundoPlano,
-  pagos: { hayServicio: boolean; config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'> },
+  pagos: {
+    hayServicio: boolean;
+    config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
+  },
   whatsapp: EnvioWhatsapp | null,
 ) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -323,6 +327,10 @@ export function rutasSocios(
                         vencimiento,
                         codigo: creado.codigoAcceso,
                         codigoCarnet: creado.codigoCarnet,
+                        baja: bajaDeCorreo(pagos.config, {
+                          gimnasio: gimnasio.nombre,
+                          codigoAvisos: creado.codigoAvisos,
+                        }),
                         enlaceCarnet: gimnasio.carnetSocio
                           ? urlDeCarnet(pagos.config, creado.codigoCarnet)
                           : undefined,
@@ -340,6 +348,7 @@ export function rutasSocios(
                     prisma,
                     canales,
                     whatsapp,
+                    enlaces: pagos.config,
                     ahora: new Date(),
                     alFallarWhatsapp: (error) => {
                       request.log.error(

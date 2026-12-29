@@ -7,6 +7,7 @@ import {
   esquemaSocioDetalle,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
+import type { Config } from '../../config/env.js';
 import { z } from 'zod';
 import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
 import { conflicto, prohibido } from '../../lib/errores.js';
@@ -31,6 +32,7 @@ export function rutasPagos(
   canales: Canales,
   segundoPlano: SegundoPlano,
   whatsapp: EnvioWhatsapp | null,
+  enlaces: Pick<Config, 'APP_URL' | 'API_URL'>,
 ) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
@@ -95,6 +97,7 @@ export function rutasPagos(
                 prisma,
                 canales,
                 whatsapp,
+                enlaces,
                 ahora: new Date(),
                 alFallarWhatsapp: (error) => {
                   request.log.error(

@@ -15,7 +15,7 @@ import { envioFallido } from '../../../src/modules/whatsapp/proveedor.js';
 import type { ProveedorWhatsappSimulado } from '../../../src/modules/whatsapp/simulado.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
-import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, ENLACES_PRUEBA } from '../../apoyo/config.js';
 import {
   crearCuentaCobro,
   crearGimnasioCompleto,
@@ -109,6 +109,7 @@ async function crearCaso(caso: Caso) {
 function ejecutar(ahora: Date = instante(), usar: Canales = canales) {
   return ejecutarRecordatorios({
     prisma: app.prisma,
+    enlaces: ENLACES_PRUEBA,
     canales: usar,
     whatsapp,
     ahora,
@@ -121,6 +122,7 @@ function ejecutar(ahora: Date = instante(), usar: Canales = canales) {
 function ejecutarSinBloqueo(ahora: Date, usar: Canales) {
   return ejecutarRecordatorios({
     prisma: app.prisma,
+    enlaces: ENLACES_PRUEBA,
     canales: usar,
     whatsapp,
     ahora,
@@ -696,7 +698,13 @@ describe('sin duplicados', () => {
     await crearCaso({ dias: -1 });
     await generarAvisos(app.prisma, g.gimnasio.id, instante());
     const { id } = await unicaFila();
-    const deps = { prisma: app.prisma, canales, whatsapp, ahora: instante() };
+    const deps = {
+      enlaces: ENLACES_PRUEBA,
+      prisma: app.prisma,
+      canales,
+      whatsapp,
+      ahora: instante(),
+    };
     const fila = { gimnasioId: g.gimnasio.id, id };
 
     const resultados = await Promise.all([
@@ -757,7 +765,7 @@ describe('sin duplicados', () => {
 
     await expect(
       enviarRecordatorio(
-        { prisma: app.prisma, canales, whatsapp, ahora: instante() },
+        { enlaces: ENLACES_PRUEBA, prisma: app.prisma, canales, whatsapp, ahora: instante() },
         { gimnasioId: g.gimnasio.id, id },
       ),
     ).resolves.toBe('omitido');
@@ -784,7 +792,13 @@ describe('sin duplicados', () => {
 
     await expect(
       enviarRecordatorio(
-        { prisma: app.prisma, canales, whatsapp, ahora: instante(diasDespues) },
+        {
+          enlaces: ENLACES_PRUEBA,
+          prisma: app.prisma,
+          canales,
+          whatsapp,
+          ahora: instante(diasDespues),
+        },
         { gimnasioId: g.gimnasio.id, id },
       ),
     ).resolves.toBe('omitido');
@@ -826,6 +840,7 @@ describe('ventana y registro de ejecuciones', () => {
 
     const resultado = await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: ENLACES_PRUEBA,
       canales,
       whatsapp,
       ahora: momento,
@@ -855,6 +870,7 @@ describe('ventana y registro de ejecuciones', () => {
 
     await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: ENLACES_PRUEBA,
       canales,
       whatsapp,
       ahora: instante(),
@@ -871,6 +887,7 @@ describe('ventana y registro de ejecuciones', () => {
 
     await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: ENLACES_PRUEBA,
       canales,
       whatsapp,
       ahora: instante(),
@@ -1013,6 +1030,7 @@ describe('enlace de pago en los avisos', () => {
   ) {
     return ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: ENLACES_PRUEBA,
       canales,
       whatsapp,
       ahora,
@@ -1177,5 +1195,30 @@ describe('enlace de pago en los avisos', () => {
       JSON.stringify(await migrador.prisma.ejecucionJob.findMany()),
     ].join('\n');
     expect(guardado).not.toContain(codigo);
+  });
+});
+
+describe('enlace para dejar de recibir correos', () => {
+  it('lo llevan los tres avisos del plan, cada uno con el código de su socio', async () => {
+    const casos = await Promise.all(
+      [3, -1, -10].map((dias) => crearCaso({ dias, whatsapp: false, correo: true })),
+    );
+
+    await ejecutar();
+
+    const { correo } = canales;
+    expect(correo.enviados.map((m) => m.plantilla).sort()).toEqual([
+      'aviso_vencimiento',
+      'plan_vencido',
+      'recordatorio_moroso',
+    ]);
+    for (const { socio, email } of casos) {
+      const enviado = correo.enviados.find((m) => m.destino === email);
+      expect(enviado?.baja).toEqual({
+        gimnasio: g.gimnasio.nombre,
+        pagina: `${ENLACES_PRUEBA.APP_URL}/avisos-correo/${socio.codigoAvisos}`,
+        unClic: `${ENLACES_PRUEBA.API_URL}/v1/avisos-correo/${socio.codigoAvisos}/baja`,
+      });
+    }
   });
 });

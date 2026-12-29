@@ -16,7 +16,7 @@ import { anotarProblema } from '../../../src/modules/whatsapp/problema.js';
 import { PagosFake } from '../../apoyo/pagos-fake.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
-import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, ENLACES_PRUEBA } from '../../apoyo/config.js';
 import {
   crearCuentaCobro,
   crearGimnasioCompleto,
@@ -103,6 +103,7 @@ async function socio(caso: Caso = {}, gimnasio: GimnasioCompleto = g) {
 function ejecutar(ahora: Date = instante(), opciones: Partial<OpcionesJob> = {}) {
   return ejecutarRecordatorios({
     prisma: app.prisma,
+    enlaces: ENLACES_PRUEBA,
     canales,
     whatsapp,
     ahora,

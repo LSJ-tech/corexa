@@ -325,3 +325,45 @@ describe('logs', () => {
     });
   });
 });
+
+describe('ResendCorreo con enlace para dejar de recibir', () => {
+  const pagina = 'https://app.ejemplo.cl/avisos-correo/codigo-de-prueba';
+  const unClic = 'https://api.ejemplo.cl/v1/avisos-correo/codigo-de-prueba/baja';
+  const baja = { gimnasio: 'Gimnasio Ejemplo', pagina, unClic };
+
+  const cuerpoDe = async (mensaje: MensajeSaliente) => {
+    const falso = responde(200, { id: 're_1' });
+    await resend(falso).enviar(mensaje);
+    return peticion(falso).cuerpo as Record<string, unknown>;
+  };
+
+  it('manda las cabeceras de baja de un clic', async () => {
+    const cuerpo = await cuerpoDe({ ...correo, baja });
+    expect(cuerpo.headers).toEqual({
+      'List-Unsubscribe': `<${unClic}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    });
+  });
+
+  it('el texto plano trae la frase y la página, antes del pie de DevQuad', async () => {
+    const sin = await cuerpoDe(correo);
+    const con = await cuerpoDe({ ...correo, baja });
+    const frase =
+      'Te llega este correo porque tienes un plan en Gimnasio Ejemplo.\n' +
+      `No quiero recibir estos avisos: ${pagina}`;
+    expect(con.text).toBe(String(sin.text).replace(PIE, `\n\n${frase}${PIE}`));
+    expect(con.html).toContain(`href="${pagina}"`);
+  });
+
+  it('sin unClic no van las cabeceras, pero sí el enlace', async () => {
+    const cuerpo = await cuerpoDe({ ...correo, baja: { gimnasio: 'Gimnasio Ejemplo', pagina } });
+    expect(cuerpo).not.toHaveProperty('headers');
+    expect(cuerpo.text).toContain(pagina);
+  });
+
+  it('sin baja el cuerpo es el de siempre', async () => {
+    const cuerpo = await cuerpoDe(correo);
+    expect(Object.keys(cuerpo).sort()).toEqual(['from', 'html', 'subject', 'text', 'to']);
+    expect(cuerpo.text).not.toContain('No quiero recibir');
+  });
+});

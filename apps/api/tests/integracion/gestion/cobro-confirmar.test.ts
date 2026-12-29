@@ -21,7 +21,7 @@ import { contextoDeSistema } from '../../../src/modules/recordatorios/generar.js
 import { crearAppDePrueba, type AppDePrueba } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake } from '../../apoyo/canales.js';
-import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, ENLACES_PRUEBA } from '../../apoyo/config.js';
 import {
   crearCuentaCobro,
   crearEnlacePago,
@@ -722,6 +722,7 @@ describe('confirmar y aplicar un pago en línea', () => {
     const ejecutar = () =>
       ejecutarRecordatorios({
         prisma: app.prisma,
+        enlaces: ENLACES_PRUEBA,
         canales: canalesFake(),
         ahora,
         reloj: () => ahora,
@@ -764,6 +765,7 @@ describe('confirmar y aplicar un pago en línea', () => {
     const ejecutar = () =>
       ejecutarRecordatorios({
         prisma: app.prisma,
+        enlaces: ENLACES_PRUEBA,
         canales: canalesFake(),
         ahora,
         reloj: () => ahora,
@@ -793,6 +795,7 @@ describe('confirmar y aplicar un pago en línea', () => {
 
     const resultado = await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: ENLACES_PRUEBA,
       canales: canalesFake(),
       ahora,
       reloj: () => ahora,

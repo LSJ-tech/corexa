@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
 import { enviarRecordatorio } from '../../../src/modules/recordatorios/enviar.js';
 import { clavePagoRecibido } from '../../../src/modules/recordatorios/generar.js';
+import { ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
 import { crearGimnasioCompleto, crearSocio, type GimnasioCompleto } from '../../apoyo/fabricas.js';
@@ -54,6 +55,7 @@ async function porVencer() {
 const ejecutar = (ahora = instante(), pausar?: () => Promise<void>) =>
   ejecutarRecordatorios({
     prisma: app.prisma,
+    enlaces: ENLACES_PRUEBA,
     canales,
     ahora,
     reloj: () => ahora,
@@ -131,7 +133,7 @@ describe('avisos antes de encender la tarea', () => {
     });
 
     const resultado = await enviarRecordatorio(
-      { prisma: app.prisma, canales, whatsapp: null, ahora: instante() },
+      { enlaces: ENLACES_PRUEBA, prisma: app.prisma, canales, whatsapp: null, ahora: instante() },
       { gimnasioId: g.gimnasio.id, id: aviso.id },
     );
 

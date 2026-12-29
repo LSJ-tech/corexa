@@ -52,6 +52,7 @@ async function main(): Promise<void> {
       prisma: bd.prisma,
       canales: crearCanales(config),
       whatsapp: crearEnvioWhatsapp(config),
+      enlaces: config,
       ahora: new Date(),
       bloquear: () => bd.intentarBloqueo(`job:${NOMBRE_JOB}`),
       registrar,

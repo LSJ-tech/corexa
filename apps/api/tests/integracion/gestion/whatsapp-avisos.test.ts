@@ -8,6 +8,7 @@ import {
 } from '@corexa/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
+import { ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { crearAppDePrueba, ipNueva, type AppDePrueba } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
@@ -118,6 +119,7 @@ async function socio(caso: Caso = {}, gimnasio: GimnasioCompleto = g) {
 function ejecutar(ahora: Date = instante()) {
   return ejecutarRecordatorios({
     prisma: bd.prisma,
+    enlaces: ENLACES_PRUEBA,
     canales,
     whatsapp,
     ahora,

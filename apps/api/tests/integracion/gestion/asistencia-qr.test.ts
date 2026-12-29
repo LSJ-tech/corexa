@@ -111,6 +111,9 @@ describe('código QR de un socio', () => {
     expect(correos).toHaveLength(2);
     expect(correos[0]?.claveIdempotencia).not.toBe(correos[1]?.claveIdempotencia);
     expect(correos[0]?.html).toContain('src="cid:codigo-qr"');
+    const { codigoAvisos } = await migrador.prisma.socio.findUniqueOrThrow({ where: { id: s.id } });
+    expect(correos[0]?.baja?.pagina).toBe(`${prueba.config.APP_URL}/avisos-correo/${codigoAvisos}`);
+    expect(prueba.lineasLog.join('')).not.toContain(codigoAvisos);
     const [adjunto] = correos[0]?.adjuntos ?? [];
     expect(adjunto).toMatchObject({ tipo: 'image/png', idContenido: 'codigo-qr' });
     expect(
