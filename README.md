@@ -786,7 +786,7 @@ Un enlace deja de servir si se pide otro, o si cambian la contraseña, el correo
 | `moroso`        | Primer día moroso (ver la espera) y luego cada 7 días        | 3 por ciclo que hayan podido llegar       |
 | `pago_recibido` | Al registrar un pago (no depende de la tarea diaria)         | Uno por pago; si falla, el pago no cambia |
 
-**Espera entre avisos de deuda.** Entre el aviso `vencido` y el primero de `moroso` quedan siempre al menos dos días completos, porque la Ley 21.320 exige separar las gestiones de cobranza. Con 3 días de gracia o más no cambia nada, salvo que el de `vencido` haya salido atrasado; con 0, 1 o 2 días, el de `moroso` sale 3 días después del de `vencido` (`DIAS_ENTRE_AVISOS_DE_DEUDA`). El de `vencido` cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
+**Espera entre avisos de deuda.** Entre el aviso `vencido` y el primero de `moroso` quedan siempre al menos dos días completos, porque la Ley 21.320 exige separar las gestiones de cobranza. Con 3 días de gracia o más no cambia nada, salvo que el de `vencido` haya salido atrasado; con 0, 1 o 2 días, el de `moroso` sale 3 días después del de `vencido` (`DIAS_ENTRE_AVISOS_DE_DEUDA`). Además, no salen más de 2 avisos de deuda en 7 días, y cuenta también lo que el socio recibió por un vencimiento anterior (por ejemplo, si paga solo una parte y sigue debiendo). El de `vencido` del vencimiento actual cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
 
 Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, correo si lo autorizó. Sin un canal autorizado y disponible queda `omitido` con el motivo.
 
