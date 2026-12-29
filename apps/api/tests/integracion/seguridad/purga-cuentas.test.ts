@@ -16,6 +16,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
+import { envejecerRotacion } from '../../apoyo/sesiones.js';
 import { hastaQueEspere } from '../../apoyo/bloqueos.js';
 import { buscarTexto } from '../../apoyo/buscar-texto.js';
 import {
@@ -495,6 +496,7 @@ describe('qué queda de cada cuenta', () => {
     );
     const vieja = cookieDe(await login(api.app, staff.email, nueva));
     await refresh(api.app, vieja);
+    await envejecerRotacion(migrador.prisma, vieja, 31);
     expect((await refresh(api.app, vieja)).statusCode).toBe(401);
     for (let i = 0; i < 5; i += 1) await login(api.app, staff.email, 'clave-equivocada-larga');
     const propias = await migrador.prisma.auditoria.findMany({ where: { usuarioId: staff.id } });

@@ -7,6 +7,8 @@ import { sembrarRescate, sinIngresosRecientes } from './sembrar-rescate';
 const CLAVE_ADMIN = 'una-clave-del-gimnasio-rescate-123';
 const AYUDA_INTERRUPTOR = 'Enciéndela solo con la revisión legal del aviso de privacidad.';
 const AYUDA_WHATSAPP = 'Se abrirá WhatsApp con el mensaje listo; revísalo y envíalo tú.';
+const AYUDA_PERMISO =
+  'Si dice "Falta el permiso nuevo", el socio aceptó WhatsApp antes de que el permiso incluyera avisarle si deja de venir. Se renueva cuando completa "Actualiza tus datos".';
 
 const dia = (dias: number) => formatearFecha(sumarDias(hoyEnChile(), -dias));
 
@@ -100,11 +102,11 @@ test('el superadmin enciende la lista y se contacta a quienes dejaron de venir',
   await admin.getByRole('link', { name: 'Ir a Rescate' }).click();
   await expect(admin).toHaveURL(/vista=rescate/);
 
-  await expect(admin.getByRole('heading', { name: '3 por contactar' })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: '4 por contactar' })).toBeVisible();
   await expect(admin.getByRole('heading', { level: 3 })).toHaveText([
     '7 a 14 días (1)',
     '15 a 29 días (1)',
-    '30 días o más (1)',
+    '30 días o más (2)',
   ]);
   await expect(fila(admin, 'Ana Ejemplo')).toContainText('hace 9 días · Mensual');
   await expect(admin.getByRole('link', { name: 'Ana Ejemplo', exact: true })).toHaveAttribute(
@@ -115,6 +117,10 @@ test('el superadmin enciende la lista y se contacta a quienes dejaron de venir',
   await expect(fila(admin, 'Luis Muestra').getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
   await expect(admin.getByText('1 socio con plan nunca ha marcado su ingreso.')).toBeVisible();
   await expect(admin.getByText(AYUDA_WHATSAPP)).toHaveCount(1);
+  await expect(fila(admin, 'Rosa Antigua')).toContainText('Falta el permiso nuevo');
+  await expect(fila(admin, 'Rosa Antigua').getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
+  await expect(contactar(admin, 'Rosa Antigua')).toBeVisible();
+  await expect(admin.getByText(AYUDA_PERMISO)).toHaveCount(1);
   await expect(fila(admin, 'Eva Prueba')).toContainText(`Contacto de Ana Admin el ${dia(3)}`);
   await expect(fila(admin, 'Eva Prueba')).toContainText(`Volvió el ${dia(2)}`);
   await expect(fila(admin, 'Eva Prueba').getByRole('button')).toHaveCount(0);
@@ -131,15 +137,15 @@ test('el superadmin enciende la lista y se contacta a quienes dejaron de venir',
   await captura(admin, 'rescate');
 
   await contactar(admin, 'Ana Ejemplo').click();
-  await expect(admin.getByRole('heading', { name: '2 por contactar' })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: '3 por contactar' })).toBeVisible();
   await expect(admin.getByRole('heading', { name: /7 a 14 días/ })).toHaveCount(0);
   await expect(fila(admin, 'Ana Ejemplo')).toContainText(`Contacto de Ana Admin el ${dia(0)}`);
   await captura(admin, 'rescate-contactado');
 
   await admin.getByRole('button', { name: 'Deshacer el contacto de Ana Ejemplo' }).click();
-  await expect(admin.getByRole('heading', { name: '3 por contactar' })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: '4 por contactar' })).toBeVisible();
   await admin.reload();
-  await expect(admin.getByRole('heading', { name: '3 por contactar' })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: '4 por contactar' })).toBeVisible();
 
   await admin.setViewportSize({ width: 375, height: 800 });
   await expect(contactar(admin, 'Ana Ejemplo')).toBeVisible();
@@ -164,24 +170,26 @@ test('el entrenador usa Rescate, sin Reportes, y avisa si otra persona ya lo con
   await entrenadora.goto('/asistencia');
   await expect(pestanas(entrenadora).getByRole('link', { name: 'Reportes' })).toHaveCount(0);
   await pestanas(entrenadora).getByRole('link', { name: 'Rescate' }).click();
-  await expect(entrenadora.getByRole('heading', { name: '3 por contactar' })).toBeVisible();
+  await expect(entrenadora.getByRole('heading', { name: '4 por contactar' })).toBeVisible();
 
   // El administrador tiene la lista abierta desde antes de que la entrenadora marque.
   await gimnasio.admin.goto('/asistencia?vista=rescate');
   await expect(contactar(gimnasio.admin, 'Marta Ficticia')).toBeVisible();
   await contactar(entrenadora, 'Marta Ficticia').click();
-  await expect(entrenadora.getByRole('heading', { name: '2 por contactar' })).toBeVisible();
+  await expect(entrenadora.getByRole('heading', { name: '3 por contactar' })).toBeVisible();
 
   await contactar(gimnasio.admin, 'Marta Ficticia').click();
   await expect(
     gimnasio.admin.getByText(`Ya lo había contactado Entrenadora de Prueba el ${dia(0)}.`),
   ).toBeVisible();
-  await expect(gimnasio.admin.getByRole('heading', { name: '2 por contactar' })).toBeVisible();
+  await expect(gimnasio.admin.getByRole('heading', { name: '3 por contactar' })).toBeVisible();
 
   // Con todos contactados no se dice que nadie falta: solo que no queda a quién escribirle.
   await contactar(gimnasio.admin, 'Ana Ejemplo').click();
-  await expect(gimnasio.admin.getByRole('heading', { name: '1 por contactar' })).toBeVisible();
+  await expect(gimnasio.admin.getByRole('heading', { name: '2 por contactar' })).toBeVisible();
   await contactar(gimnasio.admin, 'Luis Muestra').click();
+  await expect(gimnasio.admin.getByRole('heading', { name: '1 por contactar' })).toBeVisible();
+  await contactar(gimnasio.admin, 'Rosa Antigua').click();
   await expect(gimnasio.admin.getByText('No queda nadie por contactar.')).toBeVisible();
   await expect(gimnasio.admin.getByText('Nadie lleva 7 días sin venir.')).toHaveCount(0);
 
