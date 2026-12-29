@@ -69,6 +69,30 @@ test('si después no hay sesión, va al ingreso y vuelve a la página pedida', a
   await expect(titulo(page)).toBeVisible();
 });
 
+test('si la respuesta de la renovación se pierde, al recargar la persona sigue dentro', async ({
+  page,
+  context,
+}) => {
+  await abrirSocios(page);
+  const anteriores = await context.cookies();
+  const recargar = async () => {
+    const renovacion = page.waitForResponse(RENOVAR);
+    await page.reload();
+    return (await renovacion).status();
+  };
+
+  expect(await recargar()).toBe(200);
+  await expect(titulo(page)).toBeVisible();
+
+  // Como si la cookie nueva nunca hubiera llegado: el navegador sigue con la anterior.
+  await context.clearCookies();
+  await context.addCookies(anteriores);
+
+  expect(await recargar()).toBe(200);
+  await expect(titulo(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/socios$/);
+});
+
 test('una renovación que falla mientras se usa no saca de la página y se reintenta', async ({
   page,
 }) => {
