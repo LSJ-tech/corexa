@@ -67,7 +67,7 @@ En la ficha, la tarjeta "Código de acceso" pasa a llamarse **Mi carnet** y suma
 
 - **Copiar enlace** y **Enviar por WhatsApp**, con el mensaje listo y solo si el socio aceptó WhatsApp.
 - El correo con el QR (bienvenida, individual y masivo) suma el botón **Abrir mi carnet**.
-- **Cambiar código** cambia juntos el QR y el enlace. Si solo cambiara el QR, quien tenga el enlace viejo vería el nuevo.
+- **Cambiar código** cambia juntos el QR y el enlace. Si solo cambiara el QR, quien tenga el enlace viejo vería el nuevo. (Desde el 2026-12-29 se puede elegir: §14.)
 
 Lo usan los mismos que hoy manejan el código: administrador, staff y entrenador.
 
@@ -126,3 +126,23 @@ Aprobadas las recomendaciones 2, 3 y 4 el 2026-12-25. La 1 se revisa por gimnasi
 6. El envío a todos se detiene si se agota el cupo diario de correos; los que faltan siguen pendientes.
 7. Cambiar el código no cambia el enlace de pago: son dos códigos distintos, y ese puede estar en correos ya enviados. Si se filtró el carnet de alguien que veía "Pagar", hay que generar también un enlace de pago nuevo.
 8. En iPhone, "Guardar imagen" abre la hoja de compartir, desde donde se guarda en Fotos.
+
+## 14. Cambiar solo el QR (2026-12-29, pedido y aprobado por el usuario)
+
+Hasta ahora "Cambiar código" cambiaba juntos el QR y el enlace, así que el socio tenía que volver a agregar el ícono aunque solo hubiera perdido la tarjeta impresa. El ícono abre el enlace, y el enlace pide el QR cada vez: si el enlace no cambia, muestra el QR nuevo sin que el socio haga nada.
+
+Con Mi carnet encendido, la ventana "¿Cambiar el código?" ofrece dos acciones. En las dos, el QR anterior, la tarjeta impresa y las fotos dejan de servir de inmediato.
+
+| Acción | Cuándo | Qué pasa con el enlace y el ícono |
+| --- | --- | --- |
+| **Cambiar solo el QR** | Perdió la tarjeta o anda circulando una foto de su QR | Siguen sirviendo y muestran el QR nuevo la próxima vez que se abren |
+| **Cambiar QR y enlace** | El enlace le llegó a otra persona o perdió el celular | Dejan de servir: necesita el enlace nuevo y agregar el ícono otra vez |
+
+1. **Ninguna viene elegida.** Cada acción tiene su botón y su explicación: quien tenga el enlace ve también el QR nuevo, así que elegir la primera cuando se filtró el enlace no arregla nada, y no debe pasar por descuido.
+2. **La API** recibe un `alcance` opcional (`qr` o `qr_y_enlace`). Sin él cambian los dos, como siempre: es lo más seguro y es lo que manda un panel que quedó abierto desde antes.
+3. **Con la función apagada cambian siempre los dos** y la ventana queda como estaba. Si no, un enlace antiguo volvería a servir al encenderla de nuevo.
+4. Al cambiar solo el QR se conserva la marca de que el enlace ya se envió: "Enviar los pendientes" no le escribe de nuevo a quien ya lo tiene. La imagen del QR que trae ese correo deja de servir, pero su botón "Abrir mi carnet" sigue funcionando.
+5. La clave del envío a todos se calcula con los dos códigos. Con el del enlace solo, un correo repetido tras cambiar el QR se descartaría por igual al anterior.
+6. La auditoría anota el alcance, nunca los códigos. Sin migración ni permisos nuevos.
+
+Se descartó que el enlace viejo lleve al nuevo: quien lo tuviera seguiría viendo el QR.

@@ -124,6 +124,14 @@ export const esquemaCodigoSocio = z.object({
   enlaceCarnet: z.string().nullable().default(null),
 });
 
+/** Qué se renueva al cambiar el código de un socio con Mi carnet. */
+export const ALCANCES_CAMBIO_CODIGO = ['qr', 'qr_y_enlace'] as const;
+export type AlcanceCambioCodigo = (typeof ALCANCES_CAMBIO_CODIGO)[number];
+/** Sin alcance cambian los dos: es lo que manda un panel abierto desde antes. */
+export const esquemaCambiarCodigo = z.object({
+  alcance: z.enum(ALCANCES_CAMBIO_CODIGO).default('qr_y_enlace'),
+});
+
 export const esquemaCodigoEnviado = z.object({ correo: z.enum(ENVIOS_BIENVENIDA) });
 export const esquemaCodigosEncolados = z.object({ encolados: z.number() });
 
