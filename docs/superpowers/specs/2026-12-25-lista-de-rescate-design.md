@@ -80,3 +80,32 @@ Camino B ("Ya lo contacté"), morosos fuera y el texto propuesto.
 - Marcar a alguien que otra persona ya contactó no crea otro contacto: avisa quién lo hizo y cuándo.
 - "Contactados" muestra una fila por socio, la de su contacto más reciente. Los plazos de 14 y 30 días se cuentan en fechas de Chile: el día 14 el socio reaparece y el día 30 el contacto deja de verse.
 - Restaurar a un socio eliminado no recupera sus contactos.
+
+## 11. Solo con el permiso nuevo (2026-12-29, aprobado por el usuario)
+
+El permiso de WhatsApp dice "y si dejo de venir" desde el 2026-12-28 a las 11:44 de Chile, cuando se
+publicó. Los permisos anteriores no lo decían, así que no alcanzan para escribirle a alguien porque dejó
+de venir.
+
+- **El botón de WhatsApp de la lista** aparece solo si el permiso se dio desde ese momento
+  (`PERMISO_RESCATE_DESDE`, comparado con `socios.acepta_whatsapp_en`). Un permiso anterior o sin fecha
+  no vale para esto.
+- **Los demás siguen en la lista.** Quien tiene el permiso anterior muestra "Falta el permiso nuevo", y
+  una nota explica cómo renovarlo. "Ya lo contacté" funciona igual para todos: se les puede hablar en
+  persona.
+- **Aceptar de nuevo renueva la fecha.** Al aprobar un envío de "Actualiza tus datos" con la casilla de
+  WhatsApp marcada, el permiso queda con la fecha del envío aunque el socio ya hubiera aceptado. Antes
+  conservaba la fecha antigua. La comparación de "Datos por aprobar" lo muestra, para que recepción no
+  descarte un envío que solo trae eso, y la auditoría lo anota.
+- **El resto de los usos de WhatsApp no cambia:** avisos de cobranza, ficha, Morosos y Por cobrar siguen
+  con el permiso que hubiera.
+
+**Límite conocido:** un "Sí" en la columna "Acepta WhatsApp" de un Excel importado queda con la fecha de
+la importación, así que cuenta como permiso nuevo. Antes de importar con esa columna hay que saber qué
+aceptó cada persona.
+
+**"Editar socio":** quitar la casilla de WhatsApp y volver a marcarla en otro momento también pone la fecha
+de hoy. Es lo esperado: esa casilla ya dice "y si dejo de venir", y quien la marca responde de que el
+socio lo aceptó.
+
+Sin migración ni variables de entorno.

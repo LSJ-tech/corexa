@@ -3,8 +3,12 @@ import {
   ACCIONES_AUDITORIA,
   dateAFecha,
   fechaADate,
+  hoyEnChile,
   parsearFechaISO,
+  PERMISO_RESCATE_DESDE,
+  sumarDias,
   type ListaEnvios,
+  type ListaRescate,
   type SocioDetalle,
 } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -548,20 +552,125 @@ describe('permisos de contacto al aprobar', () => {
       aceptaCorreoEn: ANTES,
     });
 
+  const datosDeAprobacion = async (g: Gimnasio) => {
+    const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+    return evento?.datos;
+  };
+
   it.each([
-    ['sin marcar', { aceptaWhatsapp: false, aceptaCorreo: false }],
-    ['marcando lo mismo', marcado],
-  ])('un permiso ya dado se conserva con su fecha, %s', async (_caso, casillas) => {
+    ['sin marcar', { aceptaWhatsapp: false, aceptaCorreo: false }, ANTES],
+    ['marcando lo mismo', marcado, ENVIADO],
+  ])(
+    'un permiso ya dado, %s: WhatsApp se renueva solo si se marca y el correo conserva su fecha',
+    async (_caso, casillas, whatsappEn) => {
+      const g = await gimnasio();
+      const socio = await conPermisos(g);
+      const enviado = await envio(g, { rut: socio.rut, ...casillas });
+      await aprobado(g, enviado.id, { socioId: socio.id });
+      expect(await socioEnBase(socio.id)).toMatchObject({
+        aceptaWhatsapp: true,
+        aceptaWhatsappEn: whatsappEn,
+        aceptaCorreo: true,
+        aceptaCorreoEn: ANTES,
+      });
+      const datos = await datosDeAprobacion(g);
+      expect(datos).toMatchObject({ permisos: [] });
+      if (casillas.aceptaWhatsapp) expect(datos).toMatchObject({ whatsappRenovado: true });
+      else expect(datos).not.toHaveProperty('whatsappRenovado');
+    },
+  );
+
+  it.each([
+    ['posterior a la del envío', new Date('2026-07-01T16:00:00Z')],
+    ['igual a la del envío', ENVIADO],
+  ])('no retrocede ni audita renovación si la fecha de la ficha es %s', async (_caso, en) => {
     const g = await gimnasio();
-    const socio = await conPermisos(g);
-    const enviado = await envio(g, { rut: socio.rut, ...casillas });
+    const socio = await ficha(g, {
+      telefono: '+56911112222',
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: en,
+    });
+    const enviado = await envio(g, { rut: socio.rut, aceptaWhatsapp: true });
     await aprobado(g, enviado.id, { socioId: socio.id });
     expect(await socioEnBase(socio.id)).toMatchObject({
       aceptaWhatsapp: true,
-      aceptaWhatsappEn: ANTES,
-      aceptaCorreo: true,
-      aceptaCorreoEn: ANTES,
+      aceptaWhatsappEn: en,
     });
+    expect(await datosDeAprobacion(g)).not.toHaveProperty('whatsappRenovado');
+  });
+
+  it.each([
+    ['un permiso nuevo', { telefono: '+56911112222' }],
+    ['un número distinto', { telefono: '+56933334444' }],
+  ])('con %s no se audita como renovación', async (caso, datos) => {
+    const g = await gimnasio();
+    const antes =
+      caso === 'un número distinto' ? { aceptaWhatsapp: true, aceptaWhatsappEn: ANTES } : {};
+    const socio = await ficha(g, { ...datos, ...antes });
+    const enviado = await envio(g, { rut: socio.rut, aceptaWhatsapp: true });
+    await aprobado(g, enviado.id, { socioId: socio.id, cambiar: ['telefono'] });
+    expect(await socioEnBase(socio.id)).toMatchObject({ aceptaWhatsappEn: ENVIADO });
+    expect(await datosDeAprobacion(g)).not.toHaveProperty('whatsappRenovado');
+  });
+
+  it('con permiso antiguo no hay botón en rescate, y al aprobar el envío aparece', async () => {
+    const g = await gimnasio();
+    await migrador.prisma.gimnasio.update({ where: { id: g.id }, data: { listaRescate: true } });
+    const socio = await ficha(g, {
+      telefono: '+56911112222',
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: ANTES,
+    });
+    await migrador.prisma.membresia.create({
+      data: {
+        gimnasioId: g.id,
+        socioId: socio.id,
+        planId: g.plan.id,
+        creadoPorId: g.adminId,
+        inicio: fechaADate(sumarDias(hoyEnChile(), -100)),
+        vencimiento: fechaADate(sumarDias(hoyEnChile(), 30)),
+      },
+    });
+    // Vino hace 10 días; otro vino hoy, para que la lista sea confiable.
+    const otro = await ficha(g);
+    for (const [socioId, hace] of [
+      [socio.id, 10],
+      [otro.id, 0],
+    ] as const) {
+      await migrador.prisma.asistencia.create({
+        data: {
+          gimnasioId: g.id,
+          socioId,
+          registradoEn: new Date(Date.now() - hace * 24 * HORA),
+          fecha: fechaADate(sumarDias(hoyEnChile(), -hace)),
+          origen: 'recepcion',
+          registradoPorId: g.adminId,
+          estadoCobranza: 'al_dia',
+        },
+      });
+    }
+    const enRescate = async () => {
+      const respuesta = await prueba.app.inject({
+        method: 'GET',
+        url: '/v1/rescate',
+        remoteAddress: ipNueva(),
+        headers: conToken(g.token),
+      });
+      return respuesta.json<ListaRescate>().porContactar;
+    };
+    expect(await enRescate()).toMatchObject([
+      { socioId: socio.id, telefono: null, permisoAntiguo: true },
+    ]);
+
+    const enviado = await envio(g, {
+      rut: socio.rut,
+      aceptaWhatsapp: true,
+      enviadoEn: new Date(PERMISO_RESCATE_DESDE),
+    });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+    expect(await enRescate()).toMatchObject([
+      { socioId: socio.id, telefono: '+56911112222', permisoAntiguo: false },
+    ]);
   });
 
   it('con un número nuevo marcado, la fecha es la del envío', async () => {
