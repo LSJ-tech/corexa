@@ -34,7 +34,15 @@ import {
   type EstadoCanal,
 } from '../whatsapp/canal-gimnasio.js';
 import { anotarProblema } from '../whatsapp/problema.js';
-import { aAvisoDelCiclo, contextoDeSistema, limiteDeReintento, pagoDeLaClave } from './generar.js';
+import {
+  aAvisoDelCiclo,
+  avisosRecientes,
+  contextoDeSistema,
+  esDeOtroCiclo,
+  limiteDeReintento,
+  pagoDeLaClave,
+  type AvisoReciente,
+} from './generar.js';
 import { PLANTILLA_DE } from './plantillas.js';
 
 /**
@@ -184,6 +192,12 @@ async function otrosDelCiclo(tx: ClienteTx, fila: Fila): Promise<AvisoDelCiclo[]
   return filas.map(aAvisoDelCiclo);
 }
 
+/** Lo que le llegó hace poco al socio, sin contar este mismo aviso. */
+async function recientesDelSocio(tx: ClienteTx, fila: Fila, ahora: Date): Promise<AvisoReciente[]> {
+  const recientes = await avisosRecientes(tx, ahora, fila.membresia.socio.id);
+  return recientes.filter((aviso) => aviso.id !== fila.id);
+}
+
 /** ¿Hoy todavía toca este tipo de aviso? Un pago o el paso de los días lo cambian. */
 async function sigueTocando(tx: ClienteTx, fila: Fila, ahora: Date): Promise<boolean> {
   const { gimnasio, membresia } = fila;
@@ -199,7 +213,11 @@ async function sigueTocando(tx: ClienteTx, fila: Fila, ahora: Date): Promise<boo
     return avisoQueCorresponde({ ...datos, enviados: [] })?.tipo === fila.tipo;
   }
   const avisos = await otrosDelCiclo(tx, fila);
-  return refuerzoQueCorresponde({ ...datos, avisos }) === fila.tipo;
+  const ciclo = { membresiaId: fila.membresiaId, vencimiento };
+  const deOtrosCiclos = (await recientesDelSocio(tx, fila, ahora)).filter((aviso) =>
+    esDeOtroCiclo(aviso, ciclo),
+  );
+  return refuerzoQueCorresponde({ ...datos, avisos, deOtrosCiclos }) === fila.tipo;
 }
 
 /** El comprobante: el pago tiene que seguir en pie y ser reciente. */
@@ -278,11 +296,12 @@ const DE_DEUDA: ReadonlySet<TipoAviso> = new Set(['vencido', 'moroso']);
 
 /**
  * ¿Este correo tiene que esperar otro día? Nunca dos avisos el mismo día, salvo el comprobante,
- * y los de deuda cumplen además el límite de cobranza.
+ * y los de deuda cumplen además el límite de cobranza. Cuenta todo lo que le llegó al socio,
+ * de cualquier vencimiento.
  */
 async function debeEsperar(tx: ClienteTx, fila: Fila, ahora: Date): Promise<boolean> {
   if (fila.tipo === 'pago_recibido') return false;
-  const llegados = (await otrosDelCiclo(tx, fila)).filter((aviso) => aviso.llego);
+  const llegados = await recientesDelSocio(tx, fila, ahora);
   const hoy = hoyEnChile(ahora);
   if (llegados.some((aviso) => aviso.fecha === hoy)) return true;
   return DE_DEUDA.has(fila.tipo) && !respetaSeparacion(hoy, llegados);

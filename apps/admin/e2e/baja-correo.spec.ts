@@ -1,4 +1,3 @@
-import { formatearFecha, hoyEnChile } from '@corexa/shared';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { URL_API, URL_PANEL } from '../playwright.config';
 import { ADMIN_COSMOS, entrarComoAdmin, rutUnico, sinDesborde } from './datos';
@@ -17,7 +16,10 @@ const EXPLICACION = 'Si no quieres recibir más correos sobre tu plan y tus pago
 const LISTO = 'Listo. No te enviaremos más correos de avisos.';
 const SIN_CONEXION = 'No pudimos conectar con el servidor. Revisa tu conexión.';
 const AL_QUITAR = 'Al guardar queda anotado que pidió no recibir correos.';
-const PIDIO_NO_RECIBIR = `Pidió no recibir correos el ${formatearFecha(hoyEnChile())}`;
+// La fecha, por su forma: la prueba puede cruzar la medianoche.
+const PIDIO_NO_RECIBIR = /^Pidió no recibir correos el \d{2}-\d{2}-\d{4}$/;
+const DIALOGO_BAJA =
+  /El socio pidió no recibir correos el \d{2}-\d{2}-\d{4}\. Vuelve a marcar el correo solo si te lo pidió\./;
 
 let gimnasio = '';
 let socioId = '';
@@ -146,9 +148,7 @@ test('reactivar el correo se confirma, y quitarlo vuelve a anotar la baja', asyn
     await editar(page);
     await casillaCorreo(page).check();
     await guardar(page);
-    await expect(dialogoBaja(page)).toContainText(
-      `El socio pidió no recibir correos el ${formatearFecha(hoyEnChile())}. Vuelve a marcar el correo solo si te lo pidió.`,
-    );
+    await expect(dialogoBaja(page)).toContainText(DIALOGO_BAJA);
   };
 
   await marcarYGuardar();

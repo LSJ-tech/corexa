@@ -380,6 +380,30 @@ describe('la baja inicial de la migración', () => {
     expect((await enBase(loVolvioADar)).correoBajaEn).toBeNull();
     expect((await enBase(sinCorreo)).correoBajaEn).toBeNull();
   });
+
+  it('no anota la baja si en el último retiro se borró el correo', async () => {
+    const borrado = await escenario();
+    const borradoDespues = await escenario();
+    const otro = { aceptaCorreo: false, email: 'otra@example.com' };
+    // Se borra el correo y después se anota otro, sin permiso.
+    await editar(borrado, { aceptaCorreo: false, email: null });
+    await editar(borrado, otro);
+    // Retira, lo vuelve a dar, se borra el correo y se anota otro.
+    await editar(borradoDespues, { aceptaCorreo: false });
+    await editar(borradoDespues, { confirmarPermisoCorreo: true });
+    await editar(borradoDespues, { aceptaCorreo: false, email: null });
+    await editar(borradoDespues, otro);
+    const ids = [borrado, borradoDespues].map((e) => e.socio.id);
+    await migrador.prisma.socio.updateMany({
+      where: { id: { in: ids } },
+      data: { correoBajaEn: null },
+    });
+
+    await migrador.prisma.$executeRawUnsafe(bajaInicial());
+
+    expect((await enBase(borrado)).correoBajaEn).toBeNull();
+    expect((await enBase(borradoDespues)).correoBajaEn).toBeNull();
+  });
 });
 
 describe('la base', () => {

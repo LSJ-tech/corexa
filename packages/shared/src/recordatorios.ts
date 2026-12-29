@@ -80,9 +80,11 @@ export function respetaSeparacion(hoy: FechaISO, enviados: readonly AvisoEnviado
  * El aviso que toca hoy para una membresía activa, o null si no toca ninguno.
  *
  * `enviados` son los avisos del ciclo actual (mismo vencimiento); los de moroso deben
- * ser solo los enviados con éxito. Si el job no corrió algún día, el aviso se recupera
- * mientras el socio siga en el mismo estado. Nunca toca más de un aviso por día, y los de
- * deuda (incluido el refuerzo pendiente) cumplen `respetaSeparacion`.
+ * ser solo los enviados con éxito. `deOtrosCiclos` son los que le llegaron al socio por otro
+ * vencimiento: solo cuentan para `respetaSeparacion`, no para el máximo, los 7 días entre
+ * morosos ni el número. Si el job no corrió algún día, el aviso se recupera mientras el
+ * socio siga en el mismo estado. Nunca toca más de un aviso por día, y los de deuda
+ * (incluido el refuerzo pendiente) cumplen `respetaSeparacion`.
  */
 export function avisoQueCorresponde(p: {
   vencimiento: FechaISO;
@@ -90,7 +92,9 @@ export function avisoQueCorresponde(p: {
   diasAviso: number;
   diasGracia: number;
   enviados: readonly AvisoEnviado[];
+  deOtrosCiclos?: readonly AvisoEnviado[];
 }): AvisoPendiente | null {
+  const separado = () => respetaSeparacion(p.hoy, [...p.enviados, ...(p.deOtrosCiclos ?? [])]);
   const estado = calcularEstadoCobranza({ ...p, estadoMembresia: 'activa' });
   const unico = (tipo: 'preventivo' | 'vencido') =>
     p.enviados.some((aviso) => aviso.tipo === tipo) ? null : { tipo, numero: 1 };
@@ -102,32 +106,38 @@ export function avisoQueCorresponde(p: {
   const primerDiaSinGracia = p.diasGracia === 0 && diferenciaEnDias(p.vencimiento, p.hoy) === -1;
   if (estado === 'vencido' || primerDiaSinGracia) {
     // Puede haber uno de moroso reciente si el gimnasio subió sus días de gracia.
-    return respetaSeparacion(p.hoy, p.enviados) ? unico('vencido') : null;
+    return separado() ? unico('vencido') : null;
   }
 
   if (estado !== 'moroso') return null;
   const morosos = p.enviados.filter((aviso) => aviso.tipo === 'moroso');
   if (morosos.length >= MAX_AVISOS_MOROSO) return null;
   const muyPronto =
-    !respetaSeparacion(p.hoy, p.enviados) ||
+    !separado() ||
     morosos.some((aviso) => diferenciaEnDias(p.hoy, aviso.fecha) < DIAS_ENTRE_AVISOS_MOROSO);
   return muyPronto ? null : { tipo: 'moroso', numero: morosos.length + 1 };
 }
 
-/** El WhatsApp de deuda solo va entre el primer y el segundo correo de moroso. */
-function tocaRefuerzoPendiente(hoy: FechaISO, avisos: readonly AvisoDelCiclo[]): boolean {
+/**
+ * El WhatsApp de deuda solo va entre el primer y el segundo correo de moroso del ciclo.
+ * `llegados` son todos los avisos recientes que le llegaron al socio.
+ */
+function tocaRefuerzoPendiente(
+  hoy: FechaISO,
+  avisos: readonly AvisoDelCiclo[],
+  llegados: readonly AvisoEnviado[],
+): boolean {
   const [primero, segundo] = avisos.filter((aviso) => aviso.tipo === 'moroso');
   if (!primero || segundo) return false;
   if (diferenciaEnDias(hoy, primero.fecha) < DIAS_ENTRE_AVISOS_DE_DEUDA) return false;
-  return respetaSeparacion(
-    hoy,
-    avisos.filter((aviso) => aviso.llego),
-  );
+  return respetaSeparacion(hoy, llegados);
 }
 
 /**
  * El refuerzo por WhatsApp que toca hoy, o null. Se pide solo cuando `avisoQueCorresponde`
- * no devolvió nada. `avisos` son todos los del ciclo, hayan llegado o no.
+ * no devolvió nada. `avisos` son todos los del ciclo, hayan llegado o no; `deOtrosCiclos`,
+ * los que le llegaron al socio por otro vencimiento: cuentan para "ya hubo un aviso hoy" y
+ * para la separación de deuda.
  */
 export function refuerzoQueCorresponde(p: {
   vencimiento: FechaISO;
@@ -135,14 +145,16 @@ export function refuerzoQueCorresponde(p: {
   diasAviso: number;
   diasGracia: number;
   avisos: readonly AvisoDelCiclo[];
+  deOtrosCiclos?: readonly AvisoEnviado[];
 }): TipoRefuerzo | null {
   const estado = calcularEstadoCobranza({ ...p, estadoMembresia: 'activa' });
-  if (p.avisos.some((aviso) => aviso.llego && aviso.fecha === p.hoy)) return null;
+  const llegados = [...p.avisos.filter((aviso) => aviso.llego), ...(p.deOtrosCiclos ?? [])];
+  if (llegados.some((aviso) => aviso.fecha === p.hoy)) return null;
   const unico = (tipo: TipoRefuerzo) =>
     p.avisos.some((aviso) => aviso.tipo === tipo) ? null : tipo;
 
   if (p.hoy === p.vencimiento) return unico('refuerzo_vence_hoy');
-  if (estado !== 'moroso' || !tocaRefuerzoPendiente(p.hoy, p.avisos)) return null;
+  if (estado !== 'moroso' || !tocaRefuerzoPendiente(p.hoy, p.avisos, llegados)) return null;
   return unico('refuerzo_pendiente');
 }
 

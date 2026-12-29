@@ -8,12 +8,13 @@ import {
   hoyEnChile,
   refuerzoQueCorresponde,
   type AvisoDelCiclo,
+  type AvisoEnviado,
   type AvisoPendiente,
   type FechaISO,
   type TipoAviso,
   type TipoRefuerzo,
 } from '@corexa/shared';
-import { enContexto, type ClienteBD, type ContextoBD } from '../../lib/db/index.js';
+import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../../lib/db/index.js';
 import {
   celularDeWhatsapp,
   refuerzosDisponibles,
@@ -33,6 +34,9 @@ import {
  * anterior (haya salido o no), hasta tener 3 enviados. Cuenta entre esos 3 todo aviso que
  * pudo haber llegado (`incierto`: sin respuesta del proveedor, 5xx o envío abandonado); los
  * rechazos seguros y los omitidos no.
+ *
+ * La separación entre avisos de deuda mira además lo que le llegó al socio por otro
+ * vencimiento (`avisosRecientes`): no parte de cero cuando el vencimiento cambia.
  *
  * Los avisos del plan van por correo. Además, con WhatsApp encendido, se reserva a lo más un
  * refuerzo ese día, solo si no toca ningún correo ni queda uno en curso.
@@ -101,6 +105,56 @@ export function aAvisoDelCiclo(fila: FilaDelCiclo): AvisoDelCiclo {
   return { tipo: fila.tipo, fecha: diaDe(fila), llego: llego(fila) };
 }
 
+/** Más que los 7 días que mira el límite de cobranza. */
+const DIAS_RECIENTES = 8;
+
+export interface AvisoReciente extends AvisoDelCiclo {
+  id: string;
+  socioId: string;
+  membresiaId: string;
+  cicloVencimiento: FechaISO;
+}
+
+/**
+ * Lo que le llegó o pudo llegarle hace poco a los socios del gimnasio (o a uno), por
+ * cualquiera de sus membresías y vencimientos. RLS limita al gimnasio.
+ */
+export async function avisosRecientes(
+  tx: ClienteTx,
+  ahora: Date,
+  socioId?: string,
+): Promise<AvisoReciente[]> {
+  const desde = { gte: new Date(ahora.getTime() - DIAS_RECIENTES * 24 * 60 * 60_000) };
+  const filas = await tx.recordatorio.findMany({
+    where: {
+      ...(socioId === undefined ? {} : { membresia: { socioId } }),
+      OR: [
+        { enviadoEn: desde },
+        { enviadoEn: null, estado: 'enviando', actualizadoEn: desde },
+        { enviadoEn: null, incierto: true, actualizadoEn: desde },
+      ],
+    },
+    include: { membresia: { select: { socioId: true } } },
+  });
+  return filas
+    .map((fila) => ({
+      ...aAvisoDelCiclo(fila),
+      id: fila.id,
+      socioId: fila.membresia.socioId,
+      membresiaId: fila.membresiaId,
+      cicloVencimiento: dateAFecha(fila.cicloVencimiento),
+    }))
+    .filter((aviso) => aviso.llego);
+}
+
+/** ¿El aviso es de otra membresía o de otro vencimiento? */
+export function esDeOtroCiclo(
+  aviso: AvisoReciente,
+  ciclo: { membresiaId: string; vencimiento: FechaISO },
+): boolean {
+  return aviso.membresiaId !== ciclo.membresiaId || aviso.cicloVencimiento !== ciclo.vencimiento;
+}
+
 function sigueEnCurso(fila: FilaReservada, ahora: Date): boolean {
   if (fila.estado === 'pendiente' || fila.estado === 'enviando') return true;
   return fila.estado === 'fallido' && fila.reintentable && fila.creadoEn > limiteDeReintento(ahora);
@@ -127,6 +181,8 @@ const SOLO_SI_LLEGO: ReadonlySet<TipoAviso> = new Set(['moroso', 'refuerzo_pendi
 
 interface Ciclo {
   filas: readonly FilaReservada[];
+  /** Lo que le llegó al socio por otro vencimiento. */
+  deOtrosCiclos: readonly AvisoEnviado[];
   vencimiento: FechaISO;
   diasAviso: number;
   diasGracia: number;
@@ -187,6 +243,16 @@ export function pagoDeLaClave(clave: string): string | null {
   return clave.startsWith(PREFIJO_PAGO) ? clave.slice(PREFIJO_PAGO.length) : null;
 }
 
+function porSocio(avisos: readonly AvisoReciente[]): Map<string, AvisoReciente[]> {
+  const grupos = new Map<string, AvisoReciente[]>();
+  for (const aviso of avisos) {
+    const grupo = grupos.get(aviso.socioId);
+    if (grupo) grupo.push(aviso);
+    else grupos.set(aviso.socioId, [aviso]);
+  }
+  return grupos;
+}
+
 /**
  * Crea como `pendiente` los avisos que tocan hoy en un gimnasio. Devuelve cuántos son
  * nuevos.
@@ -204,10 +270,12 @@ export async function generarAvisos(
       select: { diasAviso: true, diasGracia: true },
     });
     const disponibles = await refuerzosDisponibles(tx, whatsapp, gimnasioId);
+    const recientes = porSocio(await avisosRecientes(tx, ahora));
     const membresias = await tx.membresia.findMany({
       where: { estado: 'activa', socio: { activo: true } },
       select: {
         id: true,
+        socioId: true,
         vencimiento: true,
         socio: { select: { aceptaWhatsapp: true, telefono: true } },
         suscripcionesCobro: { where: { estado: 'activa' }, select: { id: true }, take: 1 },
@@ -233,8 +301,12 @@ export async function generarAvisos(
       const filas = membresia.recordatorios.filter(
         (fila) => dateAFecha(fila.cicloVencimiento) === vencimiento,
       );
+      const ciclo = { membresiaId: membresia.id, vencimiento };
+      const deOtrosCiclos = (recientes.get(membresia.socioId) ?? []).filter((reciente) =>
+        esDeOtroCiclo(reciente, ciclo),
+      );
       const aviso = reservaDeHoy(
-        { filas, vencimiento, diasAviso, diasGracia, ahora },
+        { filas, deOtrosCiclos, vencimiento, diasAviso, diasGracia, ahora },
         {
           cobroAutomatico: membresia.suscripcionesCobro.length > 0,
           refuerzos: celularDeWhatsapp(membresia.socio) === null ? new Set() : disponibles,

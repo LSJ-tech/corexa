@@ -18,19 +18,21 @@ GRANT UPDATE ("correo_baja_en") ON "socios" TO corexa_aplicacion;
 
 -- ---------------------------------------------------------------------------
 -- Quien ya había retirado su permiso en recepción queda con la baja desde el principio: se sabe
--- por la auditoría de la edición de su ficha. Con la fecha del último retiro.
+-- por la auditoría de la edición de su ficha. Manda el último retiro, con su fecha: si en esa
+-- edición se borró el correo, no fue una baja.
 -- ---------------------------------------------------------------------------
 -- baja inicial
 UPDATE "socios" AS s
-SET "correo_baja_en" = r."retirado_en"
+SET "correo_baja_en" = r."creado_en"
 FROM (
-  SELECT "entidad_id", max("creado_en") AS "retirado_en"
+  SELECT DISTINCT ON ("entidad_id") "entidad_id", "creado_en", "datos"
   FROM "auditoria"
   WHERE "accion" = 'socio.editar'
     AND "datos" -> 'aceptaCorreo' = '{"antes": true, "despues": false}'::jsonb
-  GROUP BY "entidad_id"
+  ORDER BY "entidad_id", "creado_en" DESC
 ) AS r
 WHERE s."id" = r."entidad_id"
+  AND r."datos" -> 'email' -> 'despues' IS DISTINCT FROM 'null'::jsonb
   AND NOT s."acepta_correo"
   AND s."email" IS NOT NULL
   AND s."eliminado_en" IS NULL

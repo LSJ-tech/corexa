@@ -364,6 +364,73 @@ describe('refuerzo de renovación pendiente', () => {
   });
 });
 
+describe('avisos que llegaron por otro vencimiento', () => {
+  /** Moroso del ciclo actual (d = −10) con avisos de otro ciclo de hace `hace` días. */
+  const hoy = sumarDias(vencimiento, 10);
+  const otro = (tipo: AvisoEnviado['tipo'], hace: number): AvisoEnviado => ({
+    tipo,
+    fecha: sumarDias(hoy, -hace),
+  });
+  const base = { vencimiento, hoy, diasAviso: 3, diasGracia: 5 };
+  const moroso = (...deOtrosCiclos: AvisoEnviado[]) =>
+    avisoQueCorresponde({ ...base, enviados: [], deOtrosCiclos });
+
+  it.each([1, 2])('el moroso espera si salió uno hace %i día(s)', (hace) => {
+    expect(moroso(otro('moroso', hace))).toBeNull();
+  });
+
+  it('a los 3 días sale, con el número 1 del ciclo nuevo', () => {
+    expect(moroso(otro('moroso', 3))).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  it('dos en 7 días bloquean aunque el último sea de hace 3', () => {
+    expect(moroso(otro('moroso', 6), otro('vencido', 3))).toBeNull();
+  });
+
+  it('no cuentan para el máximo ni para los 7 días entre morosos', () => {
+    const viejos = [otro('moroso', 24), otro('moroso', 17), otro('moroso', 4)];
+    expect(moroso(...viejos)).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  it('el de plan vencido también espera, y no cuenta como ya enviado', () => {
+    const ayer = { ...base, hoy: sumarDias(vencimiento, 1), enviados: [] };
+    const haceDosDias = sumarDias(vencimiento, -1);
+    expect(
+      avisoQueCorresponde({ ...ayer, deOtrosCiclos: [{ tipo: 'moroso', fecha: haceDosDias }] }),
+    ).toBeNull();
+    expect(
+      avisoQueCorresponde({
+        ...ayer,
+        deOtrosCiclos: [{ tipo: 'vencido', fecha: sumarDias(vencimiento, -20) }],
+      }),
+    ).toEqual({ tipo: 'vencido', numero: 1 });
+  });
+
+  it('un preventivo de otro ciclo no bloquea la separación de deuda', () => {
+    expect(moroso(otro('preventivo', 1))).toEqual({ tipo: 'moroso', numero: 1 });
+  });
+
+  const primerMoroso: AvisoDelCiclo = { tipo: 'moroso', fecha: sumarDias(hoy, -3), llego: true };
+  const whatsapp = (...deOtrosCiclos: AvisoEnviado[]) =>
+    refuerzoQueCorresponde({ ...base, avisos: [primerMoroso], deOtrosCiclos });
+
+  it('el refuerzo no sale si hoy llegó uno de otro ciclo, ni siquiera de vencimiento', () => {
+    expect(whatsapp()).toBe('refuerzo_pendiente');
+    expect(whatsapp(otro('preventivo', 0))).toBeNull();
+    expect(whatsapp(otro('pago_recibido', 0))).toBeNull();
+  });
+
+  it('el refuerzo pendiente espera 3 días desde un aviso de deuda de otro ciclo', () => {
+    expect(whatsapp(otro('moroso', 2))).toBeNull();
+    expect(whatsapp(otro('moroso', 8))).toBe('refuerzo_pendiente');
+  });
+
+  it('un moroso de otro ciclo no hace de primer moroso del refuerzo', () => {
+    const deOtrosCiclos = [otro('moroso', 3)];
+    expect(refuerzoQueCorresponde({ ...base, avisos: [], deOtrosCiclos })).toBeNull();
+  });
+});
+
 describe('enVentanaDeEnvio (09:00 a 20:59 en America/Santiago)', () => {
   // Enero: horario de verano (UTC−3). Julio: horario de invierno (UTC−4).
   it.each([

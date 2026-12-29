@@ -30,7 +30,7 @@ const ENTREGA_AVISO = {
 function motivoLegible(motivo: string | null, tieneCorreo: boolean): string | null {
   switch (motivo) {
     case 'sin canal autorizado':
-      return tieneCorreo ? 'no aceptó recibir avisos' : 'sin correo registrado';
+      return tieneCorreo ? 'no aceptó recibir correos' : 'sin correo registrado';
     case 'WhatsApp no configurado':
       return 'WhatsApp aún no está activo';
     case 'fuera de la lista de prueba':

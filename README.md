@@ -771,7 +771,7 @@ términos que dice que el aviso pasa a correo si no se puede por WhatsApp: ya no
 
 ## Morosos y configuración
 
-**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo; si no salió, el motivo: "sin correo registrado", "no aceptó recibir avisos", etc.), **Registrar pago** y el botón de WhatsApp manual.
+**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo; si no salió, el motivo: "sin correo registrado", "no aceptó recibir correos", etc.), **Registrar pago** y el botón de WhatsApp manual.
 
 **Configuración** (solo admin) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
 
@@ -802,7 +802,7 @@ Cada aviso tiene un canal fijo. Si falla o el socio no lo autorizó, no se manda
 - **Por WhatsApp**, solo si el gimnasio tiene [WhatsApp automático](#whatsapp-automático) encendido, el mensaje está aprobado y el socio lo aceptó. Si no, el recordatorio ni se crea. A quien tiene el cobro automático activo no se le manda el `preventivo` ni el `refuerzo_vence_hoy`.
 - **Nunca salen dos avisos el mismo día**, salvo el comprobante de un pago. Primero va el correo.
 
-**Espera entre avisos de deuda.** Entre dos avisos de deuda (`vencido`, `moroso` y `refuerzo_pendiente`), por correo o por WhatsApp, pasan al menos 3 días de calendario y no salen más de 2 en 7 días: la Ley 21.320 permite hasta dos gestiones de cobranza por semana, separadas por dos días (`respetaSeparacion`). El de `vencido` cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
+**Espera entre avisos de deuda.** Entre dos avisos de deuda (`vencido`, `moroso` y `refuerzo_pendiente`), por correo o por WhatsApp, pasan al menos 3 días de calendario y no salen más de 2 en 7 días: la Ley 21.320 permite hasta dos gestiones de cobranza por semana, separadas por dos días (`respetaSeparacion`). Cuenta también lo que el socio recibió por un vencimiento anterior (por ejemplo, si paga solo una parte y sigue debiendo), y tampoco así salen dos avisos el mismo día. El de `vencido` del vencimiento actual cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
 
 | Días de gracia | Correos de deuda, en días desde el vencimiento | WhatsApp de deuda |
 | -------------- | ---------------------------------------------- | ----------------- |
@@ -1427,6 +1427,9 @@ gimnasio, en **Usuarios**, con **Eliminar sus datos**.
   (3 días).
 - **No vuelvas la API a una versión anterior a `5422dbb`:** mostraría las cuentas eliminadas como si
   tuvieran correo.
+- **Con las migraciones `20270101000000` y `20270101000100` aplicadas, no vuelvas a la API
+  anterior:** falla al volver a marcar el correo de un socio que pidió la baja, y no conoce los
+  avisos de refuerzo si ya hay alguno.
 
 ## Sitio corexa.cl (página de presentación)
 
