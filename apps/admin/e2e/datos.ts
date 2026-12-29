@@ -57,14 +57,19 @@ export async function abrirCobro(page: Page): Promise<{ cobro: Locator; enVentan
   return { cobro: page.getByRole('dialog', { name: 'Registrar pago' }), enVentana: true };
 }
 
-/** En celular el menú está cerrado: primero se abre. */
+/**
+ * En celular el menú está cerrado: primero se abre. Espera a llegar: si no, lo que sigue podría
+ * tocar algo parecido en la página anterior (Inicio también enlaza a los socios que llegaron).
+ */
 export async function irAlMenu(page: Page, enlace: string): Promise<void> {
   const abrir = page.getByRole('button', { name: 'Más', exact: true });
   if (await abrir.isVisible()) await abrir.click();
-  await page
+  const opcion = page
     .getByRole('navigation', { name: 'Principal' })
-    .getByRole('link', { name: enlace, exact: true })
-    .click();
+    .getByRole('link', { name: enlace, exact: true });
+  const destino = await opcion.getAttribute('href');
+  await opcion.click();
+  await expect(page).toHaveURL((url) => url.pathname === destino);
 }
 
 /** Que la página no se ensanche más que la pantalla. */
