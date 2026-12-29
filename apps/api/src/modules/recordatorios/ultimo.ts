@@ -1,4 +1,4 @@
-import { dateAFecha, hoyEnChile, type UltimoRecordatorio } from '@corexa/shared';
+import { dateAFecha, hoyEnChile, TIPOS_REFUERZO, type UltimoRecordatorio } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 
 /** El último aviso de un socio, como lo muestran su ficha y Morosos. */
@@ -15,8 +15,8 @@ export interface FilaAviso {
 }
 
 /**
- * Lo que Meta avisó. La falla se conserva cuando el aviso pasa a correo (para contarla): ese
- * aviso ya es un correo y no dice que no llegó.
+ * Lo que Meta avisó. Una fila que quedó como correo conserva la falla (para contarla), pero no
+ * dice que no llegó.
  */
 function entregaDe(fila: FilaAviso): UltimoRecordatorio['entrega'] {
   if (fila.entregadoEn !== null) return 'entregado';
@@ -36,7 +36,11 @@ export async function ultimoRecordatorioDeSocio(
   socioId: string,
 ): Promise<UltimoRecordatorio | null> {
   const fila = await tx.recordatorio.findFirst({
-    where: { membresia: { socioId } },
+    where: {
+      membresia: { socioId },
+      // Un refuerzo que no salió no le dice nada a recepción.
+      NOT: { estado: 'omitido', tipo: { in: [...TIPOS_REFUERZO] } },
+    },
     orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
   });
   return fila === null ? null : aUltimoRecordatorio(fila);

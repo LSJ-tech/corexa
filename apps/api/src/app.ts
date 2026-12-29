@@ -200,16 +200,10 @@ export async function construirApp({
   await app.register(rutasUsuarios(prisma, canales, opciones.config), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(
-    rutasSocios(
-      prisma,
-      canales,
-      segundoPlano,
-      {
-        hayServicio: proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined,
-        config: opciones.config,
-      },
-      whatsapp,
-    ),
+    rutasSocios(prisma, canales, segundoPlano, {
+      hayServicio: proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined,
+      config: opciones.config,
+    }),
     { prefix: '/v1/socios' },
   );
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });
@@ -227,7 +221,7 @@ export async function construirApp({
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
-  await app.register(rutasPagos(prisma, canales, segundoPlano, whatsapp, opciones.config), {
+  await app.register(rutasPagos(prisma, canales, segundoPlano, opciones.config), {
     prefix: '/v1',
   });
   await app.register(rutasCuentaCobro(prisma, proveedorPagos, opciones.config), {

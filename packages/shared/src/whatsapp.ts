@@ -40,11 +40,11 @@ export type ProblemaWhatsapp = (typeof PROBLEMAS_WHATSAPP)[number];
 
 /** Qué hacer ante cada uno. Lo usan el correo al administrador y el panel. */
 export const TEXTO_PROBLEMA_WHATSAPP: Readonly<Record<ProblemaWhatsapp, string>> = {
-  pago: 'Meta no pudo cobrar tu tarjeta. Revísala en Meta; mientras tanto los avisos salen por correo.',
+  pago: 'Meta no pudo cobrar tu tarjeta. Revísala en Meta. Mientras tanto, los recordatorios por WhatsApp no salen; los correos siguen igual.',
   clave:
-    'La conexión con tu WhatsApp dejó de funcionar. Vuelve a conectar tu número; mientras tanto los avisos salen por correo.',
+    'La conexión con tu WhatsApp dejó de funcionar. Vuelve a conectar tu número. Mientras tanto, los recordatorios por WhatsApp no salen; los correos siguen igual.',
   restringida:
-    'Meta restringió tu cuenta de WhatsApp. Revisa su aviso en Meta; mientras tanto los avisos salen por correo.',
+    'Meta restringió tu cuenta de WhatsApp. Revisa su aviso en Meta. Mientras tanto, los recordatorios por WhatsApp no salen; los correos siguen igual.',
 };
 
 /** El mismo problema contado a COREXA (superadmin), sin hablarle al dueño de la cuenta. */

@@ -166,7 +166,7 @@ function restringe(valor: unknown): boolean {
   }
   if (evento !== 'ACCOUNT_RESTRICTION') return false;
   const detalle = lista(propiedad(valor, 'restriction_info'));
-  // Sin detalle no se sabe cuál es: se trata como restringida y los avisos salen por correo.
+  // Sin detalle no se sabe cuál es: se trata como restringida.
   return (
     detalle.length === 0 || detalle.some((r) => RESTRICCIONES.has(propiedad(r, 'restriction_type')))
   );

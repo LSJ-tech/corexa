@@ -7,6 +7,8 @@ const TIPO_AVISO: Record<UltimoRecordatorio['tipo'], string> = {
   vencido: 'Plan vencido',
   moroso: 'Morosidad',
   pago_recibido: 'Pago recibido',
+  refuerzo_vence_hoy: 'Vence hoy',
+  refuerzo_pendiente: 'Renovación pendiente',
 };
 
 const ESTADO_AVISO: Record<UltimoRecordatorio['estado'], string> = {

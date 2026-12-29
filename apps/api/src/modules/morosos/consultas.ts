@@ -1,5 +1,6 @@
 import {
   dateAFecha,
+  TIPOS_REFUERZO,
   type FiltrosMorosos,
   type ListaMorosos,
   type Moroso,
@@ -149,6 +150,8 @@ export async function listarMorosos(tx: ClienteTx, filtros: FiltrosMorosos): Pro
       FROM membresias m
       JOIN recordatorios r ON r.gimnasio_id = m.gimnasio_id AND r.membresia_id = m.id
       WHERE m.socio_id = s.id
+        -- Un refuerzo que no salió no le dice nada a recepción.
+        AND NOT (r.estado = 'omitido' AND r.tipo::text = ANY(${[...TIPOS_REFUERZO]}::text[]))
       ORDER BY r.creado_en DESC, r.id DESC
       LIMIT 1
     ) u ON true

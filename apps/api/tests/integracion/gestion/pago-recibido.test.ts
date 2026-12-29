@@ -9,7 +9,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { enviarRecordatorio } from '../../../src/modules/recordatorios/enviar.js';
 import { clavePagoRecibido } from '../../../src/modules/recordatorios/generar.js';
-import type { ResultadoEnvioWhatsapp } from '../../../src/modules/whatsapp/proveedor.js';
+import type { ResultadoEnvio } from '../../../src/modules/mensajeria/canal.js';
 import {
   accessTokenDe,
   conToken,
@@ -24,7 +24,8 @@ import { conectarWhatsapp, envioWhatsappDePrueba } from '../../apoyo/whatsapp.js
 
 /**
  * Aviso de pago recibido: la fila nace con el pago y el envío ocurre después de
- * responder, por canales simulados.
+ * responder, siempre por correo y con canales simulados. El gimnasio tiene WhatsApp para
+ * comprobar que el comprobante no sale por ahí.
  */
 const migrador = conectarComoMigrador();
 const bdApp = conectarComoApp();
@@ -50,7 +51,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await prueba.esperarSegundoPlano();
   vi.restoreAllMocks();
-  prueba.whatsapp.enviados.length = 0;
+  expect(prueba.whatsapp.enviados).toEqual([]);
   prueba.canales.correo.enviados.length = 0;
 });
 
@@ -62,9 +63,16 @@ afterAll(async () => {
 
 async function crearSocioConPlan(consiente = true) {
   const socio = await crearSocio(migrador.prisma, g.gimnasio.id);
+  const email = `socia.${socio.id}@example.com`;
   await migrador.prisma.socio.update({
     where: { id: socio.id },
-    data: { aceptaWhatsapp: consiente, aceptaWhatsappEn: consiente ? new Date() : null },
+    data: {
+      email,
+      aceptaCorreo: consiente,
+      aceptaCorreoEn: consiente ? new Date() : null,
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: new Date(),
+    },
   });
   const membresia = await crearMembresia(migrador.prisma, {
     gimnasioId: g.gimnasio.id,
@@ -72,7 +80,7 @@ async function crearSocioConPlan(consiente = true) {
     planId: g.plan.id,
     creadoPorId: g.admin.id,
   });
-  return { socio, membresia };
+  return { socio, email, membresia };
 }
 
 function pagar(socioId: string) {
@@ -89,17 +97,17 @@ const avisosDe = (membresiaId: string) =>
 
 describe('aviso de pago recibido', () => {
   it('se envía una vez, después de registrar el pago', async () => {
-    const { socio, membresia } = await crearSocioConPlan();
+    const { socio, email, membresia } = await crearSocioConPlan();
 
     const respuesta = await pagar(socio.id);
     expect(respuesta.statusCode).toBe(201);
     const { pago } = respuesta.json<{ pago: Pago }>();
     await prueba.esperarSegundoPlano();
 
-    expect(prueba.whatsapp.enviados).toMatchObject([
+    expect(prueba.canales.correo.enviados).toMatchObject([
       {
-        destino: '+56912345678',
-        mensaje: 'corexa_pago_recibido_v1',
+        destino: email,
+        plantilla: 'pago_recibido',
         variables: [
           socio.nombre,
           formatearPesos(25_000),
@@ -107,7 +115,7 @@ describe('aviso de pago recibido', () => {
         ],
       },
     ]);
-    expect(prueba.whatsapp.enviados[0]).not.toHaveProperty('codigoPago');
+    expect(prueba.canales.correo.enviados[0]).not.toHaveProperty('urlPago');
     const avisos = await avisosDe(membresia.id);
     expect(avisos).toHaveLength(1);
     const [aviso] = avisos;
@@ -132,13 +140,13 @@ describe('aviso de pago recibido', () => {
       { gimnasioId: g.gimnasio.id, id: aviso.id },
     );
     expect(repetido).toBe('sin_cambios');
-    expect(prueba.whatsapp.enviados).toHaveLength(1);
+    expect(prueba.canales.correo.enviados).toHaveLength(1);
   });
 
   it('la respuesta no espera el envío', async () => {
     const { socio, membresia } = await crearSocioConPlan();
-    let soltar: (resultado: ResultadoEnvioWhatsapp) => void = () => undefined;
-    const enviar = vi.spyOn(prueba.whatsapp, 'enviar').mockImplementation(
+    let soltar: (resultado: ResultadoEnvio) => void = () => undefined;
+    const enviar = vi.spyOn(prueba.canales.correo, 'enviar').mockImplementation(
       () =>
         new Promise((resolver) => {
           soltar = resolver;
@@ -158,18 +166,22 @@ describe('aviso de pago recibido', () => {
 
   it('si el canal falla, el pago queda registrado y el aviso para reintentar', async () => {
     const { socio, membresia } = await crearSocioConPlan();
-    prueba.whatsapp.fallarProximo({ estado: 429 });
+    prueba.canales.correo.programarFallo({ error: 'proveedor caído', reintentable: true });
 
     expect((await pagar(socio.id)).statusCode).toBe(201);
     await prueba.esperarSegundoPlano();
 
     expect(await migrador.prisma.pago.count({ where: { membresiaId: membresia.id } })).toBe(1);
-    expect((await avisosDe(membresia.id))[0]).toMatchObject({ estado: 'pendiente', intentos: 0 });
+    expect((await avisosDe(membresia.id))[0]).toMatchObject({
+      estado: 'fallido',
+      reintentable: true,
+      intentos: 1,
+    });
   });
 
   it('si el canal lanza un error, el pago responde igual', async () => {
     const { socio, membresia } = await crearSocioConPlan();
-    vi.spyOn(prueba.whatsapp, 'enviar').mockRejectedValue(new Error('explotó'));
+    vi.spyOn(prueba.canales.correo, 'enviar').mockRejectedValue(new Error('explotó'));
 
     expect((await pagar(socio.id)).statusCode).toBe(201);
     await prueba.esperarSegundoPlano();
@@ -177,7 +189,7 @@ describe('aviso de pago recibido', () => {
     expect((await avisosDe(membresia.id))[0]).toMatchObject({ estado: 'fallido' });
   });
 
-  it('sin consentimiento queda omitido', async () => {
+  it('sin permiso de correo queda omitido, aunque acepte WhatsApp', async () => {
     const { socio, membresia } = await crearSocioConPlan(false);
 
     expect((await pagar(socio.id)).statusCode).toBe(201);
@@ -187,7 +199,7 @@ describe('aviso de pago recibido', () => {
       estado: 'omitido',
       motivoOmision: 'sin canal autorizado',
     });
-    expect(prueba.whatsapp.enviados).toEqual([]);
+    expect(prueba.canales.correo.enviados).toEqual([]);
   });
 
   it('un pago rechazado no deja aviso, y anular no envía nada', async () => {
@@ -206,18 +218,13 @@ describe('aviso de pago recibido', () => {
     await prueba.esperarSegundoPlano();
 
     expect(await avisosDe(membresia.id)).toHaveLength(1);
-    expect(prueba.whatsapp.enviados).toHaveLength(1);
+    expect(prueba.canales.correo.enviados).toHaveLength(1);
   });
 });
 
 describe('el comprobante por correo', () => {
   it('lleva el enlace para dejar de recibir correos', async () => {
-    const { socio } = await crearSocioConPlan(false);
-    const email = `socia.${socio.id}@example.com`;
-    await migrador.prisma.socio.update({
-      where: { id: socio.id },
-      data: { email, aceptaCorreo: true, aceptaCorreoEn: new Date() },
-    });
+    const { socio, email } = await crearSocioConPlan();
     const { codigoAvisos } = await migrador.prisma.socio.findUniqueOrThrow({
       where: { id: socio.id },
     });

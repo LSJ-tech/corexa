@@ -39,7 +39,14 @@ function enviado(tipo: AvisoEnviado['tipo'], d: number): AvisoEnviado {
 
 describe('constantes', () => {
   it('define los tipos de aviso y los límites del moroso', () => {
-    expect(TIPOS_AVISO).toEqual(['preventivo', 'vencido', 'moroso', 'pago_recibido']);
+    expect(TIPOS_AVISO).toEqual([
+      'preventivo',
+      'vencido',
+      'moroso',
+      'pago_recibido',
+      'refuerzo_vence_hoy',
+      'refuerzo_pendiente',
+    ]);
     expect(MAX_AVISOS_MOROSO).toBe(3);
     expect(DIAS_ENTRE_AVISOS_MOROSO).toBe(7);
     expect(DIAS_ENTRE_AVISOS_DE_DEUDA).toBe(3);
@@ -212,7 +219,7 @@ describe('tipos de refuerzo', () => {
   it('son dos y no se confunden con los avisos', () => {
     expect(TIPOS_REFUERZO).toEqual(['refuerzo_vence_hoy', 'refuerzo_pendiente']);
     expect(TIPOS_REFUERZO.every(esRefuerzo)).toBe(true);
-    expect(TIPOS_AVISO.some(esRefuerzo)).toBe(false);
+    expect(TIPOS_AVISO.filter(esRefuerzo)).toEqual([...TIPOS_REFUERZO]);
   });
 });
 

@@ -56,6 +56,8 @@ enum TipoAviso {
   vencido
   moroso
   pago_recibido
+  refuerzo_vence_hoy
+  refuerzo_pendiente
 
   @@map("tipo_aviso")
 }

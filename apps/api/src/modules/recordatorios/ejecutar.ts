@@ -10,7 +10,7 @@ import { ErrorProveedorPagos, type ProveedorPagos } from '../cobro-en-linea/prov
 import type { Canales } from '../mensajeria/fabrica.js';
 import { revisarCobrosCorexa } from '../pago-corexa/confirmar.js';
 import type { EnvioWhatsapp } from '../whatsapp/canal-gimnasio.js';
-import { reencolarNoEntregados } from '../whatsapp/entregas.js';
+import { cerrarNoEntregados } from '../whatsapp/entregas.js';
 import {
   enviarRecordatorio,
   filasPorEnviar,
@@ -62,7 +62,7 @@ export type Registrar = (evento: { evento: string } & Record<string, unknown>) =
 export interface OpcionesJob {
   prisma: ClienteBD;
   canales: Canales;
-  /** El WhatsApp de cada gimnasio; sin esto (apagado o sin clave) los avisos salen sin él. */
+  /** El WhatsApp de cada gimnasio; sin esto (apagado o sin clave) no hay refuerzos. */
   whatsapp?: EnvioWhatsapp | null;
   /** Para el enlace de cada correo con que el socio deja de recibirlos. */
   enlaces: Pick<Config, 'APP_URL' | 'API_URL'>;
@@ -101,8 +101,8 @@ async function procesarGimnasio(
   const ahora = reloj();
   resumen.inciertos += await marcarInciertos(prisma, gimnasioId, ahora);
   await vencerReintentos(prisma, gimnasioId, ahora);
-  await reencolarNoEntregados(prisma, gimnasioId, ahora);
-  resumen.generados += await generarAvisos(prisma, gimnasioId, ahora);
+  await cerrarNoEntregados(prisma, gimnasioId, ahora);
+  resumen.generados += await generarAvisos(prisma, gimnasioId, ahora, contexto.whatsapp ?? null);
 
   await enSerie(await filasPorEnviar(prisma, gimnasioId, ahora), async (fila) => {
     // La ventana se mira en cada aviso: lo que no alcance a salir queda pendiente.

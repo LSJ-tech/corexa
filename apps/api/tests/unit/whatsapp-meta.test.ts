@@ -77,8 +77,8 @@ function definicion(nombre: string): MensajeWhatsapp {
 
 const envio: DatosEnvio = {
   destino: TELEFONO,
-  mensaje: 'corexa_vencido_v1',
-  variables: ['Camila', 'Gimnasio Ejemplo', '05-12-2026'],
+  mensaje: 'corexa_vence_hoy_v1',
+  variables: ['Camila', 'Gimnasio Ejemplo'],
   referencia: 'recordatorio-1',
 };
 
@@ -87,7 +87,6 @@ const cuerpoDelEnvio = {
   parameters: [
     { type: 'text', text: 'Camila' },
     { type: 'text', text: 'Gimnasio Ejemplo' },
-    { type: 'text', text: '05-12-2026' },
   ],
 };
 
@@ -259,7 +258,7 @@ describe('MetaWhatsapp: mensajes', () => {
 
   it('crea un mensaje con pie, ejemplos y botón de pago', async () => {
     const falso = responde([200, { id: '500', status: 'PENDING', category: 'UTILITY' }]);
-    const mensaje = definicion('corexa_vencido_pago_v1');
+    const mensaje = definicion('corexa_vence_hoy_pago_v1');
     expect(await meta(falso).crearMensaje(TOKEN, WABA, mensaje)).toEqual({
       metaId: '500',
       nombre: mensaje.nombre,
@@ -270,7 +269,7 @@ describe('MetaWhatsapp: mensajes', () => {
     const enviada = llamada(falso);
     expect(enviada).toMatchObject({ url: `${BASE}/${WABA}/message_templates`, metodo: 'POST' });
     expect(enviada.cuerpo).toEqual({
-      name: 'corexa_vencido_pago_v1',
+      name: 'corexa_vence_hoy_pago_v1',
       language: 'es',
       category: 'UTILITY',
       components: [
@@ -293,15 +292,15 @@ describe('MetaWhatsapp: mensajes', () => {
 
   it('el mensaje sin pago no lleva botones', async () => {
     const falso = responde([200, { id: '501', status: 'APPROVED', category: 'UTILITY' }]);
-    await meta(falso).crearMensaje(TOKEN, WABA, definicion('corexa_pago_recibido_v1'));
+    await meta(falso).crearMensaje(TOKEN, WABA, definicion('corexa_pendiente_v1'));
     const { components } = llamada(falso).cuerpo as { components: { type: string }[] };
     expect(components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
-    expect(MENSAJES_WHATSAPP).toHaveLength(7);
+    expect(MENSAJES_WHATSAPP).toHaveLength(4);
   });
 
   it('una creación sin identificador es dudosa', async () => {
     await expect(
-      meta(responde([200, {}])).crearMensaje(TOKEN, WABA, definicion('corexa_vencido_v1')),
+      meta(responde([200, {}])).crearMensaje(TOKEN, WABA, definicion('corexa_vence_hoy_v1')),
     ).rejects.toMatchObject({ tipo: 'dudoso' });
   });
 });
@@ -325,7 +324,7 @@ describe('MetaWhatsapp: enviar', () => {
       type: 'template',
       biz_opaque_callback_data: 'recordatorio-1',
       template: {
-        name: 'corexa_vencido_v1',
+        name: 'corexa_vence_hoy_v1',
         language: { code: 'es' },
         components: [cuerpoDelEnvio],
       },
@@ -336,12 +335,12 @@ describe('MetaWhatsapp: enviar', () => {
     const falso = responde([200, aceptado]);
     await meta(falso).enviar(TOKEN, NUMERO, {
       ...envio,
-      mensaje: 'corexa_vencido_pago_v1',
+      mensaje: 'corexa_vence_hoy_pago_v1',
       codigoPago: 'codigo-pago',
     });
     expect(llamada(falso).cuerpo).toMatchObject({
       template: {
-        name: 'corexa_vencido_pago_v1',
+        name: 'corexa_vence_hoy_pago_v1',
         components: [
           cuerpoDelEnvio,
           {
@@ -357,8 +356,8 @@ describe('MetaWhatsapp: enviar', () => {
 
   it.each([
     ['faltan variables', { variables: ['Camila'] }],
-    ['una variable vacía', { variables: ['Camila', '', '05-12-2026'] }],
-    ['falta el código de pago', { mensaje: 'corexa_vencido_pago_v1' }],
+    ['una variable vacía', { variables: ['Camila', ''] }],
+    ['falta el código de pago', { mensaje: 'corexa_vence_hoy_pago_v1' }],
     ['el mensaje no existe', { mensaje: 'otro' }],
   ])('si %s no llama a Meta', async (_caso, cambios) => {
     const falso = responde([200, aceptado]);
@@ -440,7 +439,7 @@ describe('ProveedorWhatsappSimulado', () => {
 
   it('crea mensajes pendientes, no los repite y permite cambiar su estado y categoría', async () => {
     const simulado = new ProveedorWhatsappSimulado();
-    const mensaje = definicion('corexa_vencido_v1');
+    const mensaje = definicion('corexa_vence_hoy_v1');
     const creado = await simulado.crearMensaje(TOKEN, WABA, mensaje);
     expect(creado).toMatchObject({ estado: 'pendiente', categoria: 'UTILITY' });
     await expect(simulado.crearMensaje(TOKEN, WABA, mensaje)).rejects.toMatchObject({

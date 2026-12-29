@@ -3,9 +3,6 @@ import { diferenciaEnDias, ZONA_HORARIA_CHILE, type FechaISO } from './fechas.js
 
 /** Reglas de los recordatorios de cobranza (CLAUDE.md §12). */
 
-export const TIPOS_AVISO = ['preventivo', 'vencido', 'moroso', 'pago_recibido'] as const;
-export type TipoAviso = (typeof TIPOS_AVISO)[number];
-
 /** Recordatorios que van solo por WhatsApp, como refuerzo del correo. */
 export const TIPOS_REFUERZO = ['refuerzo_vence_hoy', 'refuerzo_pendiente'] as const;
 export type TipoRefuerzo = (typeof TIPOS_REFUERZO)[number];
@@ -13,6 +10,17 @@ export type TipoRefuerzo = (typeof TIPOS_REFUERZO)[number];
 export function esRefuerzo(tipo: string): tipo is TipoRefuerzo {
   return (TIPOS_REFUERZO as readonly string[]).includes(tipo);
 }
+
+export const TIPOS_AVISO = [
+  'preventivo',
+  'vencido',
+  'moroso',
+  'pago_recibido',
+  ...TIPOS_REFUERZO,
+] as const;
+export type TipoAviso = (typeof TIPOS_AVISO)[number];
+/** Los que van siempre por correo. */
+export type TipoAvisoCorreo = Exclude<TipoAviso, TipoRefuerzo>;
 
 export const CANALES_AVISO = ['whatsapp', 'correo'] as const;
 export const ESTADOS_RECORDATORIO = [
@@ -38,7 +46,7 @@ const HORA_DESDE = 9;
 const HORA_HASTA = 21;
 
 export interface AvisoEnviado {
-  tipo: TipoAviso | TipoRefuerzo;
+  tipo: TipoAviso;
   /** Día en Chile en que se envió. */
   fecha: FechaISO;
 }
@@ -49,7 +57,7 @@ export interface AvisoDelCiclo extends AvisoEnviado {
 }
 
 export interface AvisoPendiente {
-  tipo: Exclude<TipoAviso, 'pago_recibido'>;
+  tipo: Exclude<TipoAvisoCorreo, 'pago_recibido'>;
   /** Número del aviso dentro del ciclo: 1, salvo en moroso (1 a 3). */
   numero: number;
 }

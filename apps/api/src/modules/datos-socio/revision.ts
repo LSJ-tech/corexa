@@ -255,8 +255,8 @@ export async function aprobarEnvio(
   await exigirRutLibre(tx, envio.rut, socioId);
   const { campos, permisos } = await completarFicha(tx, envio, ficha, cambiar);
   if (membresia !== undefined) await darPlan(tx, quien, socioId, membresia);
-  // Un canal nuevo permite enviar el aviso que se omitió por no tener ninguno.
-  const repuestos = permisos.length > 0 ? await reponerAvisoOmitido(tx, socioId, ahora) : 0;
+  // Aceptar el correo permite enviar el aviso que se omitió por no tenerlo.
+  const repuestos = permisos.includes('correo') ? await reponerAvisoOmitido(tx, socioId, ahora) : 0;
   await tx.envioDatos.delete({ where: { id: envioId } });
   await registrarAuditoria(tx, {
     ...quien,
