@@ -188,7 +188,8 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 | GET / POST / PUT | `/v1/socios`, `/:id`               | admin y staff | Ficha, alta con membresía inicial (y primer pago) y edición                             |
 | PUT              | `/v1/socios/:id/rut`               | admin y staff | Completa el RUT de un socio que está con RUT pendiente                                  |
 | GET              | `/v1/morosos`                      | admin y staff | Socios morosos, 50 por página, con su último aviso                                      |
-| GET / PATCH      | `/v1/configuracion`                | admin         | Días de aviso y de gracia                                                               |
+| GET / PATCH      | `/v1/configuracion`                | admin y staff | Días de aviso y de gracia                                                               |
+| GET, PUT, DELETE | `/v1/configuracion/logo`           | admin y staff | El logo del gimnasio, que es el ícono de Mi carnet                                      |
 | GET              | `/v1/dashboard`                    | admin y staff | Socios activos por estado de cobranza                                                   |
 | GET / POST       | `/v1/socios/:id/pagos`             | admin y staff | Historial de pagos / registra un pago                                                   |
 | POST             | `/v1/pagos/:id/anular`             | admin         | Anula el último pago válido de la membresía                                             |
@@ -765,7 +766,9 @@ COREXA con los mensajes que llegan (§9 del diseño).
 
 **Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo; si no salió, el motivo: "sin correo registrado", "no aceptó recibir avisos", etc.), **Registrar pago** y el botón de WhatsApp manual.
 
-**Configuración** (solo admin) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
+**Configuración** (admin y staff) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
+
+**Logo del gimnasio** (admin y staff, en la misma pantalla) es el ícono de [Mi carnet](#mi-carnet) y va arriba del carnet. Se elige un PNG o JPG de hasta 10 MB, el color de fondo y el tamaño; la vista previa es exactamente lo que se guarda. La imagen original no sale del navegador: se envían dos PNG cuadrados, de 192 y de 512 píxeles. La API revisa que lo sean de verdad, les quita lo que no dibuja (textos, fecha, ubicación) y los guarda en `logos_gimnasio`, con RLS. "Quitar logo" vuelve al ícono de COREXA. La auditoría anota quién lo cambió, nunca la imagen.
 
 ## Recuperación de contraseña
 
@@ -1074,6 +1077,11 @@ lo único que lee el QR del socio. Apagada, el enlace no abre y la ficha y los c
   o moroso. No aparece a quien tiene un cobro automático en curso: pagar a mano duplicaría el cargo.
 - **En la pantalla de inicio:** en Android sale el botón cuando el navegador lo permite; en iPhone, los
   pasos. Necesita internet al abrirlo; "Guardar imagen" deja el QR en las fotos.
+- **El ícono y la parte de arriba del carnet llevan el logo del gimnasio**, si lo subió en Configuración;
+  si no, el ícono es el de COREXA y el carnet no lleva imagen. El ícono se llama siempre "Mi carnet". Lo
+  entrega `GET /v1/carnet/<código>/icono/<192|512>`, que responde el de COREXA cuando el código no sirve,
+  para no decir cuáles existen. **Súbelo antes de enviar los enlaces:** el iPhone guarda el dibujo del día
+  en que se agregó y no lo actualiza. Android puede actualizarlo solo, sin garantía.
 - **Recepción** (administrador, staff y entrenador) lo manda desde la ficha del socio → "Mi carnet":
   "Copiar enlace", "Enviar por WhatsApp" (solo a socios activos, con celular y permiso) o por correo.
 - **A todos a la vez:** Asistencia → Tablets y códigos → "Enviar los pendientes" manda el correo a quien
@@ -1096,7 +1104,7 @@ lo único que lee el QR del socio. Apagada, el enlace no abre y la ficha y los c
   códigos distintos. Máximo 300 solicitudes cada 15 minutos por conexión, porque muchos socios
   comparten el wifi del gimnasio.
 
-**Antes de encenderla, probar a mano:** que la tablet lea el QR desde la pantalla de un celular, y
+**Antes de encenderla, subir el logo del gimnasio y probar a mano:** que la tablet lea el QR desde la pantalla de un celular, y
 agregar el ícono en un iPhone y en un Android reales (también en uno que ya tenga instalado el panel).
 Antes de "Enviar los pendientes", comparar la cantidad de socios con correo con el cupo diario de
 Resend: es el mismo de los recordatorios y de la recuperación de contraseña.

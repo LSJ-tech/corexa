@@ -8,14 +8,15 @@ describe('esquemaCarnet', () => {
   it('admite las tres respuestas', () => {
     const casos = [
       { tipo: 'no_disponible' },
-      { tipo: 'recepcion', ...persona },
-      { tipo: 'carnet', ...persona, contenido: 'CXA1:abc', plan: null, pagar: null },
+      { tipo: 'recepcion', ...persona, conLogo: false },
+      { tipo: 'carnet', ...persona, contenido: 'CXA1:abc', plan: null, pagar: null, conLogo: true },
       {
         tipo: 'carnet',
         ...persona,
         contenido: 'CXA1:abc',
         plan: { estado: 'vencido', vencimiento: '2027-01-15' },
         pagar: 'https://app.example.com/pagar/abc',
+        conLogo: false,
       },
     ];
     for (const caso of casos) expect(esquemaCarnet.parse(caso)).toEqual(caso);
@@ -24,7 +25,13 @@ describe('esquemaCarnet', () => {
   it('descarta lo que no es parte de la respuesta', () => {
     expect(
       esquemaCarnet.parse({ tipo: 'recepcion', ...persona, contenido: 'CXA1:abc', rut: '1-9' }),
-    ).toEqual({ tipo: 'recepcion', ...persona });
+    ).toEqual({ tipo: 'recepcion', ...persona, conLogo: false });
+  });
+
+  it('sin decir si hay logo (una API anterior) queda en false', () => {
+    const carnet = { tipo: 'carnet', ...persona, contenido: 'CXA1:abc', plan: null, pagar: null };
+
+    expect(esquemaCarnet.parse(carnet)).toEqual({ ...carnet, conLogo: false });
   });
 
   it('rechaza un estado de plan que no existe', () => {

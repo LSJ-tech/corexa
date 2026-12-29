@@ -95,6 +95,7 @@ describe('estructura de seguridad', () => {
         'enlaces_pago',
         'envios_datos',
         'importaciones',
+        'logos_gimnasio',
         'membresias',
         'mensajes_whatsapp',
         'pagos',
@@ -139,7 +140,7 @@ describe('estructura de seguridad', () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND a.attname = 'gimnasio_id' AND NOT a.attisdropped`;
-    expect(columnas).toHaveLength(31);
+    expect(columnas).toHaveLength(32);
     expect(columnas.filter((c) => c.puede).map((c) => c.tabla)).toEqual([]);
   });
 

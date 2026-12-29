@@ -7,6 +7,7 @@ import { PaginaPublica } from '@/components/pagina-publica';
 import { ImagenQr } from '@/components/socios/qr';
 import { Boton, clasesBoton } from '@/components/ui/boton';
 import { ErrorApi, pedir } from '@/lib/api';
+import { urlIconoCarnet } from '@/lib/icono-carnet';
 import { esApple } from '@/lib/instalacion';
 import { InstalarCarnet } from './instalar-carnet';
 
@@ -137,10 +138,14 @@ function Contenido({ carnet }: Readonly<{ carnet: Carnet }>) {
 /** Mi carnet (diseño 2026-12-25): lo que ve el socio en su celular, sin sesión. */
 export function CarnetSocio({ codigo }: Readonly<{ codigo: string }>) {
   const { carnet, error, reintentar } = useCarnet(codigo);
-  const gimnasio = carnet !== null && carnet.tipo !== 'no_disponible' ? carnet.gimnasio : null;
+  const datos = carnet !== null && carnet.tipo !== 'no_disponible' ? carnet : null;
 
   return (
-    <PaginaPublica titulo={gimnasio ?? 'Mi carnet'} centrado>
+    <PaginaPublica
+      titulo={datos?.gimnasio ?? 'Mi carnet'}
+      imagen={datos?.conLogo ? urlIconoCarnet(codigo, 192) : undefined}
+      centrado
+    >
       {carnet !== null && <Contenido carnet={carnet} />}
       {carnet === null && error === null && <p aria-busy="true">Cargando…</p>}
       {error !== null && (

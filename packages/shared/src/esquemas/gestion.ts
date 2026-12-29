@@ -644,6 +644,26 @@ export const esquemaConfiguracion = z.object({
   bloquearIngresoConDeuda: z.boolean().optional(),
 });
 
+/** Los dos tamaños del ícono de Mi carnet y lo máximo que pesa cada uno al guardarlo. */
+export const LADOS_ICONO = [192, 512] as const;
+export const MAXIMO_ICONO = { 192: 153_600, 512: 819_200 } as const;
+export const MENSAJE_IMAGEN_NO_USABLE = 'No pudimos usar esa imagen. Prueba con otro PNG o JPG.';
+
+/** Un PNG en base64. El largo se revisa primero: lo que no cabe ni se decodifica. */
+const imagenEnBase64 = (lado: (typeof LADOS_ICONO)[number]) => {
+  const error = MENSAJE_IMAGEN_NO_USABLE;
+  const largoMaximo = Math.ceil(MAXIMO_ICONO[lado] / 3) * 4;
+  return z.string({ error }).max(largoMaximo, { error, abort: true }).pipe(z.base64({ error }));
+};
+
+export const esquemaLogoEntrada = z.strictObject({
+  icono192: imagenEnBase64(192),
+  icono512: imagenEnBase64(512),
+});
+
+/** `logo` es el ícono de 192 como `data:image/png;base64,…`, o `null` si no hay. */
+export const esquemaLogo = z.object({ logo: z.string().nullable() });
+
 export type DatosCrearGimnasio = z.infer<typeof esquemaCrearGimnasio>;
 export type DatosEditarGimnasio = z.infer<typeof esquemaEditarGimnasio>;
 export type Gimnasio = z.infer<typeof esquemaGimnasio>;
@@ -669,3 +689,5 @@ export type Moroso = z.infer<typeof esquemaMoroso>;
 export type ListaMorosos = z.infer<typeof esquemaListaMorosos>;
 export type DatosConfiguracion = z.infer<typeof esquemaConfiguracionEntrada>;
 export type Configuracion = z.infer<typeof esquemaConfiguracion>;
+export type DatosLogo = z.infer<typeof esquemaLogoEntrada>;
+export type Logo = z.infer<typeof esquemaLogo>;

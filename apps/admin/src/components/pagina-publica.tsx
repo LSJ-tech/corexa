@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ImagenEncabezado } from './imagen-encabezado';
 import { MarcaCorexa } from './marca';
 import { PieDevQuad } from './pie-devquad';
 
@@ -9,8 +10,9 @@ export const CLASE_ENLACE =
 export function PaginaPublica({
   titulo,
   centrado = false,
+  imagen,
   children,
-}: Readonly<{ titulo: string; centrado?: boolean; children: ReactNode }>) {
+}: Readonly<{ titulo: string; centrado?: boolean; imagen?: string; children: ReactNode }>) {
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
@@ -20,6 +22,7 @@ export function PaginaPublica({
         <div
           className={`flex flex-col gap-4 rounded-tarjeta border border-borde bg-white p-6 ${centrado ? 'text-center' : ''}`}
         >
+          {imagen !== undefined && <ImagenEncabezado src={imagen} />}
           <h1 className="text-xl font-bold">{titulo}</h1>
           {children}
         </div>

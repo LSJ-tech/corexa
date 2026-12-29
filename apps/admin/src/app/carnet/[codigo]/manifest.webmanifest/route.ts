@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import manifestDelPanel from '@/app/manifest';
+import { urlIconoCarnet } from '@/lib/icono-carnet';
 
 /** La forma de un código de carnet. No se consulta la API: no se dice si el código existe. */
 const CODIGO_VALIDO = /^[A-Za-z0-9_-]{22}$/;
@@ -15,7 +16,7 @@ export async function GET(
   const { codigo } = await params;
   if (!CODIGO_VALIDO.test(codigo)) return new Response(null, { status: 404, headers: CABECERAS });
   const ruta = `/carnet/${codigo}`;
-  const { background_color, theme_color, lang, icons } = manifestDelPanel();
+  const { background_color, theme_color, lang } = manifestDelPanel();
   const manifest: MetadataRoute.Manifest = {
     name: 'Mi carnet',
     short_name: 'Mi carnet',
@@ -26,7 +27,12 @@ export async function GET(
     background_color,
     theme_color,
     lang,
-    icons,
+    // Android toma el ícono de aquí.
+    icons: ([192, 512] as const).map((lado) => ({
+      src: urlIconoCarnet(codigo, lado),
+      sizes: `${String(lado)}x${String(lado)}`,
+      type: 'image/png',
+    })),
   };
   return new Response(JSON.stringify(manifest), {
     headers: { ...CABECERAS, 'content-type': 'application/manifest+json' },
