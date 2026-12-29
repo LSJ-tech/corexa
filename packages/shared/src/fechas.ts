@@ -21,6 +21,12 @@ const formateadorChile = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
+const formateadorHora = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ZONA_HORARIA_CHILE,
+  hour: '2-digit',
+  hourCycle: 'h23',
+});
+
 function dosDigitos(valor: number): string {
   return String(valor).padStart(2, '0');
 }
@@ -68,6 +74,11 @@ export function hoyEnChile(ahora: Date = new Date()): FechaISO {
   const hoy = construir(valor('year'), valor('month'), valor('day'));
   if (hoy === null) throw new RangeError('No se pudo calcular la fecha de hoy en Chile.');
   return hoy;
+}
+
+/** La hora del día (0 a 23) en Chile, con su cambio de horario. */
+export function horaEnChile(ahora: Date): number {
+  return Number(formateadorHora.format(ahora));
 }
 
 /** Suma (o resta, con un número negativo) días calendario. */

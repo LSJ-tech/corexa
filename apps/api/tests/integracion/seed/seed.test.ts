@@ -214,6 +214,15 @@ describe('seed de desarrollo', () => {
           creadoPorId: gimnasio.admin.id,
         },
       });
+      await migrador.prisma.activacionTablet.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          nombre: 'Entrada',
+          codigoHash: gimnasio.id.replaceAll('-', '').repeat(2),
+          creadoPorId: gimnasio.admin.id,
+          venceEn: new Date(),
+        },
+      });
       const tablet = await migrador.prisma.dispositivoAsistencia.create({
         data: {
           gimnasioId: gimnasio.id,
@@ -259,6 +268,7 @@ describe('seed de desarrollo', () => {
     await expect(migrador.prisma.pago.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.importacion.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.asistencia.count(deLosGimnasios)).resolves.toBe(0);
+    await expect(migrador.prisma.activacionTablet.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.cobroCorexa.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.envioDatos.count(deLosGimnasios)).resolves.toBe(0);
     await expect(migrador.prisma.cuentaWhatsapp.count(deLosGimnasios)).resolves.toBe(0);
