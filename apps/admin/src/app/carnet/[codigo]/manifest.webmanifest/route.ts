@@ -17,6 +17,11 @@ export async function GET(
   if (!CODIGO_VALIDO.test(codigo)) return new Response(null, { status: 404, headers: CABECERAS });
   const ruta = `/carnet/${codigo}`;
   const { background_color, theme_color, lang } = manifestDelPanel();
+  const icono = (lado: 192 | 512) => ({
+    src: urlIconoCarnet(codigo, lado),
+    sizes: `${String(lado)}x${String(lado)}`,
+    type: 'image/png',
+  });
   const manifest: MetadataRoute.Manifest = {
     name: 'Mi carnet',
     short_name: 'Mi carnet',
@@ -27,12 +32,9 @@ export async function GET(
     background_color,
     theme_color,
     lang,
-    // Android toma el ícono de aquí.
-    icons: ([192, 512] as const).map((lado) => ({
-      src: urlIconoCarnet(codigo, lado),
-      sizes: `${String(lado)}x${String(lado)}`,
-      type: 'image/png',
-    })),
+    // Android toma el ícono de aquí: el de 192 es el normal y el de 512, el que le deja
+    // llenar el círculo (su dibujo ya viene con el margen que Android puede recortar).
+    icons: [icono(192), { ...icono(512), purpose: 'maskable' }],
   };
   return new Response(JSON.stringify(manifest), {
     headers: { ...CABECERAS, 'content-type': 'application/manifest+json' },

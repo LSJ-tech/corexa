@@ -10,7 +10,7 @@ import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados
 import { Tarjeta } from '@/components/ui/tarjeta';
 import { ErrorApi, pedir } from '@/lib/api';
 import { erroresDeApi } from '@/lib/formularios';
-import { dibujarIcono, leerImagen } from '@/lib/icono-logo';
+import { dibujarIcono, dibujarIconoAndroid, leerImagen, TAMANO_INICIAL } from '@/lib/icono-logo';
 import { useConsulta } from '@/lib/usar-consulta';
 
 const RUTA = '/v1/configuracion/logo';
@@ -18,14 +18,24 @@ const ICONO_COREXA = '/brand/icono-192.png';
 const PREFIJO_PNG = 'data:image/png;base64,';
 const MAXIMO_ARCHIVO = 10 * 1024 * 1024;
 const FONDO_INICIAL = '#ffffff';
-const TAMANO_INICIAL = 86;
 
-/** La imagen elegida, con sus ajustes y el ícono de 192 que sale de ellos. */
+/** Los dos íconos, dibujados desde la imagen original. */
+async function dibujarIconos(imagen: ImageBitmap, fondo: string, tamano: number) {
+  const opciones = { fondo, tamano };
+  const [icono192, icono512] = await Promise.all([
+    dibujarIcono(imagen, opciones),
+    dibujarIconoAndroid(imagen, opciones),
+  ]);
+  return { icono192, icono512 };
+}
+
+/** La imagen elegida, con sus ajustes y los íconos que salen de ellos. */
 function useImagenElegida() {
   const [imagen, setImagen] = useState<ImageBitmap | null>(null);
   const [fondo, setFondo] = useState(FONDO_INICIAL);
   const [tamano, setTamano] = useState(TAMANO_INICIAL);
-  const [icono, setIcono] = useState<string | null>(null);
+  // Juntos, para que nunca se vea uno nuevo al lado de uno viejo.
+  const [iconos, setIconos] = useState<Awaited<ReturnType<typeof dibujarIconos>> | null>(null);
   /** Cambia con cada elección: una lectura lenta no puede pisar a una más nueva. */
   const turno = useRef(0);
 
@@ -43,8 +53,8 @@ function useImagenElegida() {
   useEffect(() => {
     if (imagen === null) return;
     let vigente = true;
-    void dibujarIcono(imagen, 192, { fondo, tamano }).then((png) => {
-      if (vigente) setIcono(png);
+    void dibujarIconos(imagen, fondo, tamano).then((dibujados) => {
+      if (vigente) setIconos(dibujados);
     });
     return () => {
       vigente = false;
@@ -69,7 +79,7 @@ function useImagenElegida() {
   function descartar() {
     turno.current += 1;
     setImagen(null);
-    setIcono(null);
+    setIconos(null);
     setFondo(FONDO_INICIAL);
     setTamano(TAMANO_INICIAL);
   }
@@ -80,8 +90,14 @@ function useImagenElegida() {
     setFondo,
     tamano,
     setTamano,
-    /** El PNG de 192 que se va a enviar, como dirección para mostrarlo. */
-    vista: imagen === null || icono === null ? null : `${PREFIJO_PNG}${icono}`,
+    /** Los PNG que se van a enviar, como direcciones para mostrarlos. */
+    vistas:
+      imagen === null || iconos === null
+        ? null
+        : {
+            iphone: `${PREFIJO_PNG}${iconos.icono192}`,
+            android: `${PREFIJO_PNG}${iconos.icono512}`,
+          },
     elegir,
     descartar,
   };
@@ -89,14 +105,10 @@ function useImagenElegida() {
 
 type Eleccion = ReturnType<typeof useImagenElegida>;
 
-/** Los dos tamaños se dibujan desde la imagen original. */
+/** Se dibujan de nuevo con los últimos ajustes: salen iguales a las vistas previas. */
 async function enviarLogo(imagen: ImageBitmap, fondo: string, tamano: number): Promise<Logo> {
-  const opciones = { fondo, tamano };
-  const [icono192, icono512] = await Promise.all([
-    dibujarIcono(imagen, 192, opciones),
-    dibujarIcono(imagen, 512, opciones),
-  ]);
-  return pedir(RUTA, { metodo: 'PUT', cuerpo: { icono192, icono512 }, esquema: esquemaLogo });
+  const cuerpo = await dibujarIconos(imagen, fondo, tamano);
+  return pedir(RUTA, { metodo: 'PUT', cuerpo, esquema: esquemaLogo });
 }
 
 /** Una imagen que no pasa la revisión (400) o no cabe (413) se explica siempre igual. */
@@ -157,7 +169,7 @@ function useLogo(inicial: string | null) {
   };
 }
 
-function VistaPrevia({ src }: Readonly<{ src: string }>) {
+function VistaPrevia({ src, texto }: Readonly<{ src: string; texto: string }>) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1.5">
       {/* eslint-disable-next-line @next/next/no-img-element -- PNG en la página: no hay nada que optimizar */}
@@ -169,7 +181,40 @@ function VistaPrevia({ src }: Readonly<{ src: string }>) {
         // Redondeada como el ícono del iPhone; el borde va por fuera para no achicarla.
         className="size-24 rounded-[22%] ring-1 ring-borde"
       />
-      <span className="text-xs text-text-muted">Mi carnet</span>
+      <span className="text-xs text-text-muted">{texto}</span>
+    </div>
+  );
+}
+
+/** Android recorta en círculo y muestra los 72/108 del centro: la imagen va al 150 %. */
+function VistaAndroid({ src }: Readonly<{ src: string }>) {
+  return (
+    <div className="flex shrink-0 flex-col items-center gap-1.5">
+      <div className="flex size-24 items-center justify-center overflow-hidden rounded-full ring-1 ring-borde">
+        {/* eslint-disable-next-line @next/next/no-img-element -- PNG en la página: no hay nada que optimizar */}
+        <img
+          src={src}
+          alt="Vista previa en Android"
+          width={144}
+          height={144}
+          className="size-36 max-w-none shrink-0"
+        />
+      </div>
+      <span className="text-xs text-text-muted">Android</span>
+    </div>
+  );
+}
+
+/** Con una imagen elegida, cómo queda en cada celular; sin ella, el ícono actual. */
+function VistasPrevias({
+  vistas,
+  actual,
+}: Readonly<{ vistas: Eleccion['vistas']; actual: string }>) {
+  if (vistas === null) return <VistaPrevia src={actual} texto="Mi carnet" />;
+  return (
+    <div className="flex shrink-0 gap-4">
+      <VistaPrevia src={vistas.iphone} texto="iPhone" />
+      <VistaAndroid src={vistas.android} />
     </div>
   );
 }
@@ -286,9 +331,10 @@ function Contenido({ inicial }: Readonly<{ inicial: string | null }>) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div ref={eleccionDeImagen} className="flex items-start gap-4 sm:gap-6">
-        <VistaPrevia src={eleccion.vista ?? logo ?? ICONO_COREXA} />
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div ref={eleccionDeImagen} className="flex flex-col items-start gap-4 sm:flex-row sm:gap-6">
+        <VistasPrevias vistas={eleccion.vistas} actual={logo ?? ICONO_COREXA} />
+        {/* En celular va abajo y a todo el ancho; desde `sm`, al lado. */}
+        <div className="flex w-full min-w-0 flex-col gap-3 sm:flex-1">
           <SelectorImagen ocupado={ocupado !== null} alElegir={(a) => void elegir(a)} />
           {eleccion.imagen !== null && <Ajustes eleccion={eleccion} ocupado={ocupado !== null} />}
         </div>

@@ -768,7 +768,7 @@ COREXA con los mensajes que llegan (§9 del diseño).
 
 **Configuración** (admin y staff) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
 
-**Logo del gimnasio** (admin y staff, en la misma pantalla) es el ícono de [Mi carnet](#mi-carnet) y va arriba del carnet. Se elige un PNG o JPG de hasta 10 MB, el color de fondo y el tamaño; la vista previa es exactamente lo que se guarda. La imagen original no sale del navegador: se envían dos PNG cuadrados, de 192 y de 512 píxeles. La API revisa que lo sean de verdad, les quita lo que no dibuja (textos, fecha, ubicación) y los guarda en `logos_gimnasio`, con RLS. "Quitar logo" vuelve al ícono de COREXA. La auditoría anota quién lo cambió, nunca la imagen.
+**Logo del gimnasio** (admin y staff, en la misma pantalla) es el ícono de [Mi carnet](#mi-carnet) y va arriba del carnet. Se elige un PNG o JPG de hasta 10 MB, el color de fondo y el tamaño, y se ve cómo queda en iPhone y en Android; eso es exactamente lo que se guarda. La imagen original no sale del navegador: se envían dos PNG cuadrados. El de 192 píxeles es el del iPhone y el del carnet. El de 512 es solo para Android, que lo recorta en círculo: el panel busca la parte visible del logo, la centra y la agranda hasta llenar el 61 % central, lo único que Android garantiza mostrar. La API revisa que sean de verdad dos PNG de esos tamaños, les quita lo que no dibuja (textos, fecha, ubicación) y los guarda en `logos_gimnasio`, con RLS. "Quitar logo" vuelve al ícono de COREXA. La auditoría anota quién lo cambió, nunca la imagen.
 
 ## Recuperación de contraseña
 
@@ -1080,8 +1080,10 @@ lo único que lee el QR del socio. Apagada, el enlace no abre y la ficha y los c
 - **El ícono y la parte de arriba del carnet llevan el logo del gimnasio**, si lo subió en Configuración;
   si no, el ícono es el de COREXA y el carnet no lleva imagen. El ícono se llama siempre "Mi carnet". Lo
   entrega `GET /v1/carnet/<código>/icono/<192|512>`, que responde el de COREXA cuando el código no sirve,
-  para no decir cuáles existen. **Súbelo antes de enviar los enlaces:** el iPhone guarda el dibujo del día
-  en que se agregó y no lo actualiza. Android puede actualizarlo solo, sin garantía.
+  para no decir cuáles existen. En Android el logo llena el círculo del ícono: el manifiesto declara el de 512
+  como `maskable`. **Súbelo antes de enviar los enlaces:** el iPhone guarda el dibujo del día
+  en que se agregó y no lo actualiza. Android puede actualizarlo solo, sin garantía. Un logo guardado antes
+  de esta versión hay que subirlo otra vez, o Android puede cortarle los bordes.
 - **Recepción** (administrador, staff y entrenador) lo manda desde la ficha del socio → "Mi carnet":
   "Copiar enlace", "Enviar por WhatsApp" (solo a socios activos, con celular y permiso) o por correo.
 - **A todos a la vez:** Asistencia → Tablets y códigos → "Enviar los pendientes" manda el correo a quien
