@@ -2,15 +2,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { URL_PANEL } from '../playwright.config';
 import { ADMIN_COSMOS, entrar, irAlMenu, sinDesborde } from './datos';
 import { usuarioConSesion } from './entrenador';
-import { pngDePrueba } from './imagen';
+import { pngDePrueba, pngPintado } from './imagen';
 import {
   abrirConfiguracion,
   elegir,
   elegirArchivo,
   guardar,
+  medirVisible,
   mirarImagen,
   quitar,
   vista,
+  vistaAndroid,
 } from './logo-panel';
 import { comoMigrador } from './sembrar-rescate';
 
@@ -27,6 +29,8 @@ const NO_USABLE = 'No pudimos usar esa imagen. Prueba con otro PNG o JPG.';
 const PREGUNTA = 'Mi carnet vuelve al ícono de COREXA.';
 const AZUL: [number, number, number] = [20, 90, 200];
 const VERDE: [number, number, number] = [10, 130, 60];
+const BLANCO: [number, number, number] = [255, 255, 255];
+const NEGRO: [number, number, number] = [0, 0, 0];
 
 async function quitarLogoDeCosmos(): Promise<void> {
   await comoMigrador(async (cliente) => {
@@ -57,6 +61,46 @@ const mirar = async (page: Page, x = 0, y = 0) =>
 
 const colorEn = async (page: Page, x = 0, y = 0) => (await mirar(page, x, y)).color;
 const origen = (page: Page) => vista(page).getAttribute('src');
+const origenAndroid = async (page: Page) => (await vistaAndroid(page).getAttribute('src')) ?? '';
+
+/** Lo visible de la imagen de Android, contra el color de su fondo. */
+const medirAndroid = async (page: Page, color = BLANCO) =>
+  medirVisible(page, await origenAndroid(page), color);
+
+/** Todo dentro del 61 % central, llenándolo y centrado. */
+async function llenaElCirculo(page: Page, color = BLANCO): Promise<void> {
+  const { radio, centro, lado } = await medirAndroid(page, color);
+  expect(lado).toBe(512);
+  expect(radio).toBeLessThanOrEqual(0.31);
+  expect(radio).toBeGreaterThan(0.29);
+  expect(centro[0]).toBeCloseTo(0.5, 1);
+  expect(centro[1]).toBeCloseTo(0.5, 1);
+}
+
+/** Elige una imagen y espera a que la vista de Android deje de ser la anterior. */
+async function elegirYEsperar(page: Page, nombre: string, contenido: Buffer): Promise<void> {
+  const hay = (await vistaAndroid(page).count()) > 0;
+  const anterior = hay ? await origenAndroid(page) : '';
+  await elegirArchivo(page, nombre, contenido);
+  await expect(vistaAndroid(page)).toBeVisible();
+  await expect.poll(() => origenAndroid(page)).not.toBe(anterior);
+}
+
+/** El ancho más chico que se admite, con las dos vistas a la vista. */
+async function sinDesbordeA360(page: Page): Promise<void> {
+  const antes = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await sinDesborde(page);
+  if (process.env.DIR_CAPTURAS !== undefined) {
+    // Desde arriba: con la página corrida, la barra fija taparía las vistas en la foto.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    const archivo = `logo-360-${test.info().project.name}.png`;
+    await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/${archivo}`, fullPage: true });
+  }
+  if (antes !== null) await page.setViewportSize(antes);
+}
 
 async function captura(page: Page, nombre: string): Promise<void> {
   await sinDesborde(page);
@@ -75,6 +119,8 @@ test('elegir, ajustar, guardar, reemplazar y quitar el logo', async ({ page }) =
 
   await test.step('sin logo se ve el ícono de COREXA y no hay nada que quitar', async () => {
     await expect(vista(page)).toHaveAttribute('src', ICONO_COREXA);
+    await expect(vistaAndroid(page)).toHaveCount(0);
+    await expect(tarjeta(page).getByText('Mi carnet', { exact: true })).toBeVisible();
     await expect(quitar(page)).toHaveCount(0);
     await expect(fondo(page)).toHaveCount(0);
     await expect(tamano(page)).toHaveCount(0);
@@ -89,6 +135,10 @@ test('elegir, ajustar, guardar, reemplazar y quitar el logo', async ({ page }) =
     await expect(tamano(page)).toHaveValue('86');
     expect(await mirar(page)).toEqual({ color: [255, 255, 255, 255], lado: 192 });
     expect(await colorEn(page, 0.5, 0.5)).toEqual([...AZUL, 255]);
+    await expect(vistaAndroid(page)).toBeVisible();
+    await expect(tarjeta(page).getByText('iPhone', { exact: true })).toBeVisible();
+    await expect(tarjeta(page).getByText('Android', { exact: true })).toBeVisible();
+    await sinDesbordeA360(page);
   });
 
   await test.step('el color de fondo y el tamaño cambian la vista previa', async () => {
@@ -105,17 +155,21 @@ test('elegir, ajustar, guardar, reemplazar y quitar el logo', async ({ page }) =
   let guardado: string | null = null;
   await test.step('guardar avisa y al recargar sigue ahí', async () => {
     const enviado = await origen(page);
+    const enviadoAndroid = await origenAndroid(page);
     const pedido = page.waitForRequest((r) => r.url().endsWith(API_LOGO) && r.method() === 'PUT');
     await guardar(page).click();
     const cuerpo = (await pedido).postDataJSON() as { icono192: string; icono512: string };
     // Lo que se veía es exactamente lo que se envía, y van los dos tamaños.
     expect(`data:image/png;base64,${cuerpo.icono192}`).toBe(enviado);
+    expect(`data:image/png;base64,${cuerpo.icono512}`).toBe(enviadoAndroid);
     expect(anchoDePng(cuerpo.icono512)).toBe(512);
     await expect(page.getByText('Logo guardado.')).toBeVisible();
     await expect(fondo(page)).toHaveCount(0);
     await expect(tamano(page)).toHaveCount(0);
+    await expect(vistaAndroid(page)).toHaveCount(0);
     await page.reload();
     await expect(quitar(page)).toBeVisible();
+    await expect(vistaAndroid(page)).toHaveCount(0);
     guardado = await origen(page);
     // La API puede quitarle partes que no dibujan: se comparan los píxeles.
     expect(await mirar(page)).toEqual({ color: [255, 0, 0, 255], lado: 192 });
@@ -158,6 +212,75 @@ test('elegir, ajustar, guardar, reemplazar y quitar el logo', async ({ page }) =
     await expect(vista(page)).toHaveAttribute('src', /^data:/);
     await expect(page.locator('input[type="file"]')).toHaveValue('');
   });
+});
+
+test('en Android el logo llena el círculo y no se corta', async ({ page }) => {
+  await abrirConfiguracion(page);
+  const circulo = (x: number, y: number) => (Math.hypot(x - 150, y - 150) <= 100 ? AZUL : BLANCO);
+  const esquina = (x: number, y: number) => x >= 20 && x < 80 && y >= 20 && y < 80;
+  // Suciedad de hasta 12 por canal, como el halo de un JPG.
+  const sucio = (x: number, y: number): [number, number, number] => [
+    255 - ((x * 7 + y * 13) % 13),
+    255 - ((x * 11 + y * 3) % 13),
+    255 - ((x * 5 + y * 17) % 13),
+  ];
+  const casos: [string, Buffer][] = [
+    ['circulo.png', pngPintado(300, 300, circulo)],
+    ['cuadrado.png', pngDePrueba(300, AZUL)],
+    ['alargado.png', pngDePrueba(4000, VERDE, 1000)],
+    ['esquina.png', pngPintado(400, 400, (x, y) => (esquina(x, y) ? AZUL : BLANCO))],
+    ['sucio.png', pngPintado(400, 400, (x, y) => (esquina(x, y) ? AZUL : sucio(x, y)))],
+  ];
+  await casos.reduce(async (anterior, [nombre, contenido]) => {
+    await anterior;
+    await test.step(nombre, async () => {
+      await elegirYEsperar(page, nombre, contenido);
+      await llenaElCirculo(page);
+    });
+  }, Promise.resolve());
+  await captura(page, 'logo-margen-sucio');
+});
+
+test('el fondo del mismo color que el margen no cuenta', async ({ page }) => {
+  await abrirConfiguracion(page);
+  const alMedio = (v: number) => v >= 150 && v < 250;
+  await elegirYEsperar(
+    page,
+    'negro.png',
+    pngPintado(400, 400, (x, y) => (alMedio(x) && alMedio(y) ? AZUL : NEGRO)),
+  );
+  // Sobre blanco, el negro es parte del logo.
+  await llenaElCirculo(page);
+  const conBlanco = await origenAndroid(page);
+  await fondo(page).fill('#000000');
+  await expect.poll(() => origenAndroid(page)).not.toBe(conBlanco);
+  await llenaElCirculo(page, NEGRO);
+  await captura(page, 'logo-fondo-negro');
+});
+
+test('el tamaño no saca el logo del círculo', async ({ page }) => {
+  await abrirConfiguracion(page);
+  await elegirYEsperar(page, 'logo.png', pngDePrueba(300, AZUL));
+  const inicial = await origenAndroid(page);
+  const delIphone = await origen(page);
+  await tamano(page).fill('140');
+  // Las dos vistas cambian juntas: cuando la del iPhone es otra, la de Android ya está al día.
+  await expect.poll(() => origen(page)).not.toBe(delIphone);
+  expect(await origenAndroid(page)).toBe(inicial);
+  await tamano(page).fill('60');
+  await expect.poll(() => origenAndroid(page)).not.toBe(inicial);
+  const { radio } = await medirAndroid(page);
+  expect(radio).toBeGreaterThan(0.2);
+  expect(radio).toBeLessThan(0.22);
+});
+
+test('un logo del color del fondo no rompe nada', async ({ page }) => {
+  await abrirConfiguracion(page);
+  await elegirArchivo(page, 'blanco.png', pngDePrueba(300, BLANCO));
+  await expect(vista(page)).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect(vistaAndroid(page)).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await guardar(page).click();
+  await expect(page.getByText('Logo guardado.')).toBeVisible();
 });
 
 test('un archivo que no sirve muestra un mensaje y no se envía nada', async ({ page }) => {
