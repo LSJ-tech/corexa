@@ -241,3 +241,34 @@ con el próximo cambio de los términos y **antes de encender WhatsApp**, para n
 - No avisar deuda en domingos ni feriados, y registrar los WhatsApp enviados a mano: ya anotados como
   pendientes.
 - Correos que rebotan o que se marcan como spam.
+
+## 10. Lo construido (2026-12-29, etapa A)
+
+Precisiones que aparecieron al construir. No cambian lo aprobado:
+
+- **Qué cuenta como aviso anterior:** uno que se está enviando, o que no se sabe si salió, cuenta desde el
+  día de su último intento y no desde el previsto. Es lo más prudente para el límite de la cobranza: en un
+  corte raro, el correo siguiente sale un día después.
+- **El refuerzo pendiente exige exactamente un aviso de "renovación pendiente" en el vencimiento**, haya
+  salido o no. Si ya hay un segundo, su turno pasó.
+- **Primero el correo:** en cada pasada se anota a lo más un aviso por plan. Quien solo aceptó WhatsApp y se
+  inscribe el mismo día en que vence recibe el refuerzo en la pasada siguiente, una hora después.
+- El refuerzo se anota solo si el mensaje sin botón está aprobado y es de Utilidad. El del botón se usa
+  si además está el suyo.
+- **Aceptar WhatsApp después no repone nada;** aceptar el correo repone el aviso de correo omitido, que
+  igual espera a cumplir los días de separación.
+- Un refuerzo que Meta no entrega queda como "No se pudo entregar por WhatsApp" y no se repite.
+- Un permiso de correo dado en "Actualiza tus datos" **antes** de la baja no la deshace al aprobarlo; uno
+  posterior sí.
+- En la ficha, desmarcar el correo avisa que quedará anotado que el socio pidió no recibir correos. Si
+  recepción tenía la ficha abierta cuando el socio se dio de baja, al guardar se pide confirmar.
+- La página de baja no se indexa ni se guarda en caché, y no envía su dirección a otros sitios. El código sí
+  aparece en los registros de acceso del hosting del panel, igual que en Mi carnet.
+- La baja inicial se anota solo donde la auditoría conserva el retiro del permiso. Si esa auditoría ya se
+  había borrado, no se puede saber.
+
+**Al publicar:** el cuerpo de los correos cambia y la clave de idempotencia no. Si un correo quedó en duda
+justo antes de publicar y se reintenta dentro de las 24 horas siguientes, Resend lo rechaza y queda como
+fallido.
+
+**Sin probar:** el botón de baja de Gmail con un envío real (Gmail exige que las cabeceras vayan firmadas).
