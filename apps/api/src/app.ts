@@ -9,6 +9,7 @@ import { rutasRecuperacion } from './modules/auth/rutas-recuperacion.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
 import { crearAlertas } from './modules/avisos-corexa/alertas-api.js';
+import { rutasLogo } from './modules/configuracion/logo.js';
 import { rutasConfiguracion } from './modules/configuracion/rutas.js';
 import { rutasCodigoDatos } from './modules/datos-socio/codigos.js';
 import { rutasMisDatos } from './modules/datos-socio/rutas-publicas.js';
@@ -226,6 +227,7 @@ export async function construirApp({
   await app.register(rutasDashboard(prisma), { prefix: '/v1/dashboard' });
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
+  await app.register(rutasLogo(prisma), { prefix: '/v1/configuracion/logo' });
   await app.register(rutasPagos(prisma, canales, segundoPlano, whatsapp), { prefix: '/v1' });
   await app.register(rutasCuentaCobro(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
