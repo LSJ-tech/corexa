@@ -138,3 +138,14 @@ El texto de una tablet desactivada pasa a ser la pantalla del §2, con "Si eres 
 ## 10. Publicación
 
 Un solo PR, con la API y el panel juntos. Sin variables de entorno, sin permisos nuevos y sin cambios en los textos legales.
+
+## 11. Precisiones de lo construido
+
+- **Crear el código no se audita; activar sí,** con el autor del código, el nombre de la tablet y `conCodigo`. Los 10 intentos cada 15 minutos son por conexión: alguien probando códigos desde la misma red los comparte con la tablet.
+- **La cuenta regresiva usa el reloj del equipo** (10 minutos desde que llega el código) y no la hora del servidor: con un reloj desajustado, la ventana podría nacer vencida. Al vencer dice "El código venció." y ofrece crear otro. Quien decide si sirve es siempre la base.
+- **Cualquier tablet nueva cierra la ventana,** aunque se haya activado por la otra vía en ese mismo momento.
+- **Un código que la cámara leyó y fue rechazado** (también por el límite de intentos) no se reenvía solo; escribirlo a mano sí lo intenta. Si falló la conexión, la cámara reintenta a los 4 segundos.
+- **La cámara** se vuelve a prender al volver a la vista si se cortó, quedó silenciada o no se había podido usar. Si falló por algo pasajero, como estar ocupada, se reintenta cada 10 segundos sin que nadie la toque; sin permiso no se insiste. Hay siempre una sola lectura a la vez.
+- **Sin cámara, el texto pasa a ser** "Permite el acceso en los ajustes del equipo y vuelve a esta pantalla.", porque a pantalla completa no hay cómo recargar.
+- **La recarga** se revisa cada 10 minutos y al volver a la vista. Al encender la pantalla el Wi-Fi tarda en conectar: si por eso no se pudo, se recuerda y se intenta en la revisión siguiente, aunque sea de día, siempre que nadie esté marcando. Una tablet sin activar no se recarga sola.
+- **Código:** `usePantallaEncendida`, `useRecarga` y `useCamara` en `apps/admin/src/components/tablet/`, con `al-volver.ts` en común.
