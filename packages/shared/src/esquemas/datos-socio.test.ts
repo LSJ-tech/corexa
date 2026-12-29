@@ -3,6 +3,7 @@ import {
   esquemaAprobarEnvio,
   esquemaDescartarEnvio,
   esquemaEnviarDatos,
+  MENSAJE_ACEPTA_CORREO,
   MENSAJE_DATOS_ENVIADOS,
   MENSAJE_MENOR_DE_14,
 } from './datos-socio.js';
@@ -39,10 +40,27 @@ describe('lo que envía el socio', () => {
     });
   });
 
-  it('el correo es opcional', () => {
-    const sinCorreo = { ...ENVIO, email: undefined, aceptaCorreo: false };
-    expect(esquemaEnviarDatos.parse(sinCorreo).email).toBeNull();
-    expect(esquemaEnviarDatos.parse({ ...sinCorreo, email: null }).email).toBeNull();
+  it.each([undefined, null, '', '   '])('el correo es obligatorio: %j', (email) => {
+    expect(errores({ email })).toEqual([{ campo: 'email', mensaje: 'Ingresa tu correo.' }]);
+  });
+
+  it.each([undefined, null, false, 'true', 1])(
+    'sin aceptar los avisos por correo no se envía: %j',
+    (aceptaCorreo) => {
+      expect(errores({ aceptaCorreo })).toEqual([
+        { campo: 'aceptaCorreo', mensaje: MENSAJE_ACEPTA_CORREO },
+      ]);
+    },
+  );
+
+  it('el permiso de WhatsApp es opcional', () => {
+    expect(errores({ aceptaWhatsapp: false })).toEqual([]);
+  });
+
+  it('el mensaje de la casilla del correo dice qué hacer', () => {
+    expect(MENSAJE_ACEPTA_CORREO).toBe(
+      'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.',
+    );
   });
 
   it('descarta lo que no corresponde, sin rechazarlo', () => {
@@ -54,12 +72,6 @@ describe('lo que envía el socio', () => {
   it('pide un celular, no un teléfono fijo', () => {
     expect(errores({ telefono: '+56 2 2123 4567' })).toEqual([
       { campo: 'telefono', mensaje: 'Ingresa un celular, por ejemplo +56 9 1234 5678.' },
-    ]);
-  });
-
-  it('aceptar avisos por correo exige un correo', () => {
-    expect(errores({ email: null })).toEqual([
-      { campo: 'email', mensaje: 'Para aceptar avisos por correo, ingresa un correo.' },
     ]);
   });
 

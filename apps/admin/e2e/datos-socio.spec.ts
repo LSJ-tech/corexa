@@ -19,6 +19,9 @@ const INACTIVO = 'Este código ya no está activo. Acércate a recepción.';
 const EDAD = 'Tengo 14 años o más, o soy su mamá, papá o representante';
 const MENOR =
   'Si tienes menos de 14 años, pide a tu mamá, papá o representante que envíe tus datos.';
+const PERMISO_CORREO = 'Acepto recibir por correo los avisos de mi plan y mis pagos';
+const SIN_PERMISO_CORREO =
+  'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.';
 const LISTO = 'Listo. El gimnasio revisará tus datos.';
 const SIN_CONEXION = 'No pudimos conectar con el servidor. Revisa tu conexión.';
 
@@ -111,7 +114,8 @@ const campos = (page: Page) => ({
   apellido: page.getByLabel('Apellido', { exact: true }),
   rut: page.getByLabel('RUT', { exact: true }),
   celular: page.getByLabel('Celular', { exact: true }),
-  correo: page.getByLabel('Correo (opcional)', { exact: true }),
+  correo: page.getByLabel('Correo', { exact: true }),
+  porCorreo: page.getByRole('checkbox', { name: PERMISO_CORREO, exact: true }),
   edad: page.getByRole('checkbox', { name: EDAD, exact: true }),
 });
 
@@ -186,12 +190,16 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.correo).toHaveAttribute('autocomplete', 'email');
   await expect(c.correo).toHaveAttribute('inputmode', 'email');
   const whatsapp = celular.getByRole('checkbox', {
-    name: `Acepto que ${gimnasio.nombre} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir`,
+    name: `Acepto que ${gimnasio.nombre} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir (opcional)`,
     exact: true,
   });
-  const porCorreo = celular.getByRole('checkbox', { name: 'Quiero recibir avisos por correo' });
   await expect(whatsapp).not.toBeChecked();
-  await expect(porCorreo).not.toBeChecked();
+  await expect(c.porCorreo).not.toBeChecked();
+  // Primero el permiso de correo, que es obligatorio; después el de WhatsApp.
+  const casillas = celular.getByRole('checkbox');
+  await expect(casillas.nth(0)).toHaveAccessibleName(PERMISO_CORREO);
+  await expect(casillas.nth(1)).toHaveAccessibleName(/WhatsApp/);
+  await expect(casillas.nth(2)).toHaveAccessibleName(EDAD);
   await expect(c.edad).not.toBeChecked();
   await expect(
     celular.getByText('Si ya aceptaste avisos, llegarán a este número y correo.'),
@@ -202,32 +210,42 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   // Errores por campo antes de enviar, con foco en el primero.
   await enviar(celular).click();
   await expect(c.nombre).toBeFocused();
-  for (const campo of [c.nombre, c.apellido, c.rut, c.celular, c.edad]) {
+  for (const campo of [c.nombre, c.apellido, c.rut, c.celular, c.correo, c.porCorreo, c.edad]) {
     await expect(campo).toHaveAttribute('aria-invalid', 'true');
   }
   await expect(c.rut).toHaveAccessibleDescription(
     'Ingresa un RUT válido, por ejemplo 12.345.678-5.',
   );
-  await expect(c.correo).toHaveAttribute('aria-invalid', 'false');
+  await expect(c.correo).toHaveAccessibleDescription('Ingresa tu correo.');
+  await expect(c.porCorreo).toHaveAccessibleDescription(SIN_PERMISO_CORREO);
   await sinDesborde(celular);
   await captura(celular, 'socio-errores');
 
   const rut = rutUnico();
   await escribir(celular, rut);
-  // Con todo lo demás bien, sin declarar la edad no se envía.
+  // Con todo lo demás bien, sin correo no se envía.
+  await c.porCorreo.check();
+  await c.edad.check();
+  await enviar(celular).click();
+  await expect(c.correo).toBeFocused();
+  await expect(c.correo).toHaveAccessibleDescription('Ingresa tu correo.');
+  await c.correo.fill('ana@ejemplo.cl');
+  // Sin aceptar los avisos por correo tampoco.
+  await c.porCorreo.uncheck();
+  await enviar(celular).click();
+  await expect(c.porCorreo).toBeFocused();
+  await expect(c.porCorreo).toHaveAccessibleDescription(SIN_PERMISO_CORREO);
+  await sinDesborde(celular);
+  await captura(celular, 'socio-permiso-correo');
+  await c.porCorreo.check();
+  // Ni sin declarar la edad.
+  await c.edad.uncheck();
   await enviar(celular).click();
   await expect(c.edad).toBeFocused();
   await expect(c.edad).toHaveAccessibleDescription(MENOR);
   await sinDesborde(celular);
   await captura(celular, 'socio-edad');
   await c.edad.check();
-  await porCorreo.check();
-  await enviar(celular).click();
-  await expect(c.correo).toBeFocused();
-  await expect(c.correo).toHaveAccessibleDescription(
-    'Para aceptar avisos por correo, ingresa un correo.',
-  );
-  await c.correo.fill('ana@ejemplo.cl');
   await c.celular.fill('2 2345 6789');
   await enviar(celular).click();
   await expect(c.celular).toBeFocused();
@@ -253,7 +271,7 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(celular.getByRole('alert').filter({ hasText: SIN_CONEXION })).toBeVisible();
   await expect(c.nombre).toHaveValue('Ana');
   await expect(c.rut).toHaveValue(rut);
-  await expect(porCorreo).toBeChecked();
+  await expect(c.porCorreo).toBeChecked();
   await expect(c.edad).toBeChecked();
   await celular.context().setOffline(false);
 
@@ -279,6 +297,8 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.apellido).toHaveAccessibleDescription('Revisa tu apellido.');
   await celular.unroute('**/v1/mis-datos/**');
 
+  // El permiso de WhatsApp es opcional: se envía sin marcarlo.
+  await expect(whatsapp).not.toBeChecked();
   envios = 0;
   await enviar(celular).dblclick();
   await expect(celular.getByRole('status')).toHaveText(LISTO);
@@ -307,6 +327,8 @@ test('al cambiar o desactivar el QR, el enlace anterior deja de servir', async (
   const rut = rutUnico();
   await escribir(abierto, rut);
   await campos(abierto).edad.check();
+  await campos(abierto).correo.fill('ana@ejemplo.cl');
+  await campos(abierto).porCorreo.check();
 
   await admin.getByRole('button', { name: 'Cambiar QR' }).click();
   const cambio = admin.getByRole('dialog', { name: '¿Cambiar el QR?' });

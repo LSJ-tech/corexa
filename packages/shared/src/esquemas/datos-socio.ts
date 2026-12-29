@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CAMPOS_DATOS } from '../datos-socio.js';
 import { esCelular } from '../telefono.js';
-import { esquemaFecha, esquemaTelefono } from './campos.js';
+import { esquemaEmail, esquemaFecha, esquemaTelefono } from './campos.js';
 import { esquemaCrearSocio, esquemaSocioDetalle } from './gestion.js';
 
 /**
@@ -12,6 +12,8 @@ import { esquemaCrearSocio, esquemaSocioDetalle } from './gestion.js';
 export const MENSAJE_DATOS_ENVIADOS = 'Listo. El gimnasio revisará tus datos.';
 export const MENSAJE_MENOR_DE_14 =
   'Si tienes menos de 14 años, pide a tu mamá, papá o representante que envíe tus datos.';
+export const MENSAJE_ACEPTA_CORREO =
+  'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.';
 
 /** Los mismos campos del alta de socios: iguales largos y normalización. */
 const socio = esquemaCrearSocio.shape;
@@ -33,25 +35,25 @@ function nombreDelSocio(esquema: typeof socio.nombre, campo: 'El nombre' | 'El a
  * Lo que envía el socio. No es estricto: lo que mande el celular sobre el gimnasio o el socio
  * se descarta.
  */
-export const esquemaEnviarDatos = z
-  .object({
-    rut: socio.rut,
-    nombre: nombreDelSocio(socio.nombre, 'El nombre'),
-    apellido: nombreDelSocio(socio.apellido, 'El apellido'),
-    /** Solo celular: es lo que sirve para WhatsApp. */
-    telefono: esquemaTelefono.refine(esCelular, {
-      error: 'Ingresa un celular, por ejemplo +56 9 1234 5678.',
-    }),
-    email: socio.email,
-    aceptaWhatsapp: socio.aceptaWhatsapp,
-    aceptaCorreo: socio.aceptaCorreo,
-    /** Tiene 14 años o más, o envía su representante. Se exige, pero no se guarda la edad. */
-    confirmaEdad: z.literal(true, { error: MENSAJE_MENOR_DE_14 }),
-  })
-  .refine((datos) => !datos.aceptaCorreo || datos.email !== null, {
-    error: 'Para aceptar avisos por correo, ingresa un correo.',
-    path: ['email'],
-  });
+export const esquemaEnviarDatos = z.object({
+  rut: socio.rut,
+  nombre: nombreDelSocio(socio.nombre, 'El nombre'),
+  apellido: nombreDelSocio(socio.apellido, 'El apellido'),
+  /** Solo celular: es lo que sirve para WhatsApp. */
+  telefono: esquemaTelefono.refine(esCelular, {
+    error: 'Ingresa un celular, por ejemplo +56 9 1234 5678.',
+  }),
+  /** Aquí el correo es obligatorio: ausente o en blanco piden lo mismo. */
+  email: z
+    .string({ error: 'Ingresa tu correo.' })
+    .trim()
+    .min(1, { error: 'Ingresa tu correo.', abort: true })
+    .pipe(esquemaEmail),
+  aceptaWhatsapp: socio.aceptaWhatsapp,
+  aceptaCorreo: z.literal(true, { error: MENSAJE_ACEPTA_CORREO }),
+  /** Tiene 14 años o más, o envía su representante. Se exige, pero no se guarda la edad. */
+  confirmaEdad: z.literal(true, { error: MENSAJE_MENOR_DE_14 }),
+});
 
 export const esquemaEstadoMisDatos = z.object({ gimnasio: z.string() });
 export const esquemaRespuestaEnviarDatos = z.object({ mensaje: z.string() });

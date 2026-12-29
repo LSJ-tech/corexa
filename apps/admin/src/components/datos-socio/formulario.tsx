@@ -33,7 +33,7 @@ const CAMPOS: ({ clave: Clave; etiqueta: string } & InputHTMLAttributes<HTMLInpu
   },
   {
     clave: 'email',
-    etiqueta: 'Correo (opcional)',
+    etiqueta: 'Correo',
     type: 'email',
     inputMode: 'email',
     autoComplete: 'email',
@@ -65,7 +65,6 @@ export function FormularioMisDatos({
     setGeneral(null);
     const resultado = validar(esquemaEnviarDatos, {
       ...datos,
-      email: datos.email.trim() === '' ? null : datos.email,
       aceptaWhatsapp,
       aceptaCorreo,
       confirmaEdad,
@@ -117,17 +116,18 @@ export function FormularioMisDatos({
       ))}
       <div className="flex flex-col">
         <Casilla
-          etiqueta={`Acepto que ${gimnasio} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir`}
-          checked={aceptaWhatsapp}
+          etiqueta="Acepto recibir por correo los avisos de mi plan y mis pagos"
+          checked={aceptaCorreo}
+          error={errores.aceptaCorreo}
           onChange={(e) => {
-            setAceptaWhatsapp(e.target.checked);
+            setAceptaCorreo(e.target.checked);
           }}
         />
         <Casilla
-          etiqueta="Quiero recibir avisos por correo"
-          checked={aceptaCorreo}
+          etiqueta={`Acepto que ${gimnasio} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir (opcional)`}
+          checked={aceptaWhatsapp}
           onChange={(e) => {
-            setAceptaCorreo(e.target.checked);
+            setAceptaWhatsapp(e.target.checked);
           }}
         />
         <p className="py-2 text-sm text-text-muted">
