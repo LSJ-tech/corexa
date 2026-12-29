@@ -18,12 +18,16 @@ import { situacionDelSocio, type Situacion } from '../cobro-en-linea/cobros.js';
 import { urlPagoParaAviso, type CobroEnAvisos } from '../cobro-en-linea/enlace-de-aviso.js';
 import type { ProveedorPagos } from '../cobro-en-linea/proveedor.js';
 import { contextoDeSistema } from '../recordatorios/generar.js';
+import { iconoDeCorexa, type LadoIcono } from './icono.js';
 
 /** Holgado: muchos socios abren su carnet desde el mismo wifi del gimnasio. */
 const LIMITE_CARNET = { max: 300, timeWindow: '15 minutes' } as const;
 
 const CODIGO_VALIDO = /^[A-Za-z0-9_-]{22}$/;
 const parametros = z.object({ codigo: z.string() });
+const parametrosIcono = parametros.extend({
+  lado: z.enum(['192', '512']).transform((lado): LadoIcono => (lado === '192' ? 192 : 512)),
+});
 const NO_DISPONIBLE = { tipo: 'no_disponible' } as const;
 
 /** El vencimiento que se muestra; el plan vale hasta el final de ese día, en Chile. */
@@ -44,6 +48,14 @@ async function tieneCobroAutomatico(tx: ClienteTx, membresiaId: string): Promise
     select: { id: true },
   });
   return enCurso !== null;
+}
+
+/** Las dos imágenes, sin traer sus bytes. */
+async function tieneLogo(tx: ClienteTx, gimnasioId: string): Promise<boolean> {
+  const completos = await tx.logoGimnasio.count({
+    where: { gimnasioId, icono192: { not: null }, icono512: { not: null } },
+  });
+  return completos > 0;
 }
 
 /**
@@ -88,7 +100,8 @@ export function rutasCarnetPublicas(
       const actual = socio === null ? null : await situacionDelSocio(tx, socioId);
       if (socio === null || actual === null) return NO_DISPONIBLE;
       const { nombre, situacion } = actual;
-      if (!socio.activo) return { tipo: 'recepcion', gimnasio, nombre };
+      const conLogo = await tieneLogo(tx, gimnasioId);
+      if (!socio.activo) return { tipo: 'recepcion', gimnasio, nombre, conLogo };
       const ofrecePagar =
         situacion.tipo === 'puede_pagar' &&
         !(await tieneCobroAutomatico(tx, situacion.membresiaId));
@@ -103,12 +116,36 @@ export function rutasCarnetPublicas(
         contenido: contenidoQr(socio.codigoAcceso),
         plan: planDe(situacion),
         pagar: pagar ?? null,
+        conLogo,
       };
     });
   }
 
+  /** El logo del gimnasio del código, o `null` si no hay o el código no sirve. */
+  async function logoDe(codigo: string, lado: LadoIcono): Promise<Uint8Array | null> {
+    if (!CODIGO_VALIDO.test(codigo)) return null;
+    const encontrado = await buscarCarnetPorCodigo(prisma, codigo);
+    if (encontrado === null) return null;
+    const { gimnasioId, socioId } = encontrado;
+    return enContexto(prisma, contextoDeSistema(gimnasioId), async (tx) => {
+      // El código se vuelve a exigir: pudieron cambiarlo después de buscarlo.
+      const socio = await tx.socio.findUnique({
+        where: { id: socioId, codigoCarnet: codigo, eliminadoEn: null },
+        select: { id: true },
+      });
+      if (socio === null) return null;
+      const logo = await tx.logoGimnasio.findUnique({
+        where: { gimnasioId },
+        select: { icono192: lado === 192, icono512: lado === 512 },
+      });
+      return logo?.icono192 ?? logo?.icono512 ?? null;
+    });
+  }
+
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
-    instancia.withTypeProvider<ProveedorZod>().get(
+    const app = instancia.withTypeProvider<ProveedorZod>();
+
+    app.get(
       '/:codigo',
       {
         config: { publica: true, rateLimit: limite },
@@ -119,6 +156,24 @@ export function rutasCarnetPublicas(
         void respuesta.header('cache-control', 'no-store');
         verificarOrigen(request, config);
         return carnetDe(request, request.params.codigo);
+      },
+    );
+
+    // Sin `verificarOrigen`: los íconos los pide el teléfono, sin `Origin`, y no una página.
+    app.get(
+      '/:codigo/icono/:lado',
+      { config: { publica: true, rateLimit: limite }, schema: { params: parametrosIcono } },
+      async (request, respuesta) => {
+        const { codigo, lado } = request.params;
+        const logo = await logoDe(codigo, lado);
+        return (
+          respuesta
+            .type('image/png')
+            .header('cache-control', 'private, max-age=300')
+            // La página del carnet está en otro subdominio y Helmet la limita al mismo origen.
+            .header('cross-origin-resource-policy', 'same-site')
+            .send(logo === null ? iconoDeCorexa(lado) : Buffer.from(logo))
+        );
       },
     );
 

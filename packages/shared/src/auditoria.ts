@@ -59,6 +59,7 @@ export const ACCIONES_AUDITORIA = {
   PAGO_ANULAR: 'pago.anular',
   IMPORTACION_EJECUTAR: 'importacion.ejecutar',
   CONFIGURACION_EDITAR: 'configuracion.editar',
+  CONFIGURACION_LOGO: 'configuracion.logo',
   EXPORTACION_SOCIOS: 'exportacion.socios',
   EXPORTACION_ASISTENCIA: 'exportacion.asistencia',
   ASISTENCIA_MANUAL: 'asistencia.registrar_manual',

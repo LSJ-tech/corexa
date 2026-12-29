@@ -21,6 +21,15 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { URL_API, URL_PANEL } from '../playwright.config';
 import { ADMIN_COSMOS, entrar, entrarComoAdmin, irAlMenu, sinDesborde } from './datos';
 import { usuarioConSesion } from './entrenador';
+import { pngDePrueba } from './imagen';
+import {
+  abrirConfiguracion,
+  elegirArchivo,
+  guardar as guardarLogo,
+  medirVisible,
+  mirarImagen,
+  quitar as quitarLogo,
+} from './logo-panel';
 import { comoMigrador } from './sembrar-rescate';
 
 /**
@@ -41,6 +50,8 @@ const PASOS_IPHONE =
 const AGENTE_IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const TELEFONO = { width: 360, height: 740 } as const;
+const AZUL: [number, number, number] = [20, 90, 200];
+const BLANCO: [number, number, number] = [255, 255, 255];
 const COPIADO = 'Enlace copiado.';
 const NO_COPIADO = 'No pudimos copiar el enlace. Selecciónalo y cópialo a mano.';
 const AVISO_CAMBIO =
@@ -91,6 +102,18 @@ async function captura(page: Page, nombre: string): Promise<void> {
   await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
   const archivo = `${nombre}-${test.info().project.name}.png`;
   await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/${archivo}`, fullPage: true });
+}
+
+/** Nada del carnet queda guardado en el celular. */
+async function nadaGuardado(page: Page): Promise<void> {
+  const guardado = await page.evaluate(async () =>
+    JSON.stringify([
+      Object.entries(localStorage),
+      Object.entries(sessionStorage),
+      await caches.keys(),
+    ]),
+  );
+  expect(guardado).toBe('[[],[],[]]');
 }
 
 /** El carnet en el celular del socio, sin sesión. `preparar` corre antes de cargar la página. */
@@ -324,15 +347,7 @@ test('muestra el nombre de pila, el QR del socio y hasta cuándo vale su plan', 
   await page.setViewportSize({ width: 1280, height: 800 });
   await captura(page, 'carnet-al-dia-ancho');
 
-  // Nada del carnet queda guardado en el celular.
-  const guardado = await page.evaluate(async () =>
-    JSON.stringify([
-      Object.entries(localStorage),
-      Object.entries(sessionStorage),
-      await caches.keys(),
-    ]),
-  );
-  expect(guardado).toBe('[[],[],[]]');
+  await nadaGuardado(page);
   await page.context().close();
 });
 
@@ -365,8 +380,15 @@ test('el ícono abre el carnet y no el panel', async ({ page }) => {
     start_url: ruta,
     scope: ruta,
     display: 'standalone',
-    icons: [{ sizes: '192x192' }, { sizes: '512x512' }],
   });
+  // Los íconos se piden a la API por el código del carnet. Solo el de 512 es adaptable.
+  const { icons } = (await (await page.request.get(`${ruta}/manifest.webmanifest`)).json()) as {
+    icons: unknown;
+  };
+  expect(icons).toEqual([
+    { src: iconoDe('Ana María', 192), sizes: '192x192', type: 'image/png' },
+    { src: iconoDe('Ana María', 512), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ]);
   expect((await page.request.get('/carnet/corto/manifest.webmanifest')).status()).toBe(404);
 
   // El resto del panel sigue con el suyo.
@@ -380,6 +402,174 @@ test('el ícono abre el carnet y no el panel', async ({ page }) => {
     name: 'Corexa Gym',
     start_url: '/',
   });
+});
+
+const iconoDe = (nombre: string, lado: number) =>
+  `${URL_API}/v1/carnet/${socio(nombre).codigoCarnet}/icono/${String(lado)}`;
+
+/** El logo que se ve arriba del carnet. */
+const logo = (page: Page) => page.locator('main img[src*="/icono/"]');
+const titulo = (page: Page) => page.getByRole('heading', { level: 1 });
+
+/** Las direcciones de los íconos que declara la página abierta. */
+const enlacesDe = (page: Page, rel: 'icon' | 'apple-touch-icon') =>
+  page
+    .locator(`link[rel="${rel}"]`)
+    .evaluateAll((enlaces) => enlaces.map((enlace) => enlace.getAttribute('href') ?? ''));
+
+const bytesDe = async (page: Page, url: string) => {
+  const respuesta = await page.request.get(url);
+  expect(respuesta.status()).toBe(200);
+  return respuesta.body();
+};
+
+/** Lo que entregan los dos íconos del manifiesto y el de iPhone de un carnet abierto. */
+async function iconosEntregados(page: Page, nombre: string): Promise<Buffer[]> {
+  const manifest = await page.request.get(`${rutaDe(nombre)}/manifest.webmanifest`);
+  const { icons } = (await manifest.json()) as { icons: { src: string }[] };
+  expect(await enlacesDe(page, 'apple-touch-icon')).toEqual([iconoDe(nombre, 192)]);
+  const iconos = await enlacesDe(page, 'icon');
+  expect(iconos).toHaveLength(1);
+  expect(iconos[0]).toMatch(/^\/icon\.svg/);
+  const urls = [...icons.map((icono) => icono.src), ...(await enlacesDe(page, 'apple-touch-icon'))];
+  return Promise.all(urls.map((url) => bytesDe(page, url)));
+}
+
+/** El ancho del QR y la altura a la que parte el nombre del gimnasio. */
+async function medidas(page: Page): Promise<{ qr: number; titulo: number }> {
+  await expect(qr(page)).toBeVisible();
+  return {
+    qr: (await qr(page).boundingBox())?.width ?? 0,
+    titulo: (await titulo(page).boundingBox())?.y ?? 0,
+  };
+}
+
+/** El administrador del gimnasio sube (o reemplaza) el logo desde Configuración. */
+async function subirLogo(browser: Browser, color: [number, number, number]): Promise<void> {
+  const contexto = await browser.newContext({ baseURL: URL_PANEL });
+  const page = await contexto.newPage();
+  await abrirConfiguracion(page, correoAdmin, CLAVE_ADMIN);
+  await elegirArchivo(page, 'logo.png', pngDePrueba(300, color));
+  await guardarLogo(page).click();
+  await expect(page.getByText('Logo guardado.')).toBeVisible();
+  await contexto.close();
+}
+
+let sinLogo = { qr: 0, titulo: 0 };
+
+test('sin logo el carnet se ve como siempre y los íconos son los de COREXA', async ({
+  browser,
+}) => {
+  const page = await celular(browser, 'Ana María');
+  sinLogo = await medidas(page);
+  await expect(logo(page)).toHaveCount(0);
+  const [de192, de512, deIphone] = await iconosEntregados(page, 'Ana María');
+  const delPanel = await bytesDe(page, '/brand/icono-192.png');
+  expect([de192, deIphone]).toEqual([delPanel, delPanel]);
+
+  // El de 512 es el mismo ícono sobre blanco, dentro del círculo que muestra Android.
+  const adaptable = `data:image/png;base64,${de512?.toString('base64') ?? ''}`;
+  const esquinas = await Promise.all(
+    [0, 1].flatMap((x) => [0, 1].map((y) => mirarImagen(page, adaptable, x, y))),
+  );
+  expect(esquinas).toEqual(Array(4).fill({ color: [...BLANCO, 255], lado: 512 }));
+  const { radio } = await medirVisible(page, adaptable, BLANCO);
+  expect(radio).toBeLessThanOrEqual(0.31);
+  await sinDesborde(page);
+  await captura(page, 'carnet-sin-logo');
+
+  // El panel sigue con los suyos.
+  await page.goto('/login');
+  const [icono] = await enlacesDe(page, 'icon');
+  const [apple] = await enlacesDe(page, 'apple-touch-icon');
+  expect(icono).toMatch(/^\/icon\.svg/);
+  expect(apple).toMatch(/^\/apple-icon\.png/);
+  await page.context().close();
+});
+
+test('con logo, el carnet lo muestra y los íconos lo entregan', async ({ browser }) => {
+  await subirLogo(browser, AZUL);
+  const contexto = await browser.newContext({ baseURL: URL_PANEL, viewport: TELEFONO });
+  const page = await contexto.newPage();
+  const errores: string[] = [];
+  page.on('pageerror', (error) => errores.push(error.message));
+  page.on('console', (mensaje) => {
+    if (mensaje.type() === 'error') errores.push(`${mensaje.text()} ${mensaje.location().url}`);
+  });
+  await page.goto(rutaDe('Ana María'));
+
+  // La imagen viene de la API, que está en otro origen: tiene que cargar de verdad.
+  await expect(logo(page)).toHaveAttribute('src', iconoDe('Ana María', 192));
+  await expect(logo(page)).toHaveAttribute('alt', '');
+  await expect(logo(page)).toHaveJSProperty('naturalWidth', 192);
+  const foto = `data:image/png;base64,${(await logo(page).screenshot()).toString('base64')}`;
+  expect((await mirarImagen(page, foto, 0.5, 0.5)).color).toEqual([...AZUL, 255]);
+  const caja = await logo(page).boundingBox();
+  expect(caja).toMatchObject({ width: 72, height: 72 });
+  const conLogo = await medidas(page);
+  expect((caja?.y ?? 0) + 72).toBeLessThanOrEqual(conLogo.titulo);
+  expect(conLogo.qr).toBe(sinLogo.qr);
+  await sinDesborde(page);
+  await captura(page, 'carnet-con-logo');
+
+  let guardados: Buffer[] = [];
+  await comoMigrador(async (cliente) => {
+    const { rows } = await cliente.query(
+      `SELECT icono_192, icono_512 FROM logos_gimnasio
+        WHERE gimnasio_id = (SELECT gimnasio_id FROM usuarios WHERE email = $1)`,
+      [correoAdmin],
+    );
+    const fila = rows[0] as unknown as { icono_192: Buffer; icono_512: Buffer };
+    guardados = [fila.icono_192, fila.icono_512, fila.icono_192];
+  });
+  expect(await iconosEntregados(page, 'Ana María')).toEqual(guardados);
+  await nadaGuardado(page);
+  // El 401 de siempre: sin sesión, el panel intenta recuperarla en todas sus páginas.
+  expect(errores.filter((texto) => !texto.endsWith('/v1/auth/refresh'))).toEqual([]);
+  await contexto.close();
+});
+
+test('un socio inactivo también ve el logo', async ({ browser }) => {
+  const page = await celular(browser, 'Pedro');
+  await expect(page.getByText(RECEPCION)).toBeVisible();
+  await expect(logo(page)).toHaveJSProperty('naturalWidth', 192);
+  await page.context().close();
+});
+
+test('si la imagen del logo falla, el carnet se ve completo y sin hueco', async ({ browser }) => {
+  const contexto = await browser.newContext({ baseURL: URL_PANEL, viewport: TELEFONO });
+  const page = await contexto.newPage();
+  await page.route(`${URL_API}/v1/carnet/*/icono/*`, (ruta) => ruta.abort());
+  const fallo = page.waitForEvent('requestfailed', (pedido) => pedido.url().includes('/icono/'));
+  await page.goto(rutaDe('Ana María'));
+  await fallo;
+  await expect(logo(page)).toHaveCount(0);
+  expect(await medidas(page)).toEqual(sinLogo);
+  await expect(guardar(page)).toBeVisible();
+  await contexto.close();
+});
+
+test('un logo de fondo blanco se distingue, y al quitarlo sale del carnet', async ({ browser }) => {
+  await subirLogo(browser, BLANCO);
+  const page = await celular(browser, 'Ana María');
+  await expect(logo(page)).toHaveJSProperty('naturalWidth', 192);
+  // Sobre la tarjeta blanca, solo el borde lo delimita.
+  await expect(logo(page)).not.toHaveCSS('box-shadow', 'none');
+  await captura(page, 'carnet-logo-blanco');
+
+  const contexto = await browser.newContext({ baseURL: URL_PANEL });
+  const admin = await contexto.newPage();
+  await abrirConfiguracion(admin, correoAdmin, CLAVE_ADMIN);
+  await quitarLogo(admin).click();
+  await admin.getByRole('button', { name: 'Sí, quitar' }).click();
+  await expect(admin.getByText('Logo quitado.')).toBeVisible();
+  await contexto.close();
+
+  // Con la página abierta: al volver a ella se entera.
+  await volverALaPagina(page);
+  await expect(logo(page)).toHaveCount(0);
+  await expect(qr(page)).toBeVisible();
+  await page.context().close();
 });
 
 test('guardar la imagen descarga un PNG con el QR', async ({ browser }) => {

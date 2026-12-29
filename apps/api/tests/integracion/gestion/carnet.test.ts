@@ -4,6 +4,7 @@ import {
   contenidoQr,
   fechaADate,
   hoyEnChile,
+  LADOS_ICONO,
   sumarDias,
   type Carnet,
   type CodigoSocio,
@@ -13,6 +14,7 @@ import readXlsxFile from 'read-excel-file/node';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cifrar } from '../../../src/lib/cifrado.js';
 import { hashearPassword } from '../../../src/lib/password.js';
+import { iconoDeCorexa } from '../../../src/modules/carnet/icono.js';
 import {
   accessTokenDe,
   conToken,
@@ -34,6 +36,7 @@ import {
   crearUsuario,
   rutFicticio,
 } from '../../apoyo/fabricas.js';
+import { pngLiso } from '../../apoyo/png.js';
 
 /**
  * Mi carnet: la ruta pública del enlace personal, el cambio de código y los correos que lo llevan.
@@ -183,6 +186,7 @@ describe('GET /v1/carnet/:codigo', () => {
       contenido: contenidoQr(e.socio.codigoAcceso),
       plan: { estado, vencimiento: e.vencimiento },
       pagar: null,
+      conLogo: false,
     });
     // Ni apellido, RUT, teléfono, correo ni montos.
     for (const privado of [
@@ -212,6 +216,7 @@ describe('GET /v1/carnet/:codigo', () => {
       contenido: contenidoQr(e.socio.codigoAcceso),
       plan: null,
       pagar: null,
+      conLogo: false,
     });
     expect(await enlacesDe(e.socio.id)).toEqual([]);
   });
@@ -225,6 +230,7 @@ describe('GET /v1/carnet/:codigo', () => {
       tipo: 'recepcion',
       gimnasio: e.gimnasio.nombre,
       nombre: 'Ana',
+      conLogo: false,
     });
     expect(respuesta.body).not.toContain(e.socio.codigoAcceso);
     expect(await enlacesDe(e.socio.id)).toEqual([]);
@@ -283,6 +289,171 @@ describe('GET /v1/carnet/:codigo', () => {
     expect([...estados]).toEqual([200]);
     expect((await ver('corto', ip)).statusCode).toBe(429);
     expect((await ver('corto')).statusCode).toBe(200);
+  });
+});
+
+/** Guarda un logo de un solo color, distinto en cada gimnasio, y lo devuelve. */
+async function ponerLogo(e: Escenario, color: [number, number, number] = [20, 90, 200]) {
+  const logo = { 192: pngLiso(192, color), 512: pngLiso(512, color) };
+  const datos = { icono192: new Uint8Array(logo[192]), icono512: new Uint8Array(logo[512]) };
+  await migrador.prisma.logoGimnasio.upsert({
+    where: { gimnasioId: e.gimnasio.id },
+    create: { gimnasioId: e.gimnasio.id, ...datos },
+    update: datos,
+  });
+  return logo;
+}
+
+/** Como lo pide el teléfono: sin `Origin`. */
+const verIcono = (codigo: string, lado: number | string = 192, ip = ipNueva()) =>
+  prueba.app.inject({
+    method: 'GET',
+    url: `/v1/carnet/${codigo}/icono/${lado}`,
+    remoteAddress: ip,
+  });
+
+/** La respuesta del ícono: siempre igual de cabeceras, sea de quien sea la imagen. */
+function esperarIcono(respuesta: Awaited<ReturnType<typeof verIcono>>, imagen: Buffer) {
+  expect(respuesta.statusCode).toBe(200);
+  expect(respuesta.headers).toMatchObject({
+    'content-type': 'image/png',
+    'cache-control': 'private, max-age=300',
+    'cross-origin-resource-policy': 'same-site',
+    'x-content-type-options': 'nosniff',
+  });
+  expect(respuesta.rawPayload.equals(imagen)).toBe(true);
+}
+
+describe('GET /v1/carnet/:codigo/icono/:lado', () => {
+  it.each(LADOS_ICONO)('con logo entrega el guardado de %i', async (lado) => {
+    const e = await escenario();
+    const logo = await ponerLogo(e);
+
+    esperarIcono(await verIcono(e.socio.codigoCarnet, lado), logo[lado]);
+    expect((await ver(e.socio.codigoCarnet)).json()).toMatchObject({ conLogo: true });
+  });
+
+  it('un socio inactivo también lo ve', async () => {
+    const e = await escenario({ activo: false });
+    const logo = await ponerLogo(e);
+
+    esperarIcono(await verIcono(e.socio.codigoCarnet), logo[192]);
+    expect((await ver(e.socio.codigoCarnet)).json()).toMatchObject({
+      tipo: 'recepcion',
+      conLogo: true,
+    });
+  });
+
+  it.each(LADOS_ICONO)('sin logo o con el logo quitado, el de COREXA de %i', async (lado) => {
+    const sinLogo = await escenario();
+    const quitado = await escenario();
+    await ponerLogo(quitado);
+    await migrador.prisma.logoGimnasio.update({
+      where: { gimnasioId: quitado.gimnasio.id },
+      data: { icono192: null, icono512: null },
+    });
+
+    for (const e of [sinLogo, quitado]) {
+      esperarIcono(await verIcono(e.socio.codigoCarnet, lado), iconoDeCorexa(lado));
+      expect((await ver(e.socio.codigoCarnet)).json()).toMatchObject({ conLogo: false });
+    }
+  });
+
+  it('un código que no sirve recibe el de COREXA, sin decir de qué gimnasio era', async () => {
+    const apagada = await escenario({ carnet: false });
+    const desactivado = await escenario();
+    const cambiado = await escenario();
+    const eliminado = await escenario();
+    for (const e of [apagada, desactivado, cambiado, eliminado]) await ponerLogo(e);
+    await migrador.prisma.gimnasio.update({
+      where: { id: desactivado.gimnasio.id },
+      data: { activo: false },
+    });
+    await migrador.prisma.$executeRaw`
+      UPDATE socios SET codigo_carnet = generar_codigo_acceso()
+      WHERE id = ${cambiado.socio.id}::uuid`;
+    await migrador.prisma.socio.update({
+      where: { id: eliminado.socio.id },
+      data: { eliminadoEn: new Date(), activo: false },
+    });
+
+    for (const codigo of [
+      'x'.repeat(22),
+      'corto',
+      'x'.repeat(90),
+      apagada.socio.codigoCarnet,
+      desactivado.socio.codigoCarnet,
+      cambiado.socio.codigoCarnet,
+      eliminado.socio.codigoCarnet,
+    ]) {
+      esperarIcono(await verIcono(codigo), iconoDeCorexa(192));
+    }
+  });
+
+  it('cada código entrega el logo de su gimnasio, y reemplazarlo cambia la respuesta', async () => {
+    const a = await escenario();
+    const b = await escenario();
+    const sinLogo = await escenario();
+    const deA = await ponerLogo(a, [200, 0, 0]);
+    const deB = await ponerLogo(b, [0, 200, 0]);
+
+    esperarIcono(await verIcono(a.socio.codigoCarnet), deA[192]);
+    esperarIcono(await verIcono(b.socio.codigoCarnet), deB[192]);
+    esperarIcono(await verIcono(sinLogo.socio.codigoCarnet), iconoDeCorexa(192));
+
+    const nuevo = await ponerLogo(a, [0, 0, 200]);
+
+    esperarIcono(await verIcono(a.socio.codigoCarnet), nuevo[192]);
+  });
+
+  it.each(['100', '192.0', 'grande'])('el tamaño %s no existe', async (lado) => {
+    const e = await escenario();
+
+    expect((await verIcono(e.socio.codigoCarnet, lado)).statusCode).toBe(400);
+    expect(prueba.lineasLog.join('')).not.toContain(e.socio.codigoCarnet);
+  });
+
+  it('el código no queda en los registros: solo el patrón de la ruta', async () => {
+    const e = await escenario();
+    await ponerLogo(e);
+
+    await verIcono(e.socio.codigoCarnet);
+
+    const registrado = prueba.lineasLog.join('');
+    expect(registrado).toContain('/v1/carnet/:codigo/icono/:lado');
+    expect(registrado).not.toContain(e.socio.codigoCarnet);
+  });
+
+  it('si la base falla al buscar el logo, es un error y no el ícono de COREXA', async () => {
+    const e = await escenario();
+    await ponerLogo(e);
+    await migrador.prisma.$executeRawUnsafe(
+      'REVOKE SELECT ON logos_gimnasio FROM corexa_aplicacion',
+    );
+    try {
+      const respuesta = await verIcono(e.socio.codigoCarnet);
+
+      expect(respuesta.statusCode).toBe(500);
+      expect(respuesta.headers['cache-control']).toBeUndefined();
+    } finally {
+      await migrador.prisma.$executeRawUnsafe(
+        'GRANT SELECT ON logos_gimnasio TO corexa_aplicacion',
+      );
+    }
+    expect(prueba.lineasLog.join('')).not.toContain(e.socio.codigoCarnet);
+  });
+
+  it('300 desde el mismo wifi pasan y la 301 responde 429, con contador propio', async () => {
+    const ip = ipNueva();
+    const estados = new Set<number>();
+    for (let i = 0; i < 300; i += 1) {
+      estados.add((await verIcono('corto', 192, ip)).statusCode);
+    }
+
+    expect([...estados]).toEqual([200]);
+    expect((await verIcono('corto', 192, ip)).statusCode).toBe(429);
+    // Los íconos no gastan las solicitudes del carnet.
+    expect((await ver('corto', ip)).statusCode).toBe(200);
   });
 });
 

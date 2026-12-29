@@ -43,6 +43,7 @@ const TAMBIEN_EN_CELULAR = [
   'gimnasios',
   'activar-tablet',
   'tablet-dedicada',
+  'logo',
 ];
 
 export default defineConfig({
