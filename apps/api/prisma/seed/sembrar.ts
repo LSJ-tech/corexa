@@ -98,6 +98,7 @@ async function borrarSeedAnterior(tx: ClienteTx): Promise<void> {
   await tx.cuentaCobro.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.asistencia.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.dispositivoAsistencia.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
+  await tx.activacionTablet.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.cartelAsistencia.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.recordatorio.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.pago.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });

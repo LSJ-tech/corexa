@@ -4,9 +4,9 @@ import type { ClienteTx } from './transaccion.js';
 /**
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
- * tarea de recordatorios, la tablet de entrada, el cartel de ingreso, el QR de datos del socio,
- * el enlace de pago, el carnet del socio, el enlace para dejar de recibir correos y los avisos de
- * Mercado Pago y de Meta, que no tienen usuario.
+ * tarea de recordatorios, la tablet de entrada y su activación, el cartel de ingreso, el QR de
+ * datos del socio, el enlace de pago, el carnet del socio, el enlace para dejar de recibir correos
+ * y los avisos de Mercado Pago y de Meta, que no tienen usuario.
  * Usan funciones SECURITY DEFINER que devuelven solo lo necesario. Cualquier otra consulta va por
  * `enContexto`.
  */
@@ -71,6 +71,23 @@ export async function buscarDispositivoPorHash(
   const filas = await prisma.$queryRaw<{ id: string; gimnasioId: string; creadoPorId: string }[]>`
     SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId"
     FROM dispositivo_por_token(${tokenHash})`;
+  return filas[0] ?? null;
+}
+
+/**
+ * El código pendiente para activar una tablet, o null. Tampoco resuelve usado, vencido, con su
+ * autor desactivado ni con el gimnasio inactivo.
+ */
+export async function buscarActivacionPorHash(
+  prisma: PrismaClient,
+  codigoHash: string,
+): Promise<{ gimnasioId: string; creadoPorId: string; nombre: string } | null> {
+  const filas = await prisma.$queryRaw<
+    { gimnasioId: string; creadoPorId: string; nombre: string }[]
+  >`
+    SELECT gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId",
+           nombre AS "nombre"
+    FROM activacion_por_codigo(${codigoHash})`;
   return filas[0] ?? null;
 }
 

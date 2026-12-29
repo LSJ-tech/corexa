@@ -17,8 +17,8 @@ export const URL_API = `http://localhost:${String(PUERTO_API)}`;
 /** Secreto ficticio con que las pruebas firman los avisos de Meta. */
 export const SECRETO_META_E2E = 'secreto-de-meta-solo-para-e2e';
 
-/** Las pruebas que se repiten en un celular. */
-const EN_CELULAR = [
+/** Las pruebas que también corren en un celular, por el final de su nombre. */
+const TAMBIEN_EN_CELULAR = [
   'celular',
   'sprint-2',
   'sprint-3',
@@ -41,6 +41,8 @@ const EN_CELULAR = [
   'baja-correo',
   'whatsapp',
   'gimnasios',
+  'activar-tablet',
+  'tablet-dedicada',
 ];
 
 export default defineConfig({
@@ -63,7 +65,7 @@ export default defineConfig({
     {
       name: 'celular',
       use: { ...devices['Pixel 7'] },
-      testMatch: EN_CELULAR.map((nombre) => `**/${nombre}.spec.ts`),
+      testMatch: TAMBIEN_EN_CELULAR.map((nombre) => `**/*${nombre}.spec.ts`),
     },
   ],
   webServer: [

@@ -1,5 +1,5 @@
 import { calcularEstadoCobranza } from './cobranza.js';
-import { diferenciaEnDias, ZONA_HORARIA_CHILE, type FechaISO } from './fechas.js';
+import { diferenciaEnDias, horaEnChile, type FechaISO } from './fechas.js';
 
 /** Reglas de los recordatorios de cobranza (CLAUDE.md §12). */
 
@@ -158,14 +158,8 @@ export function refuerzoQueCorresponde(p: {
   return unico('refuerzo_pendiente');
 }
 
-const formateadorHora = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONA_HORARIA_CHILE,
-  hour: '2-digit',
-  hourCycle: 'h23',
-});
-
 /** ¿Se pueden enviar mensajes en este instante? Respeta el cambio de horario de Chile. */
 export function enVentanaDeEnvio(ahora: Date): boolean {
-  const hora = Number(formateadorHora.format(ahora));
+  const hora = horaEnChile(ahora);
   return hora >= HORA_DESDE && hora < HORA_HASTA;
 }

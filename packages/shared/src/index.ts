@@ -34,6 +34,7 @@ export * from './plantillas.js';
 export * from './plantillas-whatsapp.js';
 export * from './recordatorios.js';
 export * from './suscripciones.js';
+export * from './tablet.js';
 export * from './rut.js';
 export * from './sexo.js';
 export * from './telefono.js';

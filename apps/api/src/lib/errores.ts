@@ -51,6 +51,15 @@ export function socioPidioBajaCorreo(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA_CORREO, mensaje);
 }
 
+/** Uno solo para código inexistente, usado, vencido, reemplazado o de un gimnasio cerrado. */
+export function codigoTabletInvalido(): ErrorApp {
+  return new ErrorApp(
+    400,
+    CODIGOS_ERROR.CODIGO_TABLET_INVALIDO,
+    'Ese código no sirve o ya venció. Crea otro en Asistencia → Tablets y códigos.',
+  );
+}
+
 /** La función es parte de un plan comercial que el gimnasio no tiene (hoy, el plan Pro). */
 export function funcionNoIncluida(): ErrorApp {
   return new ErrorApp(

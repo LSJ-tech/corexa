@@ -1020,17 +1020,41 @@ propia cookie y la tuya se conserva. El dueño ve ese usuario en su lista.
 Los socios registran su ingreso mostrando su código QR a una tablet en la entrada. Diseño en
 `docs/superpowers/specs/2026-11-28-asistencia-design.md`.
 
-**Activar la tablet** (una vez):
+**Activar la tablet** (una vez, sin iniciar sesión en ella). Diseño en
+`docs/superpowers/specs/2026-12-29-tablet-activar-y-pantalla-completa-design.md`.
 
-1. Abrir el panel **en la tablet** y entrar como administrador.
-2. Ir a Asistencia → Tablets y códigos → "Activar en este equipo". La sesión se cierra y queda la
-   pantalla de ingreso (`/tablet`).
-3. Permitir el uso de la cámara cuando el navegador lo pida.
-4. Fijar la pantalla para que nadie salga de ella: en Android, "Fijar app"; en iPad, "Acceso
-   guiado".
+1. **En la tablet:** abrir `app.corexa.cl/tablet`, agregarla a la pantalla de inicio y abrir el ícono
+   **"Ingreso"**. En Android hay que elegir "Instalar": "Crear acceso directo" abre con las barras de
+   Chrome. Primero el ícono y después el código: en iPad el ícono no comparte la activación con Safari.
+2. **En el celular o el computador** de un administrador o staff: Asistencia → Tablets y códigos →
+   "Activar una tablet", poner el nombre y pulsar "Crear código".
+3. Mostrar el QR a la cámara de la tablet, o escribir el código en ella, y permitir la cámara cuando
+   el navegador lo pida.
 
-Si la tablet se pierde, se desactiva desde la misma sección. No borrar los datos del navegador de
-la tablet: habría que activarla de nuevo.
+El código vence a los 10 minutos, sirve una vez y crear otro anula el anterior. Al activarla queda
+auditado quién creó el código, nunca el código mismo. Para quien ya está con su sesión en el equipo de
+la puerta sigue existiendo "Usar este mismo equipo". Si la tablet se pierde, se desactiva desde la
+misma sección. No borrar los datos del navegador de la tablet: habría que activarla de nuevo.
+
+**Dejarla solo para ingresos.** COREXA no puede bloquear los botones del equipo; lo hace la tablet:
+
+- **Android:** ajustes → seguridad → "Fijar aplicación" (según la marca, "Fijación de apps" o "Fijar
+  pantalla"), con la opción de pedir el PIN para salir. Abrir "Ingreso" y fijarlo.
+- **iPad:** ajustes → accesibilidad → "Acceso guiado", con un código. Abrir "Ingreso" y pulsar tres
+  veces el botón.
+- En los dos: enchufada, con un PIN que solo sepa quien administra y sin contraseñas guardadas en el
+  navegador. Conviene no instalar el panel en esa tablet.
+
+**Se mantiene sola.** Desde el ícono se ve a pantalla completa (en iPad queda la hora arriba), la
+pantalla no se apaga mientras "Ingreso" está abierto y la cámara vuelve al encenderla. Para tomar las
+versiones nuevas se recarga sola si lleva 12 horas o más abierta, entre las 3 y las 5 de la mañana o
+al encender la pantalla. No lo hace sin conexión ni si el navegador volvería a preguntar por la
+cámara; en ese caso hay que cerrarla y abrirla después de publicar. Si la pantalla se apaga igual
+(batería baja o un iPad antiguo), ponerla en "Nunca" en los ajustes del equipo.
+
+Las tablets que ya estaban activas siguen funcionando: solo hay que recargarlas una vez. Para la
+pantalla completa se agrega el ícono; en Android conserva la activación, y en iPad hay que activarla
+de nuevo desde el ícono y desactivar la anterior en la lista.
 
 **Códigos de los socios:** se ven en la ficha, se imprimen como tarjeta o se envían por correo (la
 bienvenida ya lo incluye). "Cambiar código" invalida el anterior al instante. Para que el socio lo

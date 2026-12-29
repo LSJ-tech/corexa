@@ -1,13 +1,8 @@
 'use client';
 
-import {
-  esquemaCodigosEncolados,
-  esquemaDispositivo,
-  esquemaNuevoDispositivo,
-  type Dispositivo,
-} from '@corexa/shared';
+import { esquemaCodigosEncolados, esquemaNuevoDispositivo, type Dispositivo } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
-import { z } from 'zod';
+import { ActivarTablet, listaDispositivos } from '@/components/asistencia/activar-tablet';
 import { CartelDeEntrada } from '@/components/asistencia/cartel';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
@@ -19,8 +14,6 @@ import { cerrarSesionEnApi, pedir } from '@/lib/api';
 import { erroresDeApi, validar } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
 
-const lista = z.object({ dispositivos: z.array(esquemaDispositivo) });
-
 function textoDeEnvio(encolados: number): string {
   if (encolados === 0) return 'Todos los socios con correo ya recibieron su código.';
   const socios = encolados === 1 ? 'socio' : 'socios';
@@ -30,7 +23,7 @@ function textoDeEnvio(encolados: number): string {
 const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString('es-CL', { timeZone: 'America/Santiago', hour12: false });
 
-/** Activar este equipo como tablet de entrada, ver las activas y enviar los códigos. */
+/** Activar tablets de entrada, ver las activas y enviar los códigos. */
 export function Tablets() {
   const { avisar } = useAvisos();
   const [nombre, setNombre] = useState('Tablet entrada');
@@ -39,7 +32,7 @@ export function Tablets() {
   const [porRevocar, setPorRevocar] = useState<Dispositivo | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const consulta = useConsulta(
-    () => pedir('/v1/asistencia/dispositivos', { esquema: lista }),
+    () => pedir('/v1/asistencia/dispositivos', { esquema: listaDispositivos }),
     'dispositivos',
   );
 
@@ -95,8 +88,9 @@ export function Tablets() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <ActivarTablet alCambiar={consulta.recargar} />
       <Tarjeta>
-        <h2 className="mb-2 text-base font-bold">Usar este equipo como tablet de entrada</h2>
+        <h2 className="mb-2 text-base font-bold">Usar este mismo equipo</h2>
         <p className="mb-4 text-sm text-text-strong">
           Abre esta página en la tablet que quedará en la puerta. Al activarla se cerrará tu sesión
           en ella y quedará solo la pantalla de ingreso.
