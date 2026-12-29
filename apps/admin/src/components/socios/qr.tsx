@@ -3,11 +3,15 @@
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 
-/** El QR de un socio, dibujado en el navegador: el código no viaja a ningún otro servicio. */
+/**
+ * Un QR (el de un socio, el cartel o el de activación), dibujado en el navegador: el código no
+ * viaja a ningún otro servicio.
+ */
 export function ImagenQr({
   contenido,
+  alt = 'Código QR de acceso',
   className = '',
-}: Readonly<{ contenido: string; className?: string }>) {
+}: Readonly<{ contenido: string; alt?: string; className?: string }>) {
   const [imagen, setImagen] = useState<{ de: string; url: string } | null>(null);
 
   useEffect(() => {
@@ -25,6 +29,6 @@ export function ImagenQr({
   if (imagen?.de !== contenido) return <div className={`aspect-square bg-surface ${className}`} />;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- imagen generada aquí mismo
-    <img src={imagen.url} alt="Código QR de acceso" className={`aspect-square ${className}`} />
+    <img src={imagen.url} alt={alt} className={`aspect-square ${className}`} />
   );
 }

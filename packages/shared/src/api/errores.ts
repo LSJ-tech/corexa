@@ -20,6 +20,8 @@ export const CODIGOS_ERROR = {
   INGRESO_NO_HABILITADO: 'INGRESO_NO_HABILITADO',
   /** El plan comercial del gimnasio no incluye la función pedida (es parte del plan Pro). */
   FUNCION_NO_INCLUIDA: 'FUNCION_NO_INCLUIDA',
+  /** El código para activar la tablet no existe o ya no sirve. */
+  CODIGO_TABLET_INVALIDO: 'CODIGO_TABLET_INVALIDO',
   DEMASIADAS_SOLICITUDES: 'DEMASIADAS_SOLICITUDES',
   ERROR_INTERNO: 'ERROR_INTERNO',
 } as const;

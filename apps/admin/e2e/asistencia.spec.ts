@@ -1,45 +1,10 @@
-import { writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { esquemaCodigoSocio, MENSAJES_INGRESO } from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
-import QRCode from 'qrcode';
 import { fijarBloqueo, socioDelEstado } from './bloqueo';
+import { escribirVideo, OPCIONES_CAMARA } from './camara';
 import { entrarComoAdmin, irAlMenu } from './datos';
 
-/** Video de la cámara falsa de Chromium: muestra el QR que se escriba en este archivo. */
-const VIDEO = join(tmpdir(), 'corexa-e2e-qr.y4m');
-const ANCHO = 640;
-const ALTO = 480;
-
-function escribirVideo(contenido: string): void {
-  const { modules } = QRCode.create(contenido, { errorCorrectionLevel: 'M' });
-  const escala = 10;
-  const lado = modules.size * escala;
-  const luz = Buffer.alloc(ANCHO * ALTO, 255);
-  for (let y = 0; y < lado; y += 1) {
-    for (let x = 0; x < lado; x += 1) {
-      if (modules.data[Math.floor(y / escala) * modules.size + Math.floor(x / escala)]) {
-        luz[(y + (ALTO - lado) / 2) * ANCHO + x + (ANCHO - lado) / 2] = 0;
-      }
-    }
-  }
-  const color = Buffer.alloc((ANCHO / 2) * (ALTO / 2) * 2, 128);
-  const cuadro = Buffer.concat([Buffer.from('FRAME\n'), luz, color]);
-  const cabecera = Buffer.from(`YUV4MPEG2 W${ANCHO} H${ALTO} F10:1 Ip A1:1 C420jpeg\n`);
-  writeFileSync(VIDEO, Buffer.concat([cabecera, cuadro, cuadro]));
-}
-
-test.use({
-  permissions: ['camera'],
-  launchOptions: {
-    args: [
-      '--use-fake-ui-for-media-stream',
-      '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-video-capture=${VIDEO}`,
-    ],
-  },
-});
+test.use(OPCIONES_CAMARA);
 
 const captura = async (page: Page, nombre: string) => {
   if (process.env.DIR_CAPTURAS === undefined) return;

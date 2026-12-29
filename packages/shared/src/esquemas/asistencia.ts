@@ -87,6 +87,12 @@ export const esquemaDispositivo = z.object({
 
 export const esquemaEstadoTablet = z.object({ gimnasio: z.string() });
 
+/** El código recién creado para activar una tablet: se entrega solo esta vez. */
+export const esquemaCodigoActivacion = z.object({ codigo: z.string(), venceEn: z.string() });
+
+/** Como lo leyó la cámara (ya sin el prefijo) o como se escribió, con guion o espacios. */
+export const esquemaActivarTablet = z.strictObject({ codigo: z.string().max(40) });
+
 /** El texto completo que leyó la cámara. */
 export const esquemaLecturaQr = z.strictObject({ codigo: z.string().max(200) });
 
@@ -195,6 +201,7 @@ export type ReporteAsistencia = z.infer<typeof esquemaReporteAsistencia>;
 export type CodigoSocio = z.infer<typeof esquemaCodigoSocio>;
 export type Dispositivo = z.infer<typeof esquemaDispositivo>;
 export type RespuestaTablet = z.infer<typeof esquemaRespuestaTablet>;
+export type CodigoActivacion = z.infer<typeof esquemaCodigoActivacion>;
 export type Cartel = z.infer<typeof esquemaCartel>;
 export type RespuestaCartel = z.infer<typeof esquemaRespuestaCartel>;
 export type Asistencia = z.infer<typeof esquemaAsistencia>;
