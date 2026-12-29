@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { CarnetSocio } from '@/components/carnet/carnet';
+import { urlIconoCarnet } from '@/lib/icono-carnet';
 
 interface Props {
   params: Promise<{ codigo: string }>;
@@ -16,6 +17,8 @@ export async function generateMetadata({ params }: Readonly<Props>): Promise<Met
     manifest: `/carnet/${encodeURIComponent(codigo)}/manifest.webmanifest`,
     robots: { index: false, follow: false },
     appleWebApp: { capable: true, title: 'Mi carnet' },
+    // El iPhone toma el ícono de aquí. Al declararlos, Next ya no agrega los de la raíz.
+    icons: { icon: '/icon.svg', apple: urlIconoCarnet(codigo, 192) },
   };
 }
 

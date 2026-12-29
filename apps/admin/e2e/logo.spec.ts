@@ -3,6 +3,15 @@ import { URL_PANEL } from '../playwright.config';
 import { ADMIN_COSMOS, entrar, irAlMenu, sinDesborde } from './datos';
 import { usuarioConSesion } from './entrenador';
 import { pngDePrueba } from './imagen';
+import {
+  abrirConfiguracion,
+  elegir,
+  elegirArchivo,
+  guardar,
+  mirarImagen,
+  quitar,
+  vista,
+} from './logo-panel';
 import { comoMigrador } from './sembrar-rescate';
 
 /**
@@ -38,49 +47,13 @@ const tarjeta = (page: Page) =>
   page.locator('section').filter({
     has: page.getByRole('heading', { name: 'Logo del gimnasio' }),
   });
-const vista = (page: Page) => page.getByRole('img', { name: 'Vista previa del ícono' });
-const elegir = (page: Page) => page.getByRole('button', { name: 'Elegir imagen' });
-const guardar = (page: Page) => page.getByRole('button', { name: 'Guardar logo' });
-const quitar = (page: Page) => page.getByRole('button', { name: 'Quitar logo' });
 const fondo = (page: Page) => page.getByLabel('Color de fondo');
 const tamano = (page: Page) => page.getByLabel('Tamaño');
 const alerta = (page: Page) => tarjeta(page).getByRole('alert');
 
-async function abrirConfiguracion(page: Page): Promise<void> {
-  await entrar(page, ADMIN_COSMOS);
-  await expect(page.getByRole('heading', { name: 'Por cobrar' })).toBeVisible();
-  await irAlMenu(page, 'Configuración');
-  await expect(vista(page)).toBeVisible();
-}
-
-/** Como lo hace una persona: el botón abre el selector de archivos, aquí con el teclado. */
-async function elegirArchivo(page: Page, nombre: string, contenido: Buffer): Promise<void> {
-  const selector = page.waitForEvent('filechooser');
-  await elegir(page).press('Enter');
-  await (await selector).setFiles({ name: nombre, mimeType: 'image/png', buffer: contenido });
-}
-
-/** El color de un punto de la vista previa (de 0 a 1 de ancho y alto) y el lado real del PNG. */
-function mirar(page: Page, x = 0, y = 0): Promise<{ color: number[]; lado: number }> {
-  return vista(page).evaluate(
-    async (img: HTMLImageElement, punto) => {
-      await img.decode();
-      const lienzo = document.createElement('canvas');
-      lienzo.width = img.naturalWidth;
-      lienzo.height = img.naturalHeight;
-      const contexto = lienzo.getContext('2d');
-      contexto?.drawImage(img, 0, 0);
-      const pixel = contexto?.getImageData(
-        Math.floor(punto.x * (img.naturalWidth - 1)),
-        Math.floor(punto.y * (img.naturalHeight - 1)),
-        1,
-        1,
-      ).data;
-      return { color: [...(pixel ?? [])], lado: img.naturalWidth };
-    },
-    { x, y },
-  );
-}
+/** El color de un punto de la vista previa y el lado real del PNG. */
+const mirar = async (page: Page, x = 0, y = 0) =>
+  mirarImagen(page, (await origen(page)) ?? '', x, y);
 
 const colorEn = async (page: Page, x = 0, y = 0) => (await mirar(page, x, y)).color;
 const origen = (page: Page) => vista(page).getAttribute('src');
