@@ -374,11 +374,17 @@ describe('aplicar un cargo aprobado', () => {
 });
 
 describe('el mismo cargo pagado dos veces', () => {
-  /** Un día de Chile cuyo periodo siguiente termina en `faltan` días desde hoy. */
-  function vencimientoQueTerminaEn(faltan: number): number {
-    for (let atras = 25; atras <= 35; atras += 1) {
-      const dia = sumarDias(hoy(), -atras);
-      if (diferenciaEnDias(siguiente(dia), hoy()) === faltan) return -atras;
+  /**
+   * Hace cuántos días venció un plan cuyo periodo siguiente termina dentro de la holgura del cargo.
+   * No todos los plazos existen siempre: el 29 de diciembre ningún periodo termina el 31, porque
+   * noviembre tiene 30 días.
+   */
+  function vencimientoCasiUnPeriodoAtras(): number {
+    for (const faltan of [2, 1, 3, 0]) {
+      for (let atras = 25; atras <= 35; atras += 1) {
+        const dia = sumarDias(hoy(), -atras);
+        if (diferenciaEnDias(siguiente(dia), hoy()) === faltan) return -atras;
+      }
     }
     throw new Error('No hay un vencimiento así en esa ventana.');
   }
@@ -386,7 +392,7 @@ describe('el mismo cargo pagado dos veces', () => {
   it('con el primer pago atrasado casi un periodo, el segundo pago aprobado del mismo cargo no se aplica al periodo siguiente', async () => {
     const g = await gimnasio();
     // El primer pago llega casi un mes tarde: el vencimiento nuevo cae dentro de la holgura del cargo.
-    const atras = vencimientoQueTerminaEn(2);
+    const atras = vencimientoCasiUnPeriodoAtras();
     const s = await socioConSuscripcion(g, { vencimientoEnDias: atras });
     const primero = prueba.pagos.simularCargo(s.proveedorId, {
       estado: 'aprobado',

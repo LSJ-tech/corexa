@@ -118,3 +118,15 @@ Después de la lista de rescate y antes de Mi carnet, en su propia rama y PR.
 - La página avisa: "Si ya aceptaste avisos, llegarán a este número y correo."
 - La casilla de WhatsApp dice para qué es: "Acepto que [gimnasio] me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir". "Nuevo socio" y "Editar socio" usan el mismo texto en tercera persona. Los permisos dados antes no cambian.
 - Sin migración, y sin cambios en el aviso de privacidad ni en los términos.
+
+## 14. Correo obligatorio (2026-12-28, pedido y aprobado por el usuario)
+
+El correo pasa a ser el canal de los avisos y WhatsApp queda como refuerzo.
+
+- El correo es obligatorio en la página del QR, igual que la casilla "Acepto recibir por correo los avisos de mi plan y mis pagos". Sin uno de los dos no se envía, tampoco directo a la API, y la página dice cuál falta.
+- La casilla de WhatsApp sigue siendo opcional y ahora lo dice.
+- El permiso sigue siendo libre porque el formulario es voluntario: quien no quiera correos actualiza sus datos en recepción, y el mensaje de la casilla se lo dice. Se guarda con su fecha, como antes, y se retira en recepción.
+- No cambian "Nuevo socio", "Editar socio" ni la importación. Los envíos recibidos antes, sin correo o sin permiso, se siguen aprobando.
+- El WhatsApp que recepción manda a mano (ficha, Morosos y "Por cobrar") deja de repetir el correo: un solo texto para vencidos y morosos, que ofrece ayuda para ponerse al día.
+- Quien tenga la página abierta al publicar y no haya dado su correo recibirá un error al enviar; se resuelve recargando.
+- Sin migración ni cambios en los textos legales.

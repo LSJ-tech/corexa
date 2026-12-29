@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { parsearFechaISO, type FechaISO } from './fechas.js';
 import {
   enlaceWhatsapp,
   PROBLEMAS_WHATSAPP,
@@ -9,32 +8,22 @@ import {
   textoWhatsappRescate,
 } from './whatsapp.js';
 
-const vencimiento = parsearFechaISO('2026-12-05') as FechaISO;
-const datos = { nombre: 'Camila', gimnasio: 'Gimnasio Cosmos', vencimiento };
-
 describe('textoWhatsappManual', () => {
-  it('arma el texto de plan vencido', () => {
-    expect(textoWhatsappManual('plan_vencido', datos)).toBe(
-      'Hola Camila, tu plan en Gimnasio Cosmos venció el 05-12-2026. Renuévalo para seguir entrenando sin problemas.',
-    );
+  const manual = { nombre: 'Camila', gimnasio: 'Gimnasio Cosmos' };
+  const texto =
+    'Hola Camila, te escribimos de Gimnasio Cosmos: la renovación de tu plan sigue pendiente. ¿Necesitas ayuda para ponerte al día? Si ya pagaste, ignora este mensaje.';
+
+  it('es un solo texto de refuerzo, distinto del correo', () => {
+    expect(textoWhatsappManual(manual)).toBe(texto);
   });
 
-  it('arma el texto de recordatorio al moroso', () => {
-    expect(textoWhatsappManual('recordatorio_moroso', datos)).toBe(
-      'Hola Camila, en Gimnasio Cosmos tenemos pendiente la renovación de tu plan, vencido el 05-12-2026. Si ya pagaste, ignora este mensaje.',
-    );
-  });
-
-  it('el texto manual de WhatsApp incluye el enlace cuando se entrega', () => {
+  it('incluye el enlace de pago cuando se entrega', () => {
     const urlPago = 'https://app.example.com/pagar/abc';
 
-    for (const tipo of ['plan_vencido', 'recordatorio_moroso'] as const) {
-      const sinEnlace = textoWhatsappManual(tipo, datos);
-      expect(textoWhatsappManual(tipo, { ...datos, urlPago })).toBe(
-        `${sinEnlace}\nPuedes pagar aquí: ${urlPago}`,
-      );
-      expect(textoWhatsappManual(tipo, { ...datos, urlPago: undefined })).toBe(sinEnlace);
-    }
+    expect(textoWhatsappManual({ ...manual, urlPago })).toBe(
+      `${texto}\nPuedes pagar aquí: ${urlPago}`,
+    );
+    expect(textoWhatsappManual({ ...manual, urlPago: undefined })).toBe(texto);
   });
 });
 
