@@ -40,6 +40,8 @@ interface SocioDePrueba {
   apellido: string;
   /** Con teléfono, además aceptó WhatsApp. */
   telefono?: string;
+  /** Aceptó WhatsApp antes de que el permiso hablara de dejar de venir. */
+  permisoAntiguo?: boolean;
   /** Hace cuántos días vino; sin valor, nunca ha marcado. */
   vino?: number;
   /** Se le contactó hace estos días, y volvió al día siguiente. */
@@ -50,6 +52,7 @@ const SOCIOS: SocioDePrueba[] = [
   { nombre: 'Ana', apellido: 'Ejemplo', telefono: '+56911112222', vino: 9 },
   { nombre: 'Luis', apellido: 'Muestra', vino: 20 },
   { nombre: 'Marta', apellido: 'Ficticia', vino: 40 },
+  { nombre: 'Rosa', apellido: 'Antigua', telefono: '+56933334444', permisoAntiguo: true, vino: 45 },
   { nombre: 'Eva', apellido: 'Prueba', vino: 25, contactadoHace: 3 },
   { nombre: 'Nico', apellido: 'Sinmarcar' },
 ];
@@ -87,13 +90,15 @@ export async function sembrarRescate(correoAdmin: string): Promise<void> {
       const socio = await insertar(
         `INSERT INTO socios
            (gimnasio_id, rut, nombre, apellido, telefono, acepta_whatsapp, acepta_whatsapp_en)
-         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 THEN now() END) RETURNING id`,
+         VALUES ($1, $2, $3, $4, $5, $6,
+                 CASE WHEN $6 THEN coalesce($7::timestamptz, now()) END) RETURNING id`,
         [
           `${cuerpo}-${calcularDigitoVerificador(cuerpo)}`,
           s.nombre,
           s.apellido,
           s.telefono ?? null,
           s.telefono !== undefined,
+          s.permisoAntiguo === true ? '2026-01-05T16:00:00Z' : null,
         ],
       );
       await insertar(
