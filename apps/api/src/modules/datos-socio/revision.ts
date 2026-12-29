@@ -145,6 +145,18 @@ function camposAAplicar(envio: Envio, ficha: Ficha, cambiar: CampoDatos[]): Camp
     .map(({ campo }) => campo);
 }
 
+/**
+ * La fecha del permiso de WhatsApp que se anota: aceptar de nuevo la renueva con la del envío, sin
+ * retroceder si la que tenía para ese número es posterior.
+ */
+function fechaDeWhatsapp(envio: Envio, ficha: Ficha, seAnota: boolean) {
+  if (!seAnota) return { en: null, renovado: false };
+  const antes =
+    ficha.aceptaWhatsapp && ficha.telefono === envio.telefono ? ficha.aceptaWhatsappEn : null;
+  if (antes !== null && antes >= envio.enviadoEn) return { en: antes, renovado: false };
+  return { en: envio.enviadoEn, renovado: antes !== null };
+}
+
 /** Los permisos que se anotan, con la fecha en que el socio marcó la casilla. */
 function permisosDe(
   envio: Envio,
@@ -152,15 +164,8 @@ function permisosDe(
   final: Pick<Ficha, 'telefono' | 'email' | 'whatsappBajaEn'>,
 ) {
   const dados = permisosNuevos(envio, final);
-  // Uno anterior conserva su fecha solo si era para este mismo número o correo.
-  const whatsappEn = fechaConsentimiento(
-    dados.whatsapp,
-    {
-      acepta: ficha.aceptaWhatsapp && ficha.telefono === envio.telefono,
-      en: ficha.aceptaWhatsappEn,
-    },
-    envio.enviadoEn,
-  );
+  const { en: whatsappEn, renovado } = fechaDeWhatsapp(envio, ficha, dados.whatsapp);
+  // El de correo conserva su fecha solo si era para este mismo correo.
   const correoEn = fechaConsentimiento(
     dados.correo,
     { acepta: ficha.aceptaCorreo && ficha.email === envio.email, en: ficha.aceptaCorreoEn },
@@ -172,6 +177,7 @@ function permisosDe(
   ];
   return {
     nuevos,
+    whatsappRenovado: renovado,
     datos: {
       // Aceptarlo de nuevo deja atrás la BAJA.
       ...(whatsappEn === null
@@ -188,7 +194,7 @@ async function completarFicha(
   envio: Envio,
   ficha: Ficha,
   cambiar: CampoDatos[],
-): Promise<{ campos: CampoDatos[]; permisos: string[] }> {
+): Promise<{ campos: CampoDatos[]; permisos: string[]; whatsappRenovado: boolean }> {
   const campos = camposAAplicar(envio, ficha, cambiar);
   const cambios = {
     ...Object.fromEntries(campos.map((campo) => [campo, envio[campo]])),
@@ -196,7 +202,7 @@ async function completarFicha(
   };
   const permisos = permisosDe(envio, ficha, { ...ficha, ...cambios });
   await tx.socio.update({ where: { id: ficha.id }, data: { ...cambios, ...permisos.datos } });
-  return { campos, permisos: permisos.nuevos };
+  return { campos, permisos: permisos.nuevos, whatsappRenovado: permisos.whatsappRenovado };
 }
 
 /** El plan de quien no tenía, como lo deja la importación: sin pagos ni avisos. */
@@ -251,7 +257,7 @@ export async function aprobarEnvio(
   const envio = await tomarEnvio(tx, quien.gimnasioId, envioId, veces);
   const ficha = await tomarSocio(tx, socioId);
   await exigirRutLibre(tx, envio.rut, socioId);
-  const { campos, permisos } = await completarFicha(tx, envio, ficha, cambiar);
+  const { campos, permisos, whatsappRenovado } = await completarFicha(tx, envio, ficha, cambiar);
   if (membresia !== undefined) await darPlan(tx, quien, socioId, membresia);
   // Un canal nuevo permite enviar el aviso que se omitió por no tener ninguno.
   const repuestos = permisos.length > 0 ? await reponerAvisoOmitido(tx, socioId, ahora) : 0;
@@ -266,6 +272,7 @@ export async function aprobarEnvio(
       envioId,
       campos,
       permisos,
+      ...(whatsappRenovado ? { whatsappRenovado } : {}),
       // Sin declarar que tiene 14 años o más, o que es su representante, no se puede enviar.
       declaroEdad: true,
       ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),

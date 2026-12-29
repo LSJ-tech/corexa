@@ -120,6 +120,17 @@ export async function ponerTelefono(
   });
 }
 
+/** La ficha ya aceptó WhatsApp, con el texto anterior al permiso de rescate. */
+export async function permisoAntiguo(correoAdmin: string, nombre: string): Promise<void> {
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      `UPDATE socios SET acepta_whatsapp = true, acepta_whatsapp_en = '2026-01-05T16:00:00Z'
+        WHERE gimnasio_id = ${GIMNASIO} AND nombre = $2`,
+      [correoAdmin, nombre],
+    );
+  });
+}
+
 /** El socio lo vuelve a enviar mientras recepción lo mira. */
 export async function reenviar(correoAdmin: string, rut: string): Promise<void> {
   await comoMigrador(async (cliente) => {

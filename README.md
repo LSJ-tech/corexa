@@ -1084,7 +1084,11 @@ Apagada, la pestaña no aparece y la API responde 403.
 - **Quién no:** los congelados y los morosos (ya están en Morosos). De quienes nunca han marcado solo
   se muestra la cantidad: puede que vengan y no marquen.
 - **WhatsApp:** abre el mensaje listo y la persona lo envía. Solo si el socio tiene celular y aceptó
-  WhatsApp. El mensaje no menciona días, plan ni deuda, y abrirlo no anota nada.
+  WhatsApp desde el 2026-12-28 a las 11:44 de Chile, cuando el permiso empezó a decir "y si dejo de
+  venir". Quien lo aceptó antes muestra "Falta el permiso nuevo" y sigue en la lista; se renueva al
+  completar "Actualiza tus datos". El resto de los usos de WhatsApp no cambia. El mensaje no menciona
+  días, plan ni deuda, y abrirlo no anota nada. Límite conocido: un "Sí" importado de un Excel queda
+  con la fecha de la importación y cuenta como permiso nuevo.
 - **"Ya lo contacté"** se marca a mano y se puede deshacer el mismo día. El socio sale de la lista por
   14 días y pasa a "Contactados en los últimos 30 días", que dice si volvió.
 - **Si el gimnasio no registra ingresos hace 7 días o más**, la lista lo avisa y no muestra a nadie:
@@ -1122,7 +1126,10 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   que se declaró (`declaroEdad`).
 - **Permisos de aviso:** la casilla de WhatsApp es opcional y dice para qué es ("sobre mi plan y mis pagos, y si dejo
   de venir"), con el mismo sentido que en "Nuevo socio" y "Editar socio". Un permiso ya dado sigue
-  vigente si cambia el número o el correo, y la página lo avisa.
+  vigente si cambia el número o el correo, y la página lo avisa. Aceptar de nuevo WhatsApp renueva la
+  fecha del permiso con la del envío (nunca retrocede): "Datos por aprobar" lo muestra como "permiso
+  antiguo → permiso nuevo" si el anterior no servía para la lista de rescate, y la auditoría anota
+  `whatsappRenovado`. El permiso de correo conserva su fecha.
 - **Recepción** (administrador, staff y entrenador, `datos_socio.revisar`) ve los envíos del más antiguo
   al más nuevo. COREXA propone la ficha por RUT o, si a la ficha le falta el RUT, por nombre y teléfono.
   Si no está segura, se busca a mano. **Nada se aprueba solo.**
