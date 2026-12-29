@@ -1,8 +1,10 @@
 import {
   ACCIONES_AUDITORIA,
+  esquemaCodigoActivacion,
   esquemaDispositivo,
   esquemaNuevoDispositivo,
   esquemaParamId,
+  MINUTOS_ACTIVACION,
   type Dispositivo,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
@@ -15,6 +17,7 @@ import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { generarRefreshToken, hashDeToken } from '../auth/sesion-http.js';
+import { crearDispositivo, generarCodigoActivacion } from './activacion.js';
 import { nombreCookieTablet, opcionesCookieTablet } from './cookie.js';
 
 function aDispositivo(fila: {
@@ -35,9 +38,12 @@ function aDispositivo(fila: {
 
 const respuesta = z.object({ dispositivo: esquemaDispositivo });
 
+const MS_DE_VIGENCIA = MINUTOS_ACTIVACION * 60_000;
+
 /**
- * Tablets de entrada del gimnasio (solo admin). Se activan desde el mismo equipo: la
- * respuesta le deja la cookie, y en la base queda solo el hash del token.
+ * Tablets de entrada del gimnasio (admin y staff). Se activan desde el mismo equipo (la
+ * respuesta le deja la cookie) o creando un código que la tablet cambia por la suya. En la base
+ * quedan solo los hashes del token y del código.
  */
 export function rutasDispositivos(prisma: ClienteBD, config: Config) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
@@ -69,27 +75,50 @@ export function rutasDispositivos(prisma: ClienteBD, config: Config) {
         const { usuarioId, gimnasioId } = identidad;
         if (gimnasioId === null) throw prohibido();
         const token = generarRefreshToken();
-        const fila = await enContexto(prisma, contextoDe(identidad), async (tx) => {
-          const creado = await tx.dispositivoAsistencia.create({
-            data: {
-              gimnasioId,
-              nombre: request.body.nombre,
-              tokenHash: hashDeToken(token),
-              creadoPorId: usuarioId,
-            },
-          });
-          await registrarAuditoria(tx, {
+        const fila = await enContexto(prisma, contextoDe(identidad), (tx) =>
+          crearDispositivo(tx, {
             gimnasioId,
             usuarioId,
-            accion: ACCIONES_AUDITORIA.ASISTENCIA_ACTIVAR_TABLET,
-            entidad: 'dispositivo',
-            entidadId: creado.id,
-            datos: { nombre: creado.nombre },
-          });
-          return creado;
-        });
+            nombre: request.body.nombre,
+            tokenHash: hashDeToken(token),
+            conCodigo: false,
+          }),
+        );
         void reply.setCookie(nombreCookieTablet(config), token, opcionesCookieTablet(config));
         return reply.status(201).send({ dispositivo: aDispositivo(fila) });
+      },
+    );
+
+    app.post(
+      '/codigo',
+      {
+        preHandler: permiso,
+        schema: { body: esquemaNuevoDispositivo, response: { 201: esquemaCodigoActivacion } },
+      },
+      async (request, reply) => {
+        const identidad = identidadDe(request);
+        const { usuarioId, gimnasioId } = identidad;
+        if (gimnasioId === null) throw prohibido();
+        const codigo = generarCodigoActivacion();
+        const ahora = new Date();
+        const venceEn = new Date(ahora.getTime() + MS_DE_VIGENCIA);
+        // Uno por gimnasio: el anterior deja de servir. No se audita; se audita activarlo.
+        const datos = {
+          nombre: request.body.nombre,
+          codigoHash: hashDeToken(codigo),
+          creadoPorId: usuarioId,
+          creadoEn: ahora,
+          venceEn,
+          usadoEn: null,
+        };
+        await enContexto(prisma, contextoDe(identidad), (tx) =>
+          tx.activacionTablet.upsert({
+            where: { gimnasioId },
+            create: { gimnasioId, ...datos },
+            update: datos,
+          }),
+        );
+        return reply.status(201).send({ codigo, venceEn: venceEn.toISOString() });
       },
     );
 
