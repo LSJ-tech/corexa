@@ -113,8 +113,8 @@ function BotonDesconectar({ acciones }: Readonly<{ acciones: Acciones }>) {
         alCerrar={cerrar}
         alDesconectar={() => void acciones.desconectar().then(cerrar)}
       >
-        Los avisos volverán a salir por correo y Corexa borrará la conexión con tu número. Para
-        volver a usarlo tendrás que conectarlo otra vez.
+        Los recordatorios por WhatsApp dejarán de salir y Corexa borrará la conexión con tu número.
+        Los avisos por correo siguen igual. Para volver a usarlo tendrás que conectarlo otra vez.
       </DialogoDesconectar>
     </>
   );
@@ -127,7 +127,7 @@ function SinUso({ estado, acciones }: Readonly<{ estado: EstadoWhatsapp; accione
       <p className="text-sm text-text-strong">
         {estado.disponible
           ? 'Disponible en el plan Pro'
-          : 'Los avisos por WhatsApp no están disponibles por ahora: salen por correo.'}
+          : 'Los recordatorios por WhatsApp no están disponibles por ahora: tus avisos salen por correo.'}
       </p>
       {estado.conectada && (
         <>

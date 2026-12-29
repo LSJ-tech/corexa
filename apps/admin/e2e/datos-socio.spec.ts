@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { entrar, rutUnico, sinDesborde } from './datos';
 import { entrenadorConSesion, usuarioConSesion } from './entrenador';
 import {
+  darBajaCorreoTrasEnviar,
   darPlan,
   enviarDatos,
   fichaGuardada,
@@ -592,6 +593,27 @@ test('lo que cambió o no se puede aprobar queda a la vista, sin perder lo elegi
     telefono: '+56999998888',
     whatsapp: true,
   });
+});
+
+test('un permiso de correo anterior a la baja no se anota y se dice por qué', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  await darBajaCorreoTrasEnviar(correo, 'Luis', 'luis@ejemplo.cl');
+
+  await abrirDatos(admin);
+  await cabecera(admin, 'Luis Muestra').click();
+  const luis = tarjeta(admin, 'Luis Muestra');
+  await expect(
+    luis.getByText(
+      'El permiso de correo no se anotará, porque el socio pidió no recibir correos después de enviar estos datos.',
+    ),
+  ).toBeVisible();
+  await expect(dato(admin, 'Avisos por correo')).toHaveCount(0);
+  await sinDesborde(admin);
+  await captura(admin, 'correo-tras-baja');
 });
 
 test('si al resolver cambia la propuesta del siguiente, no queda elegida la anterior', async ({

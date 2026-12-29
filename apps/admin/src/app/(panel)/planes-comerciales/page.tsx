@@ -165,7 +165,7 @@ function FormularioPlan({
       />
       <Casilla
         etiqueta={`${ETIQUETA_FUNCION.whatsapp_automatico} (plan Pro)`}
-        descripcion="Los avisos de cobranza de los gimnasios con este plan podrán salir por WhatsApp desde su propio número."
+        descripcion="Los gimnasios con este plan podrán reforzar sus avisos por correo con recordatorios por WhatsApp desde su propio número."
         checked={whatsapp}
         onChange={(e) => {
           setWhatsapp(e.target.checked);

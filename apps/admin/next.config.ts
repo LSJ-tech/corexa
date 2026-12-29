@@ -35,10 +35,10 @@ const CABECERA_CAMARA = [
 ];
 
 /**
- * Mi carnet: la dirección lleva el código del socio. No se guarda, no aparece en buscadores y no
- * viaja a otros sitios.
+ * Mi carnet y la baja de correos: la dirección lleva un código del socio. No se guarda, no aparece
+ * en buscadores y no viaja a otros sitios.
  */
-const CABECERAS_CARNET = [
+const CABECERAS_ENLACE_PERSONAL = [
   { key: 'Cache-Control', value: 'no-store' },
   { key: 'Referrer-Policy', value: 'no-referrer' },
   { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
@@ -62,7 +62,8 @@ const config: NextConfig = {
       { source: '/:ruta*', headers: CABECERAS_SEGURIDAD },
       { source: '/tablet', headers: CABECERA_CAMARA },
       { source: '/sw.js', headers: CABECERAS_SW },
-      { source: '/carnet/:ruta*', headers: CABECERAS_CARNET },
+      { source: '/carnet/:ruta*', headers: CABECERAS_ENLACE_PERSONAL },
+      { source: '/avisos-correo/:ruta*', headers: CABECERAS_ENLACE_PERSONAL },
     ]),
 };
 
