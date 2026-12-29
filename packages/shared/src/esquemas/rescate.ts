@@ -11,8 +11,10 @@ export const esquemaSocioRescate = z.object({
   /** Días sin venir. */
   dias: z.number(),
   grupo: z.enum(GRUPOS_RESCATE),
-  /** Solo si se le puede escribir: celular y WhatsApp aceptado. */
+  /** Solo si se le puede escribir: celular y WhatsApp aceptado con el texto vigente. */
   telefono: z.string().nullable(),
+  /** Aceptó WhatsApp, pero con el texto anterior, que no hablaba de dejar de venir. */
+  permisoAntiguo: z.boolean(),
 });
 
 export const esquemaContactadoRescate = z.object({

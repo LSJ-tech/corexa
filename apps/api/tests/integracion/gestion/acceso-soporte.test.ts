@@ -19,6 +19,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
+import { envejecerRotacion } from '../../apoyo/sesiones.js';
 import { crearMembresia, crearPlan, crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
 import { hashearPassword } from '../../../src/lib/password.js';
 
@@ -182,6 +183,34 @@ describe('acceso de soporte', () => {
     expect(renovada.json<RespuestaSesion>().usuario.soporte).toBe(true);
     // Renovar no mueve el vencimiento.
     expect(await vence()).toBe(limite);
+  });
+
+  it('al renovar tiene el mismo margen de 30 segundos, sin alargar su vencimiento', async () => {
+    const g = await gimnasio();
+    const { respuesta } = await sesionDeSoporte(g.id);
+    const soporte = await usuarioDeSoporte(g.id);
+    const anterior = cookieSoporteDe(respuesta) ?? '';
+    const vencimientos = async () =>
+      new Set(
+        (await migrador.prisma.sesion.findMany({ where: { usuarioId: soporte.id } })).map((s) =>
+          s.expiraEn.getTime(),
+        ),
+      );
+    const limite = await vencimientos();
+    const renovar = () => postConCookies(prueba.app, '/v1/auth/refresh', { soporte: anterior });
+    expect((await renovar()).statusCode).toBe(200);
+
+    const repetida = await renovar();
+    expect(repetida.statusCode).toBe(200);
+    expect(repetida.json<RespuestaSesion>().usuario.soporte).toBe(true);
+    expect(cookieSoporteDe(repetida)).not.toBe(anterior);
+    expect(await vencimientos()).toEqual(limite);
+
+    await envejecerRotacion(migrador.prisma, anterior, 31);
+    expect((await renovar()).statusCode).toBe(401);
+    expect(
+      await migrador.prisma.sesion.count({ where: { usuarioId: soporte.id, revocadaEn: null } }),
+    ).toBe(0);
   });
 
   it('un gimnasio sin socios al que se entró se puede eliminar', async () => {

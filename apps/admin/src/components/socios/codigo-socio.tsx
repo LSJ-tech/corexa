@@ -5,16 +5,17 @@ import {
   esquemaCodigoEnviado,
   esquemaCodigoSocio,
   textoWhatsappCarnet,
+  type AlcanceCambioCodigo,
   type CodigoSocio,
   type SocioDetalle,
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { celularParaWhatsapp } from '@/components/boton-whatsapp';
+import { DialogoCambiarCodigo } from '@/components/socios/dialogo-cambiar-codigo';
 import { ImagenQr } from '@/components/socios/qr';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton, clasesBoton } from '@/components/ui/boton';
-import { Dialogo } from '@/components/ui/dialogo';
 import { TextoEnlace, useCopiarEnlace } from '@/components/ui/enlace-copiable';
 import { ErrorCarga, Esqueleto } from '@/components/ui/estados';
 import { Tarjeta } from '@/components/ui/tarjeta';
@@ -67,6 +68,13 @@ function AccionesCarnet({
   );
 }
 
+/** Qué avisar según lo que cambió de verdad: el enlace que volvió, o ninguno sin Mi carnet. */
+function avisoDeCambio(enlaceAnterior: string | null, enlaceNuevo: string | null): string {
+  if (enlaceAnterior === null) return 'Código cambiado. El anterior ya no sirve.';
+  if (enlaceNuevo === enlaceAnterior) return 'QR cambiado. Su enlace y su ícono muestran el nuevo.';
+  return 'QR y enlace cambiados. Los anteriores ya no sirven.';
+}
+
 type SocioDeLaTarjeta = Pick<
   SocioDetalle,
   'id' | 'nombre' | 'telefono' | 'aceptaWhatsapp' | 'activo'
@@ -82,6 +90,7 @@ export function CodigoDeAcceso({ socio }: Readonly<{ socio: SocioDeLaTarjeta }>)
   const { avisar } = useAvisos();
   const [cambiando, setCambiando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [guardando, setGuardando] = useState<AlcanceCambioCodigo | null>(null);
   const [nuevo, setNuevo] = useState<{ de: string; codigo: CodigoSocio } | null>(null);
   const consulta = useConsulta(
     () => pedir(`/v1/socios/${socioId}/codigo`, { esquema: esquemaCodigoSocio }),
@@ -106,17 +115,20 @@ export function CodigoDeAcceso({ socio }: Readonly<{ socio: SocioDeLaTarjeta }>)
     }
   }
 
-  async function regenerar() {
+  async function regenerar(alcance?: AlcanceCambioCodigo) {
+    setGuardando(alcance ?? null);
     try {
       const respuesta = await pedir(`/v1/socios/${socioId}/codigo/regenerar`, {
         metodo: 'POST',
+        cuerpo: alcance === undefined ? undefined : { alcance },
         esquema: esquemaCodigoSocio,
       });
       setNuevo({ de: socioId, codigo: respuesta });
-      avisar('Código cambiado. El anterior ya no sirve.');
+      avisar(avisoDeCambio(enlace, respuesta.enlaceCarnet));
     } catch (error_) {
       avisar(erroresDeApi(error_).general ?? 'No se pudo cambiar el código.', 'error');
     } finally {
+      setGuardando(null);
       setCambiando(false);
     }
   }
@@ -165,30 +177,15 @@ export function CodigoDeAcceso({ socio }: Readonly<{ socio: SocioDeLaTarjeta }>)
           )}
         </div>
       )}
-      <Dialogo
+      <DialogoCambiarCodigo
         abierto={cambiando}
-        titulo="¿Cambiar el código?"
+        conCarnet={enlace !== null}
+        guardando={guardando}
         alCerrar={() => {
           setCambiando(false);
         }}
-      >
-        <p className="mb-6 text-text-strong">
-          {enlace === null
-            ? 'El código y la tarjeta anteriores dejarán de servir de inmediato. Hazlo si el socio los perdió o los prestó.'
-            : 'El código, la tarjeta y el enlace anteriores dejarán de servir de inmediato. El socio necesitará el enlace nuevo.'}
-        </p>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Boton
-            variante="secundario"
-            onClick={() => {
-              setCambiando(false);
-            }}
-          >
-            Cancelar
-          </Boton>
-          <Boton onClick={() => void regenerar()}>Sí, cambiar el código</Boton>
-        </div>
-      </Dialogo>
+        alCambiar={(alcance) => void regenerar(alcance)}
+      />
     </Tarjeta>
   );
 }

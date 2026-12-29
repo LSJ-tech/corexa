@@ -1,5 +1,6 @@
 import {
   ACCIONES_AUDITORIA,
+  PERMISO_RESCATE_DESDE,
   fechaADate,
   hoyEnChile,
   sumarDias,
@@ -75,6 +76,8 @@ interface OpcionesSocio {
   nombre?: string;
   telefono?: string | null;
   aceptaWhatsapp?: boolean;
+  /** Cuándo aceptó; si no se dice, con el texto vigente. */
+  aceptaWhatsappEn?: Date;
   /** Fechas de sus ingresos válidos. */
   ingresos?: FechaISO[];
 }
@@ -89,7 +92,12 @@ async function socio(g: Gimnasio, apellido: string, o: OpcionesSocio = {}) {
       nombre: o.nombre ?? 'Socia',
       activo: o.activo ?? true,
       ...(o.telefono === undefined ? {} : { telefono: o.telefono }),
-      ...(o.aceptaWhatsapp === true ? { aceptaWhatsapp: true, aceptaWhatsappEn: AHORA } : {}),
+      ...(o.aceptaWhatsapp === true
+        ? {
+            aceptaWhatsapp: true,
+            aceptaWhatsappEn: o.aceptaWhatsappEn ?? new Date(PERMISO_RESCATE_DESDE),
+          }
+        : {}),
     },
   });
   if (o.sinPlan !== true) {
@@ -203,6 +211,7 @@ describe('quién está por contactar', () => {
         dias: 20,
         grupo: '15_29',
         telefono: null,
+        permisoAntiguo: false,
       },
     ]);
   });
@@ -394,6 +403,39 @@ describe('teléfono', () => {
   });
 });
 
+describe('permiso con el texto nuevo', () => {
+  const instante = new Date(PERMISO_RESCATE_DESDE).getTime();
+
+  it.each([
+    ['un segundo antes', -1000, null, true],
+    ['en el instante exacto', 0, '+56912345678', false],
+    ['después', 1000, '+56912345678', false],
+  ])('aceptado %s', async (_caso, desvio, telefono, permisoAntiguo) => {
+    const g = await gimnasio();
+    await alguienVino(g);
+    await socio(g, 'Ausente', {
+      ingresos: [dia(-10)],
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: new Date(instante + desvio),
+    });
+
+    const r = await lista(g);
+    expect(r.porContactar).toMatchObject([{ telefono, permisoAntiguo }]);
+  });
+
+  it('sin permiso no es un permiso antiguo', async () => {
+    const g = await gimnasio();
+    await alguienVino(g);
+    await socio(g, 'Ausente', { ingresos: [dia(-10)] });
+
+    expect((await lista(g)).porContactar).toMatchObject([
+      { telefono: null, permisoAntiguo: false },
+    ]);
+  });
+
+  // El permiso aceptado sin fecha no se prueba aquí: el CHECK `socios_whatsapp_check` lo impide.
+});
+
 describe('fechas de Chile', () => {
   it('cerca de medianoche manda el día de Chile, no el de UTC', async () => {
     const g = await gimnasio();
@@ -487,6 +529,7 @@ describe('GET /v1/rescate', () => {
           dias: 9,
           grupo: '7_14',
           telefono: '+56912345678',
+          permisoAntiguo: false,
         },
       ],
       contactados: [],

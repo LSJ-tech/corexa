@@ -6,6 +6,7 @@ import {
   formatearRut,
   formatearTelefono,
   permisosNuevos,
+  permisoValeParaRescate,
   type CampoDatos,
   type EnvioDatos,
   type SocioDetalle,
@@ -87,7 +88,19 @@ function motivoSinCorreo(envio: EnvioDatos, ficha: SocioDetalle): string {
   return `El permiso de correo no se anotará, porque ${porque}.`;
 }
 
-/** Los permisos que marcó y la ficha aún no tiene: se anotan o se explica por qué no. */
+/** Si el envío cambia un permiso de WhatsApp que no vale para rescate por uno que sí. */
+function renuevaWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): boolean {
+  return (
+    ficha.aceptaWhatsapp &&
+    !permisoValeParaRescate(ficha.aceptaWhatsappEn) &&
+    permisoValeParaRescate(envio.enviadoEn)
+  );
+}
+
+/**
+ * Los permisos que marcó y la ficha aún no tiene: se anotan o se explica por qué no. También el de
+ * WhatsApp que se renueva.
+ */
 function permisosMarcados(envio: EnvioDatos, ficha: SocioDetalle, cambiar: CampoDatos[]) {
   const dados = permisosNuevos(envio, {
     whatsappBajaEn: ficha.whatsappBajaEn,
@@ -96,15 +109,18 @@ function permisosMarcados(envio: EnvioDatos, ficha: SocioDetalle, cambiar: Campo
       ficha.telefono === null || cambiar.includes('telefono') ? envio.telefono : ficha.telefono,
     email: ficha.email === null || cambiar.includes('email') ? envio.email : ficha.email,
   });
+  const renueva = dados.whatsapp && renuevaWhatsapp(envio, ficha);
   return [
     {
       etiqueta: 'WhatsApp',
-      marcado: envio.aceptaWhatsapp && !ficha.aceptaWhatsapp,
+      cambio: renueva ? 'permiso antiguo → permiso nuevo' : 'no → sí',
+      marcado: envio.aceptaWhatsapp && (!ficha.aceptaWhatsapp || renueva),
       seAnota: dados.whatsapp,
       motivo: motivoSinWhatsapp(envio, ficha),
     },
     {
       etiqueta: 'Avisos por correo',
+      cambio: 'no → sí',
       marcado: envio.aceptaCorreo && !ficha.aceptaCorreo,
       seAnota: dados.correo,
       motivo: motivoSinCorreo(envio, ficha),
@@ -157,7 +173,7 @@ export function Diferencias({
             );
           })}
           {anotados.map((permiso) => (
-            <Fila key={permiso.etiqueta} etiqueta={permiso.etiqueta} cambio="no → sí" />
+            <Fila key={permiso.etiqueta} etiqueta={permiso.etiqueta} cambio={permiso.cambio} />
           ))}
         </ul>
       )}

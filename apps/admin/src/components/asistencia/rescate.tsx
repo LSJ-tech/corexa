@@ -35,6 +35,9 @@ const CLASE_NOMBRE =
   'inline-flex min-h-11 items-center text-base font-semibold text-text-titulo hover:underline';
 const CLASE_FILA = 'flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between';
 
+const AYUDA_PERMISO =
+  'Si dice "Falta el permiso nuevo", el socio aceptó WhatsApp antes de que el permiso incluyera avisarle si deja de venir. Se renueva cuando completa "Actualiza tus datos".';
+
 const dia = (fecha: string) => formatearFecha(fecha as FechaISO);
 /** El día en Chile de un instante. */
 const diaDeInstante = (instante: string) => formatearFecha(hoyEnChile(new Date(instante)));
@@ -53,6 +56,7 @@ function FilaPorContactar({
   alContactar: () => void;
 }>) {
   const nombre = `${socio.nombre} ${socio.apellido}`;
+  const sinBoton = socio.permisoAntiguo ? 'Falta el permiso nuevo' : 'Sin permiso de WhatsApp';
   return (
     <li className={CLASE_FILA}>
       <div className="flex min-w-0 flex-col items-start">
@@ -65,7 +69,7 @@ function FilaPorContactar({
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
         {socio.telefono === null ? (
-          <span className="text-sm text-text-muted">Sin permiso de WhatsApp</span>
+          <span className="text-sm text-text-muted">{sinBoton}</span>
         ) : (
           <a
             href={enlaceWhatsapp(
@@ -158,6 +162,9 @@ function Grupos({
       <p id={idAyuda} className="text-sm text-text-strong">
         Se abrirá WhatsApp con el mensaje listo; revísalo y envíalo tú.
       </p>
+      {socios.some((s) => s.permisoAntiguo) && (
+        <p className="text-sm text-text-strong">{AYUDA_PERMISO}</p>
+      )}
       {grupos.map((g) => (
         <div key={g.grupo} className="flex flex-col gap-2">
           <h3 className="text-sm font-bold text-text-titulo">

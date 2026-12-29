@@ -10,6 +10,8 @@ import {
   DIAS_RESCATE,
   grupoDeRescate,
   mensajeCartel,
+  PERMISO_RESCATE_DESDE,
+  permisoValeParaRescate,
   MENSAJES_INGRESO,
   ORIGENES_ASISTENCIA,
 } from './asistencia.js';
@@ -164,5 +166,25 @@ describe('lista de rescate', () => {
 
   it('usa los plazos acordados', () => {
     expect([DIAS_RESCATE, DIAS_OCULTO_TRAS_CONTACTO, DIAS_CONTACTADOS]).toEqual([7, 14, 30]);
+  });
+});
+
+describe('permiso de WhatsApp para rescate', () => {
+  it('vale desde que el texto dice "si dejo de venir": 2026-12-28 a las 11:44 de Chile', () => {
+    expect(new Date(PERMISO_RESCATE_DESDE).getTime()).toBe(Date.UTC(2026, 11, 28, 14, 44));
+  });
+
+  it.each([
+    ['un milisegundo antes', '2026-12-28T14:43:59.999Z', false],
+    ['en el instante exacto', '2026-12-28T14:44:00Z', true],
+    ['en el instante exacto, con hora de Chile', '2026-12-28T11:44:00-03:00', true],
+    ['después', '2026-12-28T14:44:01Z', true],
+  ])('%s', (_caso, instante, vale) => {
+    expect(permisoValeParaRescate(instante)).toBe(vale);
+    expect(permisoValeParaRescate(new Date(instante))).toBe(vale);
+  });
+
+  it('sin fecha no vale', () => {
+    expect(permisoValeParaRescate(null)).toBe(false);
   });
 });

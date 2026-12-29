@@ -122,6 +122,8 @@ interface Aviso {
   ciclo?: number;
   /** El proveedor lo rechazó: no llegó. */
   rechazado?: boolean;
+  /** Quedó sin respuesta del proveedor: pudo llegar, en su último intento (`dia`). */
+  incierto?: boolean;
 }
 
 /** Un aviso que quedó de antes. */
@@ -133,12 +135,14 @@ function anotar(membresia: { id: string; vencimiento: Date }, p: Aviso) {
       membresiaId: membresia.id,
       tipo: p.tipo,
       numero: 1,
-      estado: p.rechazado ? 'fallido' : 'enviado',
+      estado: p.rechazado || p.incierto ? 'fallido' : 'enviado',
+      incierto: p.incierto ?? false,
       canal: 'correo',
-      fechaObjetivo: fechaADate(sumarDias(HOY, p.dia)),
+      // Uno en duda estaba previsto para antes del último intento.
+      fechaObjetivo: fechaADate(sumarDias(HOY, p.incierto ? p.dia - 5 : p.dia)),
       cicloVencimiento: ciclo,
       claveIdempotencia: `prueba:${membresia.id}:${p.tipo}:${String(p.dia)}`,
-      enviadoEn: p.rechazado ? null : instante(p.dia),
+      enviadoEn: p.rechazado || p.incierto ? null : instante(p.dia),
       actualizadoEn: instante(p.dia),
     },
   });
@@ -302,6 +306,18 @@ describe('el vencimiento cambia y el socio sigue debiendo', () => {
       intentos: 0,
     });
     expect(delJob(s)).toEqual([]);
+  });
+
+  it('uno en duda cuenta desde su último intento; uno rechazado no cuenta', async () => {
+    const enDuda = await socio(-20);
+    const rechazado = await socio(-20);
+    await anotar(enDuda.membresia, { tipo: 'moroso', dia: -1, ciclo: -50, incierto: true });
+    await anotar(rechazado.membresia, { tipo: 'moroso', dia: -1, ciclo: -50, rechazado: true });
+
+    await ejecutar();
+
+    expect(delJob(enDuda)).toEqual([]);
+    expect(delJob(rechazado)).toEqual(['recordatorio_moroso']);
   });
 
   it('los avisos de un socio no hacen esperar a otro', async () => {

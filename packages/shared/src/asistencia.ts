@@ -21,6 +21,17 @@ export const DIAS_RESCATE = 7;
 export const DIAS_OCULTO_TRAS_CONTACTO = 14;
 /** Hasta cuándo se ve un contacto en "Contactados". */
 export const DIAS_CONTACTADOS = 30;
+/**
+ * Desde cuándo el permiso de WhatsApp dice "y si dejo de venir": 2026-12-28 a las 11:44 de Chile.
+ * Un permiso anterior no alcanza para escribirle a alguien porque dejó de venir.
+ */
+export const PERMISO_RESCATE_DESDE = '2026-12-28T14:44:00Z';
+
+/** Si el permiso de WhatsApp, por cuándo se aceptó, sirve para la lista de rescate. */
+export function permisoValeParaRescate(aceptaEn: Date | string | null): boolean {
+  if (aceptaEn === null) return false;
+  return new Date(aceptaEn).getTime() >= new Date(PERMISO_RESCATE_DESDE).getTime();
+}
 
 export const GRUPOS_RESCATE = ['7_14', '15_29', '30_mas'] as const;
 export type GrupoRescate = (typeof GRUPOS_RESCATE)[number];

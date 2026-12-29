@@ -7,6 +7,7 @@ import {
   darPlan,
   enviarDatos,
   fichaGuardada,
+  permisoAntiguo,
   ponerTelefono,
   reenviar,
   RUT,
@@ -647,6 +648,33 @@ test('si al resolver cambia la propuesta del siguiente, no queda elegida la ante
   await expect(segundo.getByText(/Ficha elegida|Parece ser/)).toHaveCount(0);
   await expect(aprobar(admin)).toBeDisabled();
   await sinDesborde(admin);
+});
+
+test('aceptar de nuevo un permiso antiguo se muestra como cambio y se puede aprobar', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  await permisoAntiguo(correo, 'Luis');
+  // Luis envía lo mismo que ya tiene su ficha: lo único nuevo es el permiso. Queda primero.
+  await yaRevisado(correo, RUT.luis);
+  await enviarDatos(correo, {
+    rut: RUT.luis,
+    nombre: 'Luis',
+    apellido: 'Muestra',
+    telefono: '+56933334444',
+    haceHoras: 4,
+  });
+
+  await abrirDatos(admin);
+  const luis = tarjeta(admin, 'Luis Muestra');
+  await expect(dato(admin, 'WhatsApp')).toContainText('permiso antiguo → permiso nuevo');
+  await expect(luis.getByText('La ficha ya tiene estos datos.')).toHaveCount(0);
+  await sinDesborde(admin);
+  await captura(admin, 'permiso-renovado');
+  await aprobar(admin).click();
+  await expect(admin.getByText('Se actualizó la ficha de Luis Muestra.')).toBeVisible();
 });
 
 test('el enlace de Socios sale solo con la función encendida, y el entrenador también aprueba', async ({
