@@ -37,16 +37,24 @@ export const mesConAno = (fecha: FechaISO): string =>
 export const plural = (cantidad: number, uno: string, varios: string): string =>
   `${cantidad.toLocaleString('es-CL')} ${cantidad === 1 ? uno : varios}`;
 
+type Asistencia = NonNullable<DatosInforme['asistencia']>;
+
 /** De la primera a la última hora con ingresos; ninguna si no hubo. */
-export function horasConIngresos(
-  porHora: NonNullable<DatosInforme['asistencia']>['porHora'],
-): { etiqueta: string; promedio: number }[] {
+export function horasConIngresos(porHora: Asistencia['porHora']): Asistencia['porHora'] {
   const primera = porHora.findIndex((h) => h.promedio > 0);
   if (primera === -1) return [];
   const ultima = porHora.findLastIndex((h) => h.promedio > 0);
-  return porHora
-    .slice(primera, ultima + 1)
-    .map((h) => ({ etiqueta: `${h.hora} h`, promedio: h.promedio }));
+  return porHora.slice(primera, ultima + 1);
+}
+
+export const etiquetaDeHora = (hora: number): string => `${hora} h`;
+
+/** El total del período y su promedio entre los días que tuvieron algún ingreso. */
+export function resumenDeIngresos(porDia: Asistencia['porDia']) {
+  const conIngresos = porDia.filter((d) => d.ingresos > 0);
+  const total = conIngresos.reduce((suma, d) => suma + d.ingresos, 0);
+  const promedioPorDia = conIngresos.length === 0 ? 0 : Math.round(total / conIngresos.length);
+  return { total, promedioPorDia };
 }
 
 interface Tarjeta {
@@ -73,15 +81,13 @@ function notaDeAnulados(anulados: number): string | null {
 
 function tarjetasDeAsistencia(asistencia: DatosInforme['asistencia']): Tarjeta[] {
   if (asistencia === null) return [];
-  const conIngresos = asistencia.porDia.filter((d) => d.ingresos > 0);
-  const total = conIngresos.reduce((suma, d) => suma + d.ingresos, 0);
-  const promedio = conIngresos.length === 0 ? 0 : Math.round(total / conIngresos.length);
+  const { total, promedioPorDia } = resumenDeIngresos(asistencia.porDia);
   return [
     {
       titulo: 'Ingresos al gimnasio',
       numero: total,
       formato: '#,##0',
-      nota: total === 0 ? null : `${promedio.toLocaleString('es-CL')} por día en promedio`,
+      nota: total === 0 ? null : `${promedioPorDia.toLocaleString('es-CL')} por día en promedio`,
     },
     {
       titulo: 'Dejaron de venir',

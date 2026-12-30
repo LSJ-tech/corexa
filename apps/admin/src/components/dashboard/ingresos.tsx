@@ -1,10 +1,7 @@
-import {
-  formatearPesos,
-  mismoDiaDelMesAnterior,
-  type FechaISO,
-  type ResumenDashboard,
-} from '@corexa/shared';
+import { formatearPesos, type FechaISO, type ResumenDashboard } from '@corexa/shared';
 import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
+import { alineacion, CLASE_COLUMNA, DibujoColumna } from './columna';
+import { Comparacion, mismosDiasDelMesAnterior } from './comparacion';
 import { mesCorto, nombreDeMes, pesosCortos, techoDelEje } from './formato';
 import { ProyeccionDelMes } from './proyeccion';
 
@@ -21,13 +18,6 @@ const MEDIOS = [
 /** Marcas del eje, como fracción del tope. */
 const MARCAS = [1, 0.5, 0];
 
-/** El globo de los extremos se alinea hacia adentro para no salirse del panel. */
-function alineacion(indice: number, total: number): string {
-  if (indice === 0) return 'left-0';
-  if (indice === total - 1) return 'right-0';
-  return 'left-1/2 -translate-x-1/2';
-}
-
 /** Una columna: se puede enfocar o tocar para leer el monto exacto. */
 function Columna({
   mes,
@@ -42,36 +32,20 @@ function Columna({
   const enCurso = actual ? ', en curso' : '';
   const color = actual ? 'bg-solido-por-vencer' : 'bg-brand-accent group-hover:bg-intenso-suave';
   return (
-    <button
-      type="button"
-      aria-label={`${nombre}${enCurso}: ${monto}`}
-      className="group relative flex size-full items-end justify-center focus-visible:-outline-offset-2"
-    >
-      {etiquetada && (
-        <span
-          aria-hidden="true"
-          className="cifras absolute text-xs font-semibold text-white group-hover:invisible group-focus:invisible"
-          style={{ bottom: `calc(${alto} + 0.25rem)` }}
-        >
-          {pesosCortos(mes.monto)}
-        </span>
-      )}
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute z-10 hidden rounded-control bg-brand-deep px-2.5 py-1.5 text-left text-xs whitespace-nowrap text-white shadow-flotante group-hover:block group-focus:block ${globo}`}
-        style={{ bottom: `calc(${alto} + 0.5rem)` }}
+    <button type="button" aria-label={`${nombre}${enCurso}: ${monto}`} className={CLASE_COLUMNA}>
+      <DibujoColumna
+        alto={alto}
+        barra={`max-w-9 ${color}`}
+        etiqueta={etiquetada ? pesosCortos(mes.monto) : null}
+        claseEtiqueta="text-white"
+        globo={globo}
       >
         <span className="block text-menu-atenuado">
           {nombre}
           {enCurso}
         </span>
         <span className="cifras block font-semibold">{monto}</span>
-      </span>
-      <span
-        aria-hidden="true"
-        className={`block w-full max-w-9 rounded-t ${color}`}
-        style={{ height: alto }}
-      />
+      </DibujoColumna>
     </button>
   );
 }
@@ -133,27 +107,6 @@ function Barras({ meses }: Readonly<{ meses: Finanzas['meses'] }>) {
   );
 }
 
-/** Comparación con los mismos días del mes anterior; sin datos previos no hay porcentaje. */
-function Comparacion({ variacion, hoy }: Readonly<{ variacion: number | null; hoy: FechaISO }>) {
-  const anterior = mismoDiaDelMesAnterior(hoy);
-  const dia = Number(anterior.slice(8));
-  const mes = nombreDeMes(anterior);
-  const periodo = dia === 1 ? `el 1 de ${mes}` : `del 1 al ${dia} de ${mes}`;
-  if (variacion === null) return <>Sin ingresos {periodo}</>;
-  if (variacion === 0) return <>Igual que {periodo}</>;
-  const baja = variacion < 0;
-  const porcentaje = Math.abs(variacion).toString().replace('.', ',');
-  return (
-    <>
-      <span className="font-semibold text-white">
-        <span aria-hidden="true">{baja ? '▼ ' : '▲ '}</span>
-        {porcentaje}% {baja ? 'menos' : 'más'}
-      </span>{' '}
-      que {periodo}
-    </>
-  );
-}
-
 /** Lo cobrado en el mes y los últimos seis, con el total del período. */
 export function GraficoIngresos({
   finanzas,
@@ -166,12 +119,17 @@ export function GraficoIngresos({
 }>) {
   const { meses } = finanzas;
   const total = meses.reduce((suma, mes) => suma + mes.monto, 0);
+  const periodo = mismosDiasDelMesAnterior(hoy);
   return (
     <section className="sobre-oscuro min-w-0 rounded-tarjeta bg-brand-intenso p-4 text-white sm:p-5">
       <p className="text-sm text-intenso-suave">Cobrado en {nombreDeMes(hoy)}</p>
       <p className="cifras text-3xl font-bold">{formatearPesos(finanzas.ingresosMes)}</p>
       <p className="text-sm text-intenso-suave">
-        <Comparacion variacion={finanzas.variacion} hoy={hoy} />
+        <Comparacion
+          variacion={finanzas.variacion}
+          periodo={periodo}
+          sinDatos={`Sin ingresos ${periodo}`}
+        />
       </p>
       {finanzas.proyeccion !== undefined && (
         <ProyeccionDelMes

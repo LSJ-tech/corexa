@@ -24,3 +24,49 @@ export const esquemaMesInforme = z.strictObject({
 export function mesesDeInforme(hoy: FechaISO): string[] {
   return Array.from({ length: MESES_OFRECIDOS }, (_, i) => mesDe(sumarMeses(hoy, -i)));
 }
+
+const mesConMonto = z.object({ mes: z.string(), monto: z.number() });
+
+/** Totales de un mes para la página Reportes. Nunca lleva nombres ni datos de una persona. */
+export const esquemaReporteMes = z.object({
+  /** Primer día del mes elegido. */
+  mes: z.string(),
+  desde: z.string(),
+  hasta: z.string(),
+  hoy: z.string(),
+  enCurso: z.boolean(),
+  cobrado: z.object({
+    monto: z.number(),
+    pagos: z.number(),
+    anulados: z.number(),
+    anterior: z.number(),
+    variacion: z.number().nullable(),
+  }),
+  /** Seis meses; el último es el elegido. */
+  porMes: z.array(mesConMonto),
+  porMedio: z.array(z.object({ medio: z.string(), monto: z.number() })),
+  porPlan: z.array(z.object({ plan: z.string(), pagos: z.number(), monto: z.number() })),
+  /** Los de hoy, salvo `nuevos`, que son los del mes. */
+  socios: z.object({
+    activos: z.number(),
+    alDia: z.number(),
+    porVencer: z.number(),
+    vencidos: z.number(),
+    morosos: z.number(),
+    nuevos: z.number(),
+  }),
+  /** Lo que se debe hoy. */
+  porCobrar: z.object({ socios: z.number(), total: z.number() }),
+  /** Null si el gimnasio no registraba ingresos hasta el fin del período. */
+  asistencia: z
+    .object({
+      ingresos: z.number(),
+      promedioPorDia: z.number(),
+      porHora: z.array(z.object({ hora: z.number(), promedio: z.number() })),
+      /** De 1 (lunes) a 7 (domingo). */
+      porDiaSemana: z.array(z.object({ dia: z.number(), promedio: z.number() })),
+      sinVenir: z.number(),
+    })
+    .nullable(),
+});
+export type ReporteMes = z.infer<typeof esquemaReporteMes>;

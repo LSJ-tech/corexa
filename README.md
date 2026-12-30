@@ -21,7 +21,7 @@ Abre **http://localhost:3000** y entra con `admin.cosmos@example.com` y la contr
 - **Socios:** buscar por nombre (sin distinguir tildes ni eñes), RUT o teléfono, filtrar por estado, registrar un socio con su plan, ver su ficha y editarla. El listado muestra plan, vencimiento, días restantes o de atraso, estado de cobranza y la renovación pendiente.
 - **Pagos:** en la ficha del socio, registrar un pago, ver el historial y (admin) anular el último.
 - **Morosos:** quién pasó los días de gracia, cuánto lleva, la renovación pendiente y el último aviso.
-- **Reportes** (admin y staff): descargar el informe de un mes en Excel, con resumen y gráficos. Ver _Reportes en Excel_.
+- **Reportes** (admin y staff): cómo le fue al gimnasio en un mes, en pantalla y en Excel. Ver _Reportes_.
 - **Configuración** (admin): días de aviso y de gracia del gimnasio.
 - **Olvidé mi contraseña** (en el login): enlace por correo para elegir una nueva.
 - **Importar socios** (admin): cargar los socios desde un Excel.
@@ -771,15 +771,26 @@ COREXA con los mensajes que llegan (§9 del diseño).
 
 **Logo del gimnasio** (admin y staff, en la misma pantalla) es el ícono de [Mi carnet](#mi-carnet) y va arriba del carnet. Se elige un PNG o JPG de hasta 10 MB, el color de fondo y el tamaño, y se ve cómo queda en iPhone y en Android; eso es exactamente lo que se guarda. La imagen original no sale del navegador: se envían dos PNG cuadrados. El de 192 píxeles es el del iPhone y el del carnet. El de 512 es solo para Android, que lo recorta en círculo: el panel busca la parte visible del logo, la centra y la agranda hasta llenar el 61 % central, lo único que Android garantiza mostrar. La API revisa que sean de verdad dos PNG de esos tamaños, les quita lo que no dibuja (textos, fecha, ubicación) y los guarda en `logos_gimnasio`, con RLS. "Quitar logo" vuelve al ícono de COREXA. La auditoría anota quién lo cambió, nunca la imagen.
 
-## Reportes en Excel
+## Reportes
 
-Todos piden el permiso `reportes.ver` (administrador y staff; el entrenador no), traen solo los datos del gimnasio y quedan en la bitácora con cantidades, nunca con datos de socios.
+La página **Reportes** muestra un mes completo: lo cobrado comparado con el mes anterior y con los últimos seis, pagos, socios nuevos, lo cobrado por plan y por medio de pago, y a qué hora y qué días vienen los socios. Aparte, con la fecha de hoy, cuánto se debe, los socios activos, los morosos y los que dejaron de venir.
 
-| Dónde                      | Qué trae                                                             | Ruta                                               |
-| -------------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
-| Reportes → Informe del mes | Resumen con gráficos, pagos, quién debe y asistencia del mes elegido | `GET /v1/exportaciones/informe?mes=AAAA-MM`        |
-| Socios → Descargar Excel   | Todos los socios y todos los pagos                                   | `GET /v1/exportaciones/socios`                     |
-| Asistencia → Reportes      | Los ingresos de un rango de fechas                                   | `GET /v1/exportaciones/asistencia?desde=…&hasta=…` |
+- El mes se cambia con las flechas, con la lista o tocando una barra del gráfico. Va en la dirección (`/reportes?mes=2026-11`), así que se puede recargar o volver atrás. Se ofrecen 24 meses.
+- Usa los mismos datos que el Excel (`datosDelInforme`), por eso siempre coinciden. La ruta es `GET /v1/reportes/mes?mes=AAAA-MM`, con el permiso `reportes.ver`: entrega solo totales, sin datos de personas, y no queda en la bitácora.
+- Si el gimnasio no registra ingresos, lo de asistencia no aparece.
+- "Dejaron de venir" cuenta 15 días o más, igual que el Excel. La lista de Rescate parte en 7 días, así que su cantidad puede ser otra.
+
+Diseño: [docs/superpowers/specs/2026-12-29-dashboard-reportes-design.md](docs/superpowers/specs/2026-12-29-dashboard-reportes-design.md).
+
+### Descargas en Excel
+
+Todas piden el permiso `reportes.ver` (administrador y staff; el entrenador no), traen solo los datos del gimnasio y quedan en la bitácora con cantidades, nunca con datos de socios.
+
+| Dónde                        | Qué trae                                                             | Ruta                                               |
+| ---------------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
+| Reportes → Descargar informe | Resumen con gráficos, pagos, quién debe y asistencia del mes elegido | `GET /v1/exportaciones/informe?mes=AAAA-MM`        |
+| Socios → Descargar Excel     | Todos los socios y todos los pagos                                   | `GET /v1/exportaciones/socios`                     |
+| Asistencia → Reportes        | Los ingresos de un rango de fechas                                   | `GET /v1/exportaciones/asistencia?desde=…&hasta=…` |
 
 El informe del mes tiene cuatro hojas: **Resumen**, **Pagos**, **Por cobrar** y **Asistencia** (esta última solo si el gimnasio registra ingresos). Diseño: [docs/superpowers/specs/2026-12-29-informe-del-mes-design.md](docs/superpowers/specs/2026-12-29-informe-del-mes-design.md).
 
