@@ -72,6 +72,10 @@ function Inscribir({
         Se cobrará {formatearPesos(opcion.monto)} {cadaPeriodo(opcion.periodoMeses)} en tu tarjeta,
         a partir del {formatearFecha(opcion.desde)} (tu próximo vencimiento), hasta que lo canceles.
       </p>
+      {/* Mercado Pago toma los días hasta el primer cargo como gratis y titula así su pantalla final. */}
+      <p className="text-sm text-text-muted">
+        Mercado Pago lo mostrará como “prueba gratis” hasta tu primer cobro. Tu plan no cambia.
+      </p>
       <Entrada
         etiqueta="Tu correo"
         type="email"

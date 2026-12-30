@@ -174,6 +174,10 @@ async function inscribirTarjeta(socio: Page, datos: Socio): Promise<string> {
         '(tu próximo vencimiento), hasta que lo canceles.',
     ),
   ).toBeVisible();
+  // Mercado Pago titula su pantalla final "Tu prueba gratis comenzó": se avisa antes de ir.
+  await expect(
+    socio.getByText('Mercado Pago lo mostrará como “prueba gratis” hasta tu primer cobro.'),
+  ).toBeVisible();
   await sinDesborde(socio);
   await capturar(socio, 'pagar-automatico');
 
