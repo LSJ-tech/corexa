@@ -16,6 +16,8 @@ export const CODIGOS_ERROR = {
   SOCIO_PIDIO_BAJA: 'SOCIO_PIDIO_BAJA',
   /** El socio está inactivo: se puede registrar su ingreso confirmándolo. */
   SOCIO_INACTIVO: 'SOCIO_INACTIVO',
+  /** Al inscribir ya hay un socio parecido: si es otra persona, se confirma. */
+  SOCIO_PARECIDO: 'SOCIO_PARECIDO',
   /** El socio no está habilitado a ingresar (deuda, sin plan o inactivo): lo autoriza un administrador. */
   INGRESO_NO_HABILITADO: 'INGRESO_NO_HABILITADO',
   /** El plan comercial del gimnasio no incluye la función pedida (es parte del plan Pro). */

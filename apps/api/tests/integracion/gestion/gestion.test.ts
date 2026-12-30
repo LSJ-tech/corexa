@@ -400,7 +400,7 @@ describe('socios', () => {
       'POST',
       '/v1/socios',
       g.tokenStaff,
-      datosSocio(plan.id, { nombre: 'Pedro', apellido: 'Soto' }),
+      datosSocio(plan.id, { nombre: 'Pedro', apellido: 'Soto', telefono: '+56 9 8765 1111' }),
     );
 
     const buscar = async (q: string) =>
@@ -496,14 +496,15 @@ describe('socios', () => {
 
   it('busca sin distinguir tildes ni eñes, en los dos sentidos', async () => {
     const g = await gimnasioConSesiones();
-    const plan = await crearPlan(migrador.prisma, g.gimnasio.id);
+    // Se guardan directo en la base: el alta por la API avisaría que los dos primeros se parecen.
     for (const [nombre, apellido] of [
       ['José', 'Muñoz'],
       ['Jose', 'Munoz'],
       ['Ángela', 'Güell'],
-    ]) {
-      const alta = datosSocio(plan.id, { nombre, apellido });
-      expect((await pedir('POST', '/v1/socios', g.tokenStaff, alta)).statusCode).toBe(201);
+    ] as const) {
+      await migrador.prisma.socio.create({
+        data: { gimnasioId: g.gimnasio.id, rut: rutFicticio(), nombre, apellido },
+      });
     }
 
     const buscar = async (q: string) =>
@@ -586,7 +587,12 @@ describe('dashboard y estado de cobranza', () => {
       'POST',
       '/v1/socios',
       g.tokenStaff,
-      datosSocio(plan.id, { membresia: { planId: plan.id, inicio: sumarDias(hoyEnChile(), -40) } }),
+      datosSocio(plan.id, {
+        nombre: 'Tomás',
+        apellido: 'Vera',
+        telefono: '+56 9 8765 2222',
+        membresia: { planId: plan.id, inicio: sumarDias(hoyEnChile(), -40) },
+      }),
     );
     const respuesta = await pedir('GET', '/v1/dashboard', g.tokenStaff);
     expect(respuesta.json()).toMatchObject({

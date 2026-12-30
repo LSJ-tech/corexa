@@ -10,7 +10,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
-import { crearPlan, rutFicticio } from '../../apoyo/fabricas.js';
+import { crearPlan, rutFicticio, personaFicticia } from '../../apoyo/fabricas.js';
 
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
@@ -33,6 +33,7 @@ afterAll(async () => {
 
 async function inscribir(cambios: { aceptaCorreo?: boolean; inicio?: string } = {}) {
   const email = `socio.${randomUUID()}@example.com`;
+  const persona = personaFicticia('Rojas');
   const respuesta = await prueba.app.inject({
     method: 'POST',
     url: '/v1/socios',
@@ -40,8 +41,7 @@ async function inscribir(cambios: { aceptaCorreo?: boolean; inicio?: string } = 
     payload: {
       rut: rutFicticio(),
       nombre: 'Camila',
-      apellido: 'Rojas',
-      telefono: '+56912345678',
+      ...persona,
       email,
       fechaNacimiento: null,
       aceptaWhatsapp: false,
@@ -51,12 +51,12 @@ async function inscribir(cambios: { aceptaCorreo?: boolean; inicio?: string } = 
   });
   await prueba.esperarSegundoPlano();
   const correos = prueba.canales.correo.correos.filter((correo) => correo.destino === email);
-  return { respuesta, correos };
+  return { respuesta, correos, nombreCompleto: `Camila ${persona.apellido}` };
 }
 
 describe('correo de bienvenida al socio', () => {
   it('lo recibe quien aceptó correo, con el gimnasio, el plan y el vencimiento', async () => {
-    const { respuesta, correos } = await inscribir();
+    const { respuesta, correos, nombreCompleto } = await inscribir();
 
     expect(respuesta.statusCode).toBe(201);
     expect(correos).toHaveLength(1);
@@ -69,7 +69,7 @@ describe('correo de bienvenida al socio', () => {
     );
     // El carnet: nombre completo, plan, vigencia y el código adjunto.
     for (const dato of [
-      'Camila Rojas',
+      nombreCompleto,
       plan.nombre,
       'Vigente hasta',
       vencimiento,

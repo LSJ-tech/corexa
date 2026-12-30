@@ -3,6 +3,7 @@ import { ROLES, ROLES_DE_GIMNASIO } from '../permisos.js';
 import { CANALES_AVISO, ESTADOS_RECORDATORIO, TIPOS_AVISO } from '../recordatorios.js';
 import { hoyEnChile } from '../fechas.js';
 import { tituloDePersona, tituloDePlan } from '../nombres.js';
+import { COINCIDENCIAS } from '../parecidos.js';
 import { SEXOS } from '../sexo.js';
 import { esCelular } from '../telefono.js';
 import {
@@ -283,6 +284,8 @@ export const esquemaCrearSocio = z
      * consentimiento para cobrarle: eso lo da él en Mercado Pago.
      */
     invitarCobroAutomatico: z.boolean().optional(),
+    /** Recepción confirma que, aunque haya un socio parecido, es otra persona. */
+    confirmaNuevo: z.boolean().optional(),
   })
   .superRefine(validarConsentimientos);
 
@@ -439,6 +442,20 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
     })
     .nullable(),
 });
+
+/** Un socio que se parece a quien se quiere inscribir. */
+export const esquemaSocioParecido = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  apellido: z.string(),
+  /** Nulo mientras está pendiente. */
+  rut: z.string().nullable(),
+  activo: z.boolean(),
+  /** El plan de su membresía no terminada. */
+  plan: z.string().nullable(),
+  coincide: z.array(z.enum(COINCIDENCIAS)),
+});
+export type SocioParecido = z.infer<typeof esquemaSocioParecido>;
 
 /** La respuesta del alta: el socio y, si se pidió invitarlo al cobro automático, cómo resultó. */
 export const esquemaRespuestaAltaSocio = z.object({

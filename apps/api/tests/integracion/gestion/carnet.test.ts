@@ -35,6 +35,7 @@ import {
   crearSuscripcionCobro,
   crearUsuario,
   rutFicticio,
+  personaFicticia,
 } from '../../apoyo/fabricas.js';
 import { pngLiso } from '../../apoyo/png.js';
 
@@ -911,8 +912,7 @@ describe('los correos con el carnet', () => {
       payload: {
         rut: rutFicticio(),
         nombre: 'Camila',
-        apellido: 'Rojas',
-        telefono: '+56912345678',
+        ...personaFicticia('Rojas'),
         email,
         fechaNacimiento: null,
         aceptaWhatsapp: false,

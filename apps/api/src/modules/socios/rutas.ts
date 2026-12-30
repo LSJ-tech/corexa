@@ -48,8 +48,9 @@ import { invitarCobroAutomatico } from '../cobro-automatico/invitacion.js';
 import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 import { eliminarDatosDeSocio } from './eliminar-datos.js';
+import { exigirSinParecidos, MENSAJE_RUT_REPETIDO } from './parecidos.js';
 
-export const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
+export { MENSAJE_RUT_REPETIDO };
 
 /** En la edición, el RUT es obligatorio salvo mientras está pendiente, y entonces no se acepta. */
 function exigirRutDeEdicion(pendiente: boolean, rut: string | undefined): void {
@@ -186,7 +187,12 @@ export function rutasSocios(
         const identidad = identidadDe(request);
         const gimnasioId = identidad.gimnasioId;
         if (gimnasioId === null) throw prohibido();
-        const { membresia, invitarCobroAutomatico: invitar, ...datos } = request.body;
+        const {
+          membresia,
+          invitarCobroAutomatico: invitar,
+          confirmaNuevo = false,
+          ...datos
+        } = request.body;
         const ahora = new Date();
 
         try {
@@ -200,6 +206,7 @@ export function rutasSocios(
                   { campo: 'membresia.planId', mensaje: 'Elige un plan activo.' },
                 ]);
               }
+              const parecidos = await exigirSinParecidos(tx, datos, confirmaNuevo);
               const creado = await tx.socio.create({
                 data: {
                   ...datos,
@@ -237,7 +244,11 @@ export function rutasSocios(
                 accion: ACCIONES_AUDITORIA.SOCIO_CREAR,
                 entidad: 'socio',
                 entidadId: creado.id,
-                datos: { rut: creado.rut, nombre: `${creado.nombre} ${creado.apellido}` },
+                datos: {
+                  rut: creado.rut,
+                  nombre: `${creado.nombre} ${creado.apellido}`,
+                  ...(parecidos.length === 0 ? {} : { parecidos }),
+                },
               });
               let vencimiento = vencimientoDePartida;
               let avisoId: string | null = null;
