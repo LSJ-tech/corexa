@@ -22,7 +22,7 @@ const HOJAS = [
   },
   {
     nombre: 'Por cobrar',
-    detalle: 'Quién debe, cuántos meses, cuánto y su teléfono.',
+    detalle: 'Quién debe, cuántas cuotas, cuánto y su teléfono.',
   },
   {
     nombre: 'Asistencia',

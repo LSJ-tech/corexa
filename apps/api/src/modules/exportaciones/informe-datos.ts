@@ -15,18 +15,12 @@ import { reporteDeAsistencia, type Rango } from '../asistencia/reportes.js';
 import { porMes, sociosIngresados, sumaPagos } from '../dashboard/consultas.js';
 import { deudaDeFila, type FilaDeuda } from '../pagos/deuda.js';
 import { contarPorEstado } from '../socios/consultas.js';
+import { MEDIOS } from './libro.js';
 
 /**
  * Lo que muestra el informe del mes (diseño 2026-12-29). Todo pasa por RLS, en serie: es la
  * misma transacción (una sola conexión). No trae RUT, correo ni fecha de nacimiento.
  */
-
-const MEDIOS: Record<MedioPago, string> = {
-  efectivo: 'Efectivo',
-  transferencia: 'Transferencia',
-  tarjeta: 'Tarjeta',
-  link: 'Link de pago',
-};
 
 export interface DatosInforme {
   gimnasio: string;

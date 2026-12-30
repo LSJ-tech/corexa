@@ -38,6 +38,12 @@ const ANCHO_MINIMO = 8;
 const ANCHO_MAXIMO = 60;
 /** Espacio para el borde y la flecha del filtro. */
 const HOLGURA = 4;
+/** La sangría del título también ocupa ancho. */
+const HOLGURA_DE_NUMEROS = 8;
+/** Los números van a la derecha, separados del texto de la columna siguiente. */
+export const A_LA_DERECHA = { align: 'right' as const, indent: 1 };
+/** El título además deja libre la flecha del filtro. */
+const TITULO_A_LA_DERECHA = { align: 'right' as const, indent: 2 };
 
 export interface HojaExcel {
   hoja: Sheet<Contenido>;
@@ -45,11 +51,13 @@ export interface HojaExcel {
   filtro: string | null;
 }
 
-function celda(valor: Valor, tipo: Columna['tipo']) {
+export function celda(valor: Valor, tipo?: Columna['tipo']) {
   if (valor === null) return null;
-  if (valor instanceof Date) return { value: valor, type: Date, format: FORMATO_FECHA };
+  if (valor instanceof Date) {
+    return { value: valor, type: Date, format: FORMATO_FECHA, align: 'left' as const };
+  }
   if (typeof valor === 'string') return { value: valor, type: String };
-  const numero = { value: valor, type: Number };
+  const numero = { value: valor, type: Number, ...A_LA_DERECHA };
   return tipo === 'pesos' ? { ...numero, format: FORMATO_PESOS } : numero;
 }
 
@@ -62,13 +70,16 @@ function largo(valor: Valor, tipo: Columna['tipo']): number {
   return String(valor).length;
 }
 
+const esDeNumeros = ({ tipo }: Columna): boolean => tipo === 'pesos' || tipo === 'numero';
+
 function anchoDe(columna: Columna, indice: number, filas: Valor[][]): number {
   if (columna.ancho !== undefined) return columna.ancho;
+  const holgura = esDeNumeros(columna) ? HOLGURA_DE_NUMEROS : HOLGURA;
   const mayor = filas.reduce(
     (maximo, fila) => Math.max(maximo, largo(fila[indice] ?? null, columna.tipo)),
     columna.titulo.length,
   );
-  return Math.min(Math.max(mayor + HOLGURA, ANCHO_MINIMO), ANCHO_MAXIMO);
+  return Math.min(Math.max(mayor + holgura, ANCHO_MINIMO), ANCHO_MAXIMO);
 }
 
 /** Hoja con una tabla: títulos fijos, filtro y, si se piden, filas sobre los títulos. */
@@ -85,6 +96,7 @@ export function hojaDeDatos(p: {
     type: String,
     fontWeight: 'bold' as const,
     backgroundColor: FONDO_TITULOS,
+    ...(esDeNumeros(columna) ? TITULO_A_LA_DERECHA : {}),
   }));
   const filas = p.filas.map((fila, numero) =>
     fila.map((valor, indice) => {

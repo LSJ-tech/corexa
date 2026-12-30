@@ -1,4 +1,11 @@
-import { fechaADate, formatearRut, hoyEnChile, TEXTO_SEXO, type Sexo } from '@corexa/shared';
+import {
+  fechaADate,
+  formatearRut,
+  hoyEnChile,
+  TEXTO_SEXO,
+  type MedioPago,
+  type Sexo,
+} from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { escribirLibro, hojaDeDatos, type Columna, type Valor } from './hojas.js';
 
@@ -11,7 +18,7 @@ const ESTADOS: Record<string, string> = {
   moroso: 'Moroso',
   congelado: 'Congelado',
 };
-const MEDIOS: Record<string, string> = {
+export const MEDIOS: Record<MedioPago, string> = {
   efectivo: 'Efectivo',
   transferencia: 'Transferencia',
   tarjeta: 'Tarjeta',
@@ -143,7 +150,7 @@ async function filasDePagos(tx: ClienteTx): Promise<Valor[][]> {
     p.membresia.socio.apellido,
     p.fechaPago,
     p.monto,
-    MEDIOS[p.medio] ?? p.medio,
+    MEDIOS[p.medio],
     p.referencia,
     p.vencimientoAnterior,
     p.vencimientoNuevo,
