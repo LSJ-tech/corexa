@@ -27,7 +27,7 @@ const FILAS_POR_COBRAR = 10;
 /** Un plan más corto (un pase diario) no se puede dar por renovado: no se proyecta. */
 const DIAS_MINIMOS_PROYECTABLES = 28;
 
-async function sumaPagos(tx: ClienteTx, desde: FechaISO, hasta: FechaISO): Promise<number> {
+export async function sumaPagos(tx: ClienteTx, desde: FechaISO, hasta: FechaISO): Promise<number> {
   const { _sum } = await tx.pago.aggregate({
     where: { anulado: false, fechaPago: { gte: fechaADate(desde), lte: fechaADate(hasta) } },
     _sum: { monto: true },
@@ -35,7 +35,7 @@ async function sumaPagos(tx: ClienteTx, desde: FechaISO, hasta: FechaISO): Promi
   return _sum.monto ?? 0;
 }
 
-async function porMes(tx: ClienteTx, hoy: FechaISO) {
+export async function porMes(tx: ClienteTx, hoy: FechaISO) {
   const desde = sumarMeses(hoy, 1 - MESES_EN_GRAFICO);
   const filas = await tx.$queryRaw<{ mes: Date; monto: bigint }[]>`
     SELECT date_trunc('month', fecha_pago)::date AS "mes", sum(monto) AS "monto"
@@ -253,10 +253,14 @@ async function alertas(tx: ClienteTx) {
   };
 }
 
-async function nuevosDelMes(tx: ClienteTx, hoy: FechaISO): Promise<number> {
+export async function sociosIngresados(
+  tx: ClienteTx,
+  desde: FechaISO,
+  hasta: FechaISO,
+): Promise<number> {
   const [fila] = await tx.$queryRaw<{ cantidad: bigint }[]>`
     SELECT count(*) AS "cantidad" FROM socios
-    WHERE fecha_ingreso BETWEEN ${primerDiaDelMes(hoy)}::date AND ${hoy}::date`;
+    WHERE fecha_ingreso BETWEEN ${desde}::date AND ${hasta}::date`;
   return Number(fila?.cantidad ?? 0);
 }
 
@@ -270,7 +274,7 @@ export async function resumenDashboard(
   return {
     hoy,
     ...estados,
-    sociosNuevosMes: await nuevosDelMes(tx, hoy),
+    sociosNuevosMes: await sociosIngresados(tx, primerDiaDelMes(hoy), hoy),
     renovacionesPendientes: renovacionesPendientes(porCobrar),
     porCobrar,
     vencenEnSieteDias: await vencenPronto(tx),
