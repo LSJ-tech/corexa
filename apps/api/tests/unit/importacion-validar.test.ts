@@ -127,6 +127,16 @@ describe('una fila válida', () => {
   });
 });
 
+describe('un RUT de 9 cifras', () => {
+  it('es válido', () => {
+    expect(primera({ RUT: '100.123.456-7' })).toMatchObject({
+      estado: 'valida',
+      errores: [],
+      datos: { rut: '100123456-7' },
+    });
+  });
+});
+
 describe('socios activos e inactivos', () => {
   it.each([
     ['Sí', true],

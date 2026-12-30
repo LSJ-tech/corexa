@@ -1,6 +1,11 @@
 'use client';
 
-import { esquemaCompletarRut, esquemaSocioDetalle, type SocioResumen } from '@corexa/shared';
+import {
+  avisoDeRutLargo,
+  esquemaCompletarRut,
+  esquemaSocioDetalle,
+  type SocioResumen,
+} from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
@@ -74,6 +79,7 @@ function Formulario({
         autoComplete="off"
         value={rut}
         error={errores.rut}
+        ayuda={avisoDeRutLargo(rut)}
         onChange={(e) => {
           setRut(e.target.value);
         }}

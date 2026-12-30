@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  avisoDeRutLargo,
   calcularNuevoVencimiento,
   CODIGOS_ERROR,
   diaDe,
@@ -337,6 +338,7 @@ export function FormularioSocio({
             placeholder="12.345.678-5"
             value={datos.rut}
             error={errores.rut}
+            ayuda={avisoDeRutLargo(datos.rut)}
             onChange={(e) => {
               cambiar('rut', e.target.value);
             }}

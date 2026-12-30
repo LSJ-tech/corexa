@@ -7,7 +7,7 @@ import { agruparMiles } from './internos/miles.js';
 export type Rut = string & { readonly __marca: 'Rut' };
 
 const CARACTERES_PERMITIDOS = /^[\dkK.\s-]+$/;
-const CUERPO_Y_DIGITO = /^(\d{1,8})([\dK])$/;
+const CUERPO_Y_DIGITO = /^(\d{1,9})([\dK])$/;
 
 /** Dígito verificador (módulo 11) de un cuerpo de RUT con solo dígitos. */
 export function calcularDigitoVerificador(cuerpo: string): string {
@@ -55,6 +55,15 @@ export function normalizarRut(valor: string): Rut | null {
 
 export function esRutValido(valor: string): boolean {
   return normalizarRut(valor) !== null;
+}
+
+/**
+ * Nota para el campo del RUT: con 9 cifras es válido, pero es tan poco común que puede ser una
+ * cifra de más. Devuelve undefined en cualquier otro caso.
+ */
+export function avisoDeRutLargo(valor: string): string | undefined {
+  const cuerpo = normalizarRut(valor)?.split('-')[0];
+  return cuerpo?.length === 9 ? 'Tiene 9 cifras: revisa que esté bien escrito.' : undefined;
 }
 
 /** RUT para mostrar: "12.345.678-5". Si no es un RUT válido, lo devuelve tal como viene. */

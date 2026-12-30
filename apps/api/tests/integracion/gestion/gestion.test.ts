@@ -18,6 +18,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
+import { LARGO_EXCEDIDO } from '../../apoyo/errores.js';
 import {
   crearGimnasio,
   crearPlan,
@@ -415,6 +416,82 @@ describe('socios', () => {
     expect(await buscar('5555 1234')).toEqual(['Josefina']);
     expect(await buscar('%')).toEqual([]);
     expect((await buscar('')).sort()).toEqual(['Josefina', 'Pedro']);
+  });
+
+  it('crea, busca y edita un socio con RUT de 9 cifras', async () => {
+    const g = await gimnasioConSesiones();
+    const plan = await crearPlan(migrador.prisma, g.gimnasio.id);
+    const creado = await pedir(
+      'POST',
+      '/v1/socios',
+      g.tokenStaff,
+      datosSocio(plan.id, { rut: '100.123.456-7' }),
+    );
+    expect(creado.statusCode).toBe(201);
+    const { socio } = creado.json<{ socio: { id: string; rut: string } }>();
+    expect(socio.rut).toBe('100123456-7');
+
+    const buscar = async (q: string) =>
+      (await pedir('GET', `/v1/socios?q=${encodeURIComponent(q)}`, g.tokenStaff))
+        .json<{ socios: { id: string }[] }>()
+        .socios.map((s) => s.id);
+    for (const texto of ['100.123.456-7', '100123456-7', '1001234567']) {
+      expect(await buscar(texto)).toEqual([socio.id]);
+    }
+
+    const editado = await pedir('PUT', `/v1/socios/${socio.id}`, g.tokenStaff, {
+      rut: '200.123.456-3',
+      nombre: 'Valentina',
+      apellido: 'Ríos',
+      telefono: '+56987654321',
+      aceptaWhatsapp: false,
+      aceptaCorreo: false,
+      activo: true,
+    });
+    expect(editado.statusCode).toBe(200);
+    expect(editado.json()).toMatchObject({ socio: { rut: '200123456-3' } });
+  });
+
+  it('un socio con RUT de 9 cifras se elimina y se restaura con su RUT', async () => {
+    const g = await gimnasioConSesiones();
+    const plan = await crearPlan(migrador.prisma, g.gimnasio.id);
+    const creado = await pedir(
+      'POST',
+      '/v1/socios',
+      g.tokenStaff,
+      datosSocio(plan.id, { rut: '100123456-7' }),
+    );
+    const { id } = creado.json<{ socio: { id: string } }>().socio;
+    const guardado = () => migrador.prisma.socio.findUniqueOrThrow({ where: { id } });
+
+    const eliminado = await pedir('POST', `/v1/socios/${id}/eliminar-datos`, g.tokenAdmin, {
+      rut: '100.123.456-7',
+    });
+    expect(eliminado.statusCode).toBe(200);
+    const conEseRut = { gimnasioId: g.gimnasio.id, rut: '100123456-7' };
+    expect(await migrador.prisma.socio.count({ where: conEseRut })).toBe(0);
+
+    const [restaurado] = await migrador.prisma.$queryRaw<{ r: string }[]>`
+      SELECT restaurar_socio(id) AS r FROM socios_papelera WHERE socio_id = ${id}::uuid`;
+    expect(restaurado?.r).toBe('restaurado');
+    expect((await guardado()).rut).toBe('100123456-7');
+  });
+
+  it('la base admite 9 cifras y rechaza 10, en socios y en gimnasios', async () => {
+    const g = await gimnasioConSesiones();
+    const socio = await crearSocio(migrador.prisma, g.gimnasio.id);
+    const guardarRuts = [
+      (rut: string) => migrador.prisma.socio.update({ where: { id: socio.id }, data: { rut } }),
+      (rut: string) =>
+        migrador.prisma.gimnasio.update({ where: { id: g.gimnasio.id }, data: { rut } }),
+    ];
+    await Promise.all(
+      guardarRuts.map(async (guardar) => {
+        await expect(guardar('100123456-7')).resolves.toMatchObject({ rut: '100123456-7' });
+        // Con 10 cifras ya no cabe en la columna: lo rechaza antes de llegar al CHECK.
+        await expect(guardar('1234567890-3')).rejects.toThrow(LARGO_EXCEDIDO);
+      }),
+    );
   });
 
   it('busca sin distinguir tildes ni eñes, en los dos sentidos', async () => {
