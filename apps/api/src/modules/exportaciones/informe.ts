@@ -13,7 +13,7 @@ import {
 } from './hojas.js';
 import type { DatosInforme } from './informe-datos.js';
 import { hojaResumen } from './informe-resumen.js';
-import { horasConIngresos, mesConAno, plural, TINTA } from './informe-tarjetas.js';
+import { etiquetaDeHora, horasConIngresos, mesConAno, plural, TINTA } from './informe-tarjetas.js';
 
 /**
  * El libro del informe del mes (diseño 2026-12-29). Puro: sin base y sin reloj, todo sale de
@@ -139,7 +139,7 @@ function tablasDeAsistencia(
         { titulo: 'Hora', ancho: 10 },
         { titulo: 'Ingresos por día', ancho: 18, numero: true, formato: '0.0' },
       ],
-      filas: horasConIngresos(asistencia.porHora).map((h) => [h.etiqueta, h.promedio]),
+      filas: horasConIngresos(asistencia.porHora).map((h) => [etiquetaDeHora(h.hora), h.promedio]),
     },
     {
       titulo: `Dejaron de venir (${DIAS_SIN_VENIR} días o más, a hoy)`,

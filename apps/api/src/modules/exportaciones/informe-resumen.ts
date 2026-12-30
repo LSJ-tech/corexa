@@ -5,6 +5,7 @@ import { A_LA_DERECHA, FORMATO_PESOS, type HojaExcel } from './hojas.js';
 import type { DatosInforme } from './informe-datos.js';
 import {
   COLUMNAS,
+  etiquetaDeHora,
   FONDO,
   filasDeTarjetas,
   GRIS,
@@ -142,7 +143,7 @@ function tablaPorHora(asistencia: NonNullable<DatosInforme['asistencia']>): Tabl
     titulo: 'Ingresos por hora',
     etiqueta: 'Hora',
     columnas: [{ titulo: 'Promedio por día', formato: '0.0' }],
-    filas: horas.map((h) => ({ etiqueta: h.etiqueta, numeros: [h.promedio] })),
+    filas: horas.map((h) => ({ etiqueta: etiquetaDeHora(h.hora), numeros: [h.promedio] })),
     vacia: 'Sin ingresos en el mes',
     grafico: {
       titulo: 'Ingresos por hora',

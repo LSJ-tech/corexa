@@ -1,28 +1,17 @@
 import {
   ACCIONES_AUDITORIA,
-  fechaADate,
   hoyEnChile,
   mismoDiaDelMesAnterior,
   primerDiaDelMes,
   sumarDias,
   sumarMeses,
   variacionPorcentual,
-  type FechaISO,
 } from '@corexa/shared';
 import readXlsxFile from 'read-excel-file/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hashearPassword } from '../../../src/lib/password.js';
-import {
-  accessTokenDe,
-  conToken,
-  crearAppDePrueba,
-  crearUsuarioConPassword,
-  login,
-  PASSWORD_DE_PRUEBA,
-  type AppDePrueba,
-} from '../../apoyo/app.js';
+import { conToken, crearAppDePrueba, type AppDePrueba } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
-import { crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
+import { escenarioConPagos, tarjeta } from '../../apoyo/gimnasio-con-pagos.js';
 
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
@@ -43,82 +32,9 @@ const inicioDelPasado = sumarMeses(inicioDeMes, -1);
 const finDelPasado = sumarDias(inicioDeMes, -1);
 const mesPasado = inicioDelPasado.slice(0, 7);
 
-async function gimnasioDePrueba() {
-  const { gimnasio, usuario: admin } = await crearUsuarioConPassword(migrador.prisma, {
-    rol: 'admin',
-  });
-  const plan = await migrador.prisma.plan.create({
-    data: {
-      gimnasioId: gimnasio.id,
-      nombre: `Mensual de ${gimnasio.nombre}`,
-      precio: 20_000,
-      duracionDias: 30,
-      duracionMeses: 1,
-    },
-  });
-  return { gimnasio, admin, plan };
-}
-
+const { gimnasioDePrueba, socio, pago, ingreso, usuarioDelGimnasio, tokenDe, pedir } =
+  escenarioConPagos(migrador.prisma, () => prueba.app);
 type Gimnasio = Awaited<ReturnType<typeof gimnasioDePrueba>>;
-
-async function socio(
-  g: Gimnasio,
-  apellido: string,
-  opciones: { diasParaVencer?: number; precioEspecial?: number } = {},
-) {
-  const creado = await crearSocio(migrador.prisma, g.gimnasio.id);
-  await migrador.prisma.socio.update({ where: { id: creado.id }, data: { apellido } });
-  const membresia = await migrador.prisma.membresia.create({
-    data: {
-      gimnasioId: g.gimnasio.id,
-      socioId: creado.id,
-      planId: g.plan.id,
-      creadoPorId: g.admin.id,
-      inicio: fechaADate('2025-01-01' as FechaISO),
-      vencimiento: fechaADate(sumarDias(hoy, opciones.diasParaVencer ?? 20)),
-      precioEspecial: opciones.precioEspecial ?? null,
-      motivoPrecioEspecial: opciones.precioEspecial === undefined ? null : 'convenio de prueba',
-    },
-  });
-  return { socio: creado, membresia };
-}
-
-async function pago(
-  g: Gimnasio,
-  membresiaId: string,
-  fecha: FechaISO,
-  monto: number,
-  anulado = false,
-) {
-  await migrador.prisma.pago.create({
-    data: {
-      gimnasioId: g.gimnasio.id,
-      membresiaId,
-      registradoPorId: g.admin.id,
-      monto,
-      medio: 'efectivo',
-      fechaPago: fechaADate(fecha),
-      vencimientoAnterior: fechaADate(hoy),
-      vencimientoNuevo: fechaADate(sumarDias(hoy, 30)),
-      ...(anulado
-        ? {
-            anulado: true,
-            anuladoEn: new Date(),
-            anuladoPorId: g.admin.id,
-            motivoAnulacion: 'cobro repetido',
-          }
-        : {}),
-    },
-  });
-}
-
-async function tokenDe(email: string) {
-  return accessTokenDe(await login(prueba.app, email));
-}
-
-async function pedir(email: string, url: string) {
-  return prueba.app.inject({ method: 'GET', url, headers: conToken(await tokenDe(email)) });
-}
 
 const pedirInforme = (email: string, mes: string) =>
   pedir(email, `/v1/exportaciones/informe?mes=${mes}`);
@@ -131,23 +47,8 @@ async function hojasDe(g: Gimnasio, mes: string) {
   return { respuesta, hojas, nombres: hojas.map((h) => h.sheet), hoja };
 }
 
-function tarjeta(filas: readonly (readonly unknown[])[], titulo: string) {
-  const fila = filas.findIndex((f) => f.includes(titulo));
-  const columna = filas[fila]?.indexOf(titulo) ?? -1;
-  return [filas[fila + 1]?.[columna] ?? null, filas[fila + 2]?.[columna] ?? null];
-}
-
 /** Las filas de la tabla, sin el título, el total ni los encabezados. */
 const tabla = <Fila>(filas: Fila[]) => filas.slice(4);
-
-async function usuarioDelGimnasio(g: Gimnasio, rol: 'staff' | 'entrenador') {
-  const usuario = await crearUsuario(migrador.prisma, { gimnasioId: g.gimnasio.id, rol });
-  await migrador.prisma.usuario.update({
-    where: { id: usuario.id },
-    data: { passwordHash: await hashearPassword(PASSWORD_DE_PRUEBA) },
-  });
-  return usuario;
-}
 
 describe('GET /v1/exportaciones/informe', () => {
   it('entrega el Excel del mes, sin guardarlo en caché, solo con lo del gimnasio', async () => {
@@ -157,17 +58,7 @@ describe('GET /v1/exportaciones/informe', () => {
       const apellido = g === propio ? 'Apellido Propio' : 'Apellido Ajeno';
       const uno = await socio(g, apellido, { diasParaVencer: -40 });
       await pago(g, uno.membresia.id, inicioDelPasado, g === propio ? 1_000 : 77_000);
-      await migrador.prisma.asistencia.create({
-        data: {
-          gimnasioId: g.gimnasio.id,
-          socioId: uno.socio.id,
-          registradoEn: new Date(`${inicioDelPasado}T15:00:00Z`),
-          fecha: fechaADate(inicioDelPasado),
-          origen: 'recepcion',
-          registradoPorId: g.admin.id,
-          estadoCobranza: 'al_dia',
-        },
-      });
+      await ingreso(g, uno.socio.id, inicioDelPasado);
     }
 
     const { respuesta, hojas, nombres, hoja } = await hojasDe(propio, mesPasado);
