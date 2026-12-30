@@ -13,6 +13,8 @@ interface PropsCampo {
   etiqueta: string;
   error?: string;
   ayuda?: string;
+  /** La etiqueta queda solo para lectores de pantalla. */
+  etiquetaOculta?: boolean;
   children: (props: {
     id: string;
     'aria-invalid': boolean;
@@ -21,13 +23,22 @@ interface PropsCampo {
 }
 
 /** Etiqueta, control, ayuda y error asociados de forma accesible. */
-export function Campo({ etiqueta, error, ayuda, children }: Readonly<PropsCampo>) {
+export function Campo({
+  etiqueta,
+  error,
+  ayuda,
+  etiquetaOculta = false,
+  children,
+}: Readonly<PropsCampo>) {
   const id = useId();
   const idDescripcion = `${id}-descripcion`;
   const descripcion = error ?? ayuda;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-text-titulo">
+      <label
+        htmlFor={id}
+        className={etiquetaOculta ? 'sr-only' : 'text-sm font-medium text-text-titulo'}
+      >
         {etiqueta}
       </label>
       {children({
@@ -103,12 +114,19 @@ export function AreaTexto({
 interface PropsSelector extends SelectHTMLAttributes<HTMLSelectElement> {
   etiqueta: string;
   error?: string;
+  etiquetaOculta?: boolean;
   children: ReactNode;
 }
 
-export function Selector({ etiqueta, error, children, ...resto }: Readonly<PropsSelector>) {
+export function Selector({
+  etiqueta,
+  error,
+  etiquetaOculta = false,
+  children,
+  ...resto
+}: Readonly<PropsSelector>) {
   return (
-    <Campo etiqueta={etiqueta} error={error}>
+    <Campo etiqueta={etiqueta} error={error} etiquetaOculta={etiquetaOculta}>
       {(props) => (
         <select
           {...props}
