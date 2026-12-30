@@ -55,7 +55,10 @@ test('activar la tablet, leer el QR de un socio y verlo en el panel', async ({ p
     'Tablet',
   );
   await captura(page, 'a-hoy');
-  await page.getByRole('link', { name: 'Reportes' }).click();
+  await page
+    .getByRole('navigation', { name: 'Vistas de asistencia' })
+    .getByRole('link', { name: 'Reportes' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Ingresos por día' })).toBeVisible();
   await captura(page, 'a-reportes');
   const descarga = page.waitForEvent('download');
