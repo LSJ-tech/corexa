@@ -1,20 +1,15 @@
 import {
-  dateAFecha,
-  formatearFecha,
+  fechaADate,
   formatearRut,
   hoyEnChile,
   TEXTO_SEXO,
+  type MedioPago,
   type Sexo,
 } from '@corexa/shared';
-import writeXlsxFile from 'write-excel-file/node';
 import type { ClienteTx } from '../../lib/db/index.js';
+import { escribirLibro, hojaDeDatos, type Columna, type Valor } from './hojas.js';
 
-/**
- * Libro Excel con todos los socios y pagos del gimnasio del contexto (RLS). El texto se
- * escribe siempre como texto: un nombre que empiece con "=" no se convierte en fórmula.
- */
-
-type Valor = string | number | null;
+/** Libro Excel con todos los socios y pagos del gimnasio del contexto (RLS). */
 
 const ESTADOS: Record<string, string> = {
   al_dia: 'Al día',
@@ -23,68 +18,60 @@ const ESTADOS: Record<string, string> = {
   moroso: 'Moroso',
   congelado: 'Congelado',
 };
-const MEDIOS: Record<string, string> = {
+export const MEDIOS: Record<MedioPago, string> = {
   efectivo: 'Efectivo',
   transferencia: 'Transferencia',
   tarjeta: 'Tarjeta',
   link: 'Link de pago',
 };
-const COLUMNAS_SOCIOS = [
-  'RUT',
-  'Nombre',
-  'Apellido',
-  'Teléfono',
-  'Correo',
-  'Fecha de nacimiento',
-  'Activo',
-  'Plan',
-  'Vencimiento',
-  'Estado de cobranza',
-  'Acepta WhatsApp',
-  'Acepta correo',
-  'Inscrito el',
-  'Precio especial',
-  'Motivo del precio especial',
-  'Sexo',
-  'Fecha de ingreso',
+const COLUMNAS_SOCIOS: Columna[] = [
+  { titulo: 'RUT' },
+  { titulo: 'Nombre' },
+  { titulo: 'Apellido' },
+  { titulo: 'Teléfono' },
+  { titulo: 'Correo' },
+  { titulo: 'Fecha de nacimiento', tipo: 'fecha' },
+  { titulo: 'Activo' },
+  { titulo: 'Plan' },
+  { titulo: 'Vencimiento', tipo: 'fecha' },
+  { titulo: 'Estado de cobranza' },
+  { titulo: 'Acepta WhatsApp' },
+  { titulo: 'Acepta correo' },
+  { titulo: 'Inscrito el', tipo: 'fecha' },
+  { titulo: 'Precio especial', tipo: 'pesos' },
+  { titulo: 'Motivo del precio especial' },
+  { titulo: 'Sexo' },
+  { titulo: 'Fecha de ingreso', tipo: 'fecha' },
 ];
-const COLUMNAS_PAGOS = [
-  'RUT',
-  'Nombre',
-  'Apellido',
-  'Fecha de pago',
-  'Monto',
-  'Medio',
-  'Referencia',
-  'Vencimiento anterior',
-  'Vencimiento nuevo',
-  'Registrado por',
-  'Anulado',
-  'Motivo de anulación',
-  'Anulado el',
+const COLUMNAS_PAGOS: Columna[] = [
+  { titulo: 'RUT' },
+  { titulo: 'Nombre' },
+  { titulo: 'Apellido' },
+  { titulo: 'Fecha de pago', tipo: 'fecha' },
+  { titulo: 'Monto', tipo: 'pesos' },
+  { titulo: 'Medio' },
+  { titulo: 'Referencia' },
+  { titulo: 'Vencimiento anterior', tipo: 'fecha' },
+  { titulo: 'Vencimiento nuevo', tipo: 'fecha' },
+  { titulo: 'Registrado por' },
+  { titulo: 'Anulado' },
+  { titulo: 'Motivo de anulación' },
+  { titulo: 'Anulado el', tipo: 'fecha' },
+];
+const COLUMNAS_ASISTENCIA: Columna[] = [
+  { titulo: 'Fecha', tipo: 'fecha' },
+  { titulo: 'Hora' },
+  { titulo: 'RUT' },
+  { titulo: 'Nombre' },
+  { titulo: 'Apellido' },
+  { titulo: 'Origen' },
+  { titulo: 'Estado' },
+  { titulo: 'Alerta' },
 ];
 
 const siNo = (valor: boolean) => (valor ? 'Sí' : 'No');
-const fecha = (valor: Date | null) => (valor === null ? null : formatearFecha(dateAFecha(valor)));
 /** Instante guardado en la base, como fecha de Chile. */
-const diaEnChile = (valor: Date | null) =>
-  valor === null ? null : formatearFecha(hoyEnChile(valor));
-
-function celda(value: Valor) {
-  if (value === null) return null;
-  return typeof value === 'number' ? { value, type: Number } : { value, type: String };
-}
-
-export function hoja(sheet: string, encabezados: string[], filas: Valor[][]) {
-  return {
-    sheet,
-    data: [
-      encabezados.map((value) => ({ value, fontWeight: 'bold' as const })),
-      ...filas.map((fila) => fila.map(celda)),
-    ],
-    columns: encabezados.map(() => ({ width: 20 })),
-  };
-}
+const diaEnChile = (valor: Date | null) => (valor === null ? null : fechaADate(hoyEnChile(valor)));
 
 /** Celda del RUT: en blanco si está pendiente (el provisorio no sale de la base). */
 const celdaRut = (rut: string | null): string | null => (rut === null ? null : formatearRut(rut));
@@ -130,10 +117,10 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     s.apellido,
     s.telefono,
     s.email,
-    fecha(s.fechaNacimiento),
+    s.fechaNacimiento,
     siNo(s.activo),
     s.plan,
-    fecha(s.vencimiento),
+    s.vencimiento,
     s.estado === null ? 'Sin plan' : (ESTADOS[s.estado] ?? s.estado),
     siNo(s.aceptaWhatsapp),
     siNo(s.aceptaCorreo),
@@ -141,7 +128,7 @@ async function filasDeSocios(tx: ClienteTx): Promise<Valor[][]> {
     s.precioEspecial,
     s.motivoPrecioEspecial,
     s.sexo === null ? null : TEXTO_SEXO[s.sexo],
-    fecha(s.fechaIngreso),
+    s.fechaIngreso,
   ]);
 }
 
@@ -161,12 +148,12 @@ async function filasDePagos(tx: ClienteTx): Promise<Valor[][]> {
     celdaRut(p.membresia.socio.rutPendiente ? null : p.membresia.socio.rut),
     p.membresia.socio.nombre,
     p.membresia.socio.apellido,
-    fecha(p.fechaPago),
+    p.fechaPago,
     p.monto,
-    MEDIOS[p.medio] ?? p.medio,
+    MEDIOS[p.medio],
     p.referencia,
-    fecha(p.vencimientoAnterior),
-    fecha(p.vencimientoNuevo),
+    p.vencimientoAnterior,
+    p.vencimientoNuevo,
     p.registradoPor?.nombre ?? 'Pago en línea',
     siNo(p.anulado),
     p.motivoAnulacion,
@@ -211,7 +198,7 @@ export async function filasDeAsistencia(
       AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
     ORDER BY a.registrado_en, a.id`;
   return filas.map((f) => [
-    fecha(f.fecha),
+    f.fecha,
     f.hora,
     celdaRut(f.rut),
     f.nombre,
@@ -223,8 +210,9 @@ export async function filasDeAsistencia(
 }
 
 export function libroDeAsistencia(filas: Valor[][]): Promise<Buffer> {
-  const columnas = ['Fecha', 'Hora', 'RUT', 'Nombre', 'Apellido', 'Origen', 'Estado', 'Alerta'];
-  return writeXlsxFile([hoja('Asistencia', columnas, filas)]).toBuffer();
+  return escribirLibro([
+    hojaDeDatos({ nombre: 'Asistencia', columnas: COLUMNAS_ASISTENCIA, filas }),
+  ]);
 }
 
 export async function datosDeExportacion(tx: ClienteTx) {
@@ -232,8 +220,8 @@ export async function datosDeExportacion(tx: ClienteTx) {
 }
 
 export function libroExcel(datos: Awaited<ReturnType<typeof datosDeExportacion>>): Promise<Buffer> {
-  return writeXlsxFile([
-    hoja('Socios', COLUMNAS_SOCIOS, datos.socios),
-    hoja('Pagos', COLUMNAS_PAGOS, datos.pagos),
-  ]).toBuffer();
+  return escribirLibro([
+    hojaDeDatos({ nombre: 'Socios', columnas: COLUMNAS_SOCIOS, filas: datos.socios }),
+    hojaDeDatos({ nombre: 'Pagos', columnas: COLUMNAS_PAGOS, filas: datos.pagos }),
+  ]);
 }
