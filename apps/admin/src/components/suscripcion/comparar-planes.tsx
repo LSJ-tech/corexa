@@ -26,6 +26,7 @@ const FILAS: readonly Fila[] = [
   { texto: 'Tus socios pagan en línea con Mercado Pago', soloPro: true },
   { texto: 'El pago se registra solo y actualiza el vencimiento', soloPro: true },
   { texto: 'Botón de pago en los correos y en el WhatsApp', soloPro: true },
+  { texto: 'Cobro automático cada mes a los socios que lo acepten\u00a0*', soloPro: true },
 ];
 
 interface Plan {
