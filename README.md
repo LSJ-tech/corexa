@@ -1320,7 +1320,7 @@ Ejemplos con un plan de $39.990 y día de cobro 25:
 
 ### Pasar a Pro
 
-Diseño: [2026-12-14-pedir-pro-design.md](docs/superpowers/specs/2026-12-14-pedir-pro-design.md). El administrador de un gimnasio en Básico compara los dos planes en **Mi suscripción** (tarjeta **Planes**), pide el Pro y transfiere solo la diferencia. El superadmin lo confirma y el Pro se activa. Migraciones `20261219000100` (tabla `solicitudes_plan` y tipo de pago) y `20261219000200` (el gimnasio puede leer el plan comercial al que apunta su propia solicitud; los demás planes siguen sin ser visibles para él).
+Diseño: [2026-12-14-pedir-pro-design.md](docs/superpowers/specs/2026-12-14-pedir-pro-design.md). El administrador de un gimnasio en Básico compara los dos planes en **Mi suscripción** (tarjeta **Planes**, una tabla con lo que trae cada uno), pide el Pro y transfiere solo la diferencia. El superadmin lo confirma y el Pro se activa. Migraciones `20261219000100` (tabla `solicitudes_plan` y tipo de pago) y `20261219000200` (el gimnasio puede leer el plan comercial al que apunta su propia solicitud; los demás planes siguen sin ser visibles para él).
 
 **Cuándo aparece la oferta.** Todo a la vez:
 
@@ -1330,6 +1330,8 @@ Diseño: [2026-12-14-pedir-pro-design.md](docs/superpowers/specs/2026-12-14-pedi
 4. La suscripción no está suspendida ni cancelada.
 
 La piden solo los administradores del gimnasio; el acceso de soporte no puede.
+
+**Qué compara la tabla.** Las filas están en `apps/admin/src/components/suscripcion/comparar-planes.tsx`: al publicar una función nueva para los gimnasios, agrégala ahí. Quien ya está en Pro ve la misma tabla, sin precios. Solo van funciones que se pueden usar: el cobro automático y el WhatsApp automático se agregan cuando se enciendan.
 
 **Cuánto se paga.** El monto lo calcula la API al pedir, se guarda con la solicitud y no cambia después.
 

@@ -18,6 +18,9 @@ const CLAVE_ADMIN = 'una-clave-nueva-y-larga-para-e2e';
 const PRECIO_BASICO = '39990';
 const PRECIO_PRO = '59990';
 const DIFERENCIA = '$10.000';
+// Texto de una celda de la tabla de planes: la marca visible y lo que se lee.
+const INCLUIDO = '✓Incluido';
+const NO_INCLUIDO = '–No incluido';
 
 interface Escenario {
   superadmin: Page;
@@ -51,6 +54,28 @@ async function sinDesborde(page: Page): Promise<void> {
     pantalla: document.documentElement.clientWidth,
   }));
   expect(ancho.contenido).toBeLessThanOrEqual(ancho.pantalla);
+}
+
+/** Las celdas (Básico y Pro, en ese orden) de una fila de la tabla de planes. */
+function celdasDe(page: Page, fila: string) {
+  return page.getByRole('row', { name: fila }).getByRole('cell');
+}
+
+/** La tabla compara los dos planes y marca cuál es el del gimnasio. */
+async function verTablaDePlanes(page: Page, basico: string, pro: string, tuPlan: string) {
+  await expect(page.getByRole('columnheader', { name: basico })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: pro })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: tuPlan })).toContainText('Tu plan');
+  await expect(page.getByRole('table').getByText('Tu plan', { exact: true })).toHaveCount(1);
+  await expect(celdasDe(page, 'Socios, planes y pagos')).toHaveText([INCLUIDO, INCLUIDO]);
+  await expect(celdasDe(page, 'Mi carnet')).toHaveText([INCLUIDO, INCLUIDO]);
+  await expect(celdasDe(page, 'Tus socios pagan en línea con Mercado Pago')).toHaveText([
+    NO_INCLUIDO,
+    INCLUIDO,
+  ]);
+  await expect(page.getByText('* La activamos en tu gimnasio cuando la pidas.')).toBeVisible();
+  await expect(page.getByText('La comisión de Mercado Pago va aparte.')).toBeVisible();
+  await sinDesborde(page);
 }
 
 /**
@@ -114,10 +139,13 @@ async function pedirElPro(admin: Page, escenario: Escenario, operacion: string):
   await expect(admin.getByRole('heading', { name: 'Planes' })).toBeVisible();
   // En Básico no ve la tarjeta de lo que incluye el Pro.
   await expect(admin.getByRole('heading', { name: /Lo que incluye tu plan/ })).toHaveCount(0);
-  await expect(admin.getByRole('heading', { name: escenario.basico })).toBeVisible();
-  await expect(admin.getByRole('heading', { name: escenario.pro })).toBeVisible();
-  await expect(admin.getByText('$39.990 al mes').first()).toBeVisible();
-  await expect(admin.getByText('$59.990 al mes')).toBeVisible();
+  await verTablaDePlanes(admin, escenario.basico, escenario.pro, escenario.basico);
+  await expect(admin.getByRole('columnheader', { name: escenario.basico })).toContainText(
+    '$39.990 al mes',
+  );
+  await expect(admin.getByRole('columnheader', { name: escenario.pro })).toContainText(
+    '$59.990 al mes',
+  );
   await admin.getByRole('button', { name: 'Pedir Pro' }).click();
   const pedido = admin.getByRole('dialog', { name: 'Pedir el plan Pro' });
   await expect(pedido.getByText(`transfiere ${DIFERENCIA}`)).toBeVisible();
@@ -190,11 +218,9 @@ test('el administrador compara, pide el Pro con la diferencia y el superadmin lo
   await expect(
     admin.getByRole('heading', { name: `Lo que incluye tu plan ${escenario.pro}` }),
   ).toBeVisible();
-  await expect(
-    admin.getByText('Tus socios pagan en línea con un enlace (Mercado Pago)'),
-  ).toBeVisible();
-  await expect(admin.getByText('Socios y membresías')).toBeVisible();
-  await sinDesborde(admin);
+  await verTablaDePlanes(admin, 'Básico', escenario.pro, escenario.pro);
+  await expect(admin.getByRole('button', { name: 'Pedir Pro' })).toHaveCount(0);
+  await expect(admin.getByText('$39.990 al mes')).toHaveCount(0);
 
   // Ya no queda nada por confirmar en la lista.
   await irAlMenu(superadmin, 'Gimnasios');

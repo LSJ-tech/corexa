@@ -12,16 +12,29 @@ Que un gimnasio pase a Pro sin que haya que explicarle las diferencias por fuera
 
 ## Lo que ve el administrador del gimnasio
 
-En "Mi suscripción", una tarjeta "Planes" con las dos columnas:
+En "Mi suscripción", una tarjeta "Planes" con una tabla que compara los dos (actualizada el 2026-12-29, a pedido del usuario; antes eran dos listas):
 
-| Básico | Pro |
-| --- | --- |
-| Precio del plan actual del gimnasio | Precio del plan Pro |
-| Socios y membresías | Todo lo de Básico |
-| Pagos y morosos | Tus socios pagan en línea con un enlace (Mercado Pago) |
-| Recordatorios por correo | Botón de pago en los avisos y en el WhatsApp manual |
-| Asistencia con QR | La comisión de Mercado Pago va aparte |
-| Reportes e importación desde Excel | |
+| Lo que incluye | Básico | Pro |
+| --- | --- | --- |
+| Precio | El que paga hoy el gimnasio | El del plan Pro |
+| Socios, planes y pagos | ✓ | ✓ |
+| Morosos y meses atrasados | ✓ | ✓ |
+| Avisos por correo a tus socios | ✓ | ✓ |
+| WhatsApp con el mensaje listo para enviar | ✓ | ✓ |
+| Asistencia con QR: cartel, tablet y recepción | ✓ | ✓ |
+| Rechazo del ingreso a quien tiene deuda | ✓ | ✓ |
+| Cuentas para tu equipo, con permisos por rol | ✓ | ✓ |
+| Ingresos, reportes y Excel | ✓ | ✓ |
+| Actualiza tus datos: el socio completa su ficha con un QR \* | ✓ | ✓ |
+| Mi carnet: el QR del socio en su celular, con tu logo \* | ✓ | ✓ |
+| Lista de rescate: quién dejó de venir \* | ✓ | ✓ |
+| Tus socios pagan en línea con Mercado Pago | – | ✓ |
+| El pago se registra solo y actualiza el vencimiento | – | ✓ |
+| Botón de pago en los correos y en el WhatsApp | – | ✓ |
+
+Debajo van dos notas: "\* La activamos en tu gimnasio cuando la pidas." y "La comisión de Mercado Pago va aparte."
+
+Quien ya está en Pro ve la misma tabla bajo el título "Lo que incluye tu plan Pro", sin precios ni botón: el del Básico no se le muestra. El cobro automático y el WhatsApp automático se agregan a la tabla el día que se enciendan.
 
 El botón **Pedir Pro** abre un diálogo con: cuánto transferir y por qué (los días que le quedan), los datos para transferir, el precio mensual que pagará después, la fecha de la transferencia y la referencia (opcional), y el botón para enviar la solicitud. Si el monto es cero, no se piden datos de transferencia.
 
