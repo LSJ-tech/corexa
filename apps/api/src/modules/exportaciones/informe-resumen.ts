@@ -169,7 +169,7 @@ function filasDeTabla(tabla: Tabla): { antes: SheetData; cuerpo: SheetData } {
   const deTitulos = { fontWeight: 'bold', backgroundColor: FONDO };
   const etiqueta = (value: string, estilo: object = {}) => [
     texto(value, { columnSpan: COLUMNAS_DE_ETIQUETA, ...estilo }),
-    ...Array<null>(COLUMNAS_DE_ETIQUETA - 1).fill(null),
+    ...new Array<null>(COLUMNAS_DE_ETIQUETA - 1).fill(null),
   ];
   const titulos = [
     ...etiqueta(tabla.etiqueta, deTitulos),
@@ -189,7 +189,7 @@ function filasDeTabla(tabla: Tabla): { antes: SheetData; cuerpo: SheetData } {
 
 /** `desde` es la fila (desde 0) del primer dato de la tabla. */
 function rango(columna: number, desde: number, filas: number): string {
-  const letra = String.fromCharCode('A'.charCodeAt(0) + columna);
+  const letra = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.charAt(columna);
   return `'${NOMBRE}'!$${letra}$${desde + 1}:$${letra}$${desde + filas}`;
 }
 

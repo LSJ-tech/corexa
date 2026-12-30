@@ -166,7 +166,7 @@ function hojaAsistencia(asistencia: NonNullable<DatosInforme['asistencia']>): Ho
   const tablas = tablasDeAsistencia(asistencia);
   const titulos = ladoALado(tablas, (t) => [
     { ...enNegrita(t.titulo), columnSpan: t.columnas.length },
-    ...Array<null>(t.columnas.length - 1).fill(null),
+    ...new Array<null>(t.columnas.length - 1).fill(null),
   ]);
   const encabezados = ladoALado(tablas, (t) =>
     t.columnas.map((c) => ({
