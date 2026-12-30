@@ -81,7 +81,7 @@
   - `porMedio: { medio: string; monto: number }[]`, `porPlan: { plan: string; pagos: number; monto: number }[]` (mayor a menor)
   - `socios: { activos: number; alDia: number; porVencer: number; vencidos: number; morosos: number; nuevos: number }`
   - `pagos: { fecha: Date; nombre: string; apellido: string; plan: string; medio: string; referencia: string | null; registradoPor: string; monto: number; anulado: boolean; motivoAnulacion: string | null }[]`
-  - `porCobrar: { nombre: string; apellido: string; telefono: string | null; plan: string; estado: 'vencido' | 'moroso'; vencimiento: Date; diasAtraso: number; meses: number; total: number }[]`
+  - `porCobrar: { nombre: string; apellido: string; telefono: string | null; plan: string; estado: 'vencido' | 'moroso'; vencimiento: Date; diasAtraso: number; meses: number; total: number }[]` (`meses` son las cuotas que debe)
   - `asistencia: Pick<ReporteAsistencia, 'porDia' | 'porHora' | 'sinVenir'> | null`
 - `datosDelInforme(tx: ClienteTx, p: { gimnasioId: string; mes: string; ahora: Date }): Promise<DatosInforme>`
 - `libroDelInforme(datos: DatosInforme): Promise<Buffer>` (pura)

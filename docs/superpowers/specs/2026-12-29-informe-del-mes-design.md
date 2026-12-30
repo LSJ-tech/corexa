@@ -73,9 +73,10 @@ muestra vacías las fórmulas sin valor guardado.
 ## Hoja Por cobrar
 
 Deuda total, cantidad de socios y "Al 29-12-2026"; después la tabla con filtros: Nombre, Apellido,
-Teléfono, Plan, Estado, Venció el, Días de atraso, Meses que debe, Total que debe. Son los socios
+Teléfono, Plan, Estado, Venció el, Días de atraso, Cuotas que debe, Total que debe. Son los socios
 activos **vencidos y morosos**, con la misma cuenta del panel (`deudaDeFila`), del atraso más
 antiguo al más reciente. Quien está por vencer todavía no debe y no aparece.
+Se dice "cuotas" y no "meses" porque en un plan trimestral una cuota son tres meses.
 
 ## Hoja Asistencia
 
