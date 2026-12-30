@@ -73,6 +73,7 @@ async function verTablaDePlanes(page: Page, basico: string, pro: string, tuPlan:
     NO_INCLUIDO,
     INCLUIDO,
   ]);
+  await expect(celdasDe(page, 'Cobro automático cada mes')).toHaveText([NO_INCLUIDO, INCLUIDO]);
   await expect(page.getByText('* La activamos en tu gimnasio cuando la pidas.')).toBeVisible();
   await expect(page.getByText('La comisión de Mercado Pago va aparte.')).toBeVisible();
   await sinDesborde(page);
