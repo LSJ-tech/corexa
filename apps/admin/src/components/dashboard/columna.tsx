@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
 /**
- * Lo que comparten las columnas de los gráficos de barras. La columna (botón o enlace) ocupa
- * todo el alto, para tocarla, y lleva `CLASE_COLUMNA`: el globo aparece al apuntarla o enfocarla.
+ * Lo que comparten las columnas de los gráficos de barras. La columna (botón o enlace) mide el
+ * alto completo, para tocarla, y lleva `CLASE_COLUMNA`: el globo aparece al apuntarla o enfocarla.
  */
 export const CLASE_COLUMNA =
   'group relative flex size-full items-end justify-center focus-visible:-outline-offset-2';
