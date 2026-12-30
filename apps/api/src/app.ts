@@ -23,6 +23,7 @@ import { rutasCarnetPublicas } from './modules/carnet/rutas-publicas.js';
 import { rutasTablet } from './modules/asistencia/rutas-tablet.js';
 import { rutasAsistencia } from './modules/asistencia/rutas.js';
 import { rutasExportaciones } from './modules/exportaciones/rutas.js';
+import { rutasReportes } from './modules/reportes/rutas.js';
 import { rutasGimnasios } from './modules/gimnasios/rutas.js';
 import { rutasUsuariosDeGimnasio } from './modules/gimnasios/rutas-usuarios.js';
 import { rutasPlataforma } from './modules/plataforma/rutas.js';
@@ -266,6 +267,7 @@ export async function construirApp({
   }
   await app.register(rutasImportaciones(prisma), { prefix: '/v1/importaciones' });
   await app.register(rutasExportaciones(prisma), { prefix: '/v1/exportaciones' });
+  await app.register(rutasReportes(prisma), { prefix: '/v1/reportes' });
   await app.register(rutasAsistencia(prisma), { prefix: '/v1' });
   await app.register(rutasRescate(prisma), { prefix: '/v1/rescate' });
   await app.register(rutasSolicitudes(prisma, { canales, segundoPlano, config: opciones.config }), {

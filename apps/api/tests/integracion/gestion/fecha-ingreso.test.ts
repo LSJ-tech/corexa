@@ -61,7 +61,7 @@ describe('fecha de ingreso', () => {
 
     const excel = await e.pedir('GET', '/v1/exportaciones/socios');
     const [socios] = await readXlsxFile(excel.rawPayload);
-    expect(socios?.data.flat()).toContain('15-03-2024');
+    expect(socios?.data.flat()).toContainEqual(new Date('2024-03-15T00:00:00Z'));
   });
 
   it('no puede ser futura', async () => {

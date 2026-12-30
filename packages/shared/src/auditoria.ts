@@ -62,6 +62,7 @@ export const ACCIONES_AUDITORIA = {
   CONFIGURACION_LOGO: 'configuracion.logo',
   EXPORTACION_SOCIOS: 'exportacion.socios',
   EXPORTACION_ASISTENCIA: 'exportacion.asistencia',
+  EXPORTACION_INFORME: 'exportacion.informe',
   ASISTENCIA_MANUAL: 'asistencia.registrar_manual',
   ASISTENCIA_AUTORIZAR: 'asistencia.autorizar_ingreso',
   TERMINOS_ACEPTAR: 'terminos.aceptar',

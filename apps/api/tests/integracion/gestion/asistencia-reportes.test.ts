@@ -190,7 +190,13 @@ describe('reportes de asistencia', () => {
     const [hoja] = await readXlsxFile(respuesta.rawPayload);
     expect(hoja?.data).toHaveLength(2);
     expect(hoja?.data[1]).toEqual(
-      expect.arrayContaining(['10-12-2026', '23:30', 'Exportada', 'Recepción', 'Al día']),
+      expect.arrayContaining([
+        new Date('2026-12-10T00:00:00Z'),
+        '23:30',
+        'Exportada',
+        'Recepción',
+        'Al día',
+      ]),
     );
     const auditoria = await migrador.prisma.auditoria.findFirst({
       where: { gimnasioId: g.id, accion: 'exportacion.asistencia' },

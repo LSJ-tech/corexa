@@ -44,6 +44,7 @@ const TAMBIEN_EN_CELULAR = [
   'activar-tablet',
   'tablet-dedicada',
   'logo',
+  'reportes',
 ];
 
 export default defineConfig({
