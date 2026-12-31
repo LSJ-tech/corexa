@@ -9,6 +9,7 @@ import {
 } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashearPassword } from '../../../src/lib/password.js';
+import { darDeBaja } from '../../../src/modules/whatsapp/baja.js';
 import {
   accessTokenDe,
   conToken,
@@ -279,6 +280,95 @@ describe('fecha de los permisos', () => {
     const { socio, esAhora } = await creadoAhora(g, cuerpoDe(g, e, { aceptaWhatsapp: true }));
     expect(esAhora(socio.aceptaWhatsappEn)).toBe(true);
     expect(socio.aceptaCorreoEn).toBeNull();
+  });
+});
+
+describe('con una BAJA de WhatsApp de ese celular en otra ficha', () => {
+  const HORA = 3_600_000;
+  const TELEFONO = '+56911112222';
+
+  /** Otra ficha del gimnasio con ese celular responde BAJA en ese instante. */
+  async function bajaEnOtraFicha(g: Gimnasio, cuando: Date) {
+    await ficha(g, { telefono: TELEFONO });
+    await darDeBaja(prueba.prisma, g.id, {
+      telefono: TELEFONO,
+      momento: cuando.getTime() / 1000,
+      ahora: new Date(),
+    });
+  }
+  const DESPUES = new Date(ENVIADO.getTime() + HORA);
+
+  /** Recepción ya confirmó que es otra persona: el celular lo comparte con la otra ficha. */
+  async function alta(g: Gimnasio, e: Envio, cambios: Record<string, unknown> = {}) {
+    const socio = await creado(g, cuerpoDe(g, e, { confirmaNuevo: true, ...cambios }));
+    return socioEnBase(socio.id);
+  }
+
+  it.each([
+    ['marcada en el alta', true],
+    ['desmarcada en el alta', false],
+  ])(
+    'posterior al envío, con la casilla %s: queda sin WhatsApp y con esa baja',
+    async (_caso, aceptaWhatsapp) => {
+      const g = await gimnasio();
+      const e = await envio(g);
+      await bajaEnOtraFicha(g, DESPUES);
+      expect(await alta(g, e, { aceptaWhatsapp })).toMatchObject({
+        aceptaWhatsapp: false,
+        aceptaWhatsappEn: null,
+        whatsappBajaEn: DESPUES,
+        aceptaCorreo: true,
+      });
+    },
+  );
+
+  it('anterior al envío: se crea con WhatsApp y la fecha del envío', async () => {
+    const g = await gimnasio();
+    const e = await envio(g);
+    await bajaEnOtraFicha(g, new Date(ENVIADO.getTime() - HORA));
+    expect(await alta(g, e)).toMatchObject({
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: ENVIADO,
+      whatsappBajaEn: null,
+    });
+  });
+
+  it('con el teléfono cambiado en el alta, el permiso es del momento', async () => {
+    const g = await gimnasio();
+    const e = await envio(g);
+    await bajaEnOtraFicha(g, DESPUES);
+    const desde = Date.now();
+    const socio = await alta(g, e, { telefono: '+56933334444' });
+    expect(socio).toMatchObject({ aceptaWhatsapp: true, whatsappBajaEn: null });
+    expect(socio.aceptaWhatsappEn?.getTime()).toBeGreaterThanOrEqual(desde);
+  });
+
+  it('la de otro gimnasio no cuenta', async () => {
+    const g = await gimnasio();
+    const e = await envio(g);
+    await bajaEnOtraFicha(await gimnasio(), DESPUES);
+    expect(await socioEnBase((await creado(g, cuerpoDe(g, e))).id)).toMatchObject({
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: ENVIADO,
+      whatsappBajaEn: null,
+    });
+  });
+
+  it('el envío la trae, con la más reciente; sin baja, o de otro gimnasio, viene en null', async () => {
+    const g = await gimnasio();
+    const e = await envio(g);
+    await bajaEnOtraFicha(await gimnasio(), DESPUES);
+    const bajaDe = async () =>
+      (await pedir(g, `/${e.id}`)).json<{ envio: EnvioDatos }>().envio.bajaDelNumero;
+    expect(await bajaDe()).toBeNull();
+
+    await ficha(g, { telefono: TELEFONO, whatsappBajaEn: ENVIADO });
+    await ficha(g, { telefono: TELEFONO, whatsappBajaEn: DESPUES });
+    // La de una ficha eliminada no cuenta.
+    const masTarde = new Date(DESPUES.getTime() + HORA);
+    await ficha(g, { telefono: TELEFONO, whatsappBajaEn: masTarde, eliminadoEn: new Date() });
+    expect(await bajaDe()).toBe(DESPUES.toISOString());
+    expect((await lista(g)).envios[0]?.bajaDelNumero).toBe(DESPUES.toISOString());
   });
 });
 

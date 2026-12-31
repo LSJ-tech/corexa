@@ -82,6 +82,16 @@ export function anteriorALaBaja(
   return new Date(enviadoEn).getTime() <= new Date(bajaEn).getTime();
 }
 
+/** La más reciente de dos bajas; la de la ficha y la del número, por ejemplo. */
+export function bajaMasReciente<T extends Date | string>(
+  a: T | null | undefined,
+  b: T | null | undefined,
+): T | null {
+  if (a === null || a === undefined) return b ?? null;
+  if (b === null || b === undefined) return a;
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
+}
+
 /**
  * Los permisos que da el envío: cada uno vale solo para el número o correo con que se marcó, así
  * que la ficha tiene que quedar con ese. Nunca quita un permiso. Uno anterior a la baja de ese

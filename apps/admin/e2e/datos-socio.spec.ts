@@ -4,6 +4,7 @@ import { captura, capturaEnDosAnchos, entrar, rutUnico, sinDesborde, telefonoUni
 import { entrenadorConSesion, usuarioConSesion } from './entrenador';
 import {
   darBajaCorreoTrasEnviar,
+  darBajaWhatsapp,
   darPlan,
   enviarDatos,
   fichaGuardada,
@@ -748,7 +749,7 @@ const enE164 = (telefono: string) => `+56${telefono.replaceAll(' ', '')}`;
 function direccionSinDatos(page: Page, otra: boolean) {
   const { pathname, search } = new URL(page.url());
   expect(pathname).toBe('/socios/nuevo');
-  expect(search).toMatch(otra ? /^\?envio=[\da-f-]{36}&otra=si$/ : /^\?envio=[\da-f-]{36}$/);
+  expect(search).toMatch(otra ? /^\?envio=[\da-f-]{36}&otra=\d+$/ : /^\?envio=[\da-f-]{36}$/);
 }
 
 test('un envío sin ficha se inscribe con su primer pago, y cancelar lo conserva', async ({
@@ -877,7 +878,7 @@ test('"Es otra persona" inscribe sin volver a preguntar, salvo que cambie el tel
   await tarjeta(admin, 'Ana Ejemplo').getByRole('button', { name: 'Es otra persona' }).click();
   await expect(admin.getByText(SIN_RUT, { exact: true })).toBeVisible();
   await expect(parecidos(admin)).toHaveCount(0);
-  await expect(crearComoNuevo(admin)).toHaveAttribute('href', /&otra=si$/);
+  await expect(crearComoNuevo(admin)).toHaveAttribute('href', /&otra=2$/);
 
   await cabecera(admin, 'Elena Gemela').click();
   await crearOtra(admin).click();
@@ -885,6 +886,17 @@ test('"Es otra persona" inscribe sin volver a preguntar, salvo que cambie el tel
   direccionSinDatos(admin, true);
   await registrar(admin).click();
   await expect(titulo(admin, 'Elena Gemela')).toBeVisible();
+
+  // La respuesta vale para la versión del envío que se vio: si lo reenvía, se pregunta de nuevo.
+  await abrirDatos(admin);
+  await cabecera(admin, 'Elisa Gemela').click();
+  const anterior = (await crearOtra(admin).getAttribute('href')) ?? '';
+  expect(anterior).toMatch(/&otra=1$/);
+  await reenviar(correo, RUT.gemela);
+  await admin.goto(anterior);
+  await registrar(admin).click();
+  await expect(otraPersona(admin)).toBeVisible();
+  await otraPersona(admin).getByRole('button', { name: 'Volver' }).click();
 
   await abrirDatos(admin);
   await cabecera(admin, 'Elisa Gemela').click();
@@ -907,6 +919,43 @@ test('"Es otra persona" inscribe sin volver a preguntar, salvo que cambie el tel
   await expect(dialogo.getByRole('button', { name: 'Es otra persona, crear' })).toBeFocused();
   await admin.keyboard.press('Enter');
   await expect(titulo(admin, 'Elisa Gemela')).toBeVisible();
+});
+
+test('un número que respondió BAJA después del envío no se inscribe con WhatsApp', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  // Otra ficha con el celular de Marcela.
+  await darBajaWhatsapp(correo, 'Pedro', '+56977778888');
+  await abrirDatos(admin);
+  await cabecera(admin, 'Marcela Desconocida').click();
+  await crearOtra(admin).click();
+
+  const whatsapp = admin.getByRole('checkbox', { name: /por WhatsApp/ });
+  const aviso = admin.getByText(
+    'Ese número respondió BAJA después de enviar estos datos. Si vuelve a aceptar, actívalo en su ficha.',
+  );
+  await expect(whatsapp).toBeDisabled();
+  await expect(whatsapp).not.toBeChecked();
+  await expect(aviso).toBeVisible();
+  await capturaEnDosAnchos(admin, 'nuevo-tras-baja');
+
+  // Con otro número la casilla queda disponible y sin marcar.
+  await admin.getByLabel('Teléfono').fill('9 1234 0000');
+  await expect(whatsapp).toBeEnabled();
+  await expect(whatsapp).not.toBeChecked();
+  await expect(aviso).toHaveCount(0);
+  // El mismo número escrito de otra forma sigue siendo el del envío.
+  await admin.getByLabel('Teléfono').fill('9 7777 8888');
+  await expect(whatsapp).toBeDisabled();
+  await registrar(admin).click();
+  await expect(titulo(admin, 'Marcela Desconocida')).toBeVisible();
+  expect(await fichaGuardada(correo, 'Marcela')).toEqual({
+    telefono: '+56977778888',
+    whatsapp: false,
+  });
 });
 
 test('un envío que ya no está o que cambió se dice, sin perder lo escrito', async ({

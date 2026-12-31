@@ -1,5 +1,6 @@
 import {
   ACCIONES_AUDITORIA,
+  anteriorALaBaja,
   esquemaCompletarRut,
   esquemaCrearSocio,
   esquemaEditarSocio,
@@ -23,7 +24,12 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
-import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
+import {
+  enContexto,
+  esViolacionDeUnicidad,
+  type ClienteBD,
+  type ClienteTx,
+} from '../../lib/db/index.js';
 import {
   conflicto,
   errorDeValidacion,
@@ -38,6 +44,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { tipoDeError, type SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
+import { bajasPorNumero } from '../datos-socio/baja-del-numero.js';
 import { exigirActualizarDatos } from '../datos-socio/codigos.js';
 import { tomarEnvio } from '../datos-socio/tomar-envio.js';
 import { registrarPago } from '../pagos/servicio.js';
@@ -101,6 +108,20 @@ function fechaDelPermiso(p: {
 }): Date | null {
   if (!p.acepta) return null;
   return p.esElDelEnvio && p.enviadoEn !== null ? p.enviadoEn : p.ahora;
+}
+
+/**
+ * La BAJA del celular posterior al envío, si el alta conserva ese número: entonces se inscribe sin
+ * WhatsApp y con la baja anotada. Con otro número, o sin envío, null.
+ */
+async function bajaTrasElEnvio(
+  tx: ClienteTx,
+  enviado: { telefono: string; enviadoEn: Date } | null,
+  telefono: string,
+): Promise<Date | null> {
+  if (enviado?.telefono !== telefono) return null;
+  const baja = (await bajasPorNumero(tx, [telefono])).get(telefono) ?? null;
+  return anteriorALaBaja(enviado.enviadoEn, baja) ? baja : null;
 }
 
 /** La fecha de la BAJA si la edición volvería a activar WhatsApp; si no, null. */
@@ -263,6 +284,8 @@ export function rutasSocios(
                 ]);
               }
               const parecidos = await exigirSinParecidos(tx, datos, confirmaNuevo);
+              const baja = await bajaTrasElEnvio(tx, enviado, datos.telefono);
+              const aceptaWhatsapp = datos.aceptaWhatsapp && baja === null;
               const creado = await tx.socio.create({
                 data: {
                   ...datos,
@@ -270,8 +293,10 @@ export function rutasSocios(
                   fechaNacimiento:
                     datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
                   fechaIngreso: datos.fechaIngreso === null ? null : fechaADate(datos.fechaIngreso),
+                  aceptaWhatsapp,
+                  whatsappBajaEn: baja,
                   aceptaWhatsappEn: fechaDelPermiso({
-                    acepta: datos.aceptaWhatsapp,
+                    acepta: aceptaWhatsapp,
                     esElDelEnvio:
                       enviado?.aceptaWhatsapp === true && enviado.telefono === datos.telefono,
                     enviadoEn: enviado?.enviadoEn ?? null,

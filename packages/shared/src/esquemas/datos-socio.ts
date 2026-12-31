@@ -82,6 +82,11 @@ export const esquemaEnvioDatos = z.object({
   /** Cuántas veces lo envió antes de que lo revisaran. */
   veces: z.number(),
   enviadoEn: z.string(),
+  /**
+   * La última BAJA de WhatsApp de ese celular en este gimnasio, en cualquier ficha. Con valor por
+   * defecto, como `parecidos`.
+   */
+  bajaDelNumero: z.string().nullable().default(null),
   /** La ficha que parece ser la suya, si hay una sola. */
   propuesta: z
     .object({ socioId: z.string(), por: z.enum(['rut', 'telefono', 'nombre']) })

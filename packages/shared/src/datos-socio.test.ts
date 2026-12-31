@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bajaMasReciente,
   compararDatos,
   esLaDelEnvio,
   permisosNuevos,
@@ -134,6 +135,22 @@ describe('permisosNuevos', () => {
 
   it('sin correo enviado no hay permiso de correo', () => {
     expect(permisosNuevos({ ...ENVIO, email: null }, { ...FICHA, email: null }).correo).toBe(false);
+  });
+});
+
+describe('bajaMasReciente', () => {
+  const antes = '2026-05-01T12:00:00.000Z';
+  const despues = '2026-05-02T12:00:00.000Z';
+
+  it('devuelve la posterior, venga primero o segunda', () => {
+    expect(bajaMasReciente(antes, despues)).toBe(despues);
+    expect(bajaMasReciente(despues, antes)).toBe(despues);
+  });
+
+  it('con una sola, esa; sin ninguna, null', () => {
+    expect(bajaMasReciente(null, antes)).toBe(antes);
+    expect(bajaMasReciente(antes, undefined)).toBe(antes);
+    expect(bajaMasReciente(null, undefined)).toBeNull();
   });
 });
 

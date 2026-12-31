@@ -137,7 +137,7 @@ function SinEnvio({ mensaje, reintentar }: Readonly<{ mensaje: string; reintenta
 }
 
 /** Carga el envío antes de mostrar el formulario, que parte con sus datos. */
-function AltaDesdeEnvio({ id, otra }: Readonly<{ id: string; otra: boolean }>) {
+function AltaDesdeEnvio({ id, otra }: Readonly<{ id: string; otra: string | null }>) {
   const { datos, error, recargar } = useConsulta(
     () => pedir(`/v1/datos-socio/${id}`, { esquema: esquemaUnEnvio }),
     `envio-${id}`,
@@ -147,7 +147,8 @@ function AltaDesdeEnvio({ id, otra }: Readonly<{ id: string; otra: boolean }>) {
     return <SinEnvio mensaje={error.message} reintentar={noEsta ? undefined : recargar} />;
   }
   if (datos === null) return <Esqueleto filas={4} />;
-  return <Alta origen={{ envio: datos.envio, otra }} />;
+  // La respuesta "es otra persona" no vale si el socio reenvió después.
+  return <Alta origen={{ envio: datos.envio, otra: otra === String(datos.envio.veces) }} />;
 }
 
 function NuevoSocio() {
@@ -163,7 +164,7 @@ function NuevoSocio() {
   if (!esquemaParamId.safeParse({ id }).success) {
     return <SinEnvio mensaje="Este envío ya fue revisado." />;
   }
-  return <AltaDesdeEnvio id={id} otra={parametros.get('otra') === 'si'} />;
+  return <AltaDesdeEnvio id={id} otra={parametros.get('otra')} />;
 }
 
 export default function PaginaNuevoSocio() {

@@ -1,5 +1,7 @@
 import {
   ACCIONES_AUDITORIA,
+  anteriorALaBaja,
+  bajaMasReciente,
   compararDatos,
   diaDe,
   fechaADate,
@@ -18,6 +20,7 @@ import { buscadorDePersonas } from '../importaciones/validar.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
 import { buscadorDeParecidos } from '../socios/parecidos.js';
 import { fechaConsentimiento } from '../socios/rutas.js';
+import { bajasPorNumero } from './baja-del-numero.js';
 import { MENSAJE_REVISADO, tomarEnvio } from './tomar-envio.js';
 
 /**
@@ -76,9 +79,14 @@ async function paraRevisar(tx: ClienteTx, envios: FilaEnvio[]): Promise<EnvioDat
   const parecidosDe = propuestos.some(({ propuesta }) => propuesta?.por !== 'rut')
     ? await buscadorDeParecidos(tx)
     : null;
+  const bajas = await bajasPorNumero(
+    tx,
+    envios.map((envio) => envio.telefono),
+  );
   return propuestos.map(({ envio, propuesta }) => ({
     ...envio,
     enviadoEn: envio.enviadoEn.toISOString(),
+    bajaDelNumero: bajas.get(envio.telefono)?.toISOString() ?? null,
     propuesta,
     parecidos: propuesta?.por === 'rut' ? [] : (parecidosDe?.(envio) ?? []),
   }));
@@ -196,6 +204,26 @@ function permisosDe(
   };
 }
 
+/**
+ * La BAJA del número del envío que hay que dejar en la ficha: la que impidió anotar el permiso
+ * marcado y es posterior a la suya. Así "Editar socio" pide confirmar antes de activarlo.
+ */
+function bajaQueSeHereda(
+  envio: FilaEnvio,
+  ficha: Ficha,
+  telefonoFinal: string | null,
+  baja: Date | null,
+): Date | null {
+  const impidio =
+    envio.aceptaWhatsapp &&
+    !ficha.aceptaWhatsapp &&
+    telefonoFinal === envio.telefono &&
+    anteriorALaBaja(envio.enviadoEn, baja);
+  const esPosterior =
+    baja !== null && (ficha.whatsappBajaEn === null || baja > ficha.whatsappBajaEn);
+  return impidio && esPosterior ? baja : null;
+}
+
 /** Pasa a la ficha los campos y permisos que corresponden y dice cuáles fueron. */
 async function completarFicha(
   tx: ClienteTx,
@@ -208,8 +236,21 @@ async function completarFicha(
     ...Object.fromEntries(campos.map((campo) => [campo, envio[campo]])),
     ...(campos.includes('rut') ? { rutPendiente: false } : {}),
   };
-  const permisos = permisosDe(envio, ficha, { ...ficha, ...cambios });
-  await tx.socio.update({ where: { id: ficha.id }, data: { ...cambios, ...permisos.datos } });
+  const final = { ...ficha, ...cambios };
+  const delNumero = (await bajasPorNumero(tx, [envio.telefono])).get(envio.telefono) ?? null;
+  const permisos = permisosDe(envio, ficha, {
+    ...final,
+    whatsappBajaEn: bajaMasReciente(ficha.whatsappBajaEn, delNumero),
+  });
+  const heredada = bajaQueSeHereda(envio, ficha, final.telefono, delNumero);
+  await tx.socio.update({
+    where: { id: ficha.id },
+    data: {
+      ...cambios,
+      ...permisos.datos,
+      ...(heredada === null ? {} : { whatsappBajaEn: heredada }),
+    },
+  });
   return { campos, permisos: permisos.nuevos, whatsappRenovado: permisos.whatsappRenovado };
 }
 

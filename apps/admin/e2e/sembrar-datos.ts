@@ -132,6 +132,21 @@ export async function darBajaCorreoTrasEnviar(
   });
 }
 
+/** Esa ficha queda con el teléfono y respondió BAJA ahora, después de los envíos sembrados. */
+export async function darBajaWhatsapp(
+  correoAdmin: string,
+  nombre: string,
+  telefono: string,
+): Promise<void> {
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      `UPDATE socios SET telefono = $3, whatsapp_baja_en = now()
+        WHERE gimnasio_id = ${GIMNASIO} AND nombre = $2`,
+      [correoAdmin, nombre, telefono],
+    );
+  });
+}
+
 /** Le anota el teléfono a una ficha que no lo tenía. */
 export async function ponerTelefono(
   correoAdmin: string,

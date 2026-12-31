@@ -28,8 +28,9 @@ export function SinFicha({
 }>) {
   const parecidos = envio.parecidos.filter((socio) => !descartadas.includes(socio.id));
   const hay = parecidos.length > 0;
-  // Si había parecidos, ya respondió que es otra persona: "Nuevo socio" no vuelve a preguntar.
-  const otra = envio.parecidos.length > 0 ? '&otra=si' : '';
+  // Si había parecidos, ya respondió que es otra persona: "Nuevo socio" no vuelve a preguntar. La
+  // respuesta vale para la versión del envío que se vio.
+  const otra = envio.parecidos.length > 0 ? `&otra=${String(envio.veces)}` : '';
 
   return (
     <div className="flex flex-col gap-3">

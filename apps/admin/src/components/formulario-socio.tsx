@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  anteriorALaBaja,
   avisoDeRutLargo,
   calcularNuevoVencimiento,
   CODIGOS_ERROR,
@@ -11,6 +12,7 @@ import {
   formatearPesos,
   hoyEnChile,
   MEDIOS_PAGO,
+  normalizarTelefono,
   parsearFechaISO,
   parsearPesos,
   periodosAdeudados,
@@ -64,7 +66,15 @@ interface PropsFormularioSocio {
   /** Alta: lo que envió la persona desde "Actualiza tus datos". */
   inicial?: Pick<
     EnvioDatos,
-    'nombre' | 'apellido' | 'rut' | 'telefono' | 'email' | 'aceptaWhatsapp' | 'aceptaCorreo'
+    | 'nombre'
+    | 'apellido'
+    | 'rut'
+    | 'telefono'
+    | 'email'
+    | 'aceptaWhatsapp'
+    | 'aceptaCorreo'
+    | 'enviadoEn'
+    | 'bajaDelNumero'
   >;
   planes?: Plan[];
   /** El gimnasio ofrece el cobro automático (función, cuenta conectada e interruptor encendidos). */
@@ -160,6 +170,11 @@ function InvitarAlCobroAutomatico({
   );
 }
 
+/** Alta desde un envío: ese celular respondió BAJA después de enviarlo. */
+function bajaTrasEnviar(inicial: PropsFormularioSocio['inicial']): boolean {
+  return inicial !== undefined && anteriorALaBaja(inicial.enviadoEn, inicial.bajaDelNumero);
+}
+
 interface Baja {
   permiso: 'aceptaWhatsapp' | 'aceptaCorreo';
   confirmacion: 'confirmarPermisoWhatsapp' | 'confirmarPermisoCorreo';
@@ -253,7 +268,8 @@ export function FormularioSocio({
     sexo: socio?.sexo ?? '',
     // En el alta parte con hoy; al editar, lo que tenga.
     fechaIngreso: socio === undefined ? hoyEnChile() : (socio.fechaIngreso ?? ''),
-    aceptaWhatsapp: persona?.aceptaWhatsapp ?? false,
+    // Tras una BAJA la casilla parte sin marcar, también si después se cambia el número.
+    aceptaWhatsapp: !bajaTrasEnviar(inicial) && (persona?.aceptaWhatsapp ?? false),
     aceptaCorreo: persona?.aceptaCorreo ?? false,
     activo: socio?.activo ?? true,
     planId: planesActivos[0]?.id ?? '',
@@ -295,6 +311,11 @@ export function FormularioSocio({
     }));
   };
 
+  // Mientras siga el número del envío, su WhatsApp no se puede activar aquí.
+  const sinWhatsapp =
+    bajaTrasEnviar(inicial) && normalizarTelefono(datos.telefono) === inicial?.telefono;
+  const aceptaWhatsapp = datos.aceptaWhatsapp && !sinWhatsapp;
+
   // Quitar un permiso dado, dejando el correo en la ficha, anota la baja.
   const anotaBajaDeCorreo =
     socio?.aceptaCorreo === true && !datos.aceptaCorreo && datos.email.trim() !== '';
@@ -319,7 +340,7 @@ export function FormularioSocio({
       fechaNacimiento: datos.fechaNacimiento === '' ? null : datos.fechaNacimiento,
       sexo: datos.sexo === '' ? null : datos.sexo,
       fechaIngreso: datos.fechaIngreso === '' ? null : datos.fechaIngreso,
-      aceptaWhatsapp: datos.aceptaWhatsapp,
+      aceptaWhatsapp,
       aceptaCorreo: datos.aceptaCorreo,
     };
     const resultado = esAlta
@@ -495,8 +516,13 @@ export function FormularioSocio({
         </p>
         <Casilla
           etiqueta={`Acepta que ${gimnasio} le escriba por WhatsApp sobre su plan y sus pagos, y si deja de venir`}
-          descripcion="Requiere un número de celular."
-          checked={datos.aceptaWhatsapp}
+          descripcion={
+            sinWhatsapp
+              ? 'Ese número respondió BAJA después de enviar estos datos. Si vuelve a aceptar, actívalo en su ficha.'
+              : 'Requiere un número de celular.'
+          }
+          checked={aceptaWhatsapp}
+          disabled={sinWhatsapp}
           error={errores.aceptaWhatsapp}
           onChange={(e) => {
             cambiar('aceptaWhatsapp', e.target.checked);
