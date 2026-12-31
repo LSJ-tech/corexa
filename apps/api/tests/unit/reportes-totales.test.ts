@@ -77,6 +77,23 @@ function datos(cambios: Partial<DatosInforme> = {}): DatosInforme {
         motivoAnulacion: null,
       },
     ],
+    vencimientos: [
+      {
+        fecha: new Date('2026-12-30T00:00:00Z'),
+        nombre: 'Zacarías',
+        apellido: 'Movido',
+        tipo: 'correccion',
+        anterior: new Date('2026-11-30T00:00:00Z'),
+        nuevo: new Date('2026-12-30T00:00:00Z'),
+        dias: 30,
+        desde: null,
+        hasta: null,
+        ingresos: 0,
+        motivo: 'Motivo reservado',
+        solicitadoPor: null,
+        registradoPor: 'Persona Que Corrigió',
+      },
+    ],
     porCobrar: [40_000, 15_000].map((total) => ({
       nombre: 'Ubaldo',
       apellido: 'Deudor',
@@ -123,6 +140,9 @@ describe('totales del mes', () => {
     expect(totales.asistencia?.sinVenir).toBe(2);
     const texto = JSON.stringify(totales);
     for (const dato of [
+      'Zacarías',
+      'Motivo reservado',
+      'Corrigió',
       'Yolanda',
       'Pagadora',
       'OP-123456',

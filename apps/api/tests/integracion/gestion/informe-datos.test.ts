@@ -430,4 +430,65 @@ describe('datos del informe del mes', () => {
       expect(json).not.toContain(prohibido);
     }
   });
+
+  it('trae los vencimientos cambiados en el mes, en hora de Chile y solo del gimnasio', async () => {
+    const { g, uno } = await conUnSocio();
+    const ajeno = await conUnSocio();
+    const staff = await crearUsuario(migrador.prisma, { gimnasioId: g.gimnasio.id, rol: 'staff' });
+    const cambiar = (
+      de: { g: Gimnasio; uno: typeof uno },
+      creadoEn: string,
+      datos: { tipo: string; solicitadoPorId?: string; motivo: string },
+    ) =>
+      migrador.prisma.ajusteVencimiento.create({
+        data: {
+          gimnasioId: de.g.gimnasio.id,
+          membresiaId: de.uno.membresia.id,
+          vencimientoAnterior: fechaADate('2026-02-28' as FechaISO),
+          vencimientoNuevo: fechaADate('2026-03-31' as FechaISO),
+          desde: fechaADate('2026-02-28' as FechaISO),
+          hasta: fechaADate('2026-03-31' as FechaISO),
+          ingresos: 1,
+          registradoPorId: de.g.admin.id,
+          creadoEn: new Date(creadoEn),
+          ...datos,
+        },
+      });
+    // Chile está a UTC−3 en marzo: las 23:30 del 31 ya son el 1 de abril en UTC.
+    await cambiar({ g, uno }, '2026-04-01T02:30:00Z', { tipo: 'reactivacion', motivo: 'último' });
+    await cambiar({ g, uno }, '2026-03-01T03:00:00Z', {
+      tipo: 'meses_no_cobrados',
+      motivo: 'primero',
+      solicitadoPorId: staff.id,
+    });
+    await cambiar({ g, uno }, '2026-03-01T02:59:00Z', { tipo: 'correccion', motivo: 'febrero' });
+    await cambiar({ g, uno }, '2026-04-01T03:00:00Z', { tipo: 'correccion', motivo: 'abril' });
+    await cambiar(ajeno, '2026-03-10T15:00:00Z', { tipo: 'correccion', motivo: 'ajeno' });
+
+    const { vencimientos } = await informe(g, '2026-03');
+
+    expect(vencimientos).toEqual([
+      {
+        fecha: fechaADate('2026-03-01' as FechaISO),
+        nombre: uno.socio.nombre,
+        apellido: uno.socio.apellido,
+        tipo: 'meses_no_cobrados',
+        anterior: fechaADate('2026-02-28' as FechaISO),
+        nuevo: fechaADate('2026-03-31' as FechaISO),
+        dias: 31,
+        desde: fechaADate('2026-02-28' as FechaISO),
+        hasta: fechaADate('2026-03-31' as FechaISO),
+        ingresos: 1,
+        motivo: 'primero',
+        solicitadoPor: staff.nombre,
+        registradoPor: g.admin.nombre,
+      },
+      expect.objectContaining({
+        fecha: fechaADate('2026-03-31' as FechaISO),
+        tipo: 'reactivacion',
+        motivo: 'último',
+        solicitadoPor: null,
+      }),
+    ]);
+  });
 });
