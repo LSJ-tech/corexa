@@ -3,6 +3,7 @@ import {
   anteriorALaBaja,
   bajaMasReciente,
   compararDatos,
+  dateAFecha,
   diaDe,
   fechaADate,
   inicioDesdeVencimiento,
@@ -65,6 +66,15 @@ async function buscadorDeFichas(tx: ClienteTx, ruts: string[]) {
 
 type FilaEnvio = Awaited<ReturnType<typeof tomarEnvio>>;
 
+/** La base entrega la fecha de nacimiento como `Date`; se compara y se muestra como texto. */
+function conFechaISO<T extends { fechaNacimiento: Date | null }>(fila: T) {
+  const { fechaNacimiento } = fila;
+  return {
+    ...fila,
+    fechaNacimiento: fechaNacimiento === null ? null : dateAFecha(fechaNacimiento),
+  };
+}
+
 /**
  * Cada envío con la ficha que parece ser la suya y, si su RUT no es de ningún socio, los socios
  * parecidos.
@@ -84,7 +94,7 @@ async function paraRevisar(tx: ClienteTx, envios: FilaEnvio[]): Promise<EnvioDat
     envios.map((envio) => envio.telefono),
   );
   return propuestos.map(({ envio, propuesta }) => ({
-    ...envio,
+    ...conFechaISO(envio),
     enviadoEn: envio.enviadoEn.toISOString(),
     bajaDelNumero: bajas.get(envio.telefono)?.toISOString() ?? null,
     propuesta,
@@ -151,7 +161,7 @@ async function exigirRutLibre(tx: ClienteTx, rut: string, socioId: string): Prom
 
 /** Lo vacío de la ficha y, de lo distinto, solo lo elegido. */
 function camposAAplicar(envio: FilaEnvio, ficha: Ficha, cambiar: CampoDatos[]): CampoDatos[] {
-  return compararDatos(envio, ficha)
+  return compararDatos(conFechaISO(envio), conFechaISO(ficha))
     .filter(
       ({ campo, estado }) =>
         estado === 'completa' || (estado === 'distinto' && cambiar.includes(campo)),

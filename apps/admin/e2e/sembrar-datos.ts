@@ -84,6 +84,8 @@ interface Envio {
   apellido: string;
   telefono: string;
   email?: string;
+  /** Sin ella, como los envíos anteriores a que se pidiera. */
+  fechaNacimiento?: string;
   veces?: number;
   haceHoras?: number;
 }
@@ -93,8 +95,10 @@ export async function enviarDatos(correoAdmin: string, envio: Envio): Promise<vo
   await comoMigrador(async (cliente) => {
     await cliente.query(
       `INSERT INTO envios_datos (gimnasio_id, rut, nombre, apellido, telefono, email,
-                                 acepta_whatsapp, acepta_correo, veces, enviado_en)
-       VALUES (${GIMNASIO}, $2, $3, $4, $5, $6, true, false, $7, now() - make_interval(hours => $8))`,
+                                 acepta_whatsapp, acepta_correo, veces, enviado_en,
+                                 fecha_nacimiento)
+       VALUES (${GIMNASIO}, $2, $3, $4, $5, $6, true, false, $7, now() - make_interval(hours => $8),
+               $9)`,
       [
         correoAdmin,
         envio.rut,
@@ -104,6 +108,7 @@ export async function enviarDatos(correoAdmin: string, envio: Envio): Promise<vo
         envio.email ?? null,
         envio.veces ?? 1,
         envio.haceHoras ?? 0,
+        envio.fechaNacimiento ?? null,
       ],
     );
   });

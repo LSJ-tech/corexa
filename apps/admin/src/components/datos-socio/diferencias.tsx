@@ -4,12 +4,14 @@ import {
   anteriorALaBaja,
   bajaMasReciente,
   compararDatos,
+  formatearFecha,
   formatearRut,
   formatearTelefono,
   permisosNuevos,
   permisoValeParaRescate,
   type CampoDatos,
   type EnvioDatos,
+  type FechaISO,
   type SocioDetalle,
 } from '@corexa/shared';
 import { useId, type ReactNode } from 'react';
@@ -18,6 +20,7 @@ const ETIQUETA: Record<CampoDatos, string> = {
   nombre: 'Nombre',
   apellido: 'Apellido',
   rut: 'RUT',
+  fechaNacimiento: 'Nacimiento',
   telefono: 'Teléfono',
   email: 'Correo',
 };
@@ -25,6 +28,7 @@ const ETIQUETA: Record<CampoDatos, string> = {
 function mostrar(campo: CampoDatos, valor: string): string {
   if (campo === 'rut') return formatearRut(valor);
   if (campo === 'telefono') return formatearTelefono(valor);
+  if (campo === 'fechaNacimiento') return formatearFecha(valor as FechaISO);
   return valor;
 }
 

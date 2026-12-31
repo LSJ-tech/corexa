@@ -27,6 +27,7 @@ export * from './esquemas/whatsapp.js';
 export * from './fechas.js';
 export * from './funciones.js';
 export * from './legal.js';
+export * from './menores.js';
 export * from './moneda.js';
 export * from './nombres.js';
 export * from './parecidos.js';

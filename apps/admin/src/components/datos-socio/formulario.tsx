@@ -1,6 +1,11 @@
 'use client';
 
-import { avisoDeRutLargo, esquemaEnviarDatos, esquemaRespuestaEnviarDatos } from '@corexa/shared';
+import {
+  avisoDeRutLargo,
+  esquemaEnviarDatos,
+  esquemaRespuestaEnviarDatos,
+  hoyEnChile,
+} from '@corexa/shared';
 import { useEffect, useRef, useState, type InputHTMLAttributes, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada } from '@/components/ui/campo';
@@ -8,7 +13,14 @@ import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 
-const VACIO = { nombre: '', apellido: '', rut: '', telefono: '', email: '' };
+const VACIO = {
+  nombre: '',
+  apellido: '',
+  rut: '',
+  fechaNacimiento: '',
+  telefono: '',
+  email: '',
+};
 type Clave = keyof typeof VACIO;
 
 /** En el orden de la pantalla, con el teclado y el autocompletado de cada uno. */
@@ -23,6 +35,7 @@ const CAMPOS: ({ clave: Clave; etiqueta: string } & InputHTMLAttributes<HTMLInpu
     autoCapitalize: 'characters',
     placeholder: '12.345.678-5',
   },
+  { clave: 'fechaNacimiento', etiqueta: 'Fecha de nacimiento', type: 'date', autoComplete: 'bday' },
   {
     clave: 'telefono',
     etiqueta: 'Celular',
@@ -107,6 +120,8 @@ export function FormularioMisDatos({
         <Entrada
           key={clave}
           {...entrada}
+          // Se calcula al mostrar: en la lista de campos quedaría fija desde que se cargó.
+          max={clave === 'fechaNacimiento' ? hoyEnChile() : undefined}
           etiqueta={etiqueta}
           value={datos[clave]}
           error={errores[clave]}

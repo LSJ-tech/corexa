@@ -11,7 +11,14 @@ import { deudaDeMembresia, type DuracionPlan } from './pagos.js';
  * La usan igual el panel, para mostrarla, y la API, para aplicarla.
  */
 
-export const CAMPOS_DATOS = ['nombre', 'apellido', 'rut', 'telefono', 'email'] as const;
+export const CAMPOS_DATOS = [
+  'nombre',
+  'apellido',
+  'rut',
+  'fechaNacimiento',
+  'telefono',
+  'email',
+] as const;
 export type CampoDatos = (typeof CAMPOS_DATOS)[number];
 
 export type EstadoDato = 'igual' | 'completa' | 'distinto';
@@ -20,6 +27,8 @@ export interface EnvioComparable {
   nombre: string;
   apellido: string;
   rut: string;
+  /** AAAA-MM-DD; nula en los envíos anteriores a que se pidiera. */
+  fechaNacimiento: string | null;
   telefono: string;
   email: string | null;
   aceptaWhatsapp: boolean;
@@ -33,6 +42,7 @@ export interface FichaComparable {
   rut: string | null;
   /** Si está pendiente, `rut` no cuenta como un RUT. */
   rutPendiente?: boolean;
+  fechaNacimiento: string | null;
   telefono: string | null;
   email: string | null;
 }
@@ -98,7 +108,9 @@ export function bajaMasReciente<T extends Date | string>(
  * canal no vale.
  */
 export function permisosNuevos(
-  envio: EnvioComparable & { enviadoEn?: Date | string },
+  envio: Pick<EnvioComparable, 'telefono' | 'email' | 'aceptaWhatsapp' | 'aceptaCorreo'> & {
+    enviadoEn?: Date | string;
+  },
   fichaFinal: Pick<FichaComparable, 'telefono' | 'email'> & {
     whatsappBajaEn?: Date | string | null;
     correoBajaEn?: Date | string | null;

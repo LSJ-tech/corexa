@@ -43,6 +43,7 @@ import { TarjetaCobroAutomatico } from '@/components/socios/cobro-automatico';
 import { InvitarCobroAutomatico } from '@/components/socios/invitar-cobro-automatico';
 import { CompletarRut } from '@/components/socios/completar-rut';
 import { Congelamiento } from '@/components/socios/congelamiento';
+import { NacimientoYEdad } from '@/components/socios/edad';
 import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
 import { EnlaceDePago, useEnlaceDePago } from '@/components/socios/enlace-pago';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
@@ -295,11 +296,13 @@ function TarjetaDatos({ socio }: Readonly<{ socio: SocioDetalle }>) {
           <Dato etiqueta="Socio desde">{formatearFecha(socio.fechaIngreso as FechaISO)}</Dato>
         )}
         {socio.sexo !== null && <Dato etiqueta="Sexo">{TEXTO_SEXO[socio.sexo]}</Dato>}
-        {socio.fechaNacimiento !== null && (
-          <Dato etiqueta="Fecha de nacimiento">
-            {formatearFecha(socio.fechaNacimiento as FechaISO)}
-          </Dato>
-        )}
+        <Dato etiqueta="Fecha de nacimiento">
+          {socio.fechaNacimiento === null ? (
+            'Sin fecha'
+          ) : (
+            <NacimientoYEdad fecha={socio.fechaNacimiento} />
+          )}
+        </Dato>
         <Dato etiqueta="Avisos por WhatsApp">
           {consentimiento(socio.aceptaWhatsapp, socio.aceptaWhatsappEn)}
         </Dato>

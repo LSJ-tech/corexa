@@ -16,6 +16,7 @@ const ENVIO = {
   nombre: 'Ana',
   apellido: 'Ejemplo',
   rut: '12345678-5',
+  fechaNacimiento: '2011-05-14',
   telefono: '+56911112222',
   email: 'ana@ejemplo.cl',
   aceptaWhatsapp: true,
@@ -26,6 +27,7 @@ const FICHA = {
   nombre: 'Ana',
   apellido: 'Ejemplo',
   rut: '12345678-5',
+  fechaNacimiento: '2011-05-14',
   telefono: '+56911112222',
   email: 'ana@ejemplo.cl',
 };
@@ -39,17 +41,26 @@ describe('compararDatos', () => {
       nombre: 'igual',
       apellido: 'igual',
       rut: 'igual',
+      fechaNacimiento: 'igual',
       telefono: 'igual',
       email: 'igual',
     });
   });
 
   it('lo que la ficha no tiene se completa', () => {
-    const vacia = { nombre: 'Ana', apellido: '', rut: null, telefono: null, email: null };
+    const vacia = {
+      nombre: 'Ana',
+      apellido: '',
+      rut: null,
+      fechaNacimiento: null,
+      telefono: null,
+      email: null,
+    };
     expect(estados(vacia)).toEqual({
       nombre: 'igual',
       apellido: 'completa',
       rut: 'completa',
+      fechaNacimiento: 'completa',
       telefono: 'completa',
       email: 'completa',
     });
@@ -69,6 +80,7 @@ describe('compararDatos', () => {
       nombre: 'Berta',
       apellido: 'Prueba',
       rut: '11111111-1',
+      fechaNacimiento: '2000-01-31',
       telefono: '+56933334444',
       email: 'otra@ejemplo.cl',
     };
@@ -77,7 +89,12 @@ describe('compararDatos', () => {
 
   it('solo devuelve lo que el socio envió', () => {
     const campos = compararDatos({ ...ENVIO, email: null }, FICHA).map((c) => c.campo);
-    expect(campos).toEqual(['nombre', 'apellido', 'rut', 'telefono']);
+    expect(campos).toEqual(['nombre', 'apellido', 'rut', 'fechaNacimiento', 'telefono']);
+  });
+
+  it('un envío anterior, sin fecha de nacimiento, no la compara', () => {
+    const campos = compararDatos({ ...ENVIO, fechaNacimiento: null }, FICHA).map((c) => c.campo);
+    expect(campos).not.toContain('fechaNacimiento');
   });
 });
 

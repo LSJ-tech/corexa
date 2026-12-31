@@ -3,6 +3,7 @@ import {
   hoyEnChile,
   lunesDe,
   normalizarRut,
+  ultimoNacimientoMayor,
   type FiltrosSocios,
   type SocioResumen,
 } from '@corexa/shared';
@@ -117,7 +118,10 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
   const planId = filtros.planId ?? null;
   const soloSinRut = filtros.rutPendiente === 'si';
   const soloConCobro = filtros.cobroAutomatico === 'si';
+  const edad = filtros.edad ?? null;
   const hoy = hoyEnChile();
+  /** Quien nació después de este día es menor de edad. */
+  const limiteMayor = ultimoNacimientoMayor(hoy);
   const lunes = lunesDe(hoy);
   const desplazamiento = (filtros.pagina - 1) * SOCIOS_POR_PAGINA;
 
@@ -141,6 +145,10 @@ export async function listarSocios(tx: ClienteTx, filtros: FiltrosSocios) {
       AND (${activo}::boolean IS NULL OR s.activo = ${activo}::boolean)
       AND (${planId}::uuid IS NULL OR v.plan_id = ${planId}::uuid)
       AND (NOT ${soloSinRut}::boolean OR s.rut_pendiente)
+      AND (${edad}::text IS NULL
+           OR (${edad}::text = 'menor' AND s.fecha_nacimiento > ${limiteMayor}::date)
+           OR (${edad}::text = 'mayor' AND s.fecha_nacimiento <= ${limiteMayor}::date)
+           OR (${edad}::text = 'sin_fecha' AND s.fecha_nacimiento IS NULL))
       AND (NOT ${soloConCobro}::boolean OR EXISTS (
             SELECT 1 FROM suscripciones_cobro sc
              WHERE sc.membresia_id = m.id AND sc.estado IN ('activa', 'pausada')))

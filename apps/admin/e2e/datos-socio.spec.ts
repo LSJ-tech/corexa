@@ -31,6 +31,11 @@ const SIN_RUT = 'No hay ningún socio con ese RUT.';
 const CON_PARECIDOS = `${SIN_RUT} ¿Es alguna de estas personas?`;
 const REVISADO = 'Este envío ya fue revisado.';
 const SIN_CONEXION = 'No pudimos conectar con el servidor. Revisa tu conexión.';
+/** Quien nació el 1 de enero de hace 15 años tiene 15 todo el año: no caduca. */
+const ANIO_DE_15 = Number(hoyEnChile().slice(0, 4)) - 15;
+const NACIMIENTO = `${String(ANIO_DE_15)}-01-01`;
+const NACIMIENTO_ESCRITO = `01-01-${String(ANIO_DE_15)}`;
+const SIN_NACIMIENTO = 'Ingresa tu fecha de nacimiento.';
 
 interface Gimnasio {
   nombre: string;
@@ -113,6 +118,7 @@ const campos = (page: Page) => ({
   nombre: page.getByLabel('Nombre', { exact: true }),
   apellido: page.getByLabel('Apellido', { exact: true }),
   rut: page.getByLabel('RUT', { exact: true }),
+  nacimiento: page.getByLabel('Fecha de nacimiento', { exact: true }),
   celular: page.getByLabel('Celular', { exact: true }),
   correo: page.getByLabel('Correo', { exact: true }),
   porCorreo: page.getByRole('checkbox', { name: PERMISO_CORREO, exact: true }),
@@ -124,6 +130,7 @@ async function escribir(page: Page, rut: string) {
   await c.nombre.fill('Ana');
   await c.apellido.fill('Ejemplo');
   await c.rut.fill(rut);
+  await c.nacimiento.fill(NACIMIENTO);
   await c.celular.fill('9 1111 2222');
 }
 
@@ -185,6 +192,9 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.nombre).toHaveAttribute('autocomplete', 'given-name');
   await expect(c.apellido).toHaveAttribute('autocomplete', 'family-name');
   await expect(c.rut).toHaveAttribute('autocomplete', 'off');
+  await expect(c.nacimiento).toHaveAttribute('autocomplete', 'bday');
+  await expect(c.nacimiento).toHaveAttribute('type', 'date');
+  await expect(c.nacimiento).toHaveAttribute('max', hoyEnChile());
   await expect(c.celular).toHaveAttribute('autocomplete', 'tel');
   await expect(c.celular).toHaveAttribute('inputmode', 'tel');
   await expect(c.correo).toHaveAttribute('autocomplete', 'email');
@@ -218,9 +228,19 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   // Errores por campo antes de enviar, con foco en el primero.
   await enviar(celular).click();
   await expect(c.nombre).toBeFocused();
-  for (const campo of [c.nombre, c.apellido, c.rut, c.celular, c.correo, c.porCorreo, c.edad]) {
+  for (const campo of [
+    c.nombre,
+    c.apellido,
+    c.rut,
+    c.nacimiento,
+    c.celular,
+    c.correo,
+    c.porCorreo,
+    c.edad,
+  ]) {
     await expect(campo).toHaveAttribute('aria-invalid', 'true');
   }
+  await expect(c.nacimiento).toHaveAccessibleDescription(SIN_NACIMIENTO);
   await expect(c.rut).toHaveAccessibleDescription(
     'Ingresa un RUT válido, por ejemplo 12.345.678-5.',
   );
@@ -261,6 +281,17 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
     'Ingresa un celular, por ejemplo +56 9 1234 5678.',
   );
   await c.celular.fill('9 1111 2222');
+  // Sin la fecha de nacimiento no se envía, ni con una futura.
+  await c.nacimiento.fill('');
+  await enviar(celular).click();
+  await expect(c.nacimiento).toBeFocused();
+  await expect(c.nacimiento).toHaveAccessibleDescription(SIN_NACIMIENTO);
+  await c.nacimiento.fill(sumarDias(hoyEnChile(), 1));
+  await enviar(celular).click();
+  await expect(c.nacimiento).toHaveAccessibleDescription(
+    'La fecha de nacimiento no puede ser futura.',
+  );
+  await c.nacimiento.fill(NACIMIENTO);
   expect(envios).toBe(0);
 
   // El aviso de privacidad se abre aparte: lo escrito sigue ahí.
@@ -723,6 +754,87 @@ test('el enlace de Socios sale solo con la función encendida, y el entrenador t
     'true',
   );
   await expect(cabecera(entrenadora, 'Luis Muestra')).toHaveAttribute('aria-expanded', 'false');
+});
+
+// --- Menores y mayores de edad ----------------------------------------------
+
+test('recepción ve quién es menor de edad, lo aprueba y lo encuentra en Socios', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  // Ana reenvía, ahora con su fecha; Marcela, que no es socia, también. El de Luis es anterior.
+  await yaRevisado(correo, RUT.ana);
+  await yaRevisado(correo, RUT.marcela);
+  await enviarDatos(correo, {
+    rut: RUT.ana,
+    nombre: 'Ana',
+    apellido: 'Ejemplo',
+    telefono: '+56911112222',
+    fechaNacimiento: NACIMIENTO,
+    haceHoras: 4,
+  });
+  await enviarDatos(correo, {
+    rut: RUT.marcela,
+    nombre: 'Marcela',
+    apellido: 'Desconocida',
+    telefono: '+56977778888',
+    fechaNacimiento: NACIMIENTO,
+  });
+  const nacio = `Nació el ${NACIMIENTO_ESCRITO} · 15 años · Menor de edad`;
+
+  await abrirDatos(admin);
+  await expect(tarjeta(admin, 'Ana Ejemplo').getByText(nacio)).toBeVisible();
+  await expect(dato(admin, 'Nacimiento')).toContainText(`pendiente → ${NACIMIENTO_ESCRITO}`);
+  await capturaEnDosAnchos(admin, 'envio-menor');
+  await cabecera(admin, 'Luis Muestra').click();
+  await expect(
+    tarjeta(admin, 'Luis Muestra').getByText('Sin fecha de nacimiento', { exact: true }),
+  ).toBeVisible();
+  await expect(dato(admin, 'Nacimiento')).toHaveCount(0);
+
+  // Al crear como socio nuevo, la fecha ya viene escrita.
+  await cabecera(admin, 'Marcela Desconocida').click();
+  await expect(tarjeta(admin, 'Marcela Desconocida').getByText(nacio)).toBeVisible();
+  await crearComoNuevo(admin).click();
+  await expect(admin.getByLabel('Fecha de nacimiento (opcional)')).toHaveValue(NACIMIENTO);
+  await admin.getByRole('button', { name: 'Cancelar' }).click();
+
+  await expect(cabecera(admin, 'Ana Ejemplo')).toHaveAttribute('aria-expanded', 'true');
+  await aprobar(admin).click();
+  await expect(admin.getByText('Se actualizó la ficha de Ana Ejemplo.')).toBeVisible();
+
+  const socio = (nombre: string) => admin.getByRole('link', { name: nombre, exact: true });
+  const edad = admin.getByLabel('Edad', { exact: true });
+  await admin.goto('/socios');
+  await expect(socio('Luis Muestra')).toBeVisible();
+  await edad.selectOption({ label: 'Menores de edad' });
+  await expect(admin).toHaveURL(/edad=menor/);
+  await expect(admin.getByText('1 socio', { exact: true })).toBeVisible();
+  await expect(socio('Ana Ejemplo')).toBeVisible();
+  await expect(socio('Luis Muestra')).toHaveCount(0);
+  await capturaEnDosAnchos(admin, 'filtro-menores');
+  await edad.selectOption({ label: 'Mayores de edad' });
+  await expect(admin.getByText('No encontramos socios con esos filtros')).toBeVisible();
+  await expect(socio('Ana Ejemplo')).toHaveCount(0);
+  await edad.selectOption({ label: 'Sin fecha de nacimiento' });
+  await expect(socio('Luis Muestra')).toBeVisible();
+  await expect(socio('Ana Ejemplo')).toHaveCount(0);
+
+  // Un valor desconocido en la dirección se ignora.
+  await admin.goto('/socios?edad=adulto');
+  await expect(edad).toHaveValue('');
+  await expect(socio('Luis Muestra')).toBeVisible();
+
+  await socio('Ana Ejemplo').click();
+  await expect(campoFicha(admin, 'Fecha de nacimiento')).toHaveText(
+    `${NACIMIENTO_ESCRITO} · 15 años · Menor de edad`,
+  );
+  await capturaEnDosAnchos(admin, 'ficha-menor');
+  await admin.goto('/socios');
+  await socio('Luis Muestra').click();
+  await expect(campoFicha(admin, 'Fecha de nacimiento')).toHaveText('Sin fecha');
 });
 
 // --- Inscribir desde un envío -----------------------------------------------

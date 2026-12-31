@@ -89,6 +89,7 @@ describe('envios_datos', () => {
         data: {
           nombre: 'Otra',
           apellido: 'Persona',
+          fechaNacimiento: new Date('2011-05-14T00:00:00Z'),
           telefono: '+56911112222',
           email: 'persona@example.com',
           aceptaWhatsapp: true,

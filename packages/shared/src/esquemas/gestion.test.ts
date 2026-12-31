@@ -113,3 +113,14 @@ describe('editar un gimnasio', () => {
     expect(esquemaGimnasioEditado.parse(respuesta).admin).toBeNull();
   });
 });
+
+describe('filtro Edad de socios', () => {
+  it.each(['menor', 'mayor', 'sin_fecha'])('acepta %s', (edad) => {
+    expect(esquemaFiltrosSocios.parse({ edad }).edad).toBe(edad);
+  });
+
+  it('es opcional y rechaza lo desconocido', () => {
+    expect(esquemaFiltrosSocios.parse({}).edad).toBeUndefined();
+    expect(esquemaFiltrosSocios.safeParse({ edad: 'adulto' }).success).toBe(false);
+  });
+});

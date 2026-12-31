@@ -1203,6 +1203,8 @@ model EnvioDatos {
   apellido       String   @db.VarChar(80)
   telefono       String   @db.VarChar(16)
   email          String?  @db.VarChar(254)
+  /// Nula en los envíos anteriores a que se pidiera.
+  fechaNacimiento DateTime? @map("fecha_nacimiento") @db.Date
   aceptaWhatsapp Boolean  @map("acepta_whatsapp")
   aceptaCorreo   Boolean  @map("acepta_correo")
   veces          Int      @default(1)

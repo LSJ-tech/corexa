@@ -506,6 +506,7 @@ describe('a la vez', () => {
           rut: e.rut,
           nombre: e.nombre,
           apellido: e.apellido,
+          fechaNacimiento: '2001-02-03',
           telefono: e.telefono,
           email: 'juan@ejemplo.cl',
           aceptaWhatsapp: true,
