@@ -66,6 +66,8 @@ export const esquemaReporteMes = z.object({
       /** De 1 (lunes) a 7 (domingo). */
       porDiaSemana: z.array(z.object({ dia: z.number(), promedio: z.number() })),
       sinVenir: z.number(),
+      /** Solo los planes con ingresos, según el que el socio tenía al entrar. */
+      porPlan: z.array(z.object({ plan: z.string(), ingresos: z.number() })).default([]),
     })
     .nullable(),
 });

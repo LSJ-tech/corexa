@@ -72,7 +72,7 @@ export interface DatosInforme {
     meses: number;
     total: number;
   }[];
-  asistencia: Pick<ReporteAsistencia, 'porDia' | 'porHora' | 'sinVenir'> | null;
+  asistencia: Pick<ReporteAsistencia, 'porDia' | 'porHora' | 'sinVenir' | 'porPlan'> | null;
 }
 
 /** El mes elegido llega hasta hoy si todavía está en curso. */
@@ -213,8 +213,8 @@ async function asistenciaDelInforme(
     select: { id: true },
   });
   if (alguna === null) return null;
-  const { porDia, porHora, sinVenir } = await reporteDeAsistencia(tx, rango, ahora);
-  return { porDia, porHora, sinVenir };
+  const { porDia, porHora, sinVenir, porPlan } = await reporteDeAsistencia(tx, rango, ahora);
+  return { porDia, porHora, sinVenir, porPlan };
 }
 
 export async function datosDelInforme(

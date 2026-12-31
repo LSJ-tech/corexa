@@ -6,6 +6,7 @@ import {
   sumarDias,
   sumarMeses,
   variacionPorcentual,
+  type ReporteAsistencia,
 } from '@corexa/shared';
 import readXlsxFile from 'read-excel-file/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -155,6 +156,42 @@ describe('GET /v1/exportaciones/informe', () => {
     expect(renovacionesPendientes.monto).toBeGreaterThan(20_000);
     expect(hoja('Por cobrar')[1]?.[1]).toBe(renovacionesPendientes.monto);
     expect(tabla(hoja('Por cobrar')).map((f) => f[1])).toEqual(['Moroso']);
+  });
+
+  it('la tabla por plan de la hoja Asistencia trae los números de Asistencia', async () => {
+    const g = await gimnasioDePrueba();
+    const uno = await socio(g, 'Con Plan');
+    const otro = await socio(g, 'Sin Venir');
+    const suelto = await socio(g, 'Sin Membresía');
+    await migrador.prisma.membresia.delete({ where: { id: suelto.membresia.id } });
+    for (const dia of [inicioDelPasado, sumarDias(inicioDelPasado, 1), finDelPasado]) {
+      await ingreso(g, uno.socio.id, dia);
+    }
+    await migrador.prisma.asistencia.updateMany({
+      where: { socioId: uno.socio.id },
+      data: { membresiaId: uno.membresia.id, planId: g.plan.id },
+    });
+    await ingreso(g, suelto.socio.id, inicioDelPasado);
+    expect(otro.membresia.planId).toBe(g.plan.id);
+
+    const { hoja } = await hojasDe(g, mesPasado);
+    const reporte = await pedir(
+      g.admin.email,
+      `/v1/asistencia/reportes?desde=${inicioDelPasado}&hasta=${finDelPasado}`,
+    );
+
+    const { porPlan } = reporte.json<ReporteAsistencia>();
+    expect(porPlan.map((p) => [p.plan, p.ingresos, p.personas, p.noVinieron])).toEqual([
+      [g.plan.nombre, 3, 1, 1],
+      ['Sin plan', 1, 1, null],
+    ]);
+    const filas = hoja('Asistencia');
+    const columna = filas[0]?.indexOf('Asistencia por plan') ?? -1;
+    expect(columna).toBeGreaterThan(-1);
+    const cinco = (numero: number) => filas[numero]?.slice(columna, columna + 5);
+    expect([cinco(2), cinco(3)]).toEqual(
+      porPlan.map((p) => [p.plan, p.ingresos, p.personas, p.visitasPorPersona, p.noVinieron]),
+    );
   });
 
   it('sin ingresos no trae la hoja Asistencia, y la auditoría guarda solo cantidades', async () => {

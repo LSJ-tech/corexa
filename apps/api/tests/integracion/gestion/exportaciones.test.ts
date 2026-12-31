@@ -1,4 +1,11 @@
-import { ACCIONES_AUDITORIA, dateAFecha, fechaADate, hoyEnChile, sumarDias } from '@corexa/shared';
+import {
+  ACCIONES_AUDITORIA,
+  dateAFecha,
+  fechaADate,
+  hoyEnChile,
+  sumarDias,
+  type FechaISO,
+} from '@corexa/shared';
 import readXlsxFile from 'read-excel-file/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -134,5 +141,67 @@ describe('exportación de socios y pagos', () => {
   it('el entrenador no puede exportar', async () => {
     const { staff } = await escenario();
     expect((await exportar(staff.email)).statusCode).toBe(403);
+  });
+});
+
+describe('exportación de asistencia', () => {
+  const URL_DICIEMBRE = '/v1/exportaciones/asistencia?desde=2026-12-01&hasta=2026-12-31';
+  const pedirAsistencia = async (email: string) =>
+    prueba.app.inject({
+      method: 'GET',
+      url: URL_DICIEMBRE,
+      headers: conToken(accessTokenDe(await login(prueba.app, email))),
+    });
+
+  it('suma el plan del momento como última columna, sin mover las demás', async () => {
+    const { gimnasio, admin, socio } = await escenario();
+    const membresia = await migrador.prisma.membresia.findFirstOrThrow({
+      where: { socioId: socio.id },
+      include: { plan: true },
+    });
+    const anterior = await crearPlan(migrador.prisma, gimnasio.id);
+    const ingreso = (dia: string, datos: { planId?: string; membresiaId?: string }) =>
+      migrador.prisma.asistencia.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          socioId: socio.id,
+          registradoEn: new Date(`2026-12-${dia}T15:00:00Z`),
+          fecha: fechaADate(`2026-12-${dia}` as FechaISO),
+          origen: 'recepcion',
+          registradoPorId: admin.id,
+          estadoCobranza: 'al_dia',
+          ...datos,
+        },
+      });
+    // Con otro plan guardado, con el de su membresía y sin ninguno.
+    await ingreso('01', { membresiaId: membresia.id, planId: anterior.id });
+    await ingreso('02', { membresiaId: membresia.id });
+    await ingreso('03', {});
+
+    const respuesta = await pedirAsistencia(admin.email);
+
+    expect(respuesta.statusCode).toBe(200);
+    const [hoja] = await readXlsxFile(respuesta.rawPayload);
+    expect(hoja?.data[0]).toEqual([
+      'Fecha',
+      'Hora',
+      'RUT',
+      'Nombre',
+      'Apellido',
+      'Origen',
+      'Estado',
+      'Alerta',
+      'Plan',
+    ]);
+    expect(hoja?.data.slice(1).map((f) => f[8])).toEqual([
+      anterior.nombre,
+      membresia.plan.nombre,
+      null,
+    ]);
+  });
+
+  it('el entrenador no puede exportar la asistencia', async () => {
+    const { staff } = await escenario();
+    expect((await pedirAsistencia(staff.email)).statusCode).toBe(403);
   });
 });

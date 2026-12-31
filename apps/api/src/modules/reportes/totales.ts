@@ -33,6 +33,9 @@ function totalesDeAsistencia(asistencia: DatosInforme['asistencia']): ReporteMes
     porHora: horasConIngresos(asistencia.porHora),
     porDiaSemana: porDiaSemana(asistencia.porDia),
     sinVenir: asistencia.sinVenir.length,
+    porPlan: asistencia.porPlan
+      .filter((p) => p.ingresos > 0)
+      .map(({ plan, ingresos }) => ({ plan, ingresos })),
   };
 }
 
