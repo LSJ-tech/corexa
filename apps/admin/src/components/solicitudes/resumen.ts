@@ -1,4 +1,5 @@
 import {
+  diferenciaEnDias,
   formatearFecha,
   formatearPesos,
   textoDuracion,
@@ -153,16 +154,28 @@ function tituloDeVencimiento(d: DetalleDe<'vencimiento'>, nombre: string): strin
   return `Cambiar el vencimiento de ${nombre}`;
 }
 
+/** Cuánto se corre la fecha: es lo que no se cobrará, también lo que aún no se debe. */
+function textoDeCorrimiento(antes: string, despues: string): string {
+  const corre = diferenciaEnDias(despues as FechaISO, antes as FechaISO);
+  if (corre === 0) return '';
+  return corre > 0 ? ` (${dias(corre)} más)` : ` (${dias(-corre)} menos)`;
+}
+
+function textoDeVencimientos(d: DetalleDe<'vencimiento'>): string | null {
+  if (d.vencimientoAntes === null) return null;
+  const vence = `Vence el ${fecha(d.vencimientoAntes)}`;
+  if (d.opcion === 'congelar') return `${vence}; al reactivar se corre por los días congelados.`;
+  if (d.vencimientoDespues === null) return `${vence}.`;
+  return `${vence}; quedará el ${fecha(d.vencimientoDespues)}${textoDeCorrimiento(d.vencimientoAntes, d.vencimientoDespues)}.`;
+}
+
 /** Cómo queda y lo que se deja de cobrar; resuelta, la solicitud solo dice lo pedido. */
 function detalleDeVencimiento(d: DetalleDe<'vencimiento'>): string | null {
   const lineas: string[] = [];
-  if (d.vencimientoAntes !== null) {
-    const despues =
-      d.vencimientoDespues === null ? '' : `; quedará el ${fecha(d.vencimientoDespues)}`;
-    lineas.push(`Vence el ${fecha(d.vencimientoAntes)}${despues}.`);
-  }
+  const vencimientos = textoDeVencimientos(d);
+  if (vencimientos !== null) lineas.push(vencimientos);
   if (d.dejaDeCobrar !== null && d.dejaDeCobrar > 0) {
-    lineas.push(`Dejaría de cobrar ${formatearPesos(d.dejaDeCobrar)}.`);
+    lineas.push(`De lo que debe hoy, dejaría de cobrar ${formatearPesos(d.dejaDeCobrar)}.`);
   }
   const ingresos = textoDeIngresos(d);
   if (ingresos !== null) lineas.push(ingresos);

@@ -71,7 +71,8 @@ function FormularioCongelar({
       }
       const { socio } = await pedir(`/v1/socios/${socioId}/congelar`, {
         metodo: 'POST',
-        cuerpo: resultado.datos,
+        // Si el vencimiento cambió en otra pantalla, la API no congela.
+        cuerpo: { ...resultado.datos, vencimientoEsperado: membresia.vencimiento },
         esquema: respuesta,
       });
       alCambiar(socio);

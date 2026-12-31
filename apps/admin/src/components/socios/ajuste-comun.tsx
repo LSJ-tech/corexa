@@ -52,7 +52,11 @@ export interface PropsVentana {
 
 export const diaYMes = (fecha: FechaISO) => formatearFecha(fecha).slice(0, 5);
 
-export const textoDeMeses = (n: number) => (n === 1 ? '1 mes' : `${String(n)} meses`);
+/** Lo que debe, en palabras: solo en un plan de un mes cada periodo es un mes. */
+export function textoDePeriodos(n: number, plan: Plan): string {
+  if (plan.duracionMeses === 1) return n === 1 ? '1 mes' : `${String(n)} meses`;
+  return n === 1 ? '1 periodo' : `${String(n)} periodos`;
+}
 
 export function comoAjustable(membresia: Membresia, plan: Plan): MembresiaAjustable {
   return {
@@ -163,7 +167,7 @@ export function textoDeQuedara(p: {
       precioPlan: membresia.plan.precio,
       precioEspecial: membresia.precioEspecial?.monto ?? null,
     });
-    return `${inicio} · debe ${textoDeMeses(prevision.periodos)}: ${formatearPesos(total)}`;
+    return `${inicio} · debe ${textoDePeriodos(prevision.periodos, plan)}: ${formatearPesos(total)}`;
   }
   const vigente =
     estado === 'al_dia' || estado === 'por_vencer' ? ` · ${TEXTO_VIGENTE[estado]}` : '';
@@ -176,7 +180,13 @@ const AVISO = 'rounded-control bg-estado-por-vencer-fondo px-3 py-2 text-sm font
 export function AvisosDeAjuste({
   socio,
   tramo,
-}: Readonly<{ socio: SocioDetalle; tramo: Tramo | null }>) {
+  congela = false,
+}: Readonly<{
+  socio: SocioDetalle;
+  tramo: Tramo | null;
+  /** Queda congelada: la invitación a inscribirse sale recién al reactivarla. */
+  congela?: boolean;
+}>) {
   const { datos } = useConsulta(
     () =>
       tramo === null
@@ -198,7 +208,8 @@ export function AvisosDeAjuste({
       )}
       {tieneCobroAutomatico(socio) && (
         <p className={AVISO}>
-          Tiene cobro automático: se cancelará y le llegará un correo para inscribirse otra vez.
+          Tiene cobro automático: se cancelará y{congela ? ', al reactivarla,' : ''} le llegará un
+          correo para inscribirse otra vez.
         </p>
       )}
     </div>

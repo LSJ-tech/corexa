@@ -1,5 +1,6 @@
 import {
   diaDe,
+  diferenciaEnDias,
   formatearFecha,
   formatearRut,
   hoyEnChile,
@@ -169,7 +170,10 @@ test('la socia de diciembre: el staff pide, el administrador aprueba y sale de M
   await expect(porAprobar).toContainText(
     `No cobrar a ${socia.nombreCompleto} del ${formatearFecha(vencimiento)} al ${formatearFecha(hasta)}`,
   );
-  await expect(porAprobar).toContainText('Dejaría de cobrar $30.000.');
+  await expect(porAprobar).toContainText(
+    `Vence el ${formatearFecha(vencimiento)}; quedará el ${formatearFecha(hasta)} (${String(diferenciaEnDias(hasta, vencimiento))} días más).`,
+  );
+  await expect(porAprobar).toContainText('De lo que debe hoy, dejaría de cobrar $30.000.');
   await porAprobar.getByRole('button', { name: 'Aprobar' }).click();
   await expect(page.getByText('Solicitud aprobada.')).toBeVisible();
 

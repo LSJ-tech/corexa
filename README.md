@@ -1040,7 +1040,8 @@ administrador lo apruebe.
 - **Congelar a quien está al día no cambia:** administrador y staff directo; el entrenador lo pide.
 - Cada cambio, y cada reactivación que corre la fecha, queda en `ajustes_vencimiento` (solo se inserta y se
   lee), en la ficha, en la auditoría (`membresia.ajustar_vencimiento`) y en la hoja "Vencimientos cambiados"
-  del informe del mes. Al eliminar los datos del socio se borra el motivo y queda el registro.
+  del informe del mes. Quien queda congelado aparece ahí recién al reactivarlo, que es cuando corre la fecha.
+  Al eliminar los datos del socio se borra el motivo y queda el registro.
 
 ## Proyección del mes
 

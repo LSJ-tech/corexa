@@ -41,6 +41,36 @@ async function abrirSolicitudes(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Solicitudes', level: 1 })).toBeVisible();
 }
 
+/** Retiene la lista de pendientes; lo que devuelve la suelta y espera a que la página la reciba. */
+async function retenerPendientes(page: Page): Promise<() => Promise<void>> {
+  const ruta = '**/v1/solicitudes?estado=pendientes';
+  let soltar = () => {};
+  const permiso = new Promise<void>((listo) => {
+    soltar = listo;
+  });
+  await page.route(ruta, async (pedido) => {
+    await permiso;
+    await pedido.continue();
+  });
+  return async () => {
+    const llegada = page.waitForResponse((r) => r.url().endsWith('?estado=pendientes'));
+    soltar();
+    await (await llegada).finished();
+    // Dos cuadros: lo que la página fuera a hacer con esa respuesta ya se dibujó.
+    await page.evaluate(
+      () =>
+        new Promise<void>((listo) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              listo();
+            });
+          });
+        }),
+    );
+    await page.unroute(ruta);
+  };
+}
+
 async function fijarBloqueo(page: Page, encendido: boolean): Promise<void> {
   await irAlMenu(page, 'Configuración');
   const casilla = page.getByLabel(ETIQUETA_BLOQUEO);
@@ -100,12 +130,14 @@ test('el entrenador pide anular un pago y el administrador lo aprueba desde la b
   await expect(page.getByText(`Anulado: ${motivo}`)).toBeVisible();
   await expect(page.getByRole('button', { name: /^Anular el pago del/ })).toHaveCount(0);
 
-  // En "Resueltas" queda constancia de quién la aprobó.
+  // En "Resueltas" queda constancia de quién la aprobó, aunque lo pendiente llegue después.
+  const soltarPendientes = await retenerPendientes(page);
   await irAlMenu(page, 'Solicitudes');
   await page.getByRole('button', { name: 'Resueltas' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: motivo })).toContainText(
-    /Aprobada por/,
-  );
+  const suResuelta = page.getByRole('listitem').filter({ hasText: motivo });
+  await expect(suResuelta).toContainText(/Aprobada por/);
+  await soltarPendientes();
+  await expect(suResuelta).toContainText(/Aprobada por/);
 
   await entrenador.context().close();
 });

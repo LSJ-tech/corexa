@@ -247,6 +247,25 @@ const CASOS = [
     vencimiento: dia(10),
     ajuste: 'correccion',
   },
+  {
+    // Solo suma lo que debe hoy: los meses que aún no debe se ven en las dos fechas.
+    nombre: 'cambiar el vencimiento a varios meses más',
+    porDias: false,
+    cuerpo: (e: Escenario) => otraFecha(e, masMeses(HOY, 6)),
+    espera: {
+      opcion: 'fecha',
+      desde: null,
+      hasta: null,
+      vencimientoAntes: DEBE_UNO,
+      vencimientoDespues: masMeses(HOY, 6),
+      dejaDeCobrar: PRECIO,
+      ingresos: 1,
+    },
+    pedido: { opcion: 'fecha', desde: null, hasta: null, vencimientoDespues: masMeses(HOY, 6) },
+    estado: 'activa',
+    vencimiento: masMeses(HOY, 6),
+    ajuste: 'correccion',
+  },
 ] as const;
 
 const SOLO_LO_PEDIDO = {

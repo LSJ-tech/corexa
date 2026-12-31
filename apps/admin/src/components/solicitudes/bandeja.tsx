@@ -9,7 +9,7 @@ import {
   type Rol,
   type Solicitud,
 } from '@corexa/shared';
-import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
@@ -174,7 +174,9 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
   const { avisar } = useAvisos();
   const { usuario } = useSesion();
   const [pestana, setPestana] = useState<Pestana>('pendientes');
-  // Cada respuesta lleva la pestaña que la pidió: una tardía de la otra pestaña se ignora.
+  // Cada respuesta lleva la pestaña que la pidió. Una tardía de la otra pestaña se descarta al
+  // llegar: si se guardara, taparía la de esta y la página quedaría en "Cargando…".
+  const pestanaVigente = useRef<Pestana>('pendientes');
   const [respuesta, setRespuesta] = useState<{
     pestana: Pestana;
     solicitudes: Solicitud[] | null;
@@ -195,9 +197,11 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
       const { solicitudes } = await pedir(`/v1/solicitudes?estado=${cual}`, {
         esquema: esquemaListaSolicitudes,
       });
+      if (pestanaVigente.current !== cual) return;
       setRespuesta({ pestana: cual, solicitudes, error: null });
       setAhora(Date.now());
     } catch (error_) {
+      if (pestanaVigente.current !== cual) return;
       setRespuesta((anterior) => ({
         pestana: cual,
         // Si ya había una lista de esta pestaña, se conserva y se avisa en el próximo intento.
@@ -208,6 +212,7 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
   }, []);
 
   useEffect(() => {
+    pestanaVigente.current = pestana;
     void cargar(pestana);
     const reloj = setInterval(() => {
       void cargar(pestana);

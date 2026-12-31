@@ -143,7 +143,7 @@ const congelar = (e: Escenario, extra: object = {}, token = e.token) =>
     vencimientoEsperado: e.vencimiento,
     ...extra,
   });
-const reactivar = (e: Escenario) => pedir('POST', ruta(e, '/reactivar'), e.token);
+const reactivar = (e: Escenario, token = e.token) => pedir('POST', ruta(e, '/reactivar'), token);
 
 const socioDe = (respuesta: Awaited<ReturnType<typeof pedir>>) => {
   expect(respuesta.statusCode, respuesta.body).toBe(200);
@@ -385,7 +385,7 @@ describe('corregir el vencimiento', () => {
 });
 
 describe('congelar a quien debe', () => {
-  it('queda congelado y sin deuda, y al reactivar 15 días después corre y se anota', async () => {
+  it('queda congelado y sin deuda, y al reactivar corre los 15 días congelados y se anota', async () => {
     const e = await escenario({ vencimiento: dia(-15) });
     await vino(e, dia(-3));
 
@@ -457,6 +457,19 @@ describe('quién puede', () => {
     const alDia = await escenario({ vencimiento: dia(10) });
     const suStaff = await usuarioConSesion(alDia.gimnasio.id, 'staff');
     socioDe(await congelar(alDia, { desde: HOY, vencimientoEsperado: undefined }, suStaff.token));
+  });
+
+  it('el staff congela con fecha pasada a quien está al día; al reactivar queda anotado', async () => {
+    const e = await escenario({ vencimiento: dia(10) });
+    const staff = await usuarioConSesion(e.gimnasio.id, 'staff');
+    socioDe(await congelar(e, { desde: dia(-7) }, staff.token));
+    expect(await ajustesDe(e)).toEqual([]);
+
+    const socio = socioDe(await reactivar(e, staff.token));
+    expect(socio).toMatchObject({ vencimiento: dia(17) });
+    expect(await ajustesDe(e)).toMatchObject([
+      { tipo: 'reactivacion', motivo: MOTIVO, registradoPorId: staff.id },
+    ]);
   });
 
   it('el entrenador no congela directo', async () => {

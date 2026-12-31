@@ -21,7 +21,7 @@ import {
   comoAjustable,
   diaYMes,
   guardarAjuste,
-  textoDeMeses,
+  textoDePeriodos,
   textoDeQuedara,
   useConfiguracionDeCobranza,
   useEnvio,
@@ -300,8 +300,8 @@ export function CongelarConDeuda({
     <form onSubmit={alEnviar} className="flex flex-col gap-4" noValidate>
       <AlertaFormulario mensaje={general} />
       <p className="cifras text-sm text-text-strong">
-        Venció el {formatearFecha(vencimiento)} · debe {textoDeMeses(socio.mesesAdeudados)}:{' '}
-        {formatearPesos(socio.precioRenovacion ?? 0)}
+        Venció el {formatearFecha(vencimiento)} · debe {textoDePeriodos(socio.mesesAdeudados, plan)}
+        : {formatearPesos(socio.precioRenovacion ?? 0)}
       </p>
       <fieldset className="flex flex-col gap-1">
         <legend className="sr-only">Qué hacer con la membresía</legend>
@@ -365,7 +365,7 @@ export function CongelarConDeuda({
         }}
       />
       {quedara !== null && <Quedara valida={quedara.ok} texto={quedara.texto} />}
-      <AvisosDeAjuste socio={socio} tramo={tramoDeIngresos()} />
+      <AvisosDeAjuste socio={socio} tramo={tramoDeIngresos()} congela={congela} />
       <BotonesDeVentana
         texto="Congelar"
         pide={pide}
