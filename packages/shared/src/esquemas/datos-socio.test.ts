@@ -8,19 +8,17 @@ import {
   esquemaEnvioDatos,
   MENSAJE_ACEPTA_CORREO,
   MENSAJE_DATOS_ENVIADOS,
-  MENSAJE_MENOR_DE_EDAD,
 } from './datos-socio.js';
 
 const ENVIO = {
   rut: '12.345.678-5',
   nombre: 'ana maría',
   apellido: 'EJEMPLO DE PRUEBA',
-  fechaNacimiento: '2011-05-14',
+  fechaNacimiento: '1987-03-21',
   telefono: '9 1234 5678',
   email: ' Ana@Ejemplo.CL ',
   aceptaWhatsapp: true,
   aceptaCorreo: true,
-  confirmaEdad: true,
 };
 
 function errores(cambios: Record<string, unknown>) {
@@ -33,15 +31,15 @@ function errores(cambios: Record<string, unknown>) {
 describe('lo que envía el socio', () => {
   it('se normaliza como en el alta de socios', () => {
     expect(esquemaEnviarDatos.parse(ENVIO)).toEqual({
+      esMenor: false,
       rut: '12345678-5',
       nombre: 'Ana María',
       apellido: 'Ejemplo de Prueba',
-      fechaNacimiento: '2011-05-14',
+      fechaNacimiento: '1987-03-21',
       telefono: '+56912345678',
       email: 'ana@ejemplo.cl',
       aceptaWhatsapp: true,
       aceptaCorreo: true,
-      confirmaEdad: true,
     });
   });
 
@@ -64,7 +62,9 @@ describe('lo que envía el socio', () => {
     expect(errores({ fechaNacimiento: sumarDias(hoyEnChile(), 1) })).toEqual([
       { campo: 'fechaNacimiento', mensaje: 'La fecha de nacimiento no puede ser futura.' },
     ]);
-    expect(errores({ fechaNacimiento: hoyEnChile() })).toEqual([]);
+    expect(errores({ fechaNacimiento: hoyEnChile() }).map((e) => e.campo)).not.toContain(
+      'fechaNacimiento',
+    );
   });
 
   it.each([undefined, null, '', '   '])('el correo es obligatorio: %j', (email) => {
@@ -131,43 +131,74 @@ describe('lo que envía el socio', () => {
     expect(datos).toMatchObject({ nombre: 'Ana', apellido: 'Paz' });
   });
 
-  it.each([undefined, null, false, 'true', 1])(
-    'los datos de un menor no se envían sin que lo autorice un adulto: %j',
-    (confirmaEdad) => {
-      expect(errores({ confirmaEdad })).toEqual([
-        { campo: 'confirmaEdad', mensaje: MENSAJE_MENOR_DE_EDAD },
+  describe('un menor de 18', () => {
+    const ADULTO = { nombre: 'ana EJEMPLO', relacion: 'mama', correo: ' Ana@Example.COM ' };
+    const MENOR = { ...ENVIO, fechaNacimiento: '2011-05-14', adulto: ADULTO };
+
+    const fallas = (cambios: Record<string, unknown>) => {
+      const resultado = esquemaEnviarDatos.safeParse({ ...MENOR, ...cambios });
+      return resultado.success ? [] : resultado.error.issues.map((i) => i.path.join('.'));
+    };
+
+    it('manda al adulto y no su correo ni sus permisos', () => {
+      expect(esquemaEnviarDatos.parse(MENOR)).toEqual({
+        esMenor: true,
+        rut: '12345678-5',
+        nombre: 'Ana María',
+        apellido: 'Ejemplo de Prueba',
+        fechaNacimiento: '2011-05-14',
+        telefono: '+56912345678',
+        adulto: { nombre: 'Ana Ejemplo', relacion: 'mama', correo: 'ana@example.com' },
+      });
+    });
+
+    it('se le ignora lo que mande como correo y permisos propios', () => {
+      expect(fallas({ email: 'mal', aceptaCorreo: undefined, aceptaWhatsapp: 'x' })).toEqual([]);
+    });
+
+    it('quien manda que no es menor no cambia lo que dice su fecha', () => {
+      expect(esquemaEnviarDatos.parse({ ...MENOR, esMenor: false }).esMenor).toBe(true);
+    });
+
+    it('sin adulto se pide todo de una vez, junto con lo demás que falta', () => {
+      expect(fallas({ adulto: undefined, rut: 'x' })).toEqual([
+        'rut',
+        'adulto.nombre',
+        'adulto.relacion',
+        'adulto.correo',
       ]);
-    },
-  );
+    });
 
-  it.each([undefined, null, false, true])(
-    'a un mayor de edad no se le pide declararlo: %j',
-    (confirmaEdad) => {
-      expect(errores({ fechaNacimiento: '1987-03-21', confirmaEdad })).toEqual([]);
-    },
-  );
+    it.each([
+      ['nombre', '   '],
+      ['nombre', 'Ana\u0000'],
+      ['nombre', 'a'.repeat(161)],
+      ['nombre', `ß${'a'.repeat(159)}`],
+      ['relacion', 'abuela'],
+      ['correo', 'sin-arroba'],
+    ])('rechaza del adulto %s = %j', (campo, valor) => {
+      expect(fallas({ adulto: { ...ADULTO, [campo]: valor } })).toEqual([`adulto.${campo}`]);
+    });
 
-  it('deja de pedirse el día en que cumple 18', () => {
-    const hoy = hoyEnChile();
-    const limite = ultimoNacimientoMayor(hoy);
-    expect(errores({ fechaNacimiento: limite, confirmaEdad: false })).toEqual([]);
-    expect(
-      errores({ fechaNacimiento: sumarDias(limite, 2), confirmaEdad: false }).map((e) => e.campo),
-    ).toEqual(['confirmaEdad']);
-  });
+    it('admite un nombre de 160 caracteres', () => {
+      expect(fallas({ adulto: { ...ADULTO, nombre: 'a'.repeat(160) } })).toEqual([]);
+    });
 
-  it('la falta de la declaración sale junto con los demás errores', () => {
-    expect(errores({ email: '', confirmaEdad: false }).map((e) => e.campo)).toEqual([
-      'email',
-      'confirmaEdad',
-    ]);
+    it('deja de serlo el día en que cumple 18, y entonces se ignora al adulto', () => {
+      const hoy = hoyEnChile();
+      const limite = ultimoNacimientoMayor(hoy);
+      const mayor = esquemaEnviarDatos.parse({ ...MENOR, fechaNacimiento: limite });
+      expect(mayor.esMenor).toBe(false);
+      expect(mayor).not.toHaveProperty('adulto');
+      expect(
+        esquemaEnviarDatos.parse({ ...MENOR, fechaNacimiento: sumarDias(limite, 2) }).esMenor,
+      ).toBe(true);
+    });
   });
 
   it('sin una fecha que se entienda, solo se pide la fecha', () => {
     for (const fechaNacimiento of ['', '2011-02-30', undefined]) {
-      expect(errores({ fechaNacimiento, confirmaEdad: false }).map((e) => e.campo)).toEqual([
-        'fechaNacimiento',
-      ]);
+      expect(errores({ fechaNacimiento }).map((e) => e.campo)).toEqual(['fechaNacimiento']);
     }
   });
 

@@ -20,7 +20,8 @@
 6. **Envíos de menores anteriores a esta versión** (con la casilla marcada) no tienen fila: se aprueban como hasta ahora.
 7. **Quien cumple 18 mientras espera** deja de necesitar la autorización.
 8. La ficha muestra "Datos autorizados por Ana Ejemplo (mamá) el 31-12-2026": sin eso, la constancia no se podría ver.
-9. **Sin interruptor nuevo:** vale con "Actualiza tus datos" encendida.
+9. **La casilla de avisos por correo es obligatoria en el enlace**, con el mismo mensaje del formulario de hoy (decisión del usuario del 2026-12-28), y opcional en "Autorizó en recepción", que es la salida para quien no los quiere.
+10. **Sin interruptor nuevo:** vale con "Actualiza tus datos" encendida.
 
 ## Global Constraints
 
@@ -51,7 +52,7 @@
 | No disponible | Este enlace ya no está disponible. Pide uno nuevo en recepción. |
 | Página, título | Juan quiere registrar sus datos en Gimnasio Ejemplo |
 | Campos de la página | Tu nombre completo · Tu RUT · ¿Qué eres de Juan? |
-| Casillas de la página | Acepto recibir por correo los avisos de su plan y sus pagos (opcional) · Acepto que Gimnasio Ejemplo escriba por WhatsApp a su celular sobre su plan y sus pagos, y si deja de venir (opcional) · Tengo 18 años o más y puedo autorizar el uso de sus datos |
+| Casillas de la página | Acepto recibir por correo los avisos de su plan y sus pagos · Acepto que Gimnasio Ejemplo escriba por WhatsApp a su celular sobre su plan y sus pagos, y si deja de venir (opcional) · Tengo 18 años o más y puedo autorizar el uso de sus datos |
 | Botones | Autorizar · No autorizo |
 | Después de autorizar | Listo, autorizaste los datos de Juan. Te enviamos una copia a tu correo. |
 | Después de no autorizar | Listo. Le avisamos al gimnasio que no lo autorizas. |
@@ -65,7 +66,7 @@
 | Error 409 al aprobar o crear | Falta que su mamá, papá o tutor autorice estos datos. |
 | Botones de recepción | Enviar de nuevo · Autorizó en recepción |
 
-**Texto de la autorización**, versión `2026-12-31` (el usuario lo aprueba antes de publicar):
+**Texto de la autorización**, versión `2026-12-31` (aprobado por el usuario ese día):
 
 > Autorizo a que [gimnasio] guarde y use los datos de [menor] que aparecen en esta página para administrar su membresía, como explica su aviso de privacidad.
 >
@@ -103,7 +104,7 @@
 **`/v1/firmar`**, sin sesión, sin caché y con `verificarOrigen`:
 - `GET /:codigo` → `{ tipo: 'no_disponible' }` o `{ tipo: 'pide_rut', gimnasio }`. 300 por IP cada 15 minutos.
 - `POST /:codigo/ver` `{ rut }` → `{ tipo: 'datos', gimnasio, menor: { nombre, apellido, fechaNacimiento, telefono }, adulto: { nombre, relacion }, texto }`, `{ tipo: 'rut_equivocado' }` o `no_disponible`. 30 por IP cada 15 minutos.
-- `POST /:codigo/responder` `{ rut, decision: 'rechazar' }` o `{ rut, decision: 'autorizar', nombre, rutAdulto, relacion, mayorDeEdad: true, aceptaCorreo, aceptaWhatsapp }` → `{ tipo: 'autorizada', nombre }` o `{ tipo: 'rechazada' }`, más los dos anteriores. Mismo límite.
+- `POST /:codigo/responder` `{ rut, decision: 'rechazar' }` o `{ rut, decision: 'autorizar', nombre, rutAdulto, relacion, mayorDeEdad: true, aceptaCorreo: true, aceptaWhatsapp }` → `{ tipo: 'autorizada', nombre }` o `{ tipo: 'rechazada' }`, más los dos anteriores. Mismo límite.
 - Toman el mismo turno del gimnasio que la revisión (`bloquearDatosSocio`) y la fila, y vuelven a exigir el código. El RUT equivocado se cuenta en una transacción que se confirma. El RUT del adulto no puede ser el del menor.
 - Aceptar guarda el texto que leyó y deja en el envío el correo del adulto y sus permisos. Después sale la copia: el texto, los datos, quién autorizó y la fecha y hora de Chile. No lleva baja ni depende de sus permisos, porque es su constancia.
 
@@ -138,6 +139,6 @@
 **Files:** Modify `apps/admin/src/legal/aviso-privacidad.ts`, `packages/shared/src/legal.ts` (versión), `README.md`, `CLAUDE.md`, `docs/actualizacion.md` si lo describe, y la spec (§4 publicada, tarea 6 reemplazada).
 
 - Aviso de privacidad: "Si tienes menos de 18 años · Tu mamá, papá o tutor debe autorizar que el gimnasio guarde tus datos. Si los envías desde el QR o el enlace del gimnasio, le escribimos un correo para que responda. De esa persona se guardan su nombre, su RUT, su correo, qué es tuyo y la fecha en que respondió. Si se eliminan tus datos, esa constancia se conserva 5 años."
-- **No se publica sin el OK del usuario a este texto y al de la autorización.**
+- **Los dos textos (este y el de la autorización) los aprobó el usuario el 2026-12-31.** Si cambia una palabra, se le muestran de nuevo.
 
 - [ ] **Step 1:** código y documentos. **Step 2:** lint, tipos, unitarias y `legal*` → PASS. **Step 3:** commit, PR y CI. **Step 4:** con el OK del usuario, publicar y comprobar en producción con un código inexistente.

@@ -106,6 +106,13 @@ export const ACCIONES_AUDITORIA = {
   DATOS_SOCIO_CREAR_CODIGO: 'datos_socio.crear_codigo',
   DATOS_SOCIO_DESACTIVAR_CODIGO: 'datos_socio.desactivar_codigo',
   DATOS_SOCIO_PURGAR: 'datos_socio.purgar',
+  /** El adulto que autoriza los datos de un menor. */
+  AUTORIZACION_PEDIR: 'autorizacion.pedir',
+  AUTORIZACION_ENVIAR: 'autorizacion.enviar',
+  AUTORIZACION_ACEPTAR: 'autorizacion.aceptar',
+  AUTORIZACION_RECHAZAR: 'autorizacion.rechazar',
+  AUTORIZACION_PRESENCIAL: 'autorizacion.presencial',
+  AUTORIZACION_PURGAR: 'autorizacion.purgar',
 } as const;
 
 export type AccionAuditoria = (typeof ACCIONES_AUDITORIA)[keyof typeof ACCIONES_AUDITORIA];

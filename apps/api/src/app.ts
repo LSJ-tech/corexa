@@ -13,6 +13,8 @@ import { crearAlertas } from './modules/avisos-corexa/alertas-api.js';
 import { rutasLogo } from './modules/configuracion/logo.js';
 import { rutasConfiguracion } from './modules/configuracion/rutas.js';
 import { rutasCodigoDatos } from './modules/datos-socio/codigos.js';
+import { crearLimiteDeCorreos } from './modules/autorizaciones/limites.js';
+import { rutasFirmar } from './modules/autorizaciones/rutas-publicas.js';
 import { rutasMisDatos } from './modules/datos-socio/rutas-publicas.js';
 import { rutasDatosSocio } from './modules/datos-socio/rutas.js';
 import { rutasCodigo } from './modules/asistencia/rutas-codigo.js';
@@ -282,9 +284,23 @@ export async function construirApp({
   await app.register(rutasTablet(prisma, opciones.config), { prefix: '/v1/asistencia/tablet' });
   await app.register(rutasCartel(prisma, opciones.config), { prefix: '/v1/asistencia/cartel' });
   await app.register(rutasCarteles(prisma), { prefix: '/v1/asistencia/carteles' });
-  await app.register(rutasMisDatos(prisma, opciones.config), { prefix: '/v1/mis-datos' });
+  // Los correos que piden autorizar a un menor comparten un cupo, salgan de donde salgan.
+  const correosDeAutorizacion = {
+    prisma,
+    canales,
+    config: opciones.config,
+    limite: crearLimiteDeCorreos(opciones.config.FACTOR_LIMITES_AUTH),
+  };
+  await app.register(rutasMisDatos(correosDeAutorizacion, opciones.config, segundoPlano), {
+    prefix: '/v1/mis-datos',
+  });
+  await app.register(rutasFirmar(correosDeAutorizacion, opciones.config, segundoPlano), {
+    prefix: '/v1/firmar',
+  });
   await app.register(rutasCodigoDatos(prisma), { prefix: '/v1/datos-socio/codigo' });
-  await app.register(rutasDatosSocio(prisma), { prefix: '/v1/datos-socio' });
+  await app.register(rutasDatosSocio(correosDeAutorizacion, opciones.config), {
+    prefix: '/v1/datos-socio',
+  });
   await app.register(rutasCodigo({ prisma, canales, config: opciones.config, segundoPlano }), {
     prefix: '/v1',
   });

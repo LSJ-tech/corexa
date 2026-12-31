@@ -31,3 +31,54 @@ export function textoEdad(nacimiento: FechaISO, hoy: FechaISO): string {
   const anios = edadEn(nacimiento, hoy);
   return anios === 1 ? '1 año' : `${String(anios)} años`;
 }
+
+// --- El adulto autoriza los datos de un menor (diseño 2026-12-31) ---------------
+
+export const RELACIONES = ['mama', 'papa', 'tutor'] as const;
+export type Relacion = (typeof RELACIONES)[number];
+export const TEXTO_RELACION: Record<Relacion, string> = {
+  mama: 'Mamá',
+  papa: 'Papá',
+  tutor: 'Tutor o tutora',
+};
+
+/** `vencida` y `bloqueada` son peticiones pendientes que ya no se pueden responder. */
+export const ESTADOS_AUTORIZACION = [
+  'pendiente',
+  'vencida',
+  'bloqueada',
+  'aceptada',
+  'rechazada',
+] as const;
+export type EstadoAutorizacion = (typeof ESTADOS_AUTORIZACION)[number];
+
+/** Cómo autorizó: con el enlace del correo o en persona. */
+export const VIAS_AUTORIZACION = ['enlace', 'recepcion'] as const;
+export type ViaAutorizacion = (typeof VIAS_AUTORIZACION)[number];
+
+export const DIAS_ENLACE_AUTORIZACION = 7;
+export const MAXIMO_RUT_EQUIVOCADOS = 5;
+
+export const MENSAJE_AVISO_MENOR =
+  'Tienes menos de 18 años: un adulto debe autorizar que el gimnasio guarde tus datos.';
+export const AYUDA_CORREO_ADULTO = 'Le enviaremos un enlace para que autorice.';
+export const MENSAJE_DATOS_ENVIADOS_MENOR =
+  'Listo. Le enviaremos un correo a tu mamá, papá o tutor para que autorice.';
+export const MENSAJE_RUT_NO_COINCIDE = 'Ese RUT no coincide. Revísalo e intenta de nuevo.';
+export const MENSAJE_ENLACE_NO_DISPONIBLE =
+  'Este enlace ya no está disponible. Pide uno nuevo en recepción.';
+export const MENSAJE_FALTA_AUTORIZACION = 'Falta que su mamá, papá o tutor autorice estos datos.';
+
+/** La versión del texto que se guarda con cada autorización. Cambiar el texto la cambia. */
+export const VERSION_AUTORIZACION_DATOS = '2026-12-31';
+
+/** Lo que el adulto acepta, en párrafos. Aprobado por el usuario el 2026-12-31. */
+export function textoAutorizacionDatos({
+  menor,
+  gimnasio,
+}: Readonly<{ menor: string; gimnasio: string }>): string[] {
+  return [
+    `Autorizo a que ${gimnasio} guarde y use los datos de ${menor} que aparecen en esta página para administrar su membresía, como explica su aviso de privacidad.`,
+    'El gimnasio guardará mi nombre, mi RUT, mi correo y la fecha para dejar constancia de esta autorización. Puedo retirarla cuando quiera en recepción.',
+  ];
+}

@@ -83,6 +83,7 @@ describe('estructura de seguridad', () => {
         'activaciones_tablet',
         'asistencias',
         'auditoria',
+        'autorizaciones',
         'avisos_corexa',
         'avisos_pago_suscripcion',
         'carteles_asistencia',
@@ -119,17 +120,20 @@ describe('estructura de seguridad', () => {
     }
   });
 
-  it('la aplicación solo borra los envíos de datos (de paso) y no vacía ninguna tabla', async () => {
+  // Una autorización se borra solo mientras no es de un socio (política de RLS).
+  it('la aplicación solo borra los envíos de datos y sus peticiones, y no vacía ninguna tabla', async () => {
     const conPermiso = await app.prisma.$queryRaw<{ tabla: string }[]>`
       SELECT c.relname AS tabla
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND (has_table_privilege(current_user, c.oid, 'DELETE')
-             OR has_table_privilege(current_user, c.oid, 'TRUNCATE'))`;
-    expect(conPermiso).toEqual([{ tabla: 'envios_datos' }]);
-    const [envios] = await app.prisma.$queryRaw<{ puede: boolean }[]>`
-      SELECT has_table_privilege(current_user, 'public.envios_datos', 'TRUNCATE') AS puede`;
-    expect(envios?.puede).toBe(false);
+             OR has_table_privilege(current_user, c.oid, 'TRUNCATE'))
+      ORDER BY 1`;
+    expect(conPermiso).toEqual([{ tabla: 'autorizaciones' }, { tabla: 'envios_datos' }]);
+    const vaciables = await app.prisma.$queryRaw<{ puede: boolean }[]>`
+      SELECT has_table_privilege(current_user, t, 'TRUNCATE') AS puede
+      FROM unnest(ARRAY['public.autorizaciones', 'public.envios_datos']) AS t`;
+    expect(vaciables).toEqual([{ puede: false }, { puede: false }]);
   });
 
   it('la aplicación no puede modificar gimnasio_id en ninguna tabla', async () => {
@@ -141,7 +145,7 @@ describe('estructura de seguridad', () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         AND a.attname = 'gimnasio_id' AND NOT a.attisdropped`;
-    expect(columnas).toHaveLength(33);
+    expect(columnas).toHaveLength(34);
     expect(columnas.filter((c) => c.puede).map((c) => c.tabla)).toEqual([]);
   });
 

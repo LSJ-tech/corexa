@@ -92,12 +92,11 @@ function datos(cambios: Record<string, unknown> = {}) {
     rut: rutFicticio(),
     nombre: 'ana',
     apellido: 'ejemplo',
-    fechaNacimiento: '2011-05-14',
+    fechaNacimiento: '1987-03-21',
     telefono: '+56 9 1111 2222',
     email: 'ana@ejemplo.cl',
     aceptaWhatsapp: true,
     aceptaCorreo: true,
-    confirmaEdad: true,
     ...cambios,
   };
 }
@@ -169,7 +168,7 @@ describe('enviar los datos', () => {
       rut: '12345678-5',
       nombre: 'Ana María',
       apellido: 'De Prueba',
-      fechaNacimiento: fechaADate('2011-05-14' as FechaISO),
+      fechaNacimiento: fechaADate('1987-03-21' as FechaISO),
       telefono: '+56911112222',
       email: 'ana@ejemplo.cl',
       aceptaWhatsapp: true,
@@ -221,7 +220,6 @@ describe('enviar los datos', () => {
         email: 'berta@ejemplo.cl',
         aceptaWhatsapp: false,
         aceptaCorreo: true,
-        confirmaEdad: true,
       },
       g.ip,
     );
@@ -290,8 +288,7 @@ describe('enviar los datos', () => {
     ['sin correo', { email: null }, 'email'],
     ['un correo vacío', { email: '' }, 'email'],
     ['sin aceptar los avisos por correo', { aceptaCorreo: false }, 'aceptaCorreo'],
-    ['a un menor sin la autorización de un adulto', { confirmaEdad: false }, 'confirmaEdad'],
-    ['a un menor sin esa declaración', { confirmaEdad: undefined }, 'confirmaEdad'],
+    ['a un menor sin decir quién lo autoriza', { fechaNacimiento: '2011-05-14' }, 'adulto.correo'],
     ['un carácter nulo en el nombre', { nombre: 'Ana\u0000' }, 'nombre'],
     ['un apellido que al guardarse crece sobre 80', { apellido: `ß${'a'.repeat(79)}` }, 'apellido'],
   ])('rechaza %s', async (_caso, cambios, campo) => {
@@ -304,20 +301,6 @@ describe('enviar los datos', () => {
     const { error } = respuesta.json<{ error: { detalles: { campo: string }[] } }>();
     expect(error.detalles.map((d) => d.campo)).toContain(campo);
     expect(await enviosDe(g.id)).toHaveLength(0);
-  });
-
-  it('a un mayor de edad no le pide declararla', async () => {
-    const g = await gimnasio();
-    const codigo = await crearCodigo(g);
-
-    const respuesta = await enviar(
-      codigo,
-      datos({ fechaNacimiento: '1987-03-21', confirmaEdad: undefined }),
-      g.ip,
-    );
-
-    expect(respuesta.statusCode).toBe(200);
-    expect(await enviosDe(g.id)).toHaveLength(1);
   });
 
   it('un código reemplazado, desactivado, apagado o de un gimnasio inactivo no guarda', async () => {

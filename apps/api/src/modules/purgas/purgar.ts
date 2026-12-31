@@ -2,6 +2,7 @@ import type { ClienteBD } from '../../lib/db/index.js';
 import { reintentarBloqueo } from '../../lib/db/reintento.js';
 import {
   purgarAuditoriaAntigua,
+  purgarAutorizaciones,
   purgarCorreosCobro,
   purgarCuentasVencidas,
   purgarEnviosDatos,
@@ -15,7 +16,13 @@ import { cadaUnoEnSerie } from '../../lib/serie.js';
 export type RegistrarPurga = (evento: { evento: string } & Record<string, unknown>) => void;
 
 export type NombrePurga =
-  'papelera_socios' | 'envios_datos' | 'sesiones' | 'auditoria' | 'cuentas' | 'correos_cobro';
+  | 'papelera_socios'
+  | 'envios_datos'
+  | 'autorizaciones'
+  | 'sesiones'
+  | 'auditoria'
+  | 'cuentas'
+  | 'correos_cobro';
 
 export interface FallaPurga {
   purga: NombrePurga;
@@ -71,6 +78,7 @@ const cuentas: Purga = {
 const PURGAS: readonly Purga[] = [
   porCantidad('papelera_socios', 'papelera_purgada', purgarPapeleraSocios),
   porCantidad('envios_datos', 'envios_datos_purgados', purgarEnviosDatos),
+  porCantidad('autorizaciones', 'autorizaciones_purgadas', purgarAutorizaciones),
   sesiones,
   porCantidad('auditoria', 'auditoria_purgada', purgarAuditoriaAntigua),
   cuentas,

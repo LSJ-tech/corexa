@@ -226,6 +226,7 @@ describe('la lista por aprobar', () => {
     const { envios } = await lista(g);
     expect(envios.map((e) => e.id)).toEqual([antiguo.id, nuevo.id]);
     expect(envios[0]).toEqual({
+      autorizacion: null,
       id: antiguo.id,
       nombre: 'Ana',
       apellido: 'Ejemplo',
@@ -1203,7 +1204,6 @@ describe('cruces con otras acciones', () => {
             email: 'ana@ejemplo.cl',
             aceptaWhatsapp: false,
             aceptaCorreo: true,
-            confirmaEdad: true,
           },
         }),
       ]);

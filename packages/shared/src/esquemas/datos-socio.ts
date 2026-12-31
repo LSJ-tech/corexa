@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { CAMPOS_DATOS } from '../datos-socio.js';
 import { hoyEnChile, parsearFechaISO } from '../fechas.js';
-import { esMenorDeEdad } from '../menores.js';
+import { ESTADOS_AUTORIZACION, esMenorDeEdad, RELACIONES, VIAS_AUTORIZACION } from '../menores.js';
+import { tituloDePersona } from '../nombres.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaTelefono } from './campos.js';
 import { esquemaCrearSocio, esquemaSocioDetalle, esquemaSocioParecido } from './gestion.js';
@@ -12,8 +13,6 @@ import { esquemaCrearSocio, esquemaSocioDetalle, esquemaSocioParecido } from './
  */
 
 export const MENSAJE_DATOS_ENVIADOS = 'Listo. El gimnasio revisará tus datos.';
-export const MENSAJE_MENOR_DE_EDAD =
-  'Si tienes menos de 18 años, pide a tu mamá, papá o tutor que envíe tus datos.';
 export const MENSAJE_ACEPTA_CORREO =
   'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.';
 
@@ -21,37 +20,46 @@ export const MENSAJE_ACEPTA_CORREO =
 const socio = esquemaCrearSocio.shape;
 
 /**
- * El nombre o apellido del alta, para una ruta sin sesión: rechaza los caracteres de control (la
- * base no admite el nulo) y revisa el largo de nuevo, porque la mayúscula inicial puede alargarlo.
+ * Un nombre escrito en una ruta sin sesión: rechaza los caracteres de control (la base no admite
+ * el nulo) y revisa el largo de nuevo, porque la mayúscula inicial puede alargarlo.
  */
-function nombreDelSocio(esquema: typeof socio.nombre, campo: 'El nombre' | 'El apellido') {
+function nombrePublico(esquema: z.ZodType<string, string>, campo: string, maximo: number) {
   return z
-    .string()
+    .string({ error: `${campo} es obligatorio.` })
     .trim()
     .refine((valor) => !/\p{Cc}/u.test(valor), { error: `${campo} tiene caracteres no válidos.` })
     .pipe(esquema)
-    .refine((valor) => valor.length <= 80, { error: `${campo} es demasiado largo.` });
+    .refine((valor) => valor.length <= maximo, { error: `${campo} es demasiado largo.` });
 }
 
+export const esquemaRelacion = z.enum(RELACIONES, { error: 'Elige quién es.' });
+
+/** El nombre de la mamá, el papá o el tutor: admite nombres y apellidos en un solo campo. */
+export const esquemaNombreDelAdulto = nombrePublico(
+  z
+    .string()
+    .min(1, { error: 'El nombre es obligatorio.' })
+    .max(160, { error: 'El nombre es demasiado largo.' })
+    .transform(tituloDePersona),
+  'El nombre',
+  160,
+);
+
 /**
- * ¿Hay que declarar la edad? Solo un menor de edad, según la fecha que escribió. Sin una fecha que
- * se entienda, o con una futura, todavía no se sabe: primero se corrige la fecha.
+ * Si la fecha escrita es de un menor de edad. Sin una fecha que se entienda, o con una futura,
+ * todavía no se sabe: primero se corrige la fecha.
  */
-export function pideDeclararEdad(fechaNacimiento: unknown): boolean {
+export function esFechaDeMenor(fechaNacimiento: unknown): boolean {
   if (typeof fechaNacimiento !== 'string') return false;
   const fecha = parsearFechaISO(fechaNacimiento.trim());
   const hoy = hoyEnChile();
   return fecha !== null && fecha <= hoy && esMenorDeEdad(fecha, hoy);
 }
 
-/**
- * Lo que envía el socio. No es estricto: lo que mande el celular sobre el gimnasio o el socio
- * se descarta.
- */
-const camposEnviarDatos = z.object({
+const datosDeLaPersona = {
   rut: socio.rut,
-  nombre: nombreDelSocio(socio.nombre, 'El nombre'),
-  apellido: nombreDelSocio(socio.apellido, 'El apellido'),
+  nombre: nombrePublico(socio.nombre, 'El nombre', 80),
+  apellido: nombrePublico(socio.apellido, 'El apellido', 80),
   /** Obligatoria: con ella se sabe quién es menor de edad. */
   fechaNacimiento: z
     .string({ error: 'Ingresa tu fecha de nacimiento.' })
@@ -65,6 +73,11 @@ const camposEnviarDatos = z.object({
   telefono: esquemaTelefono.refine(esCelular, {
     error: 'Ingresa un celular, por ejemplo +56 9 1234 5678.',
   }),
+};
+
+const envioDeMayor = z.object({
+  esMenor: z.literal(false),
+  ...datosDeLaPersona,
   /** Aquí el correo es obligatorio: ausente o en blanco piden lo mismo. */
   email: z
     .string({ error: 'Ingresa tu correo.' })
@@ -73,21 +86,41 @@ const camposEnviarDatos = z.object({
     .pipe(esquemaEmail),
   aceptaWhatsapp: socio.aceptaWhatsapp,
   aceptaCorreo: z.literal(true, { error: MENSAJE_ACEPTA_CORREO }),
-  /**
-   * Envía la mamá, el papá o el tutor de un menor de 18, y autoriza los datos. Solo cuenta en un
-   * menor de edad; en los demás se ignora lo que venga.
-   */
-  confirmaEdad: z.literal(true).optional().catch(undefined),
 });
 
-export const esquemaEnviarDatos = camposEnviarDatos.refine(
-  (datos) => datos.confirmaEdad === true || !pideDeclararEdad(datos.fechaNacimiento),
-  {
-    path: ['confirmaEdad'],
-    error: MENSAJE_MENOR_DE_EDAD,
-    // También con otros campos malos: así la persona ve todo lo que falta de una vez.
-    when: ({ value }) => typeof value === 'object' && value !== null,
-  },
+/** Un menor no manda su correo ni permisos: los marca el adulto en su página. */
+const envioDeMenor = z.object({
+  esMenor: z.literal(true),
+  ...datosDeLaPersona,
+  adulto: z.object({
+    nombre: esquemaNombreDelAdulto,
+    relacion: esquemaRelacion,
+    correo: z
+      .string({ error: 'Ingresa su correo.' })
+      .trim()
+      .min(1, { error: 'Ingresa su correo.' })
+      .pipe(esquemaEmail),
+  }),
+});
+
+const esObjeto = (valor: unknown): valor is Record<string, unknown> =>
+  typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+
+/** Quién es menor lo dice la fecha, no el celular. Así salen juntos todos los campos que faltan. */
+function conEdad(valor: unknown): unknown {
+  if (!esObjeto(valor)) return valor;
+  const esMenor = esFechaDeMenor(valor.fechaNacimiento);
+  if (!esMenor) return { ...valor, esMenor };
+  return { ...valor, esMenor, adulto: esObjeto(valor.adulto) ? valor.adulto : {} };
+}
+
+/**
+ * Lo que envía el socio. No es estricto: lo que mande el celular sobre el gimnasio o el socio
+ * se descarta, igual que lo que no corresponde a su edad.
+ */
+export const esquemaEnviarDatos = z.preprocess(
+  conEdad,
+  z.discriminatedUnion('esMenor', [envioDeMayor, envioDeMenor]),
 );
 
 export const esquemaEstadoMisDatos = z.object({ gimnasio: z.string() });
@@ -103,7 +136,20 @@ export const esquemaCodigoDatosActual = z.object({ codigo: esquemaCodigoDatos.nu
 // --- Revisión en el panel ---------------------------------------------------
 
 const id = z.uuid({ error: 'Identificador inválido.' });
-const veces = z.number().int().min(1);
+export const veces = z.number().int().min(1);
+
+/** La petición al adulto de un envío de un menor. */
+export const esquemaAutorizacionEnvio = z.object({
+  estado: z.enum(ESTADOS_AUTORIZACION),
+  /** El nombre del adulto. */
+  adulto: z.string(),
+  relacion: esquemaRelacion,
+  correo: z.string(),
+  /** Nulo si el correo no salió. */
+  enviadoEn: z.string().nullable(),
+  respondidaEn: z.string().nullable(),
+  via: z.enum(VIAS_AUTORIZACION).nullable(),
+});
 
 export const esquemaEnvioDatos = z.object({
   id: z.string(),
@@ -133,6 +179,8 @@ export const esquemaEnvioDatos = z.object({
    * despliegue, un panel nuevo puede leer la respuesta de la API anterior.
    */
   parecidos: z.array(esquemaSocioParecido).default([]),
+  /** Solo si necesita, o tuvo, la autorización de un adulto. Con valor por defecto, igual. */
+  autorizacion: esquemaAutorizacionEnvio.nullable().default(null),
 });
 
 export const esquemaUnEnvio = z.object({ envio: esquemaEnvioDatos });
@@ -168,6 +216,7 @@ export const esquemaDescartarEnvio = z.strictObject({
 export const esquemaEnvioAprobado = z.object({ socio: esquemaSocioDetalle });
 
 export type EnvioDatos = z.infer<typeof esquemaEnvioDatos>;
+export type AutorizacionEnvio = z.infer<typeof esquemaAutorizacionEnvio>;
 export type ListaEnvios = z.infer<typeof esquemaListaEnvios>;
 export type PropuestaDeSocio = NonNullable<EnvioDatos['propuesta']>;
 export type DatosAprobarEnvio = z.infer<typeof esquemaAprobarEnvio>;

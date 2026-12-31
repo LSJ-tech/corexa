@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ROLES, ROLES_DE_GIMNASIO } from '../permisos.js';
 import { CANALES_AVISO, ESTADOS_RECORDATORIO, TIPOS_AVISO } from '../recordatorios.js';
 import { hoyEnChile } from '../fechas.js';
+import { RELACIONES, VIAS_AUTORIZACION } from '../menores.js';
 import { tituloDePersona, tituloDePlan } from '../nombres.js';
 import { COINCIDENCIAS } from '../parecidos.js';
 import { SEXOS } from '../sexo.js';
@@ -419,6 +420,16 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
   aceptaCorreoEn: z.string().nullable(),
   /** Cuándo pidió no recibir correos; `null` por defecto, como `whatsappBajaEn`. */
   correoBajaEn: z.string().nullable().default(null),
+  /** La constancia más reciente de que un adulto autorizó sus datos; `fecha` es la respuesta. */
+  autorizacionDatos: z
+    .object({
+      adulto: z.string(),
+      relacion: z.enum(RELACIONES),
+      fecha: z.string(),
+      via: z.enum(VIAS_AUTORIZACION),
+    })
+    .nullable()
+    .default(null),
   /** El cobro automático de su membresía: el vigente o, si no hay, el último que se canceló. */
   cobroAutomatico: esquemaCobroAutomaticoSocio.nullable().default(null),
   /**

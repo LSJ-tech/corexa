@@ -5,7 +5,6 @@ import {
   esquemaEnviarDatos,
   esquemaRespuestaEnviarDatos,
   hoyEnChile,
-  pideDeclararEdad,
 } from '@corexa/shared';
 import { useEffect, useRef, useState, type InputHTMLAttributes, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
@@ -62,14 +61,11 @@ export function FormularioMisDatos({
   const [datos, setDatos] = useState(VACIO);
   const [aceptaWhatsapp, setAceptaWhatsapp] = useState(false);
   const [aceptaCorreo, setAceptaCorreo] = useState(false);
-  const [confirmaEdad, setConfirmaEdad] = useState(false);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [listo, setListo] = useState<string | null>(null);
   const formulario = useRef<HTMLFormElement>(null);
-  // Un adulto no la ve: su fecha de nacimiento ya lo dice.
-  const declaraEdad = pideDeclararEdad(datos.fechaNacimiento);
 
   // Con los errores ya a la vista, el foco va al primer campo que hay que corregir.
   useEffect(() => {
@@ -83,7 +79,6 @@ export function FormularioMisDatos({
       ...datos,
       aceptaWhatsapp,
       aceptaCorreo,
-      confirmaEdad: declaraEdad && confirmaEdad,
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -154,16 +149,6 @@ export function FormularioMisDatos({
         <p className="py-2 text-sm text-text-muted">
           Si ya aceptaste avisos, llegarán a este número y correo.
         </p>
-        {declaraEdad && (
-          <Casilla
-            etiqueta="Es menor de 18 años: soy su mamá, papá o tutor y autorizo el envío de estos datos"
-            checked={confirmaEdad}
-            error={errores.confirmaEdad}
-            onChange={(e) => {
-              setConfirmaEdad(e.target.checked);
-            }}
-          />
-        )}
       </div>
       <AlertaFormulario mensaje={general} />
       <Boton type="submit" cargando={enviando} anchoCompleto>

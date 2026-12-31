@@ -125,6 +125,8 @@ async function borrarSeedAnterior(tx: ClienteTx): Promise<void> {
   // Los ajustes de vencimiento apuntan a membresías y usuarios (RESTRICT).
   await tx.ajusteVencimiento.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   // Los códigos de "Actualiza tus datos" apuntan a usuarios, y los envíos al gimnasio.
+  // Las constancias de autorización apuntan a socios y usuarios (RESTRICT).
+  await tx.autorizacion.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.codigoDatos.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   await tx.envioDatos.deleteMany({ where: { gimnasioId: { in: gimnasioIds } } });
   // La cuenta de WhatsApp apunta a quien la conectó (RESTRICT): va antes que los usuarios.

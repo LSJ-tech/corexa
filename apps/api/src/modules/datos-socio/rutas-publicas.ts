@@ -7,18 +7,25 @@ import {
   esquemaRespuestaEnviarDatos,
   fechaADate,
   MENSAJE_DATOS_ENVIADOS,
+  MENSAJE_DATOS_ENVIADOS_MENOR,
   type DatosEnviados,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
-import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
+import { enContexto, type ClienteTx } from '../../lib/db/index.js';
 import { buscarCodigoDatos } from '../../lib/db/sin-contexto.js';
 import { demasiadasSolicitudes, ErrorApp, noEncontrado } from '../../lib/errores.js';
 import { ipDelCliente } from '../../plugins/seguridad.js';
+import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { crearLimiteDeRut } from '../asistencia/limite-cartel.js';
 import { verificarOrigen } from '../auth/sesion-http.js';
+import {
+  enviarPeticion,
+  reemplazarPeticion,
+  type CorreosDeAutorizacion,
+} from '../autorizaciones/pedir.js';
 import { bloquearDatosSocio } from './codigos.js';
 
 const CODIGO_INACTIVO = 'Este código ya no está activo. Acércate a recepción.';
@@ -43,8 +50,12 @@ async function guardarEnvio(
   tx: ClienteTx,
   gimnasioId: string,
   enviado: DatosEnviados,
-): Promise<void> {
-  const { rut, nombre, apellido, telefono, email, aceptaWhatsapp, aceptaCorreo } = enviado;
+): Promise<string> {
+  const { rut, nombre, apellido, telefono } = enviado;
+  // De un menor no se guarda correo ni permisos: los pone el adulto al autorizar.
+  const { email, aceptaWhatsapp, aceptaCorreo } = enviado.esMenor
+    ? { email: null, aceptaWhatsapp: false, aceptaCorreo: false }
+    : enviado;
   const fechaNacimiento = fechaADate(enviado.fechaNacimiento);
   const datos = {
     nombre,
@@ -66,22 +77,28 @@ async function guardarEnvio(
       data: { ...datos, veces: { increment: 1 }, enviadoEn: ahora },
       select: { id: true },
     });
-    return;
+    return anterior.id;
   }
   if ((await tx.envioDatos.count({ where: { gimnasioId } })) >= MAXIMO_PENDIENTES) {
     throw new ErrorApp(429, CODIGOS_ERROR.DEMASIADAS_SOLICITUDES, DEMASIADOS_PENDIENTES);
   }
-  await tx.envioDatos.create({
+  const creado = await tx.envioDatos.create({
     data: { gimnasioId, rut, ...datos, creadoEn: ahora, enviadoEn: ahora },
     select: { id: true },
   });
+  return creado.id;
 }
 
 /**
  * Rutas públicas del QR de datos. No hay sesión: el gimnasio sale del código y solo se puede
  * dejar un envío para que recepción lo revise. La respuesta es siempre la misma.
  */
-export function rutasMisDatos(prisma: ClienteBD, config: Config) {
+export function rutasMisDatos(
+  correos: CorreosDeAutorizacion,
+  config: Config,
+  segundoPlano: SegundoPlano,
+) {
+  const { prisma } = correos;
   const permitirRut = crearLimiteDeRut(MAXIMO_DE_RUT * config.FACTOR_LIMITES_AUTH);
 
   async function codigoDe(request: FastifyRequest, texto: string) {
@@ -139,11 +156,29 @@ export function rutasMisDatos(prisma: ClienteBD, config: Config) {
           const limite = await limitePorRut(request);
           if (!limite.isAllowed && limite.isExceeded) throw demasiadasSolicitudes();
           const contexto = { gimnasioId: codigo.gimnasioId, usuarioId: codigo.creadoPorId };
-          await enContexto(prisma, contexto, async (tx) => {
+          const peticion = await enContexto(prisma, contexto, async (tx) => {
             await bloquearDatosSocio(tx, codigo.gimnasioId);
-            await guardarEnvio(tx, codigo.gimnasioId, request.body);
+            const envioId = await guardarEnvio(tx, codigo.gimnasioId, request.body);
+            return reemplazarPeticion(tx, {
+              gimnasioId: codigo.gimnasioId,
+              gimnasio: codigo.gimnasio,
+              envioId,
+              adulto: request.body.esMenor ? request.body.adulto : null,
+              ahora: new Date(),
+            });
           });
-          return { mensaje: MENSAJE_DATOS_ENVIADOS };
+          // Ya confirmado: el correo no demora la respuesta ni puede hacerla fallar.
+          if (peticion !== null) {
+            const avisar = (motivo: string) => {
+              const { autorizacionId } = peticion;
+              request.log.warn({ tipo: motivo, autorizacionId }, 'no salió el correo al adulto');
+            };
+            segundoPlano.lanzar(() => enviarPeticion(correos, peticion, avisar), avisar);
+          }
+          // Depende solo de la fecha que escribió: no dice quién es socio ni si salió el correo.
+          return {
+            mensaje: request.body.esMenor ? MENSAJE_DATOS_ENVIADOS_MENOR : MENSAJE_DATOS_ENVIADOS,
+          };
         } finally {
           // También los 404 y 429 esperan.
           await demora;
