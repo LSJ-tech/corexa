@@ -21,7 +21,8 @@
 7. **Quien cumple 18 mientras espera** deja de necesitar la autorización.
 8. La ficha muestra "Datos autorizados por Ana Ejemplo (mamá) el 31-12-2026": sin eso, la constancia no se podría ver.
 9. **La casilla de avisos por correo es obligatoria en el enlace**, con el mismo mensaje del formulario de hoy (decisión del usuario del 2026-12-28), y opcional en "Autorizó en recepción", que es la salida para quien no los quiere.
-10. **Sin interruptor nuevo:** vale con "Actualiza tus datos" encendida.
+10. **El correo del menor también se guarda** (pedido por el usuario el 2026-12-31), en `autorizaciones.menor_correo` y opcional: no todos tienen. El adulto lo ve antes de autorizar y se borra al eliminar los datos del socio. No se usa para enviar nada: los avisos van al adulto, y la lista de rescate escribe por WhatsApp al celular de la ficha. No puede ser igual al del adulto.
+11. **Sin interruptor nuevo:** vale con "Actualiza tus datos" encendida.
 
 ## Global Constraints
 

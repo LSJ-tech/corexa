@@ -1310,6 +1310,8 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
     correo de nuevo, corregirlo o usar "Autorizó en recepción" (queda quién lo registró). Si el adulto
     dijo que no, solo queda descartar.
   - Al aprobar, el correo del adulto y sus permisos pasan a la ficha: los avisos le llegan a él.
+  - El menor puede dejar también su propio correo. Se ve en la ficha como dato de contacto y no se le
+    escribe: el rescate usa WhatsApp al celular de la ficha, si el adulto lo aceptó.
   - La constancia (`autorizaciones`) guarda el texto que aceptó. Con el socio ya asignado, la aplicación no
     la puede cambiar ni borrar; si se eliminan los datos del socio, se conserva 5 años y se purga.
   - Los envíos de menores anteriores a este cambio, con la casilla marcada, se aprueban como antes. Quien
