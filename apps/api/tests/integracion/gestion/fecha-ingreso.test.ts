@@ -10,7 +10,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
-import { crearPlan, crearSocio, rutFicticio } from '../../apoyo/fabricas.js';
+import { crearPlan, crearSocio, rutFicticio, personaFicticia } from '../../apoyo/fabricas.js';
 
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
@@ -39,8 +39,7 @@ async function escenario() {
     pedir('POST', '/v1/socios', {
       rut: rutFicticio(),
       nombre: 'Camila',
-      apellido: 'Rojas',
-      telefono: '+56912345678',
+      ...personaFicticia('Rojas'),
       email: null,
       fechaNacimiento: null,
       aceptaWhatsapp: false,

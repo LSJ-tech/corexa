@@ -236,6 +236,18 @@ describe('PUT /v1/socios/:id/rut', () => {
     expect(registro?.datos).toEqual({ socioId: e.pendiente.id });
   });
 
+  it('completa un RUT de 9 cifras', async () => {
+    const e = await escenario();
+
+    const respuesta = await completar(e, '100.123.456-7');
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(await guardado(e.pendiente.id)).toMatchObject({
+      rut: '100123456-7',
+      rutPendiente: false,
+    });
+  });
+
   it('rechaza un RUT que ya tiene otro socio', async () => {
     const e = await escenario();
 

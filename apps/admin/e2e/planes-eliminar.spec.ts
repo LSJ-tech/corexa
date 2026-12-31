@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarComoAdmin, irAlMenu, rutUnico } from './datos';
+import { entrarComoAdmin, irAlMenu, rutUnico, telefonoUnico } from './datos';
 
 /** Crea un plan por meses desde Planes y devuelve su tarjeta. */
 async function crearPlan(page: Page, nombre: string) {
@@ -50,7 +50,7 @@ test('un plan con socios no se elimina y el mensaje sugiere desactivarlo', async
   await irAlMenu(page, 'Socios');
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
   await page.getByRole('textbox', { name: 'RUT' }).fill(rutUnico());
-  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Teléfono').fill(telefonoUnico());
   await page.getByLabel('Nombre', { exact: true }).fill('Marta');
   await page.getByLabel('Apellido').fill(`Eliminar${sufijo}`);
   await page

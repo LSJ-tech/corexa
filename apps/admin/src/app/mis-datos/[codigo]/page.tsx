@@ -41,6 +41,9 @@ export default function PaginaMisDatos() {
             <div>
               <p className="text-base font-semibold text-text-strong">{datos.gimnasio}</p>
               <h1 className="text-2xl font-bold">Actualiza tus datos</h1>
+              <p className="mt-1 text-sm text-text-muted">
+                ¿Todavía no eres socio? Llénalo igual: recepción terminará tu inscripción.
+              </p>
             </div>
             <FormularioMisDatos codigo={codigo} gimnasio={datos.gimnasio} />
             {/* En otra pestaña: lo que ya se escribió no se pierde. */}

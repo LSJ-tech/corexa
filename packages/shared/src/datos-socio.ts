@@ -2,6 +2,7 @@ import { formatearFecha, hoyEnChile, ZONA_HORARIA_CHILE, type FechaISO } from '.
 import { agruparMiles } from './internos/miles.js';
 import { formatearPesos } from './moneda.js';
 import { normalizarNombre } from './nombres.js';
+import type { DatosDePersona } from './parecidos.js';
 import { diaDe } from './periodos.js';
 import { deudaDeMembresia, type DuracionPlan } from './pagos.js';
 
@@ -59,6 +60,16 @@ export function compararDatos(
   });
 }
 
+/** Si los datos siguen siendo de la persona del envío: nombre, apellido, teléfono y correo. */
+export function esLaDelEnvio(datos: DatosDePersona, envio: DatosDePersona): boolean {
+  return (
+    normalizarNombre(datos.nombre) === normalizarNombre(envio.nombre) &&
+    normalizarNombre(datos.apellido) === normalizarNombre(envio.apellido) &&
+    datos.telefono === envio.telefono &&
+    datos.email === envio.email
+  );
+}
+
 /**
  * Si el envío se marcó antes de la baja de ese canal (o en ese instante): entonces su casilla ya
  * no vale.
@@ -69,6 +80,16 @@ export function anteriorALaBaja(
 ): boolean {
   if (enviadoEn === undefined || bajaEn === undefined || bajaEn === null) return false;
   return new Date(enviadoEn).getTime() <= new Date(bajaEn).getTime();
+}
+
+/** La más reciente de dos bajas; la de la ficha y la del número, por ejemplo. */
+export function bajaMasReciente<T extends Date | string>(
+  a: T | null | undefined,
+  b: T | null | undefined,
+): T | null {
+  if (a === null || a === undefined) return b ?? null;
+  if (b === null || b === undefined) return a;
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
 }
 
 /**

@@ -22,6 +22,7 @@ import { Descartar } from './descartar';
 import { Diferencias } from './diferencias';
 import { PlanAlAprobar, type PlanElegido } from './plan-al-aprobar';
 import { QuienEs } from './quien-es';
+import { SinFicha } from './sin-ficha';
 
 const respuestaFicha = z.object({ socio: esquemaSocioDetalle });
 const SIN_PLAN: PlanElegido = { planId: '', vencimiento: '' };
@@ -77,6 +78,7 @@ export function RevisarEnvio({
   /** Si la ficha se eligió o se quitó a mano, el foco la sigue. */
   const [aMano, setAMano] = useState(false);
   const [cambiar, setCambiar] = useState<CampoDatos[]>([]);
+  const [descartadas, setDescartadas] = useState<string[]>([]);
   const [plan, setPlan] = useState(SIN_PLAN);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
@@ -90,10 +92,12 @@ export function RevisarEnvio({
     alIntentar();
   }
 
-  function elegir(id: string | null) {
+  /** Con `deEntrada`, esos datos parten en "Cambiar". */
+  function elegir(id: string | null, deEntrada: CampoDatos[] = []) {
+    if (id === null && socioId !== null) setDescartadas((antes) => [...antes, socioId]);
     setSocioId(id);
     setAMano(true);
-    setCambiar([]);
+    setCambiar(deEntrada);
     setPlan(SIN_PLAN);
     limpiar();
   }
@@ -176,6 +180,16 @@ export function RevisarEnvio({
             >
               Volver a la propuesta
             </Boton>
+          )}
+          {propuesta?.por !== 'rut' && (
+            <SinFicha
+              envio={envio}
+              descartadas={descartadas}
+              alElegir={(id) => {
+                // Es esta persona, con otro RUT: el que envió reemplaza al de la ficha.
+                elegir(id, ['rut']);
+              }}
+            />
           )}
           <BuscarSocio enfocar={aMano} alElegir={elegir} />
         </>

@@ -18,7 +18,7 @@ import {
   type AppDePrueba,
 } from '../../apoyo/app.js';
 import { conectarComoMigrador } from '../../apoyo/bd.js';
-import { crearPlan, rutFicticio } from '../../apoyo/fabricas.js';
+import { crearPlan, rutFicticio, personaFicticia } from '../../apoyo/fabricas.js';
 
 const migrador = conectarComoMigrador();
 let prueba: AppDePrueba;
@@ -63,8 +63,7 @@ async function inscribir(
     payload: {
       rut: cambios.rut ?? rutFicticio(),
       nombre: 'Claudio',
-      apellido: 'Bahamondes',
-      telefono: '+56912345678',
+      ...personaFicticia('Bahamondes'),
       email,
       fechaNacimiento: null,
       aceptaWhatsapp: false,

@@ -3,9 +3,10 @@ import { ACCIONES_AUDITORIA } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { enContexto, type ClienteBD, type ContextoBD } from '../../../src/lib/db/index.js';
 import { buscarCodigoDatos, purgarEnviosDatos } from '../../../src/lib/db/sin-contexto.js';
+import { tomarEnvio } from '../../../src/modules/datos-socio/tomar-envio.js';
 import { purgarYRegistrar, type NombrePurga } from '../../../src/modules/purgas/purgar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
-import { SIN_PERMISO, VIOLA_RLS } from '../../apoyo/errores.js';
+import { LARGO_EXCEDIDO, SIN_PERMISO, VIOLA_RLS } from '../../apoyo/errores.js';
 import {
   crearGimnasio,
   crearGimnasioCompleto,
@@ -124,6 +125,12 @@ describe('envios_datos', () => {
     ).resolves.toMatchObject({ nombre: 'Persona' });
   });
 
+  it('un gimnasio no toma el envío de otro para crear o revisar', async () => {
+    await expect(comoAdminA((tx) => tomarEnvio(tx, a.gimnasio.id, envioB.id, 1))).rejects.toThrow(
+      'Este envío ya fue revisado.',
+    );
+  });
+
   it('la aplicación no cambia de quién es un envío, su RUT ni cuándo llegó primero', async () => {
     for (const data of [
       { gimnasioId: b.gimnasio.id },
@@ -145,6 +152,20 @@ describe('envios_datos', () => {
     await expect(
       migrador.prisma.envioDatos.create({ data: { ...datos, gimnasioId: b.gimnasio.id } }),
     ).resolves.toMatchObject({ rut: datos.rut });
+  });
+
+  it('admite un RUT de 9 cifras y no uno de 10', async () => {
+    await expect(
+      migrador.prisma.envioDatos.create({
+        data: { ...datosEnvio(a.gimnasio.id), rut: '100123456-7' },
+      }),
+    ).resolves.toMatchObject({ rut: '100123456-7' });
+    // Con 10 cifras ya no cabe en la columna: lo rechaza antes de llegar al CHECK.
+    await expect(
+      migrador.prisma.envioDatos.create({
+        data: { ...datosEnvio(a.gimnasio.id), rut: '1234567890-3' },
+      }),
+    ).rejects.toThrow(LARGO_EXCEDIDO);
   });
 
   it.each([

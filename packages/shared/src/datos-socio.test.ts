@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bajaMasReciente,
   compararDatos,
+  esLaDelEnvio,
   permisosNuevos,
   textoDeudaAlAprobar,
   textoEnviado,
@@ -79,6 +81,26 @@ describe('compararDatos', () => {
   });
 });
 
+describe('esLaDelEnvio', () => {
+  it('no la cambian las mayúsculas, las tildes ni los espacios del nombre', () => {
+    expect(esLaDelEnvio({ ...ENVIO, nombre: ' ÁNA', apellido: 'ejemplo' }, ENVIO)).toBe(true);
+  });
+
+  it('sin correo en ninguno de los dos sigue siendo la misma', () => {
+    const sinCorreo = { ...ENVIO, email: null };
+    expect(esLaDelEnvio(sinCorreo, sinCorreo)).toBe(true);
+  });
+
+  it.each([
+    ['nombre', { nombre: 'Berta' }],
+    ['apellido', { apellido: 'Prueba' }],
+    ['teléfono', { telefono: '+56933334444' }],
+    ['correo', { email: null }],
+  ])('es otra si cambia el %s', (_dato, cambio) => {
+    expect(esLaDelEnvio({ ...ENVIO, ...cambio }, ENVIO)).toBe(false);
+  });
+});
+
 describe('permisosNuevos', () => {
   it('valen para el número y el correo con que se dieron', () => {
     expect(permisosNuevos(ENVIO, FICHA)).toEqual({ whatsapp: true, correo: true });
@@ -113,6 +135,22 @@ describe('permisosNuevos', () => {
 
   it('sin correo enviado no hay permiso de correo', () => {
     expect(permisosNuevos({ ...ENVIO, email: null }, { ...FICHA, email: null }).correo).toBe(false);
+  });
+});
+
+describe('bajaMasReciente', () => {
+  const antes = '2026-05-01T12:00:00.000Z';
+  const despues = '2026-05-02T12:00:00.000Z';
+
+  it('devuelve la posterior, venga primero o segunda', () => {
+    expect(bajaMasReciente(antes, despues)).toBe(despues);
+    expect(bajaMasReciente(despues, antes)).toBe(despues);
+  });
+
+  it('con una sola, esa; sin ninguna, null', () => {
+    expect(bajaMasReciente(null, antes)).toBe(antes);
+    expect(bajaMasReciente(antes, undefined)).toBe(antes);
+    expect(bajaMasReciente(null, undefined)).toBeNull();
   });
 });
 

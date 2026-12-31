@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  anteriorALaBaja,
+  avisoDeRutLargo,
   calcularNuevoVencimiento,
   CODIGOS_ERROR,
   diaDe,
@@ -10,10 +12,12 @@ import {
   formatearPesos,
   hoyEnChile,
   MEDIOS_PAGO,
+  normalizarTelefono,
   parsearFechaISO,
   parsearPesos,
   periodosAdeudados,
   previsionDeAsignacion,
+  type EnvioDatos,
   type Plan,
   type SocioDetalle,
   SEXOS,
@@ -21,12 +25,13 @@ import {
   textoDuracion,
   vencimientoInicial,
 } from '@corexa/shared';
-import { useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada, Selector } from '@/components/ui/campo';
 import { Dialogo } from '@/components/ui/dialogo';
 import { ElegirMedio } from '@/components/pagos/dialogo-registrar-pago';
 import { Prevision } from '@/components/socios/asignar-plan';
+import { ConfirmarOtraPersona } from '@/components/socios/confirmar-otra-persona';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { ErrorApi } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
@@ -58,6 +63,19 @@ interface DatosFormulario {
 interface PropsFormularioSocio {
   /** Sin socio: alta (con plan y fecha de inicio). Con socio: edición. */
   socio?: SocioDetalle;
+  /** Alta: lo que envió la persona desde "Actualiza tus datos". */
+  inicial?: Pick<
+    EnvioDatos,
+    | 'nombre'
+    | 'apellido'
+    | 'rut'
+    | 'telefono'
+    | 'email'
+    | 'aceptaWhatsapp'
+    | 'aceptaCorreo'
+    | 'enviadoEn'
+    | 'bajaDelNumero'
+  >;
   planes?: Plan[];
   /** El gimnasio ofrece el cobro automático (función, cuenta conectada e interruptor encendidos). */
   ofreceCobroAutomatico?: boolean;
@@ -152,6 +170,11 @@ function InvitarAlCobroAutomatico({
   );
 }
 
+/** Alta desde un envío: ese celular respondió BAJA después de enviarlo. */
+function bajaTrasEnviar(inicial: PropsFormularioSocio['inicial']): boolean {
+  return inicial !== undefined && anteriorALaBaja(inicial.enviadoEn, inicial.bajaDelNumero);
+}
+
 interface Baja {
   permiso: 'aceptaWhatsapp' | 'aceptaCorreo';
   confirmacion: 'confirmarPermisoWhatsapp' | 'confirmarPermisoCorreo';
@@ -222,6 +245,7 @@ function ConfirmarTrasBaja({
 /** Formulario de alta y edición de socio. Valida con los mismos esquemas que la API. */
 export function FormularioSocio({
   socio,
+  inicial,
   planes = [],
   ofreceCobroAutomatico = false,
   alGuardar,
@@ -233,18 +257,20 @@ export function FormularioSocio({
   // Un socio importado sin RUT lo completa con su propio botón, no por aquí.
   const conRut = socio?.rutPendiente !== true;
   const planesActivos = planes.filter((p) => p.activo);
+  const persona = socio ?? inicial;
   const [datos, setDatos] = useState<DatosFormulario>({
-    rut: socio?.rut ?? '',
-    nombre: socio?.nombre ?? '',
-    apellido: socio?.apellido ?? '',
-    telefono: socio?.telefono ?? '',
-    email: socio?.email ?? '',
+    rut: persona?.rut ?? '',
+    nombre: persona?.nombre ?? '',
+    apellido: persona?.apellido ?? '',
+    telefono: persona?.telefono ?? '',
+    email: persona?.email ?? '',
     fechaNacimiento: socio?.fechaNacimiento ?? '',
     sexo: socio?.sexo ?? '',
     // En el alta parte con hoy; al editar, lo que tenga.
     fechaIngreso: socio === undefined ? hoyEnChile() : (socio.fechaIngreso ?? ''),
-    aceptaWhatsapp: socio?.aceptaWhatsapp ?? false,
-    aceptaCorreo: socio?.aceptaCorreo ?? false,
+    // Tras una BAJA la casilla parte sin marcar, también si después se cambia el número.
+    aceptaWhatsapp: !bajaTrasEnviar(inicial) && (persona?.aceptaWhatsapp ?? false),
+    aceptaCorreo: persona?.aceptaCorreo ?? false,
     activo: socio?.activo ?? true,
     planId: planesActivos[0]?.id ?? '',
     inicio: hoyEnChile(),
@@ -260,6 +286,17 @@ export function FormularioSocio({
   const [general, setGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [pidioBaja, setPidioBaja] = useState<PidioBaja | null>(null);
+  /** Alta: la API encontró a alguien parecido y espera la confirmación. */
+  const [parecido, setParecido] = useState<{ mensaje: string; datos: object } | null>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+  const devolverFoco = useRef(false);
+
+  // Al volver de la ventana, el foco regresa al botón, que estaba deshabilitado al abrirse.
+  useEffect(() => {
+    if (parecido !== null || !devolverFoco.current) return;
+    devolverFoco.current = false;
+    formulario.current?.querySelector<HTMLElement>('[type="submit"]')?.focus();
+  }, [parecido]);
 
   const cambiar = <K extends keyof DatosFormulario>(campo: K, valor: DatosFormulario[K]) => {
     setDatos((actuales) => ({ ...actuales, [campo]: valor }));
@@ -273,6 +310,11 @@ export function FormularioSocio({
       ...(montoEditado || precio === undefined ? {} : { monto: formatearPesos(precio) }),
     }));
   };
+
+  // Mientras siga el número del envío, su WhatsApp no se puede activar aquí.
+  const sinWhatsapp =
+    bajaTrasEnviar(inicial) && normalizarTelefono(datos.telefono) === inicial?.telefono;
+  const aceptaWhatsapp = datos.aceptaWhatsapp && !sinWhatsapp;
 
   // Quitar un permiso dado, dejando el correo en la ficha, anota la baja.
   const anotaBajaDeCorreo =
@@ -298,7 +340,7 @@ export function FormularioSocio({
       fechaNacimiento: datos.fechaNacimiento === '' ? null : datos.fechaNacimiento,
       sexo: datos.sexo === '' ? null : datos.sexo,
       fechaIngreso: datos.fechaIngreso === '' ? null : datos.fechaIngreso,
-      aceptaWhatsapp: datos.aceptaWhatsapp,
+      aceptaWhatsapp,
       aceptaCorreo: datos.aceptaCorreo,
     };
     const resultado = esAlta
@@ -345,6 +387,10 @@ export function FormularioSocio({
         setPidioBaja({ baja, mensaje: error_.message, datos: enviados });
         return;
       }
+      if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.SOCIO_PARECIDO) {
+        setParecido({ mensaje: error_.message, datos: enviados });
+        return;
+      }
       const { campos, general: mensaje } = erroresDeApi(error_);
       setErrores(campos);
       setGeneral(mensaje);
@@ -360,8 +406,19 @@ export function FormularioSocio({
     void guardar({ ...pidioBaja.datos, ...eleccion });
   }
 
+  function confirmarOtraPersona() {
+    if (parecido === null) return;
+    setParecido(null);
+    void guardar({ ...parecido.datos, confirmaNuevo: true });
+  }
+
   return (
-    <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4" noValidate>
+    <form
+      ref={formulario}
+      onSubmit={(e) => void enviar(e)}
+      className="flex flex-col gap-4"
+      noValidate
+    >
       <AlertaFormulario mensaje={general} />
       <div className="grid gap-4 sm:grid-cols-2">
         {conRut && (
@@ -370,6 +427,7 @@ export function FormularioSocio({
             placeholder="12.345.678-5"
             value={datos.rut}
             error={errores.rut}
+            ayuda={avisoDeRutLargo(datos.rut)}
             onChange={(e) => {
               cambiar('rut', e.target.value);
             }}
@@ -458,8 +516,13 @@ export function FormularioSocio({
         </p>
         <Casilla
           etiqueta={`Acepta que ${gimnasio} le escriba por WhatsApp sobre su plan y sus pagos, y si deja de venir`}
-          descripcion="Requiere un número de celular."
-          checked={datos.aceptaWhatsapp}
+          descripcion={
+            sinWhatsapp
+              ? 'Ese número respondió BAJA después de enviar estos datos. Si vuelve a aceptar, actívalo en su ficha.'
+              : 'Requiere un número de celular.'
+          }
+          checked={aceptaWhatsapp}
+          disabled={sinWhatsapp}
           error={errores.aceptaWhatsapp}
           onChange={(e) => {
             cambiar('aceptaWhatsapp', e.target.checked);
@@ -589,6 +652,15 @@ export function FormularioSocio({
           setPidioBaja(null);
         }}
         alElegir={resolverBaja}
+      />
+
+      <ConfirmarOtraPersona
+        mensaje={parecido?.mensaje ?? null}
+        alVolver={() => {
+          devolverFoco.current = true;
+          setParecido(null);
+        }}
+        alConfirmar={confirmarOtraPersona}
       />
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

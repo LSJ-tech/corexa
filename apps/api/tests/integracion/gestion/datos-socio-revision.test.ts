@@ -13,6 +13,7 @@ import {
 } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashearPassword } from '../../../src/lib/password.js';
+import { darDeBaja } from '../../../src/modules/whatsapp/baja.js';
 import {
   accessTokenDe,
   conToken,
@@ -233,7 +234,9 @@ describe('la lista por aprobar', () => {
       aceptaCorreo: false,
       veces: 2,
       enviadoEn: ANTES.toISOString(),
+      bajaDelNumero: null,
       propuesta: null,
+      parecidos: [],
     });
   });
 
@@ -723,6 +726,56 @@ describe('permisos de contacto al aprobar', () => {
     expect(await socioEnBase(socio.id)).toMatchObject({
       aceptaWhatsapp: true,
       aceptaWhatsappEn: ENVIADO,
+      whatsappBajaEn: null,
+    });
+  });
+
+  /** Otra ficha del gimnasio con el celular del envío responde BAJA en ese instante. */
+  const bajaEnOtraFicha = async (g: Gimnasio, cuando: Date) => {
+    await ficha(g, { telefono: '+56911112222' });
+    await darDeBaja(prueba.prisma, g.id, {
+      telefono: '+56911112222',
+      momento: cuando.getTime() / 1000,
+      ahora: new Date(),
+    });
+  };
+
+  it.each([
+    ['sin baja propia', null],
+    ['con una baja propia más antigua', ANTES],
+  ])(
+    'al completar el teléfono de una ficha %s, la BAJA posterior de ese número no deja anotarlo',
+    async (_caso, propia) => {
+      const g = await gimnasio();
+      const socio = await fichaSinRut(g);
+      await migrador.prisma.socio.update({
+        where: { id: socio.id },
+        data: { whatsappBajaEn: propia },
+      });
+      const enviado = await envio(g, { aceptaWhatsapp: true });
+      const baja = new Date(ENVIADO.getTime() + HORA);
+      await bajaEnOtraFicha(g, baja);
+      await aprobado(g, enviado.id, { socioId: socio.id });
+
+      expect(await socioEnBase(socio.id)).toMatchObject({
+        telefono: '+56911112222',
+        aceptaWhatsapp: false,
+        aceptaWhatsappEn: null,
+        whatsappBajaEn: baja,
+      });
+      const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+      expect(evento?.datos).toMatchObject({ permisos: [] });
+    },
+  );
+
+  it('si la ficha conserva otro número, la BAJA del número del envío no se le anota', async () => {
+    const g = await gimnasio();
+    const socio = await ficha(g, { telefono: '+56933334444' });
+    const enviado = await envio(g, { rut: socio.rut, aceptaWhatsapp: true });
+    await bajaEnOtraFicha(g, new Date(ENVIADO.getTime() + HORA));
+    await aprobado(g, enviado.id, { socioId: socio.id });
+    expect(await socioEnBase(socio.id)).toMatchObject({
+      aceptaWhatsapp: false,
       whatsappBajaEn: null,
     });
   });

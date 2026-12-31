@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrarComoAdmin, irAlMenu, rutUnico } from './datos';
+import { entrarComoAdmin, irAlMenu, rutUnico, telefonoUnico } from './datos';
 
 /**
  * Eliminar los datos de un socio (diseño 2026-12-03). El socio se crea en el momento, con un
@@ -13,7 +13,7 @@ test('el administrador elimina los datos de un socio escribiendo su RUT', async 
   await irAlMenu(page, 'Socios');
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
   await page.getByRole('textbox', { name: 'RUT' }).fill(rut);
-  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Teléfono').fill(telefonoUnico());
   await page.getByLabel('Nombre', { exact: true }).fill('Elimina');
   await page.getByLabel('Apellido').fill(`Prueba${sufijo}`);
   await page.getByLabel('Plan', { exact: true }).selectOption({ index: 1 });

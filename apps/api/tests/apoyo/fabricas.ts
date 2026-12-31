@@ -21,6 +21,18 @@ export function rutFicticio(): string {
   return `${cuerpo}-${calcularDigitoVerificador(cuerpo)}`;
 }
 
+/**
+ * Apellido y celular propios para cada persona que se inscribe por la API: así ninguna se parece a
+ * otra y el alta no pide confirmarla.
+ */
+export function personaFicticia(apellido: string) {
+  const numero = siguiente();
+  return {
+    apellido: `${apellido} ${numero}`,
+    telefono: `+5692${String(numero).padStart(7, '0')}`,
+  };
+}
+
 export function crearGimnasio(prisma: ClientePrisma, nombre = `Gimnasio de prueba ${siguiente()}`) {
   return prisma.gimnasio.create({ data: { nombre, telefono: '+56221234567' } });
 }

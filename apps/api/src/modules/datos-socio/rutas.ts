@@ -5,6 +5,7 @@ import {
   esquemaEnvioAprobado,
   esquemaListaEnvios,
   esquemaParamId,
+  esquemaUnEnvio,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
@@ -20,7 +21,13 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { detalleExistente } from '../socios/detalle.js';
 import { MENSAJE_RUT_REPETIDO } from '../socios/rutas.js';
 import { exigirActualizarDatos } from './codigos.js';
-import { aprobarEnvio, cantidadPorAprobar, descartarEnvio, listaDeEnvios } from './revision.js';
+import {
+  aprobarEnvio,
+  cantidadPorAprobar,
+  descartarEnvio,
+  envioPorRevisar,
+  listaDeEnvios,
+} from './revision.js';
 
 /** Los datos que envían los socios: recepción los revisa, aprueba o descarta. */
 export function rutasDatosSocio(prisma: ClienteBD) {
@@ -52,6 +59,19 @@ export function rutasDatosSocio(prisma: ClienteBD) {
       '/cantidad',
       { preHandler: permiso, schema: { response: { 200: esquemaCantidadEnvios } } },
       (request) => enSuGimnasio(request, (tx) => cantidadPorAprobar(tx)),
+    );
+
+    // Con él se llena "Nuevo socio".
+    app.get(
+      '/:id',
+      {
+        preHandler: permiso,
+        schema: { params: esquemaParamId, response: { 200: esquemaUnEnvio } },
+      },
+      (request) =>
+        enSuGimnasio(request, async (tx) => ({
+          envio: await envioPorRevisar(tx, request.params.id),
+        })),
     );
 
     app.post(

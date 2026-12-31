@@ -8,7 +8,7 @@ import {
 } from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { atrasarMembresia } from './atrasar-membresia';
-import { abrirCobro, entrarComoAdmin, irAlMenu, rutUnico } from './datos';
+import { abrirCobro, entrarComoAdmin, irAlMenu, rutUnico, telefonoUnico } from './datos';
 
 /** El valor que la ficha muestra bajo una etiqueta. */
 const dato = (page: Page, etiqueta: string) =>
@@ -34,7 +34,7 @@ test('un moroso con varios meses atrasados los paga en orden desde la ficha', as
   await irAlMenu(page, 'Socios');
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
   await page.getByRole('textbox', { name: 'RUT' }).fill(rut);
-  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Teléfono').fill(telefonoUnico());
   await page.getByLabel('Nombre', { exact: true }).fill('Julia');
   await page.getByLabel('Apellido').fill(`Atrasada${sufijo}`);
   await page

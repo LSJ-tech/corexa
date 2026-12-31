@@ -10,7 +10,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { URL_API, URL_PANEL } from '../playwright.config';
 import { codigoDeAviso, fijarCobroEnLinea, quitarCobroAutomatico } from './ajustar-suscripcion';
 import { atrasarMembresia } from './atrasar-membresia';
-import { abrirCobro, entrar, irAlMenu, rutUnico } from './datos';
+import { abrirCobro, entrar, irAlMenu, rutUnico, telefonoUnico } from './datos';
 import { entrenadorConSesion } from './entrenador';
 
 /**
@@ -115,7 +115,7 @@ async function crearSocio(page: Page, nombre: string, vencidoDesde?: FechaISO): 
   await irAlMenu(page, 'Socios');
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
   await page.getByRole('textbox', { name: 'RUT' }).fill(rut);
-  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Teléfono').fill(telefonoUnico());
   await page.getByLabel('Nombre', { exact: true }).fill(nombre);
   await page.getByLabel('Apellido').fill(apellido);
   await page
@@ -324,7 +324,7 @@ async function abrirAltaConCorreo(page: Page, nombre: string, correo: string): P
   const apellido = `Invita${sufijo}`;
   await page.goto('/socios/nuevo');
   await page.getByRole('textbox', { name: 'RUT' }).fill(rutUnico());
-  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Teléfono').fill(telefonoUnico());
   await page.getByLabel('Nombre', { exact: true }).fill(nombre);
   await page.getByLabel('Apellido').fill(apellido);
   await page.getByLabel('Correo (opcional)').fill(correo);

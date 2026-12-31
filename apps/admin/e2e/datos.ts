@@ -1,5 +1,6 @@
 import { calcularDigitoVerificador, diaDe, formatearRut, hoyEnChile } from '@corexa/shared';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { randomInt } from 'node:crypto';
 
 /** Contraseña del seed en los E2E (base de tests, datos ficticios). */
 export const PASSWORD_SEED_E2E = 'clave-del-seed-para-e2e';
@@ -11,6 +12,15 @@ export const STAFF_COSMOS = 'staff.cosmos@example.com';
 export function rutUnico(): string {
   const cuerpo = String(45_000_000 + (Date.now() % 4_000_000));
   return formatearRut(`${cuerpo}-${calcularDigitoVerificador(cuerpo)}`);
+}
+
+/**
+ * Celular ficticio distinto en cada llamada: con uno repetido, el alta pregunta si es otra persona.
+ * Al azar, para que tampoco se repita entre proyectos ni entre corridas sobre la misma base.
+ */
+export function telefonoUnico(): string {
+  const numero = String(randomInt(0, 100_000_000)).padStart(8, '0');
+  return `9 ${numero.slice(0, 4)} ${numero.slice(4)}`;
 }
 
 /**
@@ -79,4 +89,23 @@ export async function sinDesborde(page: Page): Promise<void> {
     pantalla: document.documentElement.clientWidth,
   }));
   expect(ancho.contenido).toBeLessThanOrEqual(ancho.pantalla);
+}
+
+/** Con DIR_CAPTURAS, guarda la pantalla completa, con el nombre del proyecto. */
+export async function captura(page: Page, nombre: string): Promise<void> {
+  if (process.env.DIR_CAPTURAS === undefined) return;
+  await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
+  const archivo = `${nombre}-${test.info().project.name}.png`;
+  await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/${archivo}`, fullPage: true });
+}
+
+/** Sin desborde y con captura en computador (1280) y en celular (390). Deja el ancho que había. */
+export async function capturaEnDosAnchos(page: Page, nombre: string): Promise<void> {
+  const antes = page.viewportSize();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await sinDesborde(page);
+    await captura(page, `${nombre}-${String(width)}`);
+  }
+  if (antes !== null) await page.setViewportSize(antes);
 }

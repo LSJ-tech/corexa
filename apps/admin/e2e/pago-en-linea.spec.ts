@@ -2,7 +2,7 @@ import { diaDe, formatearFecha, hoyEnChile, sumarDias, sumarMesesConDia } from '
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { URL_API, URL_PANEL } from '../playwright.config';
 import { atrasarMembresia } from './atrasar-membresia';
-import { abrirCobro, entrar, irAlMenu, rutUnico } from './datos';
+import { abrirCobro, entrar, irAlMenu, rutUnico, telefonoUnico } from './datos';
 
 /**
  * Pago en línea de punta a punta con el proveedor simulado (`PAGOS_MODO=fake`). Usa un plan
@@ -55,7 +55,7 @@ async function crearMoroso(page: Page, nombre: string) {
   await irAlMenu(page, 'Socios');
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
   await page.getByRole('textbox', { name: 'RUT' }).fill(rut);
-  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Teléfono').fill(telefonoUnico());
   await page.getByLabel('Nombre', { exact: true }).fill(nombre);
   await page.getByLabel('Apellido').fill(apellido);
   await page

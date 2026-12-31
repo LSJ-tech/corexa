@@ -1,6 +1,6 @@
 'use client';
 
-import { esquemaEnviarDatos, esquemaRespuestaEnviarDatos } from '@corexa/shared';
+import { avisoDeRutLargo, esquemaEnviarDatos, esquemaRespuestaEnviarDatos } from '@corexa/shared';
 import { useEffect, useRef, useState, type InputHTMLAttributes, type SubmitEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada } from '@/components/ui/campo';
@@ -94,6 +94,8 @@ export function FormularioMisDatos({
     return <output className="block text-lg font-semibold text-text-titulo">{listo}</output>;
   }
 
+  const ayudaDelRut = avisoDeRutLargo(datos.rut) ?? 'Si tienes un RUT provisorio, escríbelo aquí.';
+
   return (
     <form
       ref={formulario}
@@ -108,6 +110,7 @@ export function FormularioMisDatos({
           etiqueta={etiqueta}
           value={datos[clave]}
           error={errores[clave]}
+          ayuda={clave === 'rut' ? ayudaDelRut : undefined}
           onChange={(e) => {
             const { value } = e.target;
             setDatos((actuales) => ({ ...actuales, [clave]: value }));

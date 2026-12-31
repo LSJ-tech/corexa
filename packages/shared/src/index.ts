@@ -28,6 +28,7 @@ export * from './funciones.js';
 export * from './legal.js';
 export * from './moneda.js';
 export * from './nombres.js';
+export * from './parecidos.js';
 export * from './periodos.js';
 export * from './pagos.js';
 export * from './permisos.js';

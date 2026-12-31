@@ -1038,6 +1038,15 @@ Ambos casos muestran "Vence el dd-mm-aaaa" antes de guardar. La API acepta `memb
 (`monto`, `medio`, `referencia`) en `POST /v1/socios`; sin él se mantiene el comportamiento anterior, así
 que los clientes antiguos no cambian. Sin migración.
 
+**Socio parecido:** si ya hay alguien con el mismo nombre y apellido, teléfono o correo, "Nuevo socio"
+pregunta "¿Es otra persona?" antes de guardar. Nunca impide crear, porque una familia puede compartir
+teléfono. En la API, `POST /v1/socios` responde 409 `SOCIO_PARECIDO` sin guardar nada mientras no reciba
+`confirmaNuevo: true`. La importación desde Excel no pregunta.
+
+**RUT de 9 cifras:** se acepta (hay RUT provisorios así) si su dígito verificador es correcto, y el
+formulario avisa que se revise, porque puede ser un error de tipeo. Con uno guardado, la API no
+debe volver a una versión anterior: no podría editar esa ficha.
+
 ## Bienvenida al socio
 
 Al inscribir un socio a mano que **aceptó correo**, recibe un mensaje con el nombre del gimnasio, su plan y hasta cuándo está vigente (o cuándo venció). La importación desde Excel no envía nada, para no disparar cientos de correos de golpe. Si el correo falla, el socio queda inscrito igual. Requiere `CORREO_MODO=real` para que llegue de verdad.
@@ -1245,7 +1254,17 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   le puede dar uno con su vencimiento, y se ve la deuda antes de guardar. No registra ningún pago.
 - **No se puede aprobar** si el RUT enviado ya es de otra ficha, ni si el socio volvió a enviar sus datos
   mientras se revisaban: hay que mirarlos de nuevo.
-- **Quien no está en Socios** se descarta y se inscribe con "Nuevo socio".
+- **Quien no está en Socios** se inscribe desde ahí mismo: "Crear como socio nuevo" abre "Nuevo socio" con
+  lo que envió, para elegir su plan y su primer pago. El envío sale de la lista al guardar; si se cancela,
+  sigue ahí. La dirección lleva solo el id del envío, nunca los datos.
+- **Si se parece a alguien** (mismo nombre y apellido, teléfono o correo, hasta 5, también inactivos),
+  primero pregunta si es esa persona. "Es esta persona" abre la comparación con el cambio de RUT marcado: así
+  un RUT provisorio pasa al definitivo sin perder plan, pagos ni asistencias. Si es otra, se crea igual.
+- **Permisos al crear:** si no se cambia el celular o el correo, se guardan con la fecha en que la
+  persona marcó la casilla; si se cambia, con la de ese momento. La auditoría anota `envioId` y `declaroEdad`.
+- **BAJA de WhatsApp:** vale para el número, aunque la haya respondido otro socio que lo comparte. Un envío
+  anterior a esa BAJA no activa WhatsApp, ni al crear ni al aprobar; si la persona vuelve a aceptar, se
+  activa en su ficha, que pide confirmarlo.
 - **Límites:** 5 envíos por hora para un mismo RUT, 40 RUT distintos cada 15 minutos por conexión y 500
   envíos sin revisar por gimnasio.
 - **Lo enviado se borra** al aprobar o descartar, a los 30 días si nadie lo revisa y al eliminar los

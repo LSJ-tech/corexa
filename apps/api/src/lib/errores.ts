@@ -47,6 +47,10 @@ export function socioPidioBaja(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA, mensaje);
 }
 
+export function socioParecido(mensaje: string): ErrorApp {
+  return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PARECIDO, mensaje);
+}
+
 export function socioPidioBajaCorreo(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA_CORREO, mensaje);
 }

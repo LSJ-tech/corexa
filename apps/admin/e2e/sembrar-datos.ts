@@ -14,6 +14,9 @@ export const RUT = {
   marta: rutDe(42_000_003),
   marcela: rutDe(42_000_004),
   otraAna: rutDe(42_000_005),
+  gemela: rutDe(42_000_006),
+  /** Válido y con 9 cifras. */
+  largo: rutDe(100_000_001),
 };
 
 const GIMNASIO = '(SELECT gimnasio_id FROM usuarios WHERE email = $1)';
@@ -125,6 +128,21 @@ export async function darBajaCorreoTrasEnviar(
       `UPDATE envios_datos SET email = $3, acepta_correo = true
         WHERE gimnasio_id = ${GIMNASIO} AND nombre = $2`,
       [correoAdmin, nombre, email],
+    );
+  });
+}
+
+/** Esa ficha queda con el teléfono y respondió BAJA ahora, después de los envíos sembrados. */
+export async function darBajaWhatsapp(
+  correoAdmin: string,
+  nombre: string,
+  telefono: string,
+): Promise<void> {
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      `UPDATE socios SET telefono = $3, whatsapp_baja_en = now()
+        WHERE gimnasio_id = ${GIMNASIO} AND nombre = $2`,
+      [correoAdmin, nombre, telefono],
     );
   });
 }

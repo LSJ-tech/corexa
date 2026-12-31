@@ -1,5 +1,6 @@
 import {
   ACCIONES_AUDITORIA,
+  anteriorALaBaja,
   esquemaCompletarRut,
   esquemaCrearSocio,
   esquemaEditarSocio,
@@ -16,13 +17,19 @@ import {
   diaPagoPara,
   formatearFecha,
   hoyEnChile,
+  tienePermiso,
   vencimientoInicial,
   type ResultadoInvitacion,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
-import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
+import {
+  enContexto,
+  esViolacionDeUnicidad,
+  type ClienteBD,
+  type ClienteTx,
+} from '../../lib/db/index.js';
 import {
   conflicto,
   errorDeValidacion,
@@ -37,6 +44,9 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { tipoDeError, type SegundoPlano } from '../../lib/segundo-plano.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
+import { bajasPorNumero } from '../datos-socio/baja-del-numero.js';
+import { exigirActualizarDatos } from '../datos-socio/codigos.js';
+import { tomarEnvio } from '../datos-socio/tomar-envio.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
@@ -49,8 +59,9 @@ import { invitarCobroAutomatico } from '../cobro-automatico/invitacion.js';
 import { listarSocios } from './consultas.js';
 import { detalleDeSocio, detalleExistente } from './detalle.js';
 import { eliminarDatosDeSocio } from './eliminar-datos.js';
+import { exigirSinParecidos, MENSAJE_RUT_REPETIDO } from './parecidos.js';
 
-export const MENSAJE_RUT_REPETIDO = 'Ya existe un socio con ese RUT en este gimnasio.';
+export { MENSAJE_RUT_REPETIDO };
 
 /** En la edición, el RUT es obligatorio salvo mientras está pendiente, y entonces no se acepta. */
 function exigirRutDeEdicion(pendiente: boolean, rut: string | undefined): void {
@@ -83,6 +94,34 @@ export function fechaConsentimiento(
 ): Date | null {
   if (!acepta) return null;
   return antes.acepta && antes.en !== null ? antes.en : ahora;
+}
+
+/**
+ * Fecha de un permiso en el alta: la del envío si la persona marcó esa casilla y el número (o el
+ * correo) sigue siendo el mismo; si no, la del momento.
+ */
+function fechaDelPermiso(p: {
+  acepta: boolean;
+  esElDelEnvio: boolean;
+  enviadoEn: Date | null;
+  ahora: Date;
+}): Date | null {
+  if (!p.acepta) return null;
+  return p.esElDelEnvio && p.enviadoEn !== null ? p.enviadoEn : p.ahora;
+}
+
+/**
+ * La BAJA del celular posterior al envío, si el alta conserva ese número: entonces se inscribe sin
+ * WhatsApp y con la baja anotada. Con otro número, o sin envío, null.
+ */
+async function bajaTrasElEnvio(
+  tx: ClienteTx,
+  enviado: { telefono: string; enviadoEn: Date } | null,
+  telefono: string,
+): Promise<Date | null> {
+  if (enviado?.telefono !== telefono) return null;
+  const baja = (await bajasPorNumero(tx, [telefono])).get(telefono) ?? null;
+  return anteriorALaBaja(enviado.enviadoEn, baja) ? baja : null;
 }
 
 /** La fecha de la BAJA si la edición volvería a activar WhatsApp; si no, null. */
@@ -214,7 +253,17 @@ export function rutasSocios(
         const identidad = identidadDe(request);
         const gimnasioId = identidad.gimnasioId;
         if (gimnasioId === null) throw prohibido();
-        const { membresia, invitarCobroAutomatico: invitar, ...datos } = request.body;
+        const {
+          membresia,
+          invitarCobroAutomatico: invitar,
+          confirmaNuevo = false,
+          envio: origen,
+          ...datos
+        } = request.body;
+        // Crear desde un envío es además revisarlo.
+        if (origen !== undefined && !tienePermiso(identidad.rol, 'datos_socio.revisar')) {
+          throw prohibido();
+        }
         const ahora = new Date();
 
         try {
@@ -222,12 +271,21 @@ export function rutasSocios(
             prisma,
             contextoDe(identidad),
             async (tx) => {
+              // El envío queda tomado hasta el final: de dos altas, la segunda ya no lo ve.
+              let enviado = null;
+              if (origen !== undefined) {
+                await exigirActualizarDatos(tx, gimnasioId);
+                enviado = await tomarEnvio(tx, gimnasioId, origen.id, origen.veces);
+              }
               const plan = await tx.plan.findUnique({ where: { id: membresia.planId } });
               if (plan === null || !plan.activo) {
                 throw errorDeValidacion([
                   { campo: 'membresia.planId', mensaje: 'Elige un plan activo.' },
                 ]);
               }
+              const parecidos = await exigirSinParecidos(tx, datos, confirmaNuevo);
+              const baja = await bajaTrasElEnvio(tx, enviado, datos.telefono);
+              const aceptaWhatsapp = datos.aceptaWhatsapp && baja === null;
               const creado = await tx.socio.create({
                 data: {
                   ...datos,
@@ -235,8 +293,21 @@ export function rutasSocios(
                   fechaNacimiento:
                     datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
                   fechaIngreso: datos.fechaIngreso === null ? null : fechaADate(datos.fechaIngreso),
-                  aceptaWhatsappEn: datos.aceptaWhatsapp ? ahora : null,
-                  aceptaCorreoEn: datos.aceptaCorreo ? ahora : null,
+                  aceptaWhatsapp,
+                  whatsappBajaEn: baja,
+                  aceptaWhatsappEn: fechaDelPermiso({
+                    acepta: aceptaWhatsapp,
+                    esElDelEnvio:
+                      enviado?.aceptaWhatsapp === true && enviado.telefono === datos.telefono,
+                    enviadoEn: enviado?.enviadoEn ?? null,
+                    ahora,
+                  }),
+                  aceptaCorreoEn: fechaDelPermiso({
+                    acepta: datos.aceptaCorreo,
+                    esElDelEnvio: enviado?.aceptaCorreo === true && enviado.email === datos.email,
+                    enviadoEn: enviado?.enviadoEn ?? null,
+                    ahora,
+                  }),
                 },
               });
               // Con primer pago la membresía parte sin periodo pagado y el pago lo cubre, por la
@@ -265,7 +336,13 @@ export function rutasSocios(
                 accion: ACCIONES_AUDITORIA.SOCIO_CREAR,
                 entidad: 'socio',
                 entidadId: creado.id,
-                datos: { rut: creado.rut, nombre: `${creado.nombre} ${creado.apellido}` },
+                datos: {
+                  rut: creado.rut,
+                  nombre: `${creado.nombre} ${creado.apellido}`,
+                  ...(parecidos.length === 0 ? {} : { parecidos }),
+                  // Sin declarar la edad no se puede enviar. De lo enviado, solo el id.
+                  ...(enviado === null ? {} : { envioId: enviado.id, declaroEdad: true }),
+                },
               });
               let vencimiento = vencimientoDePartida;
               let avisoId: string | null = null;
@@ -306,6 +383,7 @@ export function rutasSocios(
                   ...(primerPago === undefined ? {} : { primerPago: true }),
                 },
               });
+              if (enviado !== null) await tx.envioDatos.delete({ where: { id: enviado.id } });
               const gimnasio = await tx.gimnasio.findUniqueOrThrow({
                 where: { id: gimnasioId },
                 select: { nombre: true, carnetSocio: true },

@@ -2,6 +2,7 @@
 
 import {
   anteriorALaBaja,
+  bajaMasReciente,
   compararDatos,
   formatearRut,
   formatearTelefono,
@@ -72,9 +73,14 @@ function DejarOCambiar({
   );
 }
 
+/** La BAJA que vale: la de la ficha o la del número del envío, la más reciente (como la API). */
+function bajaDeWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): string | null {
+  return bajaMasReciente(ficha.whatsappBajaEn, envio.bajaDelNumero);
+}
+
 /** Por qué no se anotará el permiso de WhatsApp marcado. */
 function motivoSinWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): string {
-  const porque = anteriorALaBaja(envio.enviadoEn, ficha.whatsappBajaEn)
+  const porque = anteriorALaBaja(envio.enviadoEn, bajaDeWhatsapp(envio, ficha))
     ? 'el socio respondió BAJA después de enviar estos datos'
     : 'la ficha conserva otro número';
   return `El permiso de WhatsApp no se anotará, porque ${porque}.`;
@@ -103,7 +109,7 @@ function renuevaWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): boolean {
  */
 function permisosMarcados(envio: EnvioDatos, ficha: SocioDetalle, cambiar: CampoDatos[]) {
   const dados = permisosNuevos(envio, {
-    whatsappBajaEn: ficha.whatsappBajaEn,
+    whatsappBajaEn: bajaDeWhatsapp(envio, ficha),
     correoBajaEn: ficha.correoBajaEn,
     telefono:
       ficha.telefono === null || cambiar.includes('telefono') ? envio.telefono : ficha.telefono,
