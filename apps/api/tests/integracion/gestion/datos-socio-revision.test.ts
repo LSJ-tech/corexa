@@ -93,6 +93,7 @@ interface DatosFicha {
   aceptaWhatsappEn?: Date;
   aceptaCorreo?: boolean;
   aceptaCorreoEn?: Date;
+  fechaNacimiento?: Date;
 }
 
 async function ficha(g: Gimnasio, datos: DatosFicha = {}) {
@@ -130,6 +131,7 @@ interface DatosEnvio {
   aceptaCorreo?: boolean;
   veces?: number;
   enviadoEn?: Date;
+  fechaNacimiento?: Date;
 }
 
 function envio(g: Gimnasio, datos: DatosEnvio = {}) {
@@ -228,6 +230,7 @@ describe('la lista por aprobar', () => {
       nombre: 'Ana',
       apellido: 'Ejemplo',
       rut: antiguo.rut,
+      fechaNacimiento: null,
       telefono: '+56911112222',
       email: null,
       aceptaWhatsapp: true,
@@ -371,6 +374,65 @@ describe('aprobar', () => {
         },
       },
     ]);
+  });
+
+  describe('la fecha de nacimiento', () => {
+    const nacimiento = fecha('2011-05-14');
+    const otra = fecha('1990-01-31');
+    const camposAprobados = async (g: Gimnasio) =>
+      (await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR)).map(
+        (a) => (a.datos as { campos: string[] }).campos,
+      );
+
+    it('llega al panel como texto y completa la ficha; la bitácora no la anota', async () => {
+      const g = await gimnasio();
+      const socio = await ficha(g);
+      const enviado = await envio(g, { rut: socio.rut, fechaNacimiento: nacimiento });
+      expect((await lista(g)).envios[0]?.fechaNacimiento).toBe('2011-05-14');
+
+      const detalle = await aprobado(g, enviado.id, { socioId: socio.id });
+
+      expect(detalle.fechaNacimiento).toBe('2011-05-14');
+      expect((await socioEnBase(socio.id)).fechaNacimiento).toEqual(nacimiento);
+      const [campos] = await camposAprobados(g);
+      expect(campos).toContain('fechaNacimiento');
+      const bitacora = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+      expect(JSON.stringify(bitacora.map((a) => a.datos))).not.toContain('2011');
+    });
+
+    it('la distinta queda igual hasta que se elige cambiarla', async () => {
+      const g = await gimnasio();
+      const socio = await ficha(g, { fechaNacimiento: otra });
+      const primero = await envio(g, { rut: socio.rut, fechaNacimiento: nacimiento });
+      await aprobado(g, primero.id, { socioId: socio.id });
+      expect((await socioEnBase(socio.id)).fechaNacimiento).toEqual(otra);
+
+      const segundo = await envio(g, { rut: socio.rut, fechaNacimiento: nacimiento });
+      await aprobado(g, segundo.id, { socioId: socio.id, cambiar: ['fechaNacimiento'] });
+      expect((await socioEnBase(socio.id)).fechaNacimiento).toEqual(nacimiento);
+    });
+
+    it('la misma no cuenta como un cambio', async () => {
+      const g = await gimnasio();
+      const socio = await ficha(g, { fechaNacimiento: nacimiento });
+      const enviado = await envio(g, { rut: socio.rut, fechaNacimiento: nacimiento });
+      await aprobado(g, enviado.id, { socioId: socio.id });
+      const [campos] = await camposAprobados(g);
+      expect(campos).not.toContain('fechaNacimiento');
+    });
+
+    it('un envío anterior, sin fecha, se aprueba y no borra la de la ficha', async () => {
+      const g = await gimnasio();
+      const socio = await ficha(g, { fechaNacimiento: otra });
+      const enviado = await envio(g, { rut: socio.rut });
+
+      const detalle = await aprobado(g, enviado.id, {
+        socioId: socio.id,
+        cambiar: ['fechaNacimiento'],
+      });
+
+      expect(detalle.fechaNacimiento).toBe('1990-01-31');
+    });
   });
 
   it('lo distinto queda igual hasta que se elige', async () => {
@@ -1122,6 +1184,7 @@ describe('cruces con otras acciones', () => {
             rut: enviado.rut,
             nombre: 'Ana',
             apellido: 'Ejemplo',
+            fechaNacimiento: '2001-02-03',
             telefono: '+56911112222',
             email: 'ana@ejemplo.cl',
             aceptaWhatsapp: false,

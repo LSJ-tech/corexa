@@ -1282,16 +1282,25 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
 - **El QR:** en Socios → **Datos por aprobar**, el administrador o el staff lo crean, copian el enlace
   e imprimen el cartel. Es distinto al del cartel de ingreso. Al cambiarlo o desactivarlo, el anterior
   deja de servir.
-- **El socio** abre `/mis-datos/<código>` y envía nombre, apellido, RUT, celular y correo. La respuesta
-  es siempre la misma: nunca dice si es socio ni muestra lo guardado.
+- **El socio** abre `/mis-datos/<código>` y envía nombre, apellido, RUT, fecha de nacimiento, celular y
+  correo. La respuesta es siempre la misma: nunca dice si es socio ni muestra lo guardado.
+- **La fecha de nacimiento es obligatoria** y no puede ser futura, también directo a la API. No hay edad
+  mínima: la mamá, el papá o el representante puede enviar por un menor. Recepción ve la edad y, si es
+  menor de 18 años, "Menor de edad", en el envío y en la ficha; no bloquea enviar, aprobar ni cobrar. Al
+  aprobar sigue la regla de los demás datos (lo vacío se completa y lo distinto se cambia solo si se
+  elige) y la auditoría anota el nombre del campo, nunca la fecha. En "Nuevo socio", "Editar socio" y la
+  importación sigue siendo opcional.
+- **Filtro Edad, en Socios:** Menores de edad, Mayores de edad y Sin fecha de nacimiento. La edad se
+  calcula con el día de Chile (quien nació un 29 de febrero cumple el 1 de marzo en un año no bisiesto).
+  Los envíos anteriores a este cambio no traen fecha: se ven "Sin fecha de nacimiento" y se aprueban igual.
 - **El correo es obligatorio**, y también la casilla "Acepto recibir por correo los avisos de mi plan y
   mis pagos": sin ellos no se envía, tampoco directo a la API. Quien no quiera recibir correos actualiza
   sus datos en recepción, donde el correo sigue siendo opcional ("Nuevo socio", "Editar socio" y la
   importación no cambian). Los envíos recibidos antes de este cambio pueden venir sin correo o sin permiso, y
   se aprueban igual.
 - **Menores de 14 años:** para enviar hay que marcar "Tengo 14 años o más, o soy su mamá, papá o
-  representante". No se pide la edad ni la fecha de nacimiento. La auditoría de la aprobación anota
-  que se declaró (`declaroEdad`).
+  representante". La casilla se mantiene aunque ahora se pida la fecha de nacimiento, porque también es
+  la declaración del representante. La auditoría de la aprobación anota que se declaró (`declaroEdad`).
 - **Permisos de aviso:** la casilla de WhatsApp es opcional y dice para qué es ("sobre mi plan y mis pagos, y si dejo
   de venir"), con el mismo sentido que en "Nuevo socio" y "Editar socio". Un permiso ya dado sigue
   vigente si cambia el número o el correo, y la página lo avisa. Aceptar de nuevo WhatsApp renueva la

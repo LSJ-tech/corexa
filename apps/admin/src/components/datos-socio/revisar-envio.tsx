@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { AlertaFormulario, ErrorCarga, Esqueleto } from '@/components/ui/estados';
+import { NacimientoYEdad } from '@/components/socios/edad';
 import { ErrorApi, pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
@@ -168,6 +169,15 @@ export function RevisarEnvio({
 
   return (
     <div className="flex flex-col gap-4 border-t border-borde px-4 py-4">
+      <p className="cifras text-sm text-text-strong">
+        {envio.fechaNacimiento === null ? (
+          'Sin fecha de nacimiento'
+        ) : (
+          <>
+            Nació el <NacimientoYEdad fecha={envio.fechaNacimiento} />
+          </>
+        )}
+      </p>
       {socioId === null && (
         <>
           {propuesta !== null && (

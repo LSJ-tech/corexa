@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  esquemaFiltrosSocios,
   esquemaListaSocios,
   esquemaPlan,
   esquemaResumenDashboard,
@@ -159,6 +160,7 @@ function consultaDeSocios(f: {
   estado: string;
   planId: string;
   sinRut: boolean;
+  edad: string;
   conCobro: boolean;
   activo: string;
   pagina: number;
@@ -168,6 +170,7 @@ function consultaDeSocios(f: {
   if (f.estado !== '') filtros.set('estado', f.estado);
   if (f.planId !== '') filtros.set('planId', f.planId);
   if (f.sinRut) filtros.set('rutPendiente', 'si');
+  if (f.edad !== '') filtros.set('edad', f.edad);
   if (f.conCobro) filtros.set('cobroAutomatico', 'si');
   filtros.set('activo', f.activo);
   if (f.pagina > 1) filtros.set('pagina', String(f.pagina));
@@ -184,6 +187,9 @@ function ListaSocios() {
   const planId = parametros.get('planId') ?? '';
   const sinRut = parametros.get('rutPendiente') === 'si';
   const conCobro = parametros.get('cobroAutomatico') === 'si';
+  // Un valor que la API no conoce se ignora.
+  const edad =
+    esquemaFiltrosSocios.shape.edad.safeParse(parametros.get('edad') ?? undefined).data ?? '';
   const pagina = Number(parametros.get('pagina') ?? '1');
   // Puede venir del buscador del encabezado.
   const [busqueda, setBusqueda] = useState(() => busquedaInicial(parametros.get('q')));
@@ -219,6 +225,7 @@ function ListaSocios() {
     estado,
     planId,
     sinRut,
+    edad,
     conCobro,
     activo,
     pagina,
@@ -237,7 +244,7 @@ function ListaSocios() {
     router.replace(`/socios?${nuevos.toString()}`);
   }
 
-  const sinFiltros = q === '' && estado === '' && !sinRut && !conCobro;
+  const sinFiltros = q === '' && estado === '' && !sinRut && edad === '' && !conCobro;
   // El filtro solo se ofrece si hay socios con cobro automático (o si ya está puesto). Se recuerda
   // lo último que dijo la API para que no desaparezca mientras carga otra búsqueda.
   const [hayCobro, setHayCobro] = useState(false);
@@ -281,13 +288,8 @@ function ListaSocios() {
         }}
       />
 
-      <div
-        className={`mb-4 grid gap-3 sm:grid-cols-2 ${
-          ofreceCobro
-            ? 'xl:grid-cols-[1fr_14rem_10rem_10rem_12rem]'
-            : 'xl:grid-cols-[1fr_14rem_10rem_10rem]'
-        }`}
-      >
+      {/* Son cinco o seis filtros: en una sola fila no caben. */}
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Entrada
           etiqueta="Buscar"
           type="search"
@@ -331,6 +333,18 @@ function ListaSocios() {
         >
           <option value="">Todos</option>
           <option value="si">Sin RUT</option>
+        </Selector>
+        <Selector
+          etiqueta="Edad"
+          value={edad}
+          onChange={(e) => {
+            cambiarFiltro('edad', e.target.value);
+          }}
+        >
+          <option value="">Todas</option>
+          <option value="menor">Menores de edad</option>
+          <option value="mayor">Mayores de edad</option>
+          <option value="sin_fecha">Sin fecha de nacimiento</option>
         </Selector>
         {ofreceCobro && (
           <Selector

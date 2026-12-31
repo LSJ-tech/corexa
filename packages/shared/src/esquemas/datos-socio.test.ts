@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { hoyEnChile, sumarDias } from '../fechas.js';
 import {
   esquemaAprobarEnvio,
   esquemaDescartarEnvio,
   esquemaEnviarDatos,
+  esquemaEnvioDatos,
   MENSAJE_ACEPTA_CORREO,
   MENSAJE_DATOS_ENVIADOS,
   MENSAJE_MENOR_DE_14,
@@ -12,6 +14,7 @@ const ENVIO = {
   rut: '12.345.678-5',
   nombre: 'ana maría',
   apellido: 'EJEMPLO DE PRUEBA',
+  fechaNacimiento: '2011-05-14',
   telefono: '9 1234 5678',
   email: ' Ana@Ejemplo.CL ',
   aceptaWhatsapp: true,
@@ -32,12 +35,35 @@ describe('lo que envía el socio', () => {
       rut: '12345678-5',
       nombre: 'Ana María',
       apellido: 'Ejemplo de Prueba',
+      fechaNacimiento: '2011-05-14',
       telefono: '+56912345678',
       email: 'ana@ejemplo.cl',
       aceptaWhatsapp: true,
       aceptaCorreo: true,
       confirmaEdad: true,
     });
+  });
+
+  it.each([undefined, null, '', '   '])('la fecha de nacimiento es obligatoria: %j', (fecha) => {
+    expect(errores({ fechaNacimiento: fecha })).toEqual([
+      { campo: 'fechaNacimiento', mensaje: 'Ingresa tu fecha de nacimiento.' },
+    ]);
+  });
+
+  it.each(['14-05-2011', '2011-02-30', 'ayer', '1899-12-31'])(
+    'rechaza una fecha de nacimiento inválida: %s',
+    (fechaNacimiento) => {
+      expect(errores({ fechaNacimiento })).toEqual([
+        { campo: 'fechaNacimiento', mensaje: 'Ingresa una fecha válida.' },
+      ]);
+    },
+  );
+
+  it('la fecha de nacimiento no puede ser futura; hoy sí se acepta', () => {
+    expect(errores({ fechaNacimiento: sumarDias(hoyEnChile(), 1) })).toEqual([
+      { campo: 'fechaNacimiento', mensaje: 'La fecha de nacimiento no puede ser futura.' },
+    ]);
+    expect(errores({ fechaNacimiento: hoyEnChile() })).toEqual([]);
   });
 
   it.each([undefined, null, '', '   '])('el correo es obligatorio: %j', (email) => {
@@ -115,6 +141,25 @@ describe('lo que envía el socio', () => {
 
   it('la respuesta es una sola', () => {
     expect(MENSAJE_DATOS_ENVIADOS).toBe('Listo. El gimnasio revisará tus datos.');
+  });
+});
+
+describe('el envío que lee el panel', () => {
+  it('sin fecha de nacimiento, como lo manda la API anterior, queda en null', () => {
+    const envio = esquemaEnvioDatos.parse({
+      id: '0190b7a0-0000-7000-8000-000000000001',
+      nombre: 'Ana',
+      apellido: 'Ejemplo',
+      rut: '12345678-5',
+      telefono: '+56911112222',
+      email: null,
+      aceptaWhatsapp: false,
+      aceptaCorreo: false,
+      veces: 1,
+      enviadoEn: '2026-06-10T16:00:00.000Z',
+      propuesta: null,
+    });
+    expect(envio.fechaNacimiento).toBeNull();
   });
 });
 

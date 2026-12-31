@@ -69,6 +69,7 @@ interface PropsFormularioSocio {
     | 'nombre'
     | 'apellido'
     | 'rut'
+    | 'fechaNacimiento'
     | 'telefono'
     | 'email'
     | 'aceptaWhatsapp'
@@ -264,7 +265,7 @@ export function FormularioSocio({
     apellido: persona?.apellido ?? '',
     telefono: persona?.telefono ?? '',
     email: persona?.email ?? '',
-    fechaNacimiento: socio?.fechaNacimiento ?? '',
+    fechaNacimiento: persona?.fechaNacimiento ?? '',
     sexo: socio?.sexo ?? '',
     // En el alta parte con hoy; al editar, lo que tenga.
     fechaIngreso: socio === undefined ? hoyEnChile() : (socio.fechaIngreso ?? ''),

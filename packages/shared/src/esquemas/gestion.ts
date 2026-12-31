@@ -332,6 +332,8 @@ export const esquemaFiltrosSocios = z.strictObject({
   rutPendiente: z.enum(['si']).optional(),
   /** Solo los socios con cobro automático activo o pausado. */
   cobroAutomatico: z.enum(['si']).optional(),
+  /** Según la fecha de nacimiento: menores de 18, mayores, o los que no la tienen. */
+  edad: z.enum(['menor', 'mayor', 'sin_fecha']).optional(),
   pagina: esquemaPagina,
 });
 

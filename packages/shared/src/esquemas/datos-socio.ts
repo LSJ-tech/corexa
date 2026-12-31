@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CAMPOS_DATOS } from '../datos-socio.js';
+import { hoyEnChile } from '../fechas.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaTelefono } from './campos.js';
 import { esquemaCrearSocio, esquemaSocioDetalle, esquemaSocioParecido } from './gestion.js';
@@ -39,6 +40,15 @@ export const esquemaEnviarDatos = z.object({
   rut: socio.rut,
   nombre: nombreDelSocio(socio.nombre, 'El nombre'),
   apellido: nombreDelSocio(socio.apellido, 'El apellido'),
+  /** Obligatoria: con ella se sabe quién es menor de edad. */
+  fechaNacimiento: z
+    .string({ error: 'Ingresa tu fecha de nacimiento.' })
+    .trim()
+    .min(1, { error: 'Ingresa tu fecha de nacimiento.', abort: true })
+    .pipe(esquemaFecha)
+    .refine((fecha) => fecha <= hoyEnChile(), {
+      error: 'La fecha de nacimiento no puede ser futura.',
+    }),
   /** Solo celular: es lo que sirve para WhatsApp. */
   telefono: esquemaTelefono.refine(esCelular, {
     error: 'Ingresa un celular, por ejemplo +56 9 1234 5678.',
@@ -51,7 +61,7 @@ export const esquemaEnviarDatos = z.object({
     .pipe(esquemaEmail),
   aceptaWhatsapp: socio.aceptaWhatsapp,
   aceptaCorreo: z.literal(true, { error: MENSAJE_ACEPTA_CORREO }),
-  /** Tiene 14 años o más, o envía su representante. Se exige, pero no se guarda la edad. */
+  /** Tiene 14 años o más, o envía su representante: es también la declaración de este último. */
   confirmaEdad: z.literal(true, { error: MENSAJE_MENOR_DE_14 }),
 });
 
@@ -75,6 +85,8 @@ export const esquemaEnvioDatos = z.object({
   nombre: z.string(),
   apellido: z.string(),
   rut: z.string(),
+  /** Con valor por defecto: un panel nuevo puede leer la respuesta de la API anterior. */
+  fechaNacimiento: z.string().nullable().default(null),
   telefono: z.string(),
   email: z.string().nullable(),
   aceptaWhatsapp: z.boolean(),

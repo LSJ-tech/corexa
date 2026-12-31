@@ -1,4 +1,11 @@
-import { ACCIONES_AUDITORIA, MENSAJE_DATOS_ENVIADOS } from '@corexa/shared';
+import {
+  ACCIONES_AUDITORIA,
+  fechaADate,
+  hoyEnChile,
+  MENSAJE_DATOS_ENVIADOS,
+  sumarDias,
+  type FechaISO,
+} from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashearPassword } from '../../../src/lib/password.js';
 import {
@@ -85,6 +92,7 @@ function datos(cambios: Record<string, unknown> = {}) {
     rut: rutFicticio(),
     nombre: 'ana',
     apellido: 'ejemplo',
+    fechaNacimiento: '2011-05-14',
     telefono: '+56 9 1111 2222',
     email: 'ana@ejemplo.cl',
     aceptaWhatsapp: true,
@@ -161,6 +169,7 @@ describe('enviar los datos', () => {
       rut: '12345678-5',
       nombre: 'Ana María',
       apellido: 'De Prueba',
+      fechaNacimiento: fechaADate('2011-05-14' as FechaISO),
       telefono: '+56911112222',
       email: 'ana@ejemplo.cl',
       aceptaWhatsapp: true,
@@ -207,6 +216,7 @@ describe('enviar los datos', () => {
         rut,
         nombre: 'berta',
         apellido: 'prueba',
+        fechaNacimiento: '1987-03-21',
         telefono: '+56933334444',
         email: 'berta@ejemplo.cl',
         aceptaWhatsapp: false,
@@ -221,6 +231,7 @@ describe('enviar los datos', () => {
     expect(envios[0]).toMatchObject({
       nombre: 'Berta',
       apellido: 'Prueba',
+      fechaNacimiento: fechaADate('1987-03-21' as FechaISO),
       telefono: '+56933334444',
       email: 'berta@ejemplo.cl',
       aceptaWhatsapp: false,
@@ -266,6 +277,15 @@ describe('enviar los datos', () => {
 
   it.each([
     ['un teléfono fijo', { telefono: '+56221234567' }, 'telefono'],
+    ['sin fecha de nacimiento', { fechaNacimiento: undefined }, 'fechaNacimiento'],
+    ['una fecha de nacimiento nula', { fechaNacimiento: null }, 'fechaNacimiento'],
+    ['una fecha de nacimiento en blanco', { fechaNacimiento: '  ' }, 'fechaNacimiento'],
+    ['una fecha de nacimiento que no existe', { fechaNacimiento: '2011-02-30' }, 'fechaNacimiento'],
+    [
+      'una fecha de nacimiento futura',
+      { fechaNacimiento: sumarDias(hoyEnChile(), 1) },
+      'fechaNacimiento',
+    ],
     ['un RUT inválido', { rut: '12.345.678-9' }, 'rut'],
     ['sin correo', { email: null }, 'email'],
     ['un correo vacío', { email: '' }, 'email'],
@@ -414,6 +434,7 @@ describe('registros', () => {
       rut: '12345678-5',
       nombre: 'Zacarias',
       apellido: 'Irrepetible',
+      fechaNacimiento: '1973-08-19',
       telefono: '+56987654321',
       email: 'zacarias@ejemplo.cl',
     });
@@ -432,6 +453,7 @@ describe('registros', () => {
       '12345678',
       'Zacarias',
       'Irrepetible',
+      '1973-08-19',
       '987654321',
       'zacarias@',
     ]) {
