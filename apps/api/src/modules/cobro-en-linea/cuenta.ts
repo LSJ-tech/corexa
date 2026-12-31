@@ -102,8 +102,8 @@ type CuentaConectada = Cuenta & DatosDeConexion;
 export function estaConectada<
   T extends { [K in keyof DatosDeConexion]: DatosDeConexion[K] | null },
 >(cuenta: T | null): cuenta is T & DatosDeConexion {
+  if (cuenta === null) return false;
   return (
-    cuenta !== null &&
     cuenta.vendedorId !== null &&
     cuenta.accessTokenCifrado !== null &&
     cuenta.refreshTokenCifrado !== null &&
