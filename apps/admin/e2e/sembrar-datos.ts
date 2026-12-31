@@ -14,6 +14,9 @@ export const RUT = {
   marta: rutDe(42_000_003),
   marcela: rutDe(42_000_004),
   otraAna: rutDe(42_000_005),
+  gemela: rutDe(42_000_006),
+  /** Válido y con 9 cifras. */
+  largo: rutDe(100_000_001),
 };
 
 const GIMNASIO = '(SELECT gimnasio_id FROM usuarios WHERE email = $1)';

@@ -1,6 +1,6 @@
 import { formatearFecha, hoyEnChile, sumarMesesConDia, diaDe, type FechaISO } from '@corexa/shared';
 import { expect, test, type Page } from '@playwright/test';
-import { abrirCobro, entrarComoAdmin, irAlMenu, rutUnico } from './datos';
+import { abrirCobro, entrarComoAdmin, irAlMenu, rutUnico, telefonoUnico } from './datos';
 
 /** El valor que la ficha muestra bajo una etiqueta. */
 const dato = (page: Page, etiqueta: string) =>
@@ -36,7 +36,7 @@ test('un plan por meses vence el mismo día y la vista previa del pago coincide'
   await irAlMenu(page, 'Socios');
   await page.getByRole('link', { name: 'Nuevo socio' }).click();
   await page.getByRole('textbox', { name: 'RUT' }).fill(rutUnico());
-  await page.getByLabel('Teléfono').fill('9 4321 8765');
+  await page.getByLabel('Teléfono').fill(telefonoUnico());
   await page.getByLabel('Nombre', { exact: true }).fill('Marta');
   await page.getByLabel('Apellido').fill(`Mensual${sufijo}`);
   await page

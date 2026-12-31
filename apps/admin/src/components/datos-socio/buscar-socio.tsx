@@ -106,9 +106,6 @@ export function BuscarSocio({
         />
       </form>
       {q !== '' && <Resultados q={q} alElegir={alElegir} />}
-      <p className="text-sm text-text-muted">
-        Si no está en Socios, descártalo e inscríbelo con &quot;Nuevo socio&quot;.
-      </p>
     </div>
   );
 }

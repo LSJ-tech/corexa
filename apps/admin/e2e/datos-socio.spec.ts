@@ -1,6 +1,6 @@
 import { formatearRut, hoyEnChile, sumarDias } from '@corexa/shared';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { entrar, rutUnico, sinDesborde } from './datos';
+import { captura, capturaEnDosAnchos, entrar, rutUnico, sinDesborde, telefonoUnico } from './datos';
 import { entrenadorConSesion, usuarioConSesion } from './entrenador';
 import {
   darBajaCorreoTrasEnviar,
@@ -25,6 +25,10 @@ const PERMISO_CORREO = 'Acepto recibir por correo los avisos de mi plan y mis pa
 const SIN_PERMISO_CORREO =
   'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.';
 const LISTO = 'Listo. El gimnasio revisará tus datos.';
+const NUEVE_CIFRAS = 'Tiene 9 cifras: revisa que esté bien escrito.';
+const SIN_RUT = 'No hay ningún socio con ese RUT.';
+const CON_PARECIDOS = `${SIN_RUT} ¿Es alguna de estas personas?`;
+const REVISADO = 'Este envío ya fue revisado.';
 const SIN_CONEXION = 'No pudimos conectar con el servidor. Revisa tu conexión.';
 
 interface Gimnasio {
@@ -74,13 +78,6 @@ async function encender({ superadmin, admin, nombre }: Gimnasio): Promise<void> 
   await expect(superadmin.getByText(`${nombre} se actualizó.`)).toBeVisible();
   await admin.reload();
 }
-
-const captura = async (page: Page, nombre: string) => {
-  if (process.env.DIR_CAPTURAS === undefined) return;
-  await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
-  const archivo = `${nombre}-${test.info().project.name}.png`;
-  await page.screenshot({ path: `${process.env.DIR_CAPTURAS}/${archivo}`, fullPage: true });
-};
 
 const tituloQr = (page: Page) => page.getByRole('heading', { name: 'QR para actualizar datos' });
 
@@ -206,6 +203,14 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(
     celular.getByText('Si ya aceptaste avisos, llegarán a este número y correo.'),
   ).toBeVisible();
+  await expect(
+    celular.getByText('¿Todavía no eres socio? Llénalo igual: recepción terminará tu inscripción.'),
+  ).toBeVisible();
+  await expect(c.rut).toHaveAccessibleDescription('Si tienes un RUT provisorio, escríbelo aquí.');
+  await c.rut.fill(RUT.largo);
+  await expect(c.rut).toHaveAccessibleDescription(NUEVE_CIFRAS);
+  await capturaEnDosAnchos(celular, 'socio-rut-largo');
+  await c.rut.fill('');
   await sinDesborde(celular);
   await captura(celular, 'socio');
 
@@ -448,6 +453,7 @@ test('recepción completa fichas, ve la deuda antes de guardar y descarta lo que
   await captura(admin, 'buscar-otra');
   await resultado(admin, 'Marta Ficticia').click();
   await expect(ana.getByText('Ficha elegida: Marta Ficticia')).toBeVisible();
+  await expect(dato(admin, 'RUT').getByRole('radio', { name: 'Dejar' })).toBeChecked();
   await expect(dato(admin, 'Nombre')).toContainText('Marta → Ana');
   await ana.getByRole('button', { name: 'Volver a la propuesta' }).click();
   await expect(ana.getByText('Parece ser: Ana Ejemplo (coincide el nombre)')).toBeVisible();
@@ -512,9 +518,8 @@ test('recepción completa fichas, ve la deuda antes de guardar y descarta lo que
   const marcela = tarjeta(admin, 'Marcela Desconocida');
   await expect(cabecera(admin, 'Marcela Desconocida')).toBeFocused();
   await expect(marcela.getByLabel('Busca al socio')).toBeVisible();
-  await expect(
-    marcela.getByText('Si no está en Socios, descártalo e inscríbelo con "Nuevo socio".'),
-  ).toBeVisible();
+  await expect(marcela.getByText(SIN_RUT, { exact: true })).toBeVisible();
+  await expect(crearComoNuevo(admin)).toBeVisible();
   await expect(aprobar(admin)).toBeDisabled();
   await buscar(admin, 'Nadie');
   await expect(marcela.getByText('No encontramos socios con esa búsqueda.')).toBeVisible();
@@ -717,4 +722,222 @@ test('el enlace de Socios sale solo con la función encendida, y el entrenador t
     'true',
   );
   await expect(cabecera(entrenadora, 'Luis Muestra')).toHaveAttribute('aria-expanded', 'false');
+});
+
+// --- Inscribir desde un envío -----------------------------------------------
+
+const crearComoNuevo = (page: Page) =>
+  page.getByRole('link', { name: 'Crear como socio nuevo', exact: true });
+const crearOtra = (page: Page) =>
+  page.getByRole('link', { name: 'Es otra persona: crear como socio nuevo' });
+const parecidos = (page: Page) =>
+  page.getByRole('list', { name: 'Personas parecidas' }).getByRole('listitem');
+const registrar = (page: Page) => page.getByRole('button', { name: 'Registrar socio' });
+const titulo = (page: Page, nombre: string) =>
+  page.getByRole('heading', { name: nombre, level: 1 });
+const otraPersona = (page: Page) => page.getByRole('dialog', { name: '¿Es otra persona?' });
+const campoFicha = (page: Page, etiqueta: string) =>
+  page
+    .locator('dt')
+    .filter({ hasText: new RegExp(`^${etiqueta}$`) })
+    .locator('xpath=following-sibling::dd');
+const historial = (page: Page) => page.locator('section').filter({ hasText: 'Historial de pagos' });
+const enE164 = (telefono: string) => `+56${telefono.replaceAll(' ', '')}`;
+
+/** Los datos personales no viajan en la dirección: solo ids. */
+function direccionSinDatos(page: Page, otra: boolean) {
+  const { pathname, search } = new URL(page.url());
+  expect(pathname).toBe('/socios/nuevo');
+  expect(search).toMatch(otra ? /^\?envio=[\da-f-]{36}&otra=si$/ : /^\?envio=[\da-f-]{36}$/);
+}
+
+test('un envío sin ficha se inscribe con su primer pago, y cancelar lo conserva', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  await abrirDatos(admin);
+  await cabecera(admin, 'Marcela Desconocida').click();
+  await expect(admin.getByText(SIN_RUT, { exact: true })).toBeVisible();
+  await expect(crearOtra(admin)).toHaveCount(0);
+  await expect(admin.getByLabel('Busca al socio')).toBeVisible();
+  await capturaEnDosAnchos(admin, 'sin-ficha');
+  await crearComoNuevo(admin).click();
+
+  await expect(
+    admin.getByText('Con los datos que envió Marcela Desconocida. Revísalos y elige su plan.'),
+  ).toBeVisible();
+  direccionSinDatos(admin, false);
+  const c = campos(admin);
+  await expect(c.rut).toHaveValue(RUT.marcela);
+  await expect(c.nombre).toHaveValue('Marcela');
+  await expect(c.apellido).toHaveValue('Desconocida');
+  await expect(admin.getByLabel('Teléfono')).toHaveValue('+56977778888');
+  await expect(admin.getByLabel('Correo (opcional)')).toHaveValue('');
+  await expect(admin.getByLabel(/por WhatsApp/)).toBeChecked();
+  await expect(admin.getByLabel('Acepta avisos por correo')).not.toBeChecked();
+  await capturaEnDosAnchos(admin, 'nuevo-desde-envio');
+  const guardado = await admin.evaluate(() =>
+    JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]),
+  );
+  expect(guardado).not.toContain('Desconocida');
+
+  await admin.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(admin).toHaveURL(/\/socios\/datos$/);
+  await cabecera(admin, 'Marcela Desconocida').click();
+  await crearComoNuevo(admin).click();
+  await expect(admin.getByLabel('El socio paga ahora')).toBeChecked();
+  await expect(admin.getByLabel('Monto')).toHaveValue('$25.000');
+  await registrar(admin).click();
+
+  await expect(titulo(admin, 'Marcela Desconocida')).toBeVisible();
+  await expect(campoFicha(admin, 'Vencimiento')).toBeVisible();
+  await expect(historial(admin).getByText('$25.000')).toBeVisible();
+  expect(await fichaGuardada(correo, 'Marcela')).toEqual({
+    telefono: '+56977778888',
+    whatsapp: true,
+  });
+  await abrirDatos(admin);
+  await expect(admin.getByText('2 por aprobar')).toBeVisible();
+  await expect(cabecera(admin, 'Marcela Desconocida')).toHaveCount(0);
+});
+
+test('con un parecido, "Es esta persona" cambia el RUT y la ficha conserva su plan y su pago', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  const telefono = telefonoUnico();
+  await admin.goto('/socios/nuevo');
+  await campos(admin).rut.fill(rutUnico());
+  await campos(admin).nombre.fill('Rosa');
+  await campos(admin).apellido.fill('Pagadora');
+  await admin.getByLabel('Teléfono').fill(telefono);
+  await registrar(admin).click();
+  await expect(titulo(admin, 'Rosa Pagadora')).toBeVisible();
+  const vencimiento = await campoFicha(admin, 'Vencimiento').innerText();
+  const ficha = admin.url();
+  await enviarDatos(correo, {
+    rut: RUT.otraAna,
+    nombre: 'Rosita',
+    apellido: 'Pagadora',
+    telefono: enE164(telefono),
+  });
+
+  await abrirDatos(admin);
+  await cabecera(admin, 'Rosita Pagadora').click();
+  await expect(admin.getByText(CON_PARECIDOS)).toBeVisible();
+  await expect(parecidos(admin)).toHaveCount(1);
+  await expect(parecidos(admin)).toContainText('Rosa Pagadora');
+  await expect(parecidos(admin)).toContainText('· Mensual');
+  await expect(parecidos(admin)).toContainText('Coincide: mismo teléfono');
+  await expect(crearOtra(admin)).toBeVisible();
+  await capturaEnDosAnchos(admin, 'parecidos');
+  await admin.getByRole('button', { name: /^Es esta persona/ }).click();
+
+  await expect(admin.getByText('Ficha elegida: Rosa Pagadora')).toBeFocused();
+  await expect(dato(admin, 'RUT').getByRole('radio', { name: 'Cambiar' })).toBeChecked();
+  await expect(dato(admin, 'Nombre').getByRole('radio', { name: 'Dejar' })).toBeChecked();
+  await aprobar(admin).click();
+  await expect(admin.getByText('Se actualizó la ficha de Rosa Pagadora.')).toBeVisible();
+
+  await admin.goto(ficha);
+  await expect(admin.getByText(formatearRut(RUT.otraAna))).toBeVisible();
+  await expect(campoFicha(admin, 'Vencimiento')).toHaveText(vencimiento);
+  await expect(historial(admin).getByText('$25.000')).toBeVisible();
+});
+
+test('"Es otra persona" inscribe sin volver a preguntar, salvo que cambie el teléfono por uno repetido', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  // Las dos con el teléfono de Marta y sin otro parecido con ella.
+  for (const [rut, nombre] of [
+    [RUT.otraAna, 'Elena'],
+    [RUT.gemela, 'Elisa'],
+  ] as const) {
+    await enviarDatos(correo, { rut, nombre, apellido: 'Gemela', telefono: '+56955556666' });
+  }
+  await abrirDatos(admin);
+
+  // Con el RUT de un socio no se ofrece crear, ni diciendo que es otra persona.
+  await cabecera(admin, 'Luis Muestra').click();
+  await tarjeta(admin, 'Luis Muestra').getByRole('button', { name: 'Es otra persona' }).click();
+  await expect(admin.getByLabel('Busca al socio')).toBeFocused();
+  await expect(admin.getByText(SIN_RUT)).toHaveCount(0);
+  await expect(crearComoNuevo(admin)).toHaveCount(0);
+  await expect(crearOtra(admin)).toHaveCount(0);
+
+  // La ficha descartada ya no se lista, pero la respuesta viaja en la dirección.
+  await cabecera(admin, 'Ana Ejemplo').click();
+  await tarjeta(admin, 'Ana Ejemplo').getByRole('button', { name: 'Es otra persona' }).click();
+  await expect(admin.getByText(SIN_RUT, { exact: true })).toBeVisible();
+  await expect(parecidos(admin)).toHaveCount(0);
+  await expect(crearComoNuevo(admin)).toHaveAttribute('href', /&otra=si$/);
+
+  await cabecera(admin, 'Elena Gemela').click();
+  await crearOtra(admin).click();
+  await expect(campos(admin).nombre).toHaveValue('Elena');
+  direccionSinDatos(admin, true);
+  await registrar(admin).click();
+  await expect(titulo(admin, 'Elena Gemela')).toBeVisible();
+
+  await abrirDatos(admin);
+  await cabecera(admin, 'Elisa Gemela').click();
+  await crearOtra(admin).click();
+  await admin.getByLabel('Teléfono').fill('9 3333 4444');
+  await registrar(admin).click();
+  const dialogo = otraPersona(admin);
+  await expect(dialogo).toContainText(
+    'Ya hay un socio parecido: Luis Muestra (mismo teléfono). Si es otra persona, confírmalo.',
+  );
+  await expect(dialogo.getByRole('button', { name: 'Volver' })).toBeFocused();
+  await capturaEnDosAnchos(admin, 'es-otra-persona');
+  await admin.keyboard.press('Escape');
+  await expect(dialogo).toHaveCount(0);
+  await expect(registrar(admin)).toBeFocused();
+  await expect(admin.getByLabel('Teléfono')).toHaveValue('9 3333 4444');
+  await admin.keyboard.press('Enter');
+  await expect(dialogo.getByRole('button', { name: 'Volver' })).toBeFocused();
+  await admin.keyboard.press('Tab');
+  await expect(dialogo.getByRole('button', { name: 'Es otra persona, crear' })).toBeFocused();
+  await admin.keyboard.press('Enter');
+  await expect(titulo(admin, 'Elisa Gemela')).toBeVisible();
+});
+
+test('un envío que ya no está o que cambió se dice, sin perder lo escrito', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { admin, correo } = await gimnasioConEnvios(page, browser);
+  await abrirDatos(admin);
+  await cabecera(admin, 'Marcela Desconocida').click();
+  await crearComoNuevo(admin).click();
+  await campos(admin).apellido.fill('Corregida');
+
+  await reenviar(correo, RUT.marcela);
+  await registrar(admin).click();
+  await expect(alerta(admin, 'Este envío cambió. Revísalo de nuevo.')).toBeVisible();
+  await expect(campos(admin).apellido).toHaveValue('Corregida');
+
+  await yaRevisado(correo, RUT.marcela);
+  await registrar(admin).click();
+  await expect(alerta(admin, REVISADO)).toBeVisible();
+  await expect(campos(admin).apellido).toHaveValue('Corregida');
+
+  const volver = admin.getByRole('link', { name: 'Volver a Datos por aprobar' });
+  await admin.reload();
+  await expect(admin.getByText(REVISADO)).toBeVisible();
+  await expect(volver).toBeVisible();
+  await expect(registrar(admin)).toHaveCount(0);
+  await capturaEnDosAnchos(admin, 'envio-revisado');
+  await admin.goto('/socios/nuevo?envio=no-es-un-id');
+  await expect(admin.getByText(REVISADO)).toBeVisible();
+  await volver.click();
+  await expect(admin).toHaveURL(/\/socios\/datos$/);
 });
