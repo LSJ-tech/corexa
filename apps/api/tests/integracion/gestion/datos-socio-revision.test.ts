@@ -234,6 +234,7 @@ describe('la lista por aprobar', () => {
       veces: 2,
       enviadoEn: ANTES.toISOString(),
       propuesta: null,
+      parecidos: [],
     });
   });
 

@@ -7,6 +7,7 @@ import {
   permisosNuevos,
   type CampoDatos,
   type DatosAprobarEnvio,
+  type EnvioDatos,
   type ListaEnvios,
   type PropuestaDeSocio,
 } from '@corexa/shared';
@@ -15,16 +16,15 @@ import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { buscadorDePersonas } from '../importaciones/validar.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
+import { buscadorDeParecidos } from '../socios/parecidos.js';
 import { fechaConsentimiento } from '../socios/rutas.js';
-import { bloquearDatosSocio } from './codigos.js';
+import { MENSAJE_REVISADO, tomarEnvio } from './tomar-envio.js';
 
 /**
  * Lo que hace recepción con los envíos: verlos, aprobarlos o descartarlos. RLS limita todo al
  * gimnasio del contexto. Nada se aprueba solo.
  */
 
-const MENSAJE_REVISADO = 'Este envío ya fue revisado.';
-const MENSAJE_CAMBIO = 'Este envío cambió. Revísalo de nuevo.';
 const MENSAJE_SIN_SOCIO = 'No encontramos ese socio.';
 const MENSAJE_CON_PLAN = 'Este socio ya tiene un plan vigente.';
 
@@ -60,6 +60,39 @@ async function buscadorDeFichas(tx: ClienteTx, ruts: string[]) {
   };
 }
 
+type FilaEnvio = Awaited<ReturnType<typeof tomarEnvio>>;
+
+/**
+ * Cada envío con la ficha que parece ser la suya y, si su RUT no es de ningún socio, los socios
+ * parecidos.
+ */
+async function paraRevisar(tx: ClienteTx, envios: FilaEnvio[]): Promise<EnvioDatos[]> {
+  const proponer = await buscadorDeFichas(
+    tx,
+    envios.map((envio) => envio.rut),
+  );
+  const propuestos = envios.map((envio) => ({ envio, propuesta: proponer(envio) }));
+  // Los socios se leen solo si algún envío lo necesita.
+  const parecidosDe = propuestos.some(({ propuesta }) => propuesta?.por !== 'rut')
+    ? await buscadorDeParecidos(tx)
+    : null;
+  return propuestos.map(({ envio, propuesta }) => ({
+    ...envio,
+    enviadoEn: envio.enviadoEn.toISOString(),
+    propuesta,
+    parecidos: propuesta?.por === 'rut' ? [] : (parecidosDe?.(envio) ?? []),
+  }));
+}
+
+/** Un envío por revisar, igual que en la lista. */
+export async function envioPorRevisar(tx: ClienteTx, id: string): Promise<EnvioDatos> {
+  const fila = await tx.envioDatos.findUnique({ where: { id } });
+  if (fila === null) throw noEncontrado(MENSAJE_REVISADO);
+  const [envio] = await paraRevisar(tx, [fila]);
+  if (envio === undefined) throw noEncontrado(MENSAJE_REVISADO);
+  return envio;
+}
+
 /** Los envíos por revisar, del más antiguo al más nuevo, y cuántas fichas faltan. */
 export async function listaDeEnvios(tx: ClienteTx): Promise<ListaEnvios> {
   const activo = { activo: true, eliminadoEn: null };
@@ -78,40 +111,13 @@ export async function listaDeEnvios(tx: ClienteTx): Promise<ListaEnvios> {
   const envios = await tx.envioDatos.findMany({
     orderBy: [{ enviadoEn: 'asc' }, { id: 'asc' }],
   });
-  const proponer = await buscadorDeFichas(
-    tx,
-    envios.map((envio) => envio.rut),
-  );
-  return {
-    activos,
-    incompletas,
-    envios: envios.map((envio) => ({
-      ...envio,
-      enviadoEn: envio.enviadoEn.toISOString(),
-      propuesta: proponer(envio),
-    })),
-  };
+  return { activos, incompletas, envios: await paraRevisar(tx, envios) };
 }
 
 /** Cuántos envíos esperan revisión, sin leer ninguno. */
 export async function cantidadPorAprobar(tx: ClienteTx): Promise<{ porAprobar: number }> {
   return { porAprobar: await tx.envioDatos.count() };
 }
-
-/**
- * Toma el envío para revisarlo: primero el turno del gimnasio (así no se cruza con un reenvío ni
- * con otra revisión) y después la fila. Falla si ya no está o si cambió desde que se mostró.
- */
-async function tomarEnvio(tx: ClienteTx, gimnasioId: string, id: string, veces: number) {
-  await bloquearDatosSocio(tx, gimnasioId);
-  await tx.$queryRaw`SELECT id FROM envios_datos WHERE id = ${id}::uuid FOR UPDATE`;
-  const envio = await tx.envioDatos.findUnique({ where: { id } });
-  if (envio === null) throw noEncontrado(MENSAJE_REVISADO);
-  if (envio.veces !== veces) throw conflicto(MENSAJE_CAMBIO);
-  return envio;
-}
-
-type Envio = Awaited<ReturnType<typeof tomarEnvio>>;
 
 /** La ficha, tomada hasta que termine la transacción. */
 async function tomarSocio(tx: ClienteTx, id: string) {
@@ -136,7 +142,7 @@ async function exigirRutLibre(tx: ClienteTx, rut: string, socioId: string): Prom
 }
 
 /** Lo vacío de la ficha y, de lo distinto, solo lo elegido. */
-function camposAAplicar(envio: Envio, ficha: Ficha, cambiar: CampoDatos[]): CampoDatos[] {
+function camposAAplicar(envio: FilaEnvio, ficha: Ficha, cambiar: CampoDatos[]): CampoDatos[] {
   return compararDatos(envio, ficha)
     .filter(
       ({ campo, estado }) =>
@@ -149,7 +155,7 @@ function camposAAplicar(envio: Envio, ficha: Ficha, cambiar: CampoDatos[]): Camp
  * La fecha del permiso de WhatsApp que se anota: aceptar de nuevo la renueva con la del envío, sin
  * retroceder si la que tenía para ese número es posterior.
  */
-function fechaDeWhatsapp(envio: Envio, ficha: Ficha, seAnota: boolean) {
+function fechaDeWhatsapp(envio: FilaEnvio, ficha: Ficha, seAnota: boolean) {
   if (!seAnota) return { en: null, renovado: false };
   const antes =
     ficha.aceptaWhatsapp && ficha.telefono === envio.telefono ? ficha.aceptaWhatsappEn : null;
@@ -159,7 +165,7 @@ function fechaDeWhatsapp(envio: Envio, ficha: Ficha, seAnota: boolean) {
 
 /** Los permisos que se anotan, con la fecha en que el socio marcó la casilla. */
 function permisosDe(
-  envio: Envio,
+  envio: FilaEnvio,
   ficha: Ficha,
   final: Pick<Ficha, 'telefono' | 'email' | 'whatsappBajaEn'>,
 ) {
@@ -191,7 +197,7 @@ function permisosDe(
 /** Pasa a la ficha los campos y permisos que corresponden y dice cuáles fueron. */
 async function completarFicha(
   tx: ClienteTx,
-  envio: Envio,
+  envio: FilaEnvio,
   ficha: Ficha,
   cambiar: CampoDatos[],
 ): Promise<{ campos: CampoDatos[]; permisos: string[]; whatsappRenovado: boolean }> {

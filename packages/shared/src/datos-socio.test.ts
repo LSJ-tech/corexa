@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   compararDatos,
+  esLaDelEnvio,
   permisosNuevos,
   textoDeudaAlAprobar,
   textoEnviado,
@@ -76,6 +77,26 @@ describe('compararDatos', () => {
   it('solo devuelve lo que el socio envió', () => {
     const campos = compararDatos({ ...ENVIO, email: null }, FICHA).map((c) => c.campo);
     expect(campos).toEqual(['nombre', 'apellido', 'rut', 'telefono']);
+  });
+});
+
+describe('esLaDelEnvio', () => {
+  it('no la cambian las mayúsculas, las tildes ni los espacios del nombre', () => {
+    expect(esLaDelEnvio({ ...ENVIO, nombre: ' ÁNA', apellido: 'ejemplo' }, ENVIO)).toBe(true);
+  });
+
+  it('sin correo en ninguno de los dos sigue siendo la misma', () => {
+    const sinCorreo = { ...ENVIO, email: null };
+    expect(esLaDelEnvio(sinCorreo, sinCorreo)).toBe(true);
+  });
+
+  it.each([
+    ['nombre', { nombre: 'Berta' }],
+    ['apellido', { apellido: 'Prueba' }],
+    ['teléfono', { telefono: '+56933334444' }],
+    ['correo', { email: null }],
+  ])('es otra si cambia el %s', (_dato, cambio) => {
+    expect(esLaDelEnvio({ ...ENVIO, ...cambio }, ENVIO)).toBe(false);
   });
 });
 

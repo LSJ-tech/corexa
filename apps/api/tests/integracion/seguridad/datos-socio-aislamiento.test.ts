@@ -3,6 +3,7 @@ import { ACCIONES_AUDITORIA } from '@corexa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { enContexto, type ClienteBD, type ContextoBD } from '../../../src/lib/db/index.js';
 import { buscarCodigoDatos, purgarEnviosDatos } from '../../../src/lib/db/sin-contexto.js';
+import { tomarEnvio } from '../../../src/modules/datos-socio/tomar-envio.js';
 import { purgarYRegistrar, type NombrePurga } from '../../../src/modules/purgas/purgar.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { LARGO_EXCEDIDO, SIN_PERMISO, VIOLA_RLS } from '../../apoyo/errores.js';
@@ -122,6 +123,12 @@ describe('envios_datos', () => {
     await expect(
       migrador.prisma.envioDatos.findUniqueOrThrow({ where: { id: envioB.id } }),
     ).resolves.toMatchObject({ nombre: 'Persona' });
+  });
+
+  it('un gimnasio no toma el envío de otro para crear o revisar', async () => {
+    await expect(comoAdminA((tx) => tomarEnvio(tx, a.gimnasio.id, envioB.id, 1))).rejects.toThrow(
+      'Este envío ya fue revisado.',
+    );
   });
 
   it('la aplicación no cambia de quién es un envío, su RUT ni cuándo llegó primero', async () => {

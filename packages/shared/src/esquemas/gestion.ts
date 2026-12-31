@@ -286,6 +286,8 @@ export const esquemaCrearSocio = z
     invitarCobroAutomatico: z.boolean().optional(),
     /** Recepción confirma que, aunque haya un socio parecido, es otra persona. */
     confirmaNuevo: z.boolean().optional(),
+    /** El envío de "Actualiza tus datos" del que sale el alta: se borra al crear al socio. */
+    envio: z.strictObject({ id, veces: z.number().int().min(1) }).optional(),
   })
   .superRefine(validarConsentimientos);
 

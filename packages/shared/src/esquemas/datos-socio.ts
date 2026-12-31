@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CAMPOS_DATOS } from '../datos-socio.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaTelefono } from './campos.js';
-import { esquemaCrearSocio, esquemaSocioDetalle } from './gestion.js';
+import { esquemaCrearSocio, esquemaSocioDetalle, esquemaSocioParecido } from './gestion.js';
 
 /**
  * Esquemas de "Actualiza tus datos" (diseño 2026-12-25): el socio envía sus datos desde un QR y
@@ -86,7 +86,14 @@ export const esquemaEnvioDatos = z.object({
   propuesta: z
     .object({ socioId: z.string(), por: z.enum(['rut', 'telefono', 'nombre']) })
     .nullable(),
+  /**
+   * Socios que se le parecen, si su RUT no es de ninguno. Con valor por defecto: durante un
+   * despliegue, un panel nuevo puede leer la respuesta de la API anterior.
+   */
+  parecidos: z.array(esquemaSocioParecido).default([]),
 });
+
+export const esquemaUnEnvio = z.object({ envio: esquemaEnvioDatos });
 
 export const esquemaListaEnvios = z.object({
   /** Socios activos con la ficha incompleta. */
