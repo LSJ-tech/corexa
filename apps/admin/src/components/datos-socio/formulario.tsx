@@ -156,7 +156,7 @@ export function FormularioMisDatos({
         </p>
         {declaraEdad && (
           <Casilla
-            etiqueta="Tengo 14 años o más, o soy su mamá, papá o representante"
+            etiqueta="Es menor de 18 años: soy su mamá, papá o tutor y autorizo el envío de estos datos"
             checked={confirmaEdad}
             error={errores.confirmaEdad}
             onChange={(e) => {

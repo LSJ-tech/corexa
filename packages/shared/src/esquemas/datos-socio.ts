@@ -12,8 +12,8 @@ import { esquemaCrearSocio, esquemaSocioDetalle, esquemaSocioParecido } from './
  */
 
 export const MENSAJE_DATOS_ENVIADOS = 'Listo. El gimnasio revisará tus datos.';
-export const MENSAJE_MENOR_DE_14 =
-  'Si tienes menos de 14 años, pide a tu mamá, papá o representante que envíe tus datos.';
+export const MENSAJE_MENOR_DE_EDAD =
+  'Si tienes menos de 18 años, pide a tu mamá, papá o tutor que envíe tus datos.';
 export const MENSAJE_ACEPTA_CORREO =
   'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.';
 
@@ -74,8 +74,8 @@ const camposEnviarDatos = z.object({
   aceptaWhatsapp: socio.aceptaWhatsapp,
   aceptaCorreo: z.literal(true, { error: MENSAJE_ACEPTA_CORREO }),
   /**
-   * Tiene 14 años o más, o envía su representante: es también la declaración de este último. Solo
-   * cuenta en un menor de edad; en los demás se ignora lo que venga.
+   * Envía la mamá, el papá o el tutor de un menor de 18, y autoriza los datos. Solo cuenta en un
+   * menor de edad; en los demás se ignora lo que venga.
    */
   confirmaEdad: z.literal(true).optional().catch(undefined),
 });
@@ -84,7 +84,7 @@ export const esquemaEnviarDatos = camposEnviarDatos.refine(
   (datos) => datos.confirmaEdad === true || !pideDeclararEdad(datos.fechaNacimiento),
   {
     path: ['confirmaEdad'],
-    error: MENSAJE_MENOR_DE_14,
+    error: MENSAJE_MENOR_DE_EDAD,
     // También con otros campos malos: así la persona ve todo lo que falta de una vez.
     when: ({ value }) => typeof value === 'object' && value !== null,
   },

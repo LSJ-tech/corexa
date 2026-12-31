@@ -24,6 +24,7 @@ El gimnasio necesita un respaldo de quién autorizó guardar los datos de un men
 - Un menor la ve y la necesita, como hasta ahora, también directo a la API.
 - Sin fecha, con una fecha imposible o futura, no aparece: primero se corrige la fecha.
 - La bitácora anota `declaroEdad` solo si se pidió: era menor el día en que envió, o el envío es anterior a que se pidiera la fecha.
+- **Texto (cambiado el mismo día, pedido por el usuario):** "Es menor de 18 años: soy su mamá, papá o tutor y autorizo el envío de estos datos". Hablar de 14 años era incoherente si la regla es ser menor de 18.
 - Sin migración ni cambios en los textos legales. Primero la API y enseguida el panel: al revés, la API anterior rechazaría a un mayor por una casilla que no ve.
 
 ## 4. Paso 2: el correo al adulto
