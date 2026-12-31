@@ -1285,8 +1285,8 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
 - **El socio** abre `/mis-datos/<código>` y envía nombre, apellido, RUT, fecha de nacimiento, celular y
   correo. La respuesta es siempre la misma: nunca dice si es socio ni muestra lo guardado.
 - **La fecha de nacimiento es obligatoria** y no puede ser futura, también directo a la API. No hay edad
-  mínima: la mamá, el papá o el representante puede enviar por un menor. Recepción ve la edad y, si es
-  menor de 18 años, "Menor de edad", en el envío y en la ficha; no bloquea enviar, aprobar ni cobrar. Al
+  mínima, pero a un menor lo autoriza un adulto (abajo). Recepción ve la edad y, si es
+  menor de 18 años, "Menor de edad", en el envío y en la ficha; no bloquea cobrar. Al
   aprobar sigue la regla de los demás datos (lo vacío se completa y lo distinto se cambia solo si se
   elige) y la auditoría anota el nombre del campo, nunca la fecha. En "Nuevo socio", "Editar socio" y la
   importación sigue siendo opcional.
@@ -1298,10 +1298,22 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   sus datos en recepción, donde el correo sigue siendo opcional ("Nuevo socio", "Editar socio" y la
   importación no cambian). Los envíos recibidos antes de este cambio pueden venir sin correo o sin permiso, y
   se aprueban igual.
-- **La casilla de la edad la ve solo un menor de 18**, según la fecha que escribe: "Es menor de 18
-  años: soy su mamá, papá o tutor y autorizo el envío de estos datos". Sin ella un menor no envía, tampoco directo a la API; a un mayor
-  no se le pide. La auditoría anota que se declaró (`declaroEdad`) solo cuando se pidió. La reemplazará
-  el correo al adulto: `docs/superpowers/specs/2026-12-31-autorizacion-datos-de-menores-design.md`.
+- **A un menor de 18 lo autoriza un adulto**, según la fecha que escribe. En vez de su correo y las
+  casillas se le pide el nombre de su mamá, papá o tutor, quién es y su correo. A ese correo llega un
+  enlace (`/firmar/<código>`) que dura 7 días y admite una respuesta; uno nuevo anula el anterior y al
+  quinto RUT equivocado se bloquea. El adulto escribe el RUT del menor, ve los datos, pone su nombre y su
+  RUT, y autoriza o no. Si autoriza, recibe una copia.
+  - El correo no lleva nada escrito en el formulario, solo el nombre del gimnasio. Salen a lo más 5 al día
+    por destino y 100 por gimnasio (en memoria); al pasarse, el envío se guarda igual y recepción ve que
+    el correo no salió.
+  - **Recepción no puede aprobar ni crear al socio** sin esa respuesta: lo exige la API. Puede enviar el
+    correo de nuevo, corregirlo o usar "Autorizó en recepción" (queda quién lo registró). Si el adulto
+    dijo que no, solo queda descartar.
+  - Al aprobar, el correo del adulto y sus permisos pasan a la ficha: los avisos le llegan a él.
+  - La constancia (`autorizaciones`) guarda el texto que aceptó. Con el socio ya asignado, la aplicación no
+    la puede cambiar ni borrar; si se eliminan los datos del socio, se conserva 5 años y se purga.
+  - Los envíos de menores anteriores a este cambio, con la casilla marcada, se aprueban como antes. Quien
+    cumple 18 mientras espera ya no la necesita.
 - **Permisos de aviso:** la casilla de WhatsApp es opcional y dice para qué es ("sobre mi plan y mis pagos, y si dejo
   de venir"), con el mismo sentido que en "Nuevo socio" y "Editar socio". Un permiso ya dado sigue
   vigente si cambia el número o el correo, y la página lo avisa. Aceptar de nuevo WhatsApp renueva la

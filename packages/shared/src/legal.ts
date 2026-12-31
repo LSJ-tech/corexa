@@ -18,8 +18,9 @@ export const VERSION_TERMINOS = '2026-12-27';
  * 2026-12-28: el correo del cobro automático se borra 90 días después de cancelarlo.
  * 2026-12-30: los avisos del plan van por correo, con un enlace para dejar de recibirlos, y WhatsApp
  * manda a lo más dos recordatorios por vencimiento.
+ * 2026-12-31: a un menor de 18 años lo autoriza su mamá, papá o tutor, y qué se guarda de esa persona.
  */
-export const VERSION_AVISO_PRIVACIDAD = '2026-12-30';
+export const VERSION_AVISO_PRIVACIDAD = '2026-12-31';
 
 /** Claves de `ajustes_plataforma` (las edita solo el superadmin). */
 export const CLAVE_DATOS_PROVEEDOR = 'datos_proveedor';

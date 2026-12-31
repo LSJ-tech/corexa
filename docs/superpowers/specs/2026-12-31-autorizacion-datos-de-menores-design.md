@@ -1,6 +1,6 @@
 # El adulto autoriza los datos de un menor: "Actualiza tus datos"
 
-Estado: **aprobado por el usuario el 2026-12-31**. El paso 1 se programa y publica ese día. El paso 2 parte con el proyecto de menores, con su propio plan y con los textos legales aprobados antes de publicar.
+Estado: **aprobado por el usuario el 2026-12-31**. El paso 1 se programa y publica ese día. El paso 2 se adelantó ese mismo día a pedido del usuario, que también aprobó sus textos legales: `docs/superpowers/plans/2026-12-31-autorizar-datos-de-menores.md`.
 
 Pedido: con la fecha de nacimiento obligatoria, la casilla "Tengo 14 años o más, o soy su mamá, papá o representante" sobra. Menor es quien tiene menos de 18 años, y a su mamá, papá o representante le debe llegar un correo para autorizar los datos.
 
