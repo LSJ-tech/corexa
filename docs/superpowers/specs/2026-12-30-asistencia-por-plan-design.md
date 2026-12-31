@@ -87,3 +87,11 @@ Sin plan             5         3              1,7                –
 
 1. Las cuatro cifras de la tabla.
 2. Se publica **antes** de ordenar los planes de Cosmos.
+
+## 9. Precisiones de lo construido
+
+1. "No vinieron" cuenta también a quien tiene el plan congelado, igual que "Dejaron de venir". Quien cambió de plan y vino con el anterior no cuenta como ausente.
+2. En el Excel del mes la columna se llama "No vinieron (a hoy)". En pantalla lo dice la nota bajo la tabla.
+3. "Ingresos por plan" va en la sección de asistencia del tablero, a todo el ancho, y muestra solo los planes con ingresos. Las otras tres cifras quedan en Asistencia y en el Excel.
+4. En un rango sin ingresos la tabla lo dice y muestra igual cuántos socios no vinieron de cada plan.
+5. Si alguien cambió a mitad de semana entre planes con distinto máximo de visitas, "Excedieron su plan" puede mostrar dos filas de esa semana, una por máximo.
