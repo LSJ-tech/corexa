@@ -384,6 +384,20 @@ describe('aprobar', () => {
         (a) => (a.datos as { campos: string[] }).campos,
       );
 
+    it('la bitácora anota la declaración solo si se le pidió: era menor el día en que envió', async () => {
+      const g = await gimnasio();
+      const declaro = async (fechaNacimiento: Date) => {
+        const socio = await ficha(g);
+        const enviado = await envio(g, { rut: socio.rut, fechaNacimiento });
+        await aprobado(g, enviado.id, { socioId: socio.id });
+        const eventos = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+        const evento = eventos.find((e) => e.entidadId === socio.id);
+        return (evento?.datos as { declaroEdad?: boolean } | undefined)?.declaroEdad;
+      };
+      expect(await declaro(nacimiento)).toBe(true);
+      expect(await declaro(fecha('1987-03-21'))).toBeUndefined();
+    });
+
     it('llega al panel como texto y completa la ficha; la bitácora no la anota', async () => {
       const g = await gimnasio();
       const socio = await ficha(g);

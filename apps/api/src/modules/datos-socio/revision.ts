@@ -22,7 +22,7 @@ import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
 import { buscadorDeParecidos } from '../socios/parecidos.js';
 import { fechaConsentimiento } from '../socios/rutas.js';
 import { bajasPorNumero } from './baja-del-numero.js';
-import { MENSAJE_REVISADO, tomarEnvio } from './tomar-envio.js';
+import { declaracionDeEdad, MENSAJE_REVISADO, tomarEnvio } from './tomar-envio.js';
 
 /**
  * Lo que hace recepción con los envíos: verlos, aprobarlos o descartarlos. RLS limita todo al
@@ -332,8 +332,7 @@ export async function aprobarEnvio(
       campos,
       permisos,
       ...(whatsappRenovado ? { whatsappRenovado } : {}),
-      // Sin declarar que tiene 14 años o más, o que es su representante, no se puede enviar.
-      declaroEdad: true,
+      ...declaracionDeEdad(envio),
       ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
     },
   });

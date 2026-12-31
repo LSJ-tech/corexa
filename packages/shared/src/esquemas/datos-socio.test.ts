@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hoyEnChile, sumarDias } from '../fechas.js';
+import { ultimoNacimientoMayor } from '../menores.js';
 import {
   esquemaAprobarEnvio,
   esquemaDescartarEnvio,
@@ -131,13 +132,44 @@ describe('lo que envía el socio', () => {
   });
 
   it.each([undefined, null, false, 'true', 1])(
-    'sin declarar los 14 años o que es su representante no se envía: %j',
+    'un menor de edad sin declarar los 14 años o que es su representante no envía: %j',
     (confirmaEdad) => {
       expect(errores({ confirmaEdad })).toEqual([
         { campo: 'confirmaEdad', mensaje: MENSAJE_MENOR_DE_14 },
       ]);
     },
   );
+
+  it.each([undefined, null, false, true])(
+    'a un mayor de edad no se le pide declararlo: %j',
+    (confirmaEdad) => {
+      expect(errores({ fechaNacimiento: '1987-03-21', confirmaEdad })).toEqual([]);
+    },
+  );
+
+  it('deja de pedirse el día en que cumple 18', () => {
+    const hoy = hoyEnChile();
+    const limite = ultimoNacimientoMayor(hoy);
+    expect(errores({ fechaNacimiento: limite, confirmaEdad: false })).toEqual([]);
+    expect(
+      errores({ fechaNacimiento: sumarDias(limite, 2), confirmaEdad: false }).map((e) => e.campo),
+    ).toEqual(['confirmaEdad']);
+  });
+
+  it('la falta de la declaración sale junto con los demás errores', () => {
+    expect(errores({ email: '', confirmaEdad: false }).map((e) => e.campo)).toEqual([
+      'email',
+      'confirmaEdad',
+    ]);
+  });
+
+  it('sin una fecha que se entienda, solo se pide la fecha', () => {
+    for (const fechaNacimiento of ['', '2011-02-30', undefined]) {
+      expect(errores({ fechaNacimiento, confirmaEdad: false }).map((e) => e.campo)).toEqual([
+        'fechaNacimiento',
+      ]);
+    }
+  });
 
   it('la respuesta es una sola', () => {
     expect(MENSAJE_DATOS_ENVIADOS).toBe('Listo. El gimnasio revisará tus datos.');

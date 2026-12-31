@@ -1,3 +1,4 @@
+import { dateAFecha, esMenorDeEdad, hoyEnChile } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, noEncontrado } from '../../lib/errores.js';
 import { bloquearDatosSocio } from './codigos.js';
@@ -9,6 +10,20 @@ import { bloquearDatosSocio } from './codigos.js';
 
 export const MENSAJE_REVISADO = 'Este envío ya fue revisado.';
 export const MENSAJE_CAMBIO = 'Este envío cambió. Revísalo de nuevo.';
+
+/**
+ * Lo que anota la bitácora: si la persona declaró tener 14 años o más, o ser el representante. Se le
+ * pide solo a un menor de edad (según el día en que envió). Los envíos sin fecha son anteriores a
+ * que se pidiera, cuando la declaración era obligatoria para todos.
+ */
+export function declaracionDeEdad(envio: { fechaNacimiento: Date | null; enviadoEn: Date }): {
+  declaroEdad?: true;
+} {
+  const { fechaNacimiento, enviadoEn } = envio;
+  const seLePidio =
+    fechaNacimiento === null || esMenorDeEdad(dateAFecha(fechaNacimiento), hoyEnChile(enviadoEn));
+  return seLePidio ? { declaroEdad: true } : {};
+}
 
 /**
  * Toma el envío para revisarlo: primero el turno del gimnasio (así no se cruza con un reenvío ni

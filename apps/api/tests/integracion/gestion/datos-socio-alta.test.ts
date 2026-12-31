@@ -203,6 +203,15 @@ describe('crear al socio desde su envío', () => {
     expect(await envioEnBase(e.id)).toBeNull();
   });
 
+  it('de un mayor de edad no anota una declaración que no se le pidió', async () => {
+    const g = await gimnasio();
+    const adulto = await envio(g, { fechaNacimiento: new Date('1987-03-21') });
+    await creado(g, cuerpoDe(g, adulto));
+    const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.SOCIO_CREAR);
+    expect(evento?.datos).toMatchObject({ envioId: adulto.id });
+    expect(evento?.datos).not.toHaveProperty('declaroEdad');
+  });
+
   it('anota el envío y la declaración de edad, sin teléfono ni correo', async () => {
     const g = await gimnasio();
     const e = await envio(g);

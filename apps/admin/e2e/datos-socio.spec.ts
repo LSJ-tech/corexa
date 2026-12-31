@@ -35,6 +35,7 @@ const SIN_CONEXION = 'No pudimos conectar con el servidor. Revisa tu conexión.'
 const ANIO_DE_15 = Number(hoyEnChile().slice(0, 4)) - 15;
 const NACIMIENTO = `${String(ANIO_DE_15)}-01-01`;
 const NACIMIENTO_ESCRITO = `01-01-${String(ANIO_DE_15)}`;
+const NACIMIENTO_ADULTO = '1987-03-21';
 const SIN_NACIMIENTO = 'Ingresa tu fecha de nacimiento.';
 
 interface Gimnasio {
@@ -125,12 +126,12 @@ const campos = (page: Page) => ({
   edad: page.getByRole('checkbox', { name: EDAD, exact: true }),
 });
 
-async function escribir(page: Page, rut: string) {
+async function escribir(page: Page, rut: string, nacimiento = NACIMIENTO) {
   const c = campos(page);
   await c.nombre.fill('Ana');
   await c.apellido.fill('Ejemplo');
   await c.rut.fill(rut);
-  await c.nacimiento.fill(NACIMIENTO);
+  await c.nacimiento.fill(nacimiento);
   await c.celular.fill('9 1111 2222');
 }
 
@@ -209,8 +210,14 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   const casillas = celular.getByRole('checkbox');
   await expect(casillas.nth(0)).toHaveAccessibleName(PERMISO_CORREO);
   await expect(casillas.nth(1)).toHaveAccessibleName(/WhatsApp/);
+  // La de la edad la ve solo un menor: aparece y desaparece con la fecha.
+  await expect(casillas).toHaveCount(2);
+  await c.nacimiento.fill(NACIMIENTO);
   await expect(casillas.nth(2)).toHaveAccessibleName(EDAD);
   await expect(c.edad).not.toBeChecked();
+  await c.nacimiento.fill(NACIMIENTO_ADULTO);
+  await expect(casillas).toHaveCount(2);
+  await c.nacimiento.fill('');
   await expect(
     celular.getByText('Si ya aceptaste avisos, llegarán a este número y correo.'),
   ).toBeVisible();
@@ -236,7 +243,6 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
     c.celular,
     c.correo,
     c.porCorreo,
-    c.edad,
   ]) {
     await expect(campo).toHaveAttribute('aria-invalid', 'true');
   }
@@ -266,7 +272,7 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await sinDesborde(celular);
   await captura(celular, 'socio-permiso-correo');
   await c.porCorreo.check();
-  // Ni sin declarar la edad.
+  // Ni, siendo menor, sin declarar la edad.
   await c.edad.uncheck();
   await enviar(celular).click();
   await expect(c.edad).toBeFocused();
@@ -364,8 +370,9 @@ test('al cambiar o desactivar el QR, el enlace anterior deja de servir', async (
   const antiguo = await crearQr(admin);
   const abierto = await celularDelSocio(browser, antiguo);
   const rut = rutUnico();
-  await escribir(abierto, rut);
-  await campos(abierto).edad.check();
+  // Un mayor de edad: envía sin declarar nada sobre su edad.
+  await escribir(abierto, rut, NACIMIENTO_ADULTO);
+  await expect(campos(abierto).edad).toHaveCount(0);
   await campos(abierto).correo.fill('ana@ejemplo.cl');
   await campos(abierto).porCorreo.check();
 
