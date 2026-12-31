@@ -405,6 +405,7 @@ export async function ejecutarAccion(
         hoy,
         // A quien debe se pide con `congelar_con_deuda`, que solo resuelve un administrador.
         permiteDeuda: false,
+        vencimientoEsperado: undefined,
       });
       return;
     }

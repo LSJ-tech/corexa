@@ -43,7 +43,8 @@ function textoDelCambio(p: Parameters<typeof textoDeQuedara>[0]): string {
       ? `${textoDeQuedara(p)}.`
       : `Quedará al día hasta el ${formatearFecha(vencimiento)}.`;
   if (dias <= 0) return queda;
-  return `${queda} Se dejan de cobrar ${dias === 1 ? '1 día' : `${String(dias)} días`}.`;
+  const corre = dias === 1 ? '1 día' : `${String(dias)} días`;
+  return `${queda} Se dejan de cobrar ${corre}.`;
 }
 
 function Formulario({

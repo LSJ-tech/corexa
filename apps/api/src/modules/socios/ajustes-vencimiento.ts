@@ -50,7 +50,7 @@ export async function anotarAjuste(
     vencimientoNuevo: FechaISO;
     tramo: { desde: FechaISO; hasta: FechaISO } | null;
     motivo: string;
-    solicitadoPorId?: string | undefined;
+    solicitadoPorId: string | undefined;
     registradoPorId: string;
   },
 ): Promise<number> {

@@ -29,7 +29,7 @@ const MENSAJE_DEBE = 'Este socio debe: congelarlo necesita la aprobación de un 
  */
 function exigirPoderCongelar(
   vencimiento: FechaISO,
-  p: { hoy: FechaISO; permiteDeuda: boolean; vencimientoEsperado?: FechaISO | undefined },
+  p: { hoy: FechaISO; permiteDeuda: boolean; vencimientoEsperado: FechaISO | undefined },
 ): void {
   // Vencido o moroso: el plan vale hasta el final del día de vencimiento.
   const debe = diferenciaEnDias(vencimiento, p.hoy) < 0;
@@ -98,7 +98,7 @@ export async function congelarMembresia(
     hoy: FechaISO;
     /** Si quien lo hace puede congelar a un vencido o moroso. */
     permiteDeuda: boolean;
-    vencimientoEsperado?: FechaISO | undefined;
+    vencimientoEsperado: FechaISO | undefined;
   },
 ): Promise<void> {
   const membresia = await membresiaBloqueada(tx, p.socioId);

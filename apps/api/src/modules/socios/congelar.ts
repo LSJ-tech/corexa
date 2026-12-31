@@ -55,6 +55,7 @@ export function rutasCongelamiento(prisma: ClienteBD) {
           await congelarMembresia(tx, {
             ...quien,
             ...request.body,
+            vencimientoEsperado: request.body.vencimientoEsperado,
             socioId: id,
             hoy: hoyEnChile(),
             permiteDeuda: tienePermiso(identidad.rol, 'membresias.ajustar_vencimiento'),

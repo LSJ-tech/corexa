@@ -49,6 +49,7 @@ describe('con otra membresía esperada', () => {
             desde: hoyEnChile(),
             motivo: 'Viaje',
             permiteDeuda: false,
+            vencimientoEsperado: undefined,
             hoy: hoyEnChile(),
             membresiaEsperadaId: otra,
           }),
@@ -86,6 +87,7 @@ describe('solicitadoPorId', () => {
         desde: hoyEnChile(),
         motivo: 'Viaje',
         permiteDeuda: false,
+        vencimientoEsperado: undefined,
         hoy: hoyEnChile(),
       }),
     );
