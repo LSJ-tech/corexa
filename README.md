@@ -978,11 +978,12 @@ Pedido del 2026-12-09 (diseño en `docs/superpowers/specs/2026-12-09-eliminar-pl
 administrador y staff pueden **eliminar** un plan desde Planes → Editar → "Eliminar plan" (con
 confirmación, no se puede deshacer). El entrenador no.
 
-- **Solo si el plan nunca tuvo una membresía**, ni siquiera terminada: cada membresía está ligada a
-  los pagos del socio y borrar su plan dejaría el historial roto. Si ya tuvo socios, la API responde
-  409 ("Este plan ya tuvo socios…") y lo que corresponde es **desactivarlo**.
-- Para borrar un plan en uso, primero se pasa a sus socios a otro plan con "Cambiar plan" (la membresía
-  conserva su historial y apunta al plan nuevo); después el plan viejo queda sin membresías.
+- **Solo si el plan nunca tuvo una membresía ni un ingreso registrado:** borrarlo dejaría roto el
+  historial de pagos o de asistencia. Si ya se usó, la API responde 409 ("Este plan ya tuvo socios…") y
+  lo que corresponde es **desactivarlo**.
+- Para dejar de usar un plan, primero se pasa a sus socios a otro con "Cambiar plan" (la membresía
+  conserva su historial y apunta al plan nuevo). Después el plan viejo se desactiva; si nadie llegó a
+  entrar con él, también se puede eliminar.
 - La aplicación sigue sin permiso de DELETE: el único borrado es la función
   `eliminar_plan_sin_membresias()` (migración `20261217000000`), y la propia llave foránea decide si el
   plan se usó. Queda en la auditoría como `plan.eliminar` (nombre y precio).
@@ -1149,7 +1150,8 @@ distintas que vinieron, las visitas por persona y cuántos no vinieron. Diseño 
 - Quien cambió de plan dentro de las fechas cuenta como persona en los dos planes; sus ingresos se
   reparten y no se duplican.
 - **"No vinieron"** es un dato de hoy: los socios activos que hoy tienen ese plan y no entraron en esas
-  fechas. "Sin plan" son los ingresos de quien entró sin membresía vigente.
+  fechas. "Sin plan" son los ingresos de quien no tenía ningún plan asignado; quien debe sigue contando
+  en el suyo.
 - Un plan que ya tiene ingresos no se puede eliminar, solo desactivar.
 - Está también en el Excel de asistencia (columna "Plan", la última), en la hoja Asistencia del informe
   del mes y en Reportes ("Ingresos por plan").
