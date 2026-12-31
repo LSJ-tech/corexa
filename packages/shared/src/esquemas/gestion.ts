@@ -480,7 +480,23 @@ export type DatosPrecioEspecial = z.infer<typeof esquemaPrecioEspecial>;
 export const esquemaCongelar = z.strictObject({
   desde: esquemaFecha,
   motivo: texto(1, 120, 'El motivo'),
+  /** El que mostró la pantalla: si ya no coincide, la API no cambia nada. */
+  vencimientoEsperado: esquemaFecha.optional(),
 });
+
+/** Lo que se pide al mover un vencimiento sin un pago: ver `previsionDeAjuste`. */
+export const esquemaAjustePedido = z.discriminatedUnion('tipo', [
+  z.strictObject({ tipo: z.literal('meses'), meses: z.number().int().positive() }),
+  z.strictObject({ tipo: z.literal('dias'), desde: esquemaFecha, hasta: esquemaFecha }),
+  z.strictObject({ tipo: z.literal('fecha'), vencimiento: esquemaFecha }),
+]);
+
+export const esquemaAjustarVencimiento = z.strictObject({
+  ajuste: esquemaAjustePedido,
+  vencimientoEsperado: esquemaFecha,
+  motivo: esquemaCongelar.shape.motivo,
+});
+export type DatosAjustarVencimiento = z.infer<typeof esquemaAjustarVencimiento>;
 
 /** Plan para un socio que no tiene ninguno vigente. */
 export const esquemaAsignarPlan = z.strictObject({ planId: id, inicio: esquemaFecha });

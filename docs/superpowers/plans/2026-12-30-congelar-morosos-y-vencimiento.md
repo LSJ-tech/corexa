@@ -108,7 +108,7 @@ export function previsionDeAjuste(p: {
 
 - Reglas de `previsionDeAjuste`:
   - `meses`: solo en planes por meses; `sumarMesesConDia(vencimiento, meses, diaPago)`; conserva `diaPago`; de 1 a la cantidad de `mesesSinPagar`. Tramo: del vencimiento anterior al nuevo.
-  - `dias`: solo en planes por días y con el plan vencido; `inicio <= desde < hasta <= hoy`; suma `diferenciaEnDias(hasta, desde)` al vencimiento.
+  - `dias`: solo en planes por días y con el plan vencido; `vencimiento <= desde < hasta <= hoy` (los días anteriores ya están pagados); suma `diferenciaEnDias(hasta, desde)` al vencimiento.
   - `fecha`: distinta de la actual; `diaPago` es el día de la nueva.
   - En los tres: no antes del inicio, no más de `MESES_MAXIMOS_ADELANTE` después de hoy, y con la membresía congelada se rechaza con "La membresía está congelada. Reactívala antes de continuar.".
 - Permiso `membresias.ajustar_vencimiento: ['admin']`. Acción de auditoría `MEMBRESIA_AJUSTAR_VENCIMIENTO: 'membresia.ajustar_vencimiento'`.

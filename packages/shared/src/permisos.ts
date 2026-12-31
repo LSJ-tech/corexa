@@ -43,6 +43,8 @@ export const PERMISOS = {
   'membresias.gestionar': ['admin', 'staff', 'entrenador'],
   /** Cambiar el plan o la fecha de inicio de una membresía: puede borrar deuda. */
   'membresias.cambiar': ['admin', 'staff'],
+  /** Mover un vencimiento sin un pago: congelar a quien debe, no cobrar meses o corregirlo. */
+  'membresias.ajustar_vencimiento': ['admin'],
   'pagos.registrar': ['admin', 'staff', 'entrenador'],
   'pagos.anular': ['admin', 'staff'],
   'importaciones.ejecutar': ['admin', 'staff'],

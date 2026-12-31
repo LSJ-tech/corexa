@@ -35,6 +35,7 @@ const TABLA: Record<Permiso, Record<RolDeGimnasio, boolean>> = {
   'datos_socio.revisar': { admin: true, staff: true, entrenador: true },
   'datos_socio.codigo': { admin: true, staff: true, entrenador: false },
   'terminos.aceptar': { admin: true, staff: false, entrenador: false },
+  'membresias.ajustar_vencimiento': { admin: true, staff: false, entrenador: false },
   'solicitudes.crear': { admin: false, staff: false, entrenador: true },
   'solicitudes.resolver': { admin: true, staff: true, entrenador: false },
 };
