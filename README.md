@@ -1298,9 +1298,10 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   sus datos en recepción, donde el correo sigue siendo opcional ("Nuevo socio", "Editar socio" y la
   importación no cambian). Los envíos recibidos antes de este cambio pueden venir sin correo o sin permiso, y
   se aprueban igual.
-- **Menores de 14 años:** para enviar hay que marcar "Tengo 14 años o más, o soy su mamá, papá o
-  representante". La casilla se mantiene aunque ahora se pida la fecha de nacimiento, porque también es
-  la declaración del representante. La auditoría de la aprobación anota que se declaró (`declaroEdad`).
+- **La casilla de la edad la ve solo un menor de 18**, según la fecha que escribe: "Tengo 14 años o más,
+  o soy su mamá, papá o representante". Sin ella un menor no envía, tampoco directo a la API; a un mayor
+  no se le pide. La auditoría anota que se declaró (`declaroEdad`) solo cuando se pidió. La reemplazará
+  el correo al adulto: `docs/superpowers/specs/2026-12-31-autorizacion-datos-de-menores-design.md`.
 - **Permisos de aviso:** la casilla de WhatsApp es opcional y dice para qué es ("sobre mi plan y mis pagos, y si dejo
   de venir"), con el mismo sentido que en "Nuevo socio" y "Editar socio". Un permiso ya dado sigue
   vigente si cambia el número o el correo, y la página lo avisa. Aceptar de nuevo WhatsApp renueva la

@@ -47,7 +47,7 @@ import type { Canales } from '../mensajeria/fabrica.js';
 import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
 import { bajasPorNumero } from '../datos-socio/baja-del-numero.js';
 import { exigirActualizarDatos } from '../datos-socio/codigos.js';
-import { tomarEnvio } from '../datos-socio/tomar-envio.js';
+import { declaracionDeEdad, tomarEnvio } from '../datos-socio/tomar-envio.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
@@ -359,8 +359,10 @@ export function rutasSocios(
                   rut: creado.rut,
                   nombre: `${creado.nombre} ${creado.apellido}`,
                   ...(parecidos.length === 0 ? {} : { parecidos }),
-                  // Sin declarar la edad no se puede enviar. De lo enviado, solo el id.
-                  ...(enviado === null ? {} : { envioId: enviado.id, declaroEdad: true }),
+                  // De lo enviado, solo el id y si declaró la edad.
+                  ...(enviado === null
+                    ? {}
+                    : { envioId: enviado.id, ...declaracionDeEdad(enviado) }),
                 },
               });
               let vencimiento = vencimientoDePartida;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CAMPOS_DATOS } from '../datos-socio.js';
-import { hoyEnChile } from '../fechas.js';
+import { hoyEnChile, parsearFechaISO } from '../fechas.js';
+import { esMenorDeEdad } from '../menores.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaTelefono } from './campos.js';
 import { esquemaCrearSocio, esquemaSocioDetalle, esquemaSocioParecido } from './gestion.js';
@@ -33,10 +34,21 @@ function nombreDelSocio(esquema: typeof socio.nombre, campo: 'El nombre' | 'El a
 }
 
 /**
+ * ¿Hay que declarar la edad? Solo un menor de edad, según la fecha que escribió. Sin una fecha que
+ * se entienda, o con una futura, todavía no se sabe: primero se corrige la fecha.
+ */
+export function pideDeclararEdad(fechaNacimiento: unknown): boolean {
+  if (typeof fechaNacimiento !== 'string') return false;
+  const fecha = parsearFechaISO(fechaNacimiento.trim());
+  const hoy = hoyEnChile();
+  return fecha !== null && fecha <= hoy && esMenorDeEdad(fecha, hoy);
+}
+
+/**
  * Lo que envía el socio. No es estricto: lo que mande el celular sobre el gimnasio o el socio
  * se descarta.
  */
-export const esquemaEnviarDatos = z.object({
+const camposEnviarDatos = z.object({
   rut: socio.rut,
   nombre: nombreDelSocio(socio.nombre, 'El nombre'),
   apellido: nombreDelSocio(socio.apellido, 'El apellido'),
@@ -44,7 +56,7 @@ export const esquemaEnviarDatos = z.object({
   fechaNacimiento: z
     .string({ error: 'Ingresa tu fecha de nacimiento.' })
     .trim()
-    .min(1, { error: 'Ingresa tu fecha de nacimiento.', abort: true })
+    .min(1, { error: 'Ingresa tu fecha de nacimiento.' })
     .pipe(esquemaFecha)
     .refine((fecha) => fecha <= hoyEnChile(), {
       error: 'La fecha de nacimiento no puede ser futura.',
@@ -57,13 +69,26 @@ export const esquemaEnviarDatos = z.object({
   email: z
     .string({ error: 'Ingresa tu correo.' })
     .trim()
-    .min(1, { error: 'Ingresa tu correo.', abort: true })
+    .min(1, { error: 'Ingresa tu correo.' })
     .pipe(esquemaEmail),
   aceptaWhatsapp: socio.aceptaWhatsapp,
   aceptaCorreo: z.literal(true, { error: MENSAJE_ACEPTA_CORREO }),
-  /** Tiene 14 años o más, o envía su representante: es también la declaración de este último. */
-  confirmaEdad: z.literal(true, { error: MENSAJE_MENOR_DE_14 }),
+  /**
+   * Tiene 14 años o más, o envía su representante: es también la declaración de este último. Solo
+   * cuenta en un menor de edad; en los demás se ignora lo que venga.
+   */
+  confirmaEdad: z.literal(true).optional().catch(undefined),
 });
+
+export const esquemaEnviarDatos = camposEnviarDatos.refine(
+  (datos) => datos.confirmaEdad === true || !pideDeclararEdad(datos.fechaNacimiento),
+  {
+    path: ['confirmaEdad'],
+    error: MENSAJE_MENOR_DE_14,
+    // También con otros campos malos: así la persona ve todo lo que falta de una vez.
+    when: ({ value }) => typeof value === 'object' && value !== null,
+  },
+);
 
 export const esquemaEstadoMisDatos = z.object({ gimnasio: z.string() });
 export const esquemaRespuestaEnviarDatos = z.object({ mensaje: z.string() });

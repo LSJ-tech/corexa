@@ -290,8 +290,8 @@ describe('enviar los datos', () => {
     ['sin correo', { email: null }, 'email'],
     ['un correo vacío', { email: '' }, 'email'],
     ['sin aceptar los avisos por correo', { aceptaCorreo: false }, 'aceptaCorreo'],
-    ['no declarar los 14 años', { confirmaEdad: false }, 'confirmaEdad'],
-    ['un envío sin esa declaración', { confirmaEdad: undefined }, 'confirmaEdad'],
+    ['a un menor que no declara los 14 años', { confirmaEdad: false }, 'confirmaEdad'],
+    ['a un menor sin esa declaración', { confirmaEdad: undefined }, 'confirmaEdad'],
     ['un carácter nulo en el nombre', { nombre: 'Ana\u0000' }, 'nombre'],
     ['un apellido que al guardarse crece sobre 80', { apellido: `ß${'a'.repeat(79)}` }, 'apellido'],
   ])('rechaza %s', async (_caso, cambios, campo) => {
@@ -304,6 +304,20 @@ describe('enviar los datos', () => {
     const { error } = respuesta.json<{ error: { detalles: { campo: string }[] } }>();
     expect(error.detalles.map((d) => d.campo)).toContain(campo);
     expect(await enviosDe(g.id)).toHaveLength(0);
+  });
+
+  it('a un mayor de edad no le pide declararla', async () => {
+    const g = await gimnasio();
+    const codigo = await crearCodigo(g);
+
+    const respuesta = await enviar(
+      codigo,
+      datos({ fechaNacimiento: '1987-03-21', confirmaEdad: undefined }),
+      g.ip,
+    );
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(await enviosDe(g.id)).toHaveLength(1);
   });
 
   it('un código reemplazado, desactivado, apagado o de un gimnasio inactivo no guarda', async () => {
