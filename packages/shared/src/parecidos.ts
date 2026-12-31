@@ -34,7 +34,8 @@ const NOMBRES: Record<Coincidencia, string> = {
 export function textoCoincidencias(coincidencias: Coincidencia[]): string {
   const nombres = coincidencias.map((dato) => NOMBRES[dato]);
   const ultimo = nombres.pop() ?? '';
-  return `mismo ${nombres.length === 0 ? ultimo : `${nombres.join(', ')} y ${ultimo}`}`;
+  const lista = nombres.length === 0 ? ultimo : `${nombres.join(', ')} y ${ultimo}`;
+  return `mismo ${lista}`;
 }
 
 /** Lo que responde la API al inscribir a alguien que se parece a un socio. */
@@ -42,7 +43,10 @@ export function mensajeParecidos(
   parecidos: Pick<SocioParecido, 'nombre' | 'apellido' | 'coincide'>[],
 ): string {
   const nombrados = parecidos
-    .map((p) => `${`${p.nombre} ${p.apellido}`.trim()} (${textoCoincidencias(p.coincide)})`)
+    .map((p) => {
+      const completo = `${p.nombre} ${p.apellido}`.trim();
+      return `${completo} (${textoCoincidencias(p.coincide)})`;
+    })
     .join(', ');
   const inicio = parecidos.length === 1 ? 'Ya hay un socio parecido' : 'Ya hay socios parecidos';
   return `${inicio}: ${nombrados}. Si es otra persona, confírmalo.`;

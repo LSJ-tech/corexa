@@ -19,6 +19,7 @@ import {
   hoyEnChile,
   tienePermiso,
   vencimientoInicial,
+  type FechaISO,
   type ResultadoInvitacion,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
@@ -84,6 +85,31 @@ function exigirDatosDeEdicion(
     errores.push({ campo: 'telefono', mensaje: 'El teléfono es obligatorio.' });
   }
   if (errores.length > 0) throw errorDeValidacion(errores);
+}
+
+function fechasDeLaFicha(datos: {
+  fechaNacimiento: FechaISO | null;
+  fechaIngreso: FechaISO | null;
+}): { fechaNacimiento: Date | null; fechaIngreso: Date | null } {
+  const { fechaNacimiento, fechaIngreso } = datos;
+  return {
+    fechaNacimiento: fechaNacimiento === null ? null : fechaADate(fechaNacimiento),
+    fechaIngreso: fechaIngreso === null ? null : fechaADate(fechaIngreso),
+  };
+}
+
+/**
+ * El envío desde el que se crea la ficha, si lo hay. Queda tomado hasta el final: de dos altas, la
+ * segunda ya no lo ve.
+ */
+async function envioDeOrigen(
+  tx: ClienteTx,
+  gimnasioId: string,
+  origen: { id: string; veces: number } | undefined,
+) {
+  if (origen === undefined) return null;
+  await exigirActualizarDatos(tx, gimnasioId);
+  return tomarEnvio(tx, gimnasioId, origen.id, origen.veces);
 }
 
 /** Fecha del consentimiento: se conserva si sigue vigente, se fija si es nuevo y se borra si se retira. */
@@ -271,12 +297,7 @@ export function rutasSocios(
             prisma,
             contextoDe(identidad),
             async (tx) => {
-              // El envío queda tomado hasta el final: de dos altas, la segunda ya no lo ve.
-              let enviado = null;
-              if (origen !== undefined) {
-                await exigirActualizarDatos(tx, gimnasioId);
-                enviado = await tomarEnvio(tx, gimnasioId, origen.id, origen.veces);
-              }
+              const enviado = await envioDeOrigen(tx, gimnasioId, origen);
               const plan = await tx.plan.findUnique({ where: { id: membresia.planId } });
               if (plan === null || !plan.activo) {
                 throw errorDeValidacion([
@@ -290,9 +311,7 @@ export function rutasSocios(
                 data: {
                   ...datos,
                   gimnasioId,
-                  fechaNacimiento:
-                    datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
-                  fechaIngreso: datos.fechaIngreso === null ? null : fechaADate(datos.fechaIngreso),
+                  ...fechasDeLaFicha(datos),
                   aceptaWhatsapp,
                   whatsappBajaEn: baja,
                   aceptaWhatsappEn: fechaDelPermiso({
@@ -512,9 +531,7 @@ export function rutasSocios(
             }
             const nuevos = {
               ...datos,
-              fechaNacimiento:
-                datos.fechaNacimiento === null ? null : fechaADate(datos.fechaNacimiento),
-              fechaIngreso: datos.fechaIngreso === null ? null : fechaADate(datos.fechaIngreso),
+              ...fechasDeLaFicha(datos),
               aceptaWhatsappEn: fechaConsentimiento(datos.aceptaWhatsapp, {
                 acepta: actual.aceptaWhatsapp,
                 en: actual.aceptaWhatsappEn,
