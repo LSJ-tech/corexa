@@ -19,9 +19,8 @@ import {
 const CLAVE_ADMIN = 'una-clave-del-gimnasio-datos-123';
 const AYUDA_INTERRUPTOR = 'El socio completa sus datos con un QR y recepción los aprueba.';
 const INACTIVO = 'Este código ya no está activo. Acércate a recepción.';
-const EDAD = 'Tengo 14 años o más, o soy su mamá, papá o representante';
-const MENOR =
-  'Si tienes menos de 14 años, pide a tu mamá, papá o representante que envíe tus datos.';
+const EDAD = 'Es menor de 18 años: soy su mamá, papá o tutor y autorizo el envío de estos datos';
+const MENOR = 'Si tienes menos de 18 años, pide a tu mamá, papá o tutor que envíe tus datos.';
 const PERMISO_CORREO = 'Acepto recibir por correo los avisos de mi plan y mis pagos';
 const SIN_PERMISO_CORREO =
   'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.';

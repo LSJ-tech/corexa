@@ -2,9 +2,10 @@
  * Tarea programada de recordatorios (CLAUDE.md §12). Se ejecuta una vez y termina.
  *
  * - A mano: `pnpm --filter @corexa/api job:recordatorios`.
- * - Compilada: `node dist/jobs/recordatorios.js`, cada hora de 11:00 a 15:00 UTC
- *   (`0 11-15 * * *`). Solo envía entre las 09:00 y las 20:59 de Chile. Con ese horario, en
- *   la práctica un envío fallido tiene un solo reintento (se acepta).
+ * - Compilada: `node dist/jobs/recordatorios.js`, cada hora de 11:00 a 15:00 UTC, y a las
+ *   19:00 y 22:00 UTC (`0 11-15,19,22 * * *`). Solo envía entre las 09:00 y las 20:59 de Chile.
+ *   Las dos corridas de la tarde registran el mismo día los cargos automáticos y dan lugar al
+ *   segundo reintento de un envío fallido.
  *
  * Antes de enviar, y a cualquier hora, confirma los cobros en línea pendientes. Los avisos por
  * correo llevan el botón de pago si el gimnasio puede cobrar. Las dos cosas se omiten con

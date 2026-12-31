@@ -8,7 +8,7 @@ import {
   esquemaEnvioDatos,
   MENSAJE_ACEPTA_CORREO,
   MENSAJE_DATOS_ENVIADOS,
-  MENSAJE_MENOR_DE_14,
+  MENSAJE_MENOR_DE_EDAD,
 } from './datos-socio.js';
 
 const ENVIO = {
@@ -132,10 +132,10 @@ describe('lo que envía el socio', () => {
   });
 
   it.each([undefined, null, false, 'true', 1])(
-    'un menor de edad sin declarar los 14 años o que es su representante no envía: %j',
+    'los datos de un menor no se envían sin que lo autorice un adulto: %j',
     (confirmaEdad) => {
       expect(errores({ confirmaEdad })).toEqual([
-        { campo: 'confirmaEdad', mensaje: MENSAJE_MENOR_DE_14 },
+        { campo: 'confirmaEdad', mensaje: MENSAJE_MENOR_DE_EDAD },
       ]);
     },
   );

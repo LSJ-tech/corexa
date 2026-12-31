@@ -57,8 +57,8 @@ import { PLANTILLA_DE } from './plantillas.js';
  * - Un aviso del plan que hoy no puede salir (ya salió otro, o no cumple el límite de
  *   cobranza) vuelve a `pendiente` sin gastar el intento.
  *
- * Con el cron de 11:00 a 15:00 UTC y el plazo de 23 h, en la práctica hay un solo
- * reintento: el tercero casi nunca alcanza a correr. Se acepta, antes que duplicar.
+ * El tercer intento, 4 horas después del segundo, sale en las corridas de la tarde (19:00 y
+ * 22:00 UTC).
  */
 
 export const MAX_INTENTOS = 3;

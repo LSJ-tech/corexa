@@ -290,7 +290,7 @@ describe('enviar los datos', () => {
     ['sin correo', { email: null }, 'email'],
     ['un correo vacío', { email: '' }, 'email'],
     ['sin aceptar los avisos por correo', { aceptaCorreo: false }, 'aceptaCorreo'],
-    ['a un menor que no declara los 14 años', { confirmaEdad: false }, 'confirmaEdad'],
+    ['a un menor sin la autorización de un adulto', { confirmaEdad: false }, 'confirmaEdad'],
     ['a un menor sin esa declaración', { confirmaEdad: undefined }, 'confirmaEdad'],
     ['un carácter nulo en el nombre', { nombre: 'Ana\u0000' }, 'nombre'],
     ['un apellido que al guardarse crece sobre 80', { apellido: `ß${'a'.repeat(79)}` }, 'apellido'],

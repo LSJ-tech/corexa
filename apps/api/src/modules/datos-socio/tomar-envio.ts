@@ -12,9 +12,9 @@ export const MENSAJE_REVISADO = 'Este envío ya fue revisado.';
 export const MENSAJE_CAMBIO = 'Este envío cambió. Revísalo de nuevo.';
 
 /**
- * Lo que anota la bitácora: si la persona declaró tener 14 años o más, o ser el representante. Se le
- * pide solo a un menor de edad (según el día en que envió). Los envíos sin fecha son anteriores a
- * que se pidiera, cuando la declaración era obligatoria para todos.
+ * Lo que anota la bitácora: que un adulto autorizó el envío de los datos de un menor de edad (según
+ * el día en que envió). Los envíos sin fecha son anteriores a que se pidiera, cuando todos
+ * declaraban tener 14 años o más, o ser el representante.
  */
 export function declaracionDeEdad(envio: { fechaNacimiento: Date | null; enviadoEn: Date }): {
   declaroEdad?: true;
