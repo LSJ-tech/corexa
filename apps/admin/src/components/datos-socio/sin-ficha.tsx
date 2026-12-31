@@ -19,11 +19,14 @@ function detalleDe(socio: EnvioDatos['parecidos'][number]): string {
 export function SinFicha({
   envio,
   descartadas,
+  motivo,
   alElegir,
 }: Readonly<{
   envio: EnvioDatos;
   /** Las fichas que recepción ya dijo que no son. */
   descartadas: string[];
+  /** Si todavía no se puede inscribir, el id del texto que lo explica. */
+  motivo?: string;
   alElegir: (id: string) => void;
 }>) {
   const parecidos = envio.parecidos.filter((socio) => !descartadas.includes(socio.id));
@@ -31,6 +34,7 @@ export function SinFicha({
   // Si había parecidos, ya respondió que es otra persona: "Nuevo socio" no vuelve a preguntar. La
   // respuesta vale para la versión del envío que se vio.
   const otra = envio.parecidos.length > 0 ? `&otra=${String(envio.veces)}` : '';
+  const crear = hay ? 'Es otra persona: crear como socio nuevo' : 'Crear como socio nuevo';
 
   return (
     <div className="flex flex-col gap-3">
@@ -71,12 +75,18 @@ export function SinFicha({
           ))}
         </ul>
       )}
-      <Link
-        href={`/socios/nuevo?envio=${envio.id}${otra}`}
-        className={clasesBoton('secundario', 'self-start py-2')}
-      >
-        {hay ? 'Es otra persona: crear como socio nuevo' : 'Crear como socio nuevo'}
-      </Link>
+      {motivo === undefined ? (
+        <Link
+          href={`/socios/nuevo?envio=${envio.id}${otra}`}
+          className={clasesBoton('secundario', 'self-start py-2')}
+        >
+          {crear}
+        </Link>
+      ) : (
+        <Boton variante="secundario" className="self-start py-2" disabled aria-describedby={motivo}>
+          {crear}
+        </Boton>
+      )}
     </div>
   );
 }

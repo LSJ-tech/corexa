@@ -143,6 +143,7 @@ model Gimnasio {
 
   cuentaWhatsapp   CuentaWhatsapp?
   mensajesWhatsapp MensajeWhatsapp[]
+  autorizaciones   Autorizacion[]
 
   @@map("gimnasios")
 }
@@ -206,6 +207,7 @@ model Usuario {
   cobrosCorexaAbiertos         CobroCorexa[]           @relation("CobroCorexaCreadoPor")
   cobrosCorexaResueltos        CobroCorexa[]           @relation("CobroCorexaResueltoPor")
   cuentasWhatsappConectadas    CuentaWhatsapp[]        @relation("CuentaWhatsappConectadaPor")
+  autorizacionesRegistradas    Autorizacion[]          @relation("AutorizacionRegistradaPor")
 
   @@unique([gimnasioId, soporteDeId])
   @@index([gimnasioId])
@@ -319,6 +321,7 @@ model Socio {
   enlacesPago EnlacePago[]
 
   contactosRescate ContactoRescate[]
+  autorizaciones   Autorizacion[]
 
   @@unique([gimnasioId, rut])
   @@unique([gimnasioId, id])
@@ -365,10 +368,10 @@ model Membresia {
   /// Último día en que se reactivó tras un congelamiento.
   reactivadaEl         DateTime?       @map("reactivada_el") @db.Date
 
-  gimnasio           Gimnasio           @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  socio              Socio              @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
-  plan               Plan               @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
-  creadoPor          Usuario            @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  gimnasio           Gimnasio            @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  socio              Socio               @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan               Plan                @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  creadoPor          Usuario             @relation(fields: [creadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   pagos              Pago[]
   recordatorios      Recordatorio[]
   asistencias        Asistencia[]
@@ -789,36 +792,36 @@ model CobroEnLinea {
 /// sumo una no cancelada por membresía (índice único parcial en la migración) y `montoNuevo` y
 /// `rigeDesde` van juntos o ninguno (CHECK).
 model SuscripcionCobro {
-  id                     String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gimnasioId             String    @map("gimnasio_id") @db.Uuid
-  membresiaId            String    @map("membresia_id") @db.Uuid
-  enlaceId               String    @map("enlace_id") @db.Uuid
+  id                            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId                    String    @map("gimnasio_id") @db.Uuid
+  membresiaId                   String    @map("membresia_id") @db.Uuid
+  enlaceId                      String    @map("enlace_id") @db.Uuid
   /// El `preapproval` en Mercado Pago; nulo hasta que se crea allá.
-  proveedorSuscripcionId String?   @map("proveedor_suscripcion_id") @db.VarChar(80)
+  proveedorSuscripcionId        String?   @map("proveedor_suscripcion_id") @db.VarChar(80)
   /// Solo va a Mercado Pago y a los avisos de cambio de monto. Eliminar los datos del socio lo vacía.
-  correoPagador          String    @map("correo_pagador") @db.VarChar(254)
+  correoPagador                 String    @map("correo_pagador") @db.VarChar(254)
   /// Pesos chilenos por periodo, mayor que cero.
-  monto                  Int
+  monto                         Int
   /// Un monto nuevo (más alto) y desde cuándo rige.
-  montoNuevo             Int?      @map("monto_nuevo")
-  rigeDesde              DateTime? @map("rige_desde") @db.Date
+  montoNuevo                    Int?      @map("monto_nuevo")
+  rigeDesde                     DateTime? @map("rige_desde") @db.Date
   /// Un intento de enviar el correo de la subida está en curso (o falló y se reintenta).
-  avisoSubidaReservadoEn DateTime? @map("aviso_subida_reservado_en") @db.Timestamptz(6)
+  avisoSubidaReservadoEn        DateTime? @map("aviso_subida_reservado_en") @db.Timestamptz(6)
   /// El correo de la subida salió: solo desde entonces el monto nuevo puede regir.
-  avisoSubidaEn          DateTime? @map("aviso_subida_en") @db.Timestamptz(6)
+  avisoSubidaEn                 DateTime? @map("aviso_subida_en") @db.Timestamptz(6)
   /// Lo mismo para el correo que invita a inscribirse de nuevo tras una cancelación por fechas.
   avisoReinscripcionReservadoEn DateTime? @map("aviso_reinscripcion_reservado_en") @db.Timestamptz(6)
   avisoReinscripcionEn          DateTime? @map("aviso_reinscripcion_en") @db.Timestamptz(6)
-  periodoMeses           Int       @map("periodo_meses") @db.SmallInt
-  proximoCargo           DateTime? @map("proximo_cargo") @db.Date
-  estado                 String    @default("pendiente") @db.VarChar(12)
-  desalineada            Boolean   @default(false)
-  sincronizadaEn         DateTime? @map("sincronizada_en") @db.Timestamptz(6)
-  motivoCancelacion      String?   @map("motivo_cancelacion") @db.VarChar(60)
-  canceladaPorId         String?   @map("cancelada_por") @db.Uuid
-  canceladaEn            DateTime? @map("cancelada_en") @db.Timestamptz(6)
-  creadoEn               DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
-  actualizadoEn          DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+  periodoMeses                  Int       @map("periodo_meses") @db.SmallInt
+  proximoCargo                  DateTime? @map("proximo_cargo") @db.Date
+  estado                        String    @default("pendiente") @db.VarChar(12)
+  desalineada                   Boolean   @default(false)
+  sincronizadaEn                DateTime? @map("sincronizada_en") @db.Timestamptz(6)
+  motivoCancelacion             String?   @map("motivo_cancelacion") @db.VarChar(60)
+  canceladaPorId                String?   @map("cancelada_por") @db.Uuid
+  canceladaEn                   DateTime? @map("cancelada_en") @db.Timestamptz(6)
+  creadoEn                      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn                 DateTime  @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
   gimnasio     Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membresia    Membresia      @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -1196,25 +1199,63 @@ model CodigoDatos {
 /// Datos que envió un socio y nadie ha revisado: se borran al aprobar, al descartar o a los 30
 /// días del último envío. No sabe de qué socio son.
 model EnvioDatos {
-  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gimnasioId     String   @map("gimnasio_id") @db.Uuid
-  rut            String   @db.VarChar(11)
-  nombre         String   @db.VarChar(80)
-  apellido       String   @db.VarChar(80)
-  telefono       String   @db.VarChar(16)
-  email          String?  @db.VarChar(254)
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId      String    @map("gimnasio_id") @db.Uuid
+  rut             String    @db.VarChar(11)
+  nombre          String    @db.VarChar(80)
+  apellido        String    @db.VarChar(80)
+  telefono        String    @db.VarChar(16)
+  email           String?   @db.VarChar(254)
   /// Nula en los envíos anteriores a que se pidiera.
   fechaNacimiento DateTime? @map("fecha_nacimiento") @db.Date
-  aceptaWhatsapp Boolean  @map("acepta_whatsapp")
-  aceptaCorreo   Boolean  @map("acepta_correo")
-  veces          Int      @default(1)
+  aceptaWhatsapp  Boolean   @map("acepta_whatsapp")
+  aceptaCorreo    Boolean   @map("acepta_correo")
+  veces           Int       @default(1)
   /// Del primer envío.
-  creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
   /// Del último envío.
-  enviadoEn      DateTime @default(now()) @map("enviado_en") @db.Timestamptz(6)
+  enviadoEn       DateTime  @default(now()) @map("enviado_en") @db.Timestamptz(6)
 
-  gimnasio Gimnasio @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  gimnasio       Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  autorizaciones Autorizacion[]
 
   @@unique([gimnasioId, rut])
+  @@unique([gimnasioId, id])
   @@map("envios_datos")
+}
+
+/// La autorización de un adulto para los datos de un menor. Nace ligada a un envío y, al
+/// aprobarlo, pasa al socio como constancia, que la aplicación ya no puede cambiar ni borrar.
+model Autorizacion {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gimnasioId      String    @map("gimnasio_id") @db.Uuid
+  envioId         String?   @unique @map("envio_id") @db.Uuid
+  socioId         String?   @map("socio_id") @db.Uuid
+  /// Código secreto del enlace del adulto. No sale en respuestas ni auditoría.
+  codigo          String    @unique @default(dbgenerated("generar_codigo_acceso()")) @db.Char(22)
+  adultoNombre    String    @map("adulto_nombre") @db.VarChar(160)
+  adultoCorreo    String    @map("adulto_correo") @db.VarChar(254)
+  adultoRut       String?   @map("adulto_rut") @db.VarChar(12)
+  /// Solo un dato de contacto: no se le envía nada.
+  menorCorreo     String?   @map("menor_correo") @db.VarChar(254)
+  relacion        String    @db.VarChar(5)
+  estado          String    @default("pendiente") @db.VarChar(10)
+  via             String?   @db.VarChar(9)
+  registradaPorId String?   @map("registrada_por") @db.Uuid
+  versionTexto    String?   @map("version_texto") @db.VarChar(10)
+  texto           String?
+  rutEquivocados  Int       @default(0) @map("rut_equivocados") @db.SmallInt
+  expiraEn        DateTime  @map("expira_en") @db.Timestamptz(6)
+  correoEnviadoEn DateTime? @map("correo_enviado_en") @db.Timestamptz(6)
+  respondidaEn    DateTime? @map("respondida_en") @db.Timestamptz(6)
+  conservarHasta  DateTime? @map("conservar_hasta") @db.Timestamptz(6)
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  gimnasio      Gimnasio    @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  envio         EnvioDatos? @relation(fields: [gimnasioId, envioId], references: [gimnasioId, id], onDelete: Cascade, onUpdate: Restrict)
+  socio         Socio?      @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  registradaPor Usuario?    @relation("AutorizacionRegistradaPor", fields: [registradaPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gimnasioId, socioId])
+  @@map("autorizaciones")
 }

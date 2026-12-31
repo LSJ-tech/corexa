@@ -88,6 +88,7 @@ export function RevisarDatos() {
                 setConflicto({ id: envio.id, mensaje });
                 recargar();
               }}
+              alActualizar={recargar}
               alResolver={() => {
                 resolver(envio.id);
               }}

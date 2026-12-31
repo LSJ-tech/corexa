@@ -520,7 +520,6 @@ describe('a la vez', () => {
           email: 'juan@ejemplo.cl',
           aceptaWhatsapp: true,
           aceptaCorreo: true,
-          confirmaEdad: true,
         },
       });
       const [enviado, alta] = await Promise.all([reenvio, crear(g, cuerpoDe(g, e))]);

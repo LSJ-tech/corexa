@@ -47,7 +47,12 @@ import type { Canales } from '../mensajeria/fabrica.js';
 import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
 import { bajasPorNumero } from '../datos-socio/baja-del-numero.js';
 import { exigirActualizarDatos } from '../datos-socio/codigos.js';
-import { declaracionDeEdad, tomarEnvio } from '../datos-socio/tomar-envio.js';
+import {
+  declaracionDeEdad,
+  exigirAutorizacion,
+  pasarAlSocio,
+  tomarEnvio,
+} from '../datos-socio/tomar-envio.js';
 import { registrarPago } from '../pagos/servicio.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
 import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
@@ -112,6 +117,23 @@ async function envioDeOrigen(
   return tomarEnvio(tx, gimnasioId, origen.id, origen.veces);
 }
 
+/**
+ * El envío del alta con lo que lo autoriza. En un menor, los permisos valen desde que respondió el
+ * adulto, no desde el envío.
+ */
+async function envioAutorizado(
+  tx: ClienteTx,
+  gimnasioId: string,
+  origen: { id: string; veces: number } | undefined,
+  ahora: Date,
+) {
+  const envio = await envioDeOrigen(tx, gimnasioId, origen);
+  if (envio === null) return { enviado: null, autorizacionId: undefined };
+  const autorizacion = await exigirAutorizacion(tx, envio, ahora);
+  const enviadoEn = autorizacion?.respondidaEn ?? envio.enviadoEn;
+  return { enviado: { ...envio, permisosEn: enviadoEn }, autorizacionId: autorizacion?.id };
+}
+
 /** Fecha del consentimiento: se conserva si sigue vigente, se fija si es nuevo y se borra si se retira. */
 export function fechaConsentimiento(
   acepta: boolean,
@@ -142,12 +164,12 @@ function fechaDelPermiso(p: {
  */
 async function bajaTrasElEnvio(
   tx: ClienteTx,
-  enviado: { telefono: string; enviadoEn: Date } | null,
+  enviado: { telefono: string; permisosEn: Date } | null,
   telefono: string,
 ): Promise<Date | null> {
   if (enviado?.telefono !== telefono) return null;
   const baja = (await bajasPorNumero(tx, [telefono])).get(telefono) ?? null;
-  return anteriorALaBaja(enviado.enviadoEn, baja) ? baja : null;
+  return anteriorALaBaja(enviado.permisosEn, baja) ? baja : null;
 }
 
 /** La fecha de la BAJA si la edición volvería a activar WhatsApp; si no, null. */
@@ -297,7 +319,12 @@ export function rutasSocios(
             prisma,
             contextoDe(identidad),
             async (tx) => {
-              const enviado = await envioDeOrigen(tx, gimnasioId, origen);
+              const { enviado, autorizacionId } = await envioAutorizado(
+                tx,
+                gimnasioId,
+                origen,
+                ahora,
+              );
               const plan = await tx.plan.findUnique({ where: { id: membresia.planId } });
               if (plan === null || !plan.activo) {
                 throw errorDeValidacion([
@@ -318,13 +345,13 @@ export function rutasSocios(
                     acepta: aceptaWhatsapp,
                     esElDelEnvio:
                       enviado?.aceptaWhatsapp === true && enviado.telefono === datos.telefono,
-                    enviadoEn: enviado?.enviadoEn ?? null,
+                    enviadoEn: enviado?.permisosEn ?? null,
                     ahora,
                   }),
                   aceptaCorreoEn: fechaDelPermiso({
                     acepta: datos.aceptaCorreo,
                     esElDelEnvio: enviado?.aceptaCorreo === true && enviado.email === datos.email,
-                    enviadoEn: enviado?.enviadoEn ?? null,
+                    enviadoEn: enviado?.permisosEn ?? null,
                     ahora,
                   }),
                 },
@@ -359,10 +386,10 @@ export function rutasSocios(
                   rut: creado.rut,
                   nombre: `${creado.nombre} ${creado.apellido}`,
                   ...(parecidos.length === 0 ? {} : { parecidos }),
-                  // De lo enviado, solo el id y si declaró la edad.
+                  // De lo enviado, solo ids y si declaró la edad.
                   ...(enviado === null
                     ? {}
-                    : { envioId: enviado.id, ...declaracionDeEdad(enviado) }),
+                    : { envioId: enviado.id, ...declaracionDeEdad(enviado, autorizacionId) }),
                 },
               });
               let vencimiento = vencimientoDePartida;
@@ -404,6 +431,8 @@ export function rutasSocios(
                   ...(primerPago === undefined ? {} : { primerPago: true }),
                 },
               });
+              // La constancia pasa al socio antes de borrar el envío: si no, se iría con él.
+              if (autorizacionId !== undefined) await pasarAlSocio(tx, autorizacionId, creado.id);
               if (enviado !== null) await tx.envioDatos.delete({ where: { id: enviado.id } });
               const gimnasio = await tx.gimnasio.findUniqueOrThrow({
                 where: { id: gimnasioId },

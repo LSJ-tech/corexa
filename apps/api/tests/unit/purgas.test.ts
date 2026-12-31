@@ -36,6 +36,7 @@ describe('purgarYRegistrar', () => {
     const eventos = await eventosCon({
       purgar_papelera_socios: { cantidad: 1 },
       purgar_envios_datos: { cantidad: 2 },
+      purgar_autorizaciones: { cantidad: 8 },
       purgar_sesiones_antiguas: { sesiones: 3, ips: 4 },
       purgar_auditoria_antigua: { cantidad: 5 },
       purgar_cuentas_vencidas: { eliminadas: 6, fallidas: 0, codigo: null },
@@ -45,6 +46,7 @@ describe('purgarYRegistrar', () => {
     expect(eventos).toEqual([
       { evento: 'papelera_purgada', cantidad: 1 },
       { evento: 'envios_datos_purgados', cantidad: 2 },
+      { evento: 'autorizaciones_purgadas', cantidad: 8 },
       { evento: 'sesiones_purgadas', cantidad: 3, ips: 4 },
       { evento: 'auditoria_purgada', cantidad: 5 },
       { evento: 'cuentas_purgadas', cantidad: 6 },

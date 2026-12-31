@@ -37,6 +37,7 @@ const TAMBIEN_EN_CELULAR = [
   'avisos-corexa',
   'rescate',
   'datos-socio',
+  'autorizar-datos',
   'carnet',
   'baja-correo',
   'whatsapp',

@@ -2,17 +2,26 @@
 
 import {
   avisoDeRutLargo,
+  esFechaDeMenor,
   esquemaEnviarDatos,
   esquemaRespuestaEnviarDatos,
   hoyEnChile,
-  pideDeclararEdad,
+  MENSAJE_AVISO_MENOR,
 } from '@corexa/shared';
-import { useEffect, useRef, useState, type InputHTMLAttributes, type SubmitEvent } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type SubmitEvent,
+} from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Casilla, Entrada } from '@/components/ui/campo';
 import { AlertaFormulario } from '@/components/ui/estados';
 import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { AdultoDelMenor } from './adulto-del-menor';
 
 const VACIO = {
   nombre: '',
@@ -60,16 +69,14 @@ export function FormularioMisDatos({
   gimnasio,
 }: Readonly<{ codigo: string; gimnasio: string }>) {
   const [datos, setDatos] = useState(VACIO);
+  const [adulto, setAdulto] = useState({ nombre: '', relacion: '', correo: '' });
   const [aceptaWhatsapp, setAceptaWhatsapp] = useState(false);
   const [aceptaCorreo, setAceptaCorreo] = useState(false);
-  const [confirmaEdad, setConfirmaEdad] = useState(false);
   const [errores, setErrores] = useState<ErroresCampos>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [listo, setListo] = useState<string | null>(null);
   const formulario = useRef<HTMLFormElement>(null);
-  // Un adulto no la ve: su fecha de nacimiento ya lo dice.
-  const declaraEdad = pideDeclararEdad(datos.fechaNacimiento);
 
   // Con los errores ya a la vista, el foco va al primer campo que hay que corregir.
   useEffect(() => {
@@ -83,7 +90,7 @@ export function FormularioMisDatos({
       ...datos,
       aceptaWhatsapp,
       aceptaCorreo,
-      confirmaEdad: declaraEdad && confirmaEdad,
+      adulto,
     });
     if (!resultado.ok) {
       setErrores(resultado.errores);
@@ -112,6 +119,9 @@ export function FormularioMisDatos({
 
   const ayudaDelRut = avisoDeRutLargo(datos.rut) ?? 'Si tienes un RUT provisorio, escríbelo aquí.';
 
+  // Un menor no marca permisos, eso lo hace su adulto; su correo es opcional.
+  const esMenor = esFechaDeMenor(datos.fechaNacimiento);
+
   return (
     <form
       ref={formulario}
@@ -120,51 +130,57 @@ export function FormularioMisDatos({
       noValidate
     >
       {CAMPOS.map(({ clave, etiqueta, ...entrada }) => (
-        <Entrada
-          key={clave}
-          {...entrada}
-          // Se calcula al mostrar: en la lista de campos quedaría fija desde que se cargó.
-          max={clave === 'fechaNacimiento' ? hoyEnChile() : undefined}
-          etiqueta={etiqueta}
-          value={datos[clave]}
-          error={errores[clave]}
-          ayuda={clave === 'rut' ? ayudaDelRut : undefined}
-          onChange={(e) => {
-            const { value } = e.target;
-            setDatos((actuales) => ({ ...actuales, [clave]: value }));
-          }}
-        />
-      ))}
-      <div className="flex flex-col">
-        <Casilla
-          etiqueta="Acepto recibir por correo los avisos de mi plan y mis pagos"
-          checked={aceptaCorreo}
-          error={errores.aceptaCorreo}
-          onChange={(e) => {
-            setAceptaCorreo(e.target.checked);
-          }}
-        />
-        <Casilla
-          etiqueta={`Acepto que ${gimnasio} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir (opcional)`}
-          checked={aceptaWhatsapp}
-          onChange={(e) => {
-            setAceptaWhatsapp(e.target.checked);
-          }}
-        />
-        <p className="py-2 text-sm text-text-muted">
-          Si ya aceptaste avisos, llegarán a este número y correo.
-        </p>
-        {declaraEdad && (
-          <Casilla
-            etiqueta="Es menor de 18 años: soy su mamá, papá o tutor y autorizo el envío de estos datos"
-            checked={confirmaEdad}
-            error={errores.confirmaEdad}
+        <Fragment key={clave}>
+          <Entrada
+            {...entrada}
+            // Se calcula al mostrar: en la lista de campos quedaría fija desde que se cargó.
+            max={clave === 'fechaNacimiento' ? hoyEnChile() : undefined}
+            etiqueta={clave === 'email' && esMenor ? 'Tu correo (si tienes)' : etiqueta}
+            value={datos[clave]}
+            error={errores[clave]}
+            ayuda={clave === 'rut' ? ayudaDelRut : undefined}
             onChange={(e) => {
-              setConfirmaEdad(e.target.checked);
+              const { value } = e.target;
+              setDatos((actuales) => ({ ...actuales, [clave]: value }));
             }}
           />
-        )}
-      </div>
+          {clave === 'fechaNacimiento' && esMenor && (
+            <output className="block rounded-control bg-brand-tinte px-3 py-2 text-sm font-medium text-text-titulo">
+              {MENSAJE_AVISO_MENOR}
+            </output>
+          )}
+        </Fragment>
+      ))}
+      {esMenor ? (
+        <AdultoDelMenor
+          adulto={adulto}
+          errores={errores}
+          alCambiar={(campo, valor) => {
+            setAdulto((actual) => ({ ...actual, [campo]: valor }));
+          }}
+        />
+      ) : (
+        <div className="flex flex-col">
+          <Casilla
+            etiqueta="Acepto recibir por correo los avisos de mi plan y mis pagos"
+            checked={aceptaCorreo}
+            error={errores.aceptaCorreo}
+            onChange={(e) => {
+              setAceptaCorreo(e.target.checked);
+            }}
+          />
+          <Casilla
+            etiqueta={`Acepto que ${gimnasio} me escriba por WhatsApp sobre mi plan y mis pagos, y si dejo de venir (opcional)`}
+            checked={aceptaWhatsapp}
+            onChange={(e) => {
+              setAceptaWhatsapp(e.target.checked);
+            }}
+          />
+          <p className="py-2 text-sm text-text-muted">
+            Si ya aceptaste avisos, llegarán a este número y correo.
+          </p>
+        </div>
+      )}
       <AlertaFormulario mensaje={general} />
       <Boton type="submit" cargando={enviando} anchoCompleto>
         Enviar

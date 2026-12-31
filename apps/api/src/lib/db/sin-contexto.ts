@@ -5,7 +5,8 @@ import type { ClienteTx } from './transaccion.js';
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
  * tarea de recordatorios, la tablet de entrada y su activación, el cartel de ingreso, el QR de
- * datos del socio, el enlace de pago, el carnet del socio, el enlace para dejar de recibir correos
+ * datos del socio, la página del adulto que autoriza a un menor, el enlace de pago, el carnet del
+ * socio, el enlace para dejar de recibir correos
  * y los avisos de Mercado Pago y de Meta, que no tienen usuario.
  * Usan funciones SECURITY DEFINER que devuelven solo lo necesario. Cualquier otra consulta va por
  * `enContexto`.
@@ -119,6 +120,20 @@ export async function buscarCodigoDatos(
     SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", creado_por::text AS "creadoPorId",
            gimnasio AS "gimnasio"
     FROM codigo_datos_por_codigo(${codigo})`;
+  return filas[0] ?? null;
+}
+
+/**
+ * La petición de autorización de un enlace que todavía se puede responder, con su gimnasio, o
+ * null. Tampoco resuelve con la función apagada ni con el gimnasio inactivo.
+ */
+export async function buscarAutorizacionPorCodigo(
+  prisma: PrismaClient,
+  codigo: string,
+): Promise<{ id: string; gimnasioId: string; gimnasio: string } | null> {
+  const filas = await prisma.$queryRaw<{ id: string; gimnasioId: string; gimnasio: string }[]>`
+    SELECT id::text AS "id", gimnasio_id::text AS "gimnasioId", gimnasio AS "gimnasio"
+    FROM autorizacion_por_codigo(${codigo})`;
   return filas[0] ?? null;
 }
 
@@ -285,6 +300,16 @@ export async function purgarPapeleraSocios(prisma: PrismaClient): Promise<number
 export async function purgarEnviosDatos(prisma: PrismaClient): Promise<number> {
   const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
     SELECT purgar_envios_datos()::int AS "cantidad"`;
+  return fila?.cantidad ?? 0;
+}
+
+/**
+ * Borra las constancias de autorización de socios eliminados que cumplieron su plazo y deja la
+ * huella en la auditoría. La usan la tarea programada y el servidor; no hay ruta que la exponga.
+ */
+export async function purgarAutorizaciones(prisma: PrismaClient): Promise<number> {
+  const [fila] = await prisma.$queryRaw<{ cantidad: number }[]>`
+    SELECT purgar_autorizaciones()::int AS "cantidad"`;
   return fila?.cantidad ?? 0;
 }
 

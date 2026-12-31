@@ -66,9 +66,9 @@ export function avisoDePrivacidad(gimnasio: string): DocumentoLegal {
         ],
       },
       {
-        titulo: 'Si tienes menos de 14 años',
+        titulo: 'Si tienes menos de 18 años',
         parrafos: [
-          'Tu mamá, papá o representante debe autorizar que el gimnasio guarde tus datos.',
+          'Tu mamá, papá o tutor debe autorizar que el gimnasio guarde tus datos. Si los envías desde el QR o el enlace del gimnasio, le escribimos un correo para que responda. De esa persona se guardan su nombre, su RUT, su correo, qué es tuyo y la fecha en que respondió. Si se eliminan tus datos, esa constancia se conserva 5 años.',
         ],
       },
       {

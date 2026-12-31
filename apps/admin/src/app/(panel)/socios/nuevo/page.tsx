@@ -39,6 +39,12 @@ function conOrigen(datos: DatosCrearSocio, { envio, otra }: Origen): DatosCrearS
   };
 }
 
+/** En un menor, los permisos valen desde que respondió el adulto, no desde el envío. */
+function conPermisosVigentes(envio: EnvioDatos): EnvioDatos {
+  const respondidaEn = envio.autorizacion?.respondidaEn ?? null;
+  return respondidaEn === null ? envio : { ...envio, enviadoEn: respondidaEn };
+}
+
 function Alta({ origen }: Readonly<{ origen?: Origen }>) {
   const router = useRouter();
   const { avisar } = useAvisos();
@@ -87,7 +93,7 @@ function Alta({ origen }: Readonly<{ origen?: Origen }>) {
         <Tarjeta>
           <FormularioSocio
             planes={planes.datos.planes}
-            inicial={origen?.envio}
+            inicial={origen === undefined ? undefined : conPermisosVigentes(origen.envio)}
             ofreceCobroAutomatico={cobroAutomatico.datos?.disponible === true}
             alCancelar={() => {
               router.push(origen === undefined ? '/socios' : '/socios/datos');

@@ -3,7 +3,9 @@ import {
   diaDe,
   type CobroAutomaticoSocio,
   type EstadoSuscripcionCobro,
+  type Relacion,
   type SocioDetalle,
+  type ViaAutorizacion,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
@@ -81,6 +83,33 @@ async function puedeInvitar(
   return (await opcionAutomatica(tx, socio.id))?.tipo === 'disponible';
 }
 
+/** La autorización de un adulto más reciente de las que quedaron con el socio. */
+async function autorizacionDatosDe(
+  tx: ClienteTx,
+  socioId: string,
+): Promise<SocioDetalle['autorizacionDatos']> {
+  const fila = await tx.autorizacion.findFirst({
+    where: { socioId },
+    orderBy: [{ respondidaEn: 'desc' }, { id: 'desc' }],
+    select: {
+      adultoNombre: true,
+      menorCorreo: true,
+      relacion: true,
+      respondidaEn: true,
+      via: true,
+    },
+  });
+  if (!fila?.respondidaEn) return null;
+  return {
+    adulto: fila.adultoNombre,
+    correoMenor: fila.menorCorreo,
+    // La base solo admite estos valores (CHECK).
+    relacion: fila.relacion as Relacion,
+    fecha: fila.respondidaEn.toISOString(),
+    via: fila.via as ViaAutorizacion,
+  };
+}
+
 /** Ficha completa de un socio, o null si no está en el gimnasio del contexto. */
 export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDetalle | null> {
   const socio = await tx.socio.findUnique({
@@ -109,6 +138,7 @@ export async function detalleDeSocio(tx: ClienteTx, id: string): Promise<SocioDe
     aceptaCorreo: socio.aceptaCorreo,
     aceptaCorreoEn: socio.aceptaCorreoEn?.toISOString() ?? null,
     correoBajaEn: socio.correoBajaEn?.toISOString() ?? null,
+    autorizacionDatos: await autorizacionDatosDe(tx, id),
     cobroAutomatico,
     puedeInvitarCobroAutomatico: await puedeInvitar(tx, socio, membresia),
     ultimoRecordatorio: await ultimoRecordatorioDeSocio(tx, id),

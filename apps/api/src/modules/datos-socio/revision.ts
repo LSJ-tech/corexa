@@ -1,6 +1,7 @@
 import {
   ACCIONES_AUDITORIA,
   anteriorALaBaja,
+  MAXIMO_RUT_EQUIVOCADOS,
   bajaMasReciente,
   compararDatos,
   dateAFecha,
@@ -8,11 +9,14 @@ import {
   fechaADate,
   inicioDesdeVencimiento,
   permisosNuevos,
+  type AutorizacionEnvio,
   type CampoDatos,
   type DatosAprobarEnvio,
   type EnvioDatos,
   type ListaEnvios,
   type PropuestaDeSocio,
+  type Relacion,
+  type ViaAutorizacion,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
@@ -22,7 +26,14 @@ import { reponerAvisoOmitido } from '../recordatorios/reponer.js';
 import { buscadorDeParecidos } from '../socios/parecidos.js';
 import { fechaConsentimiento } from '../socios/rutas.js';
 import { bajasPorNumero } from './baja-del-numero.js';
-import { declaracionDeEdad, MENSAJE_REVISADO, tomarEnvio } from './tomar-envio.js';
+import {
+  declaracionDeEdad,
+  exigirAutorizacion,
+  MENSAJE_REVISADO,
+  pasarAlSocio,
+  tomarEnvio,
+  yaEsMayor,
+} from './tomar-envio.js';
 
 /**
  * Lo que hace recepción con los envíos: verlos, aprobarlos o descartarlos. RLS limita todo al
@@ -75,6 +86,36 @@ function conFechaISO<T extends { fechaNacimiento: Date | null }>(fila: T) {
   };
 }
 
+type FilaAutorizacion = NonNullable<Awaited<ReturnType<ClienteTx['autorizacion']['findUnique']>>>;
+
+/** Una pendiente con el enlace bloqueado o vencido ya no se puede responder. */
+function estadoDeLaPeticion(fila: FilaAutorizacion, ahora: Date): AutorizacionEnvio['estado'] {
+  // La base solo admite estos estados (CHECK).
+  if (fila.estado !== 'pendiente') return fila.estado as 'aceptada' | 'rechazada';
+  if (fila.rutEquivocados >= MAXIMO_RUT_EQUIVOCADOS) return 'bloqueada';
+  return fila.expiraEn <= ahora ? 'vencida' : 'pendiente';
+}
+
+function autorizacionDe(
+  envio: FilaEnvio,
+  fila: FilaAutorizacion | undefined,
+  ahora: Date,
+): AutorizacionEnvio | null {
+  if (fila === undefined) return null;
+  // Ya no se le exige: no hay nada que mostrar.
+  if (fila.estado === 'pendiente' && yaEsMayor(envio, ahora)) return null;
+  return {
+    estado: estadoDeLaPeticion(fila, ahora),
+    adulto: fila.adultoNombre,
+    relacion: fila.relacion as Relacion,
+    correo: fila.adultoCorreo,
+    correoMenor: fila.menorCorreo,
+    enviadoEn: fila.correoEnviadoEn?.toISOString() ?? null,
+    respondidaEn: fila.respondidaEn?.toISOString() ?? null,
+    via: fila.via as ViaAutorizacion | null,
+  };
+}
+
 /**
  * Cada envío con la ficha que parece ser la suya y, si su RUT no es de ningún socio, los socios
  * parecidos.
@@ -93,12 +134,18 @@ async function paraRevisar(tx: ClienteTx, envios: FilaEnvio[]): Promise<EnvioDat
     tx,
     envios.map((envio) => envio.telefono),
   );
+  const peticiones = await tx.autorizacion.findMany({
+    where: { envioId: { in: envios.map((envio) => envio.id) } },
+  });
+  const porEnvio = new Map(peticiones.map((fila) => [fila.envioId, fila]));
+  const ahora = new Date();
   return propuestos.map(({ envio, propuesta }) => ({
     ...conFechaISO(envio),
     enviadoEn: envio.enviadoEn.toISOString(),
     bajaDelNumero: bajas.get(envio.telefono)?.toISOString() ?? null,
     propuesta,
     parecidos: propuesta?.por === 'rut' ? [] : (parecidosDe?.(envio) ?? []),
+    autorizacion: autorizacionDe(envio, porEnvio.get(envio.id), ahora),
   }));
 }
 
@@ -234,14 +281,24 @@ function bajaQueSeHereda(
   return impidio && esPosterior ? baja : null;
 }
 
+/**
+ * El correo que autorizó el adulto pasa a la ficha aunque tuviera otro, y los avisos le llegan a
+ * él. El permiso que había era para el correo anterior: si el adulto no lo marcó, se quita.
+ */
+function correoDelAdulto(envio: FilaEnvio, ficha: Ficha) {
+  const cambia = envio.email !== null && envio.email !== ficha.email;
+  return cambia && !envio.aceptaCorreo ? { aceptaCorreo: false, aceptaCorreoEn: null } : {};
+}
+
 /** Pasa a la ficha los campos y permisos que corresponden y dice cuáles fueron. */
 async function completarFicha(
   tx: ClienteTx,
   envio: FilaEnvio,
   ficha: Ficha,
   cambiar: CampoDatos[],
+  autorizado: boolean,
 ): Promise<{ campos: CampoDatos[]; permisos: string[]; whatsappRenovado: boolean }> {
-  const campos = camposAAplicar(envio, ficha, cambiar);
+  const campos = camposAAplicar(envio, ficha, autorizado ? [...cambiar, 'email'] : cambiar);
   const cambios = {
     ...Object.fromEntries(campos.map((campo) => [campo, envio[campo]])),
     ...(campos.includes('rut') ? { rutPendiente: false } : {}),
@@ -257,6 +314,7 @@ async function completarFicha(
     where: { id: ficha.id },
     data: {
       ...cambios,
+      ...(autorizado ? correoDelAdulto(envio, ficha) : {}),
       ...permisos.datos,
       ...(heredada === null ? {} : { whatsappBajaEn: heredada }),
     },
@@ -314,12 +372,22 @@ export async function aprobarEnvio(
   ahora: Date,
 ): Promise<void> {
   const envio = await tomarEnvio(tx, quien.gimnasioId, envioId, veces);
+  const autorizacion = await exigirAutorizacion(tx, envio, ahora);
   const ficha = await tomarSocio(tx, socioId);
   await exigirRutLibre(tx, envio.rut, socioId);
-  const { campos, permisos, whatsappRenovado } = await completarFicha(tx, envio, ficha, cambiar);
+  const { campos, permisos, whatsappRenovado } = await completarFicha(
+    tx,
+    // Los permisos valen desde que respondió el adulto, no desde el envío.
+    { ...envio, enviadoEn: autorizacion?.respondidaEn ?? envio.enviadoEn },
+    ficha,
+    cambiar,
+    autorizacion !== null,
+  );
   if (membresia !== undefined) await darPlan(tx, quien, socioId, membresia);
   // Aceptar el correo permite enviar el aviso que se omitió por no tenerlo.
   const repuestos = permisos.includes('correo') ? await reponerAvisoOmitido(tx, socioId, ahora) : 0;
+  // Antes de borrar el envío: si no, la constancia se iría con él.
+  if (autorizacion !== null) await pasarAlSocio(tx, autorizacion.id, socioId);
   await tx.envioDatos.delete({ where: { id: envioId } });
   await registrarAuditoria(tx, {
     ...quien,
@@ -332,7 +400,7 @@ export async function aprobarEnvio(
       campos,
       permisos,
       ...(whatsappRenovado ? { whatsappRenovado } : {}),
-      ...declaracionDeEdad(envio),
+      ...declaracionDeEdad(envio, autorizacion?.id),
       ...(repuestos > 0 ? { avisosRepuestos: repuestos } : {}),
     },
   });
