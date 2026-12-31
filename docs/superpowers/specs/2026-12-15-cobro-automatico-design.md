@@ -201,6 +201,16 @@ Se hizo con credenciales de prueba (vendedor de prueba y comprador de prueba) y 
 - Punto 6: cancelar, que se prueba al final de la prueba real. Corexa vuelve a consultar después de cada cambio y compara.
 - Qué producto debe tener la aplicación de Mercado Pago de la SpA: la actual se registró como "Checkout Pro" y la suscripción sin plan funcionó con ella. Hay que mirar en la documentación si el producto tiene que incluir "Suscripciones" antes de crear la de la SpA.
 
+### Prueba real, desde el 2026-12-30 (en curso)
+
+Dos socios ficticios del gimnasio de prueba, plan mensual de $950, vencimiento el 31-12-2026. Lo visto al inscribir:
+
+- Punto 3: **el débito se puede inscribir** (Visa de débito). Falta ver el cargo.
+- La pantalla final de Mercado Pago dice "Tu prueba gratis comenzó" y "Primer cobro después de la prueba gratis": llama así a los días entre la inscripción y el `start_date`. Para que el socio no crea que le regalan un periodo, la página de pago lo explica antes de inscribirse.
+- Mercado Pago **no mandó aviso** al inscribir (la suscripción se crea sin `notification_url`). Corexa la vio activa al abrirse el enlace del socio, que consulta a Mercado Pago si hay una inscripción pendiente.
+
+Faltan el cargo, la devolución y la cancelación (puntos 6 a 9).
+
 **Cómo se prueba mientras tanto:** `PAGOS_MODO=fake` simula suscripciones y cargos con las mismas reglas, y el script `apps/api/scripts/mp/probar-suscripcion.ts` (comando `cargos`) muestra la forma real de los cargos cuando haya una cuenta de prueba o la prueba real.
 
 ## 9. Decisiones propuestas (confirmar al aprobar)
