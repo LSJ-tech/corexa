@@ -45,6 +45,7 @@ const TAMBIEN_EN_CELULAR = [
   'tablet-dedicada',
   'logo',
   'reportes',
+  'vencimientos',
 ];
 
 export default defineConfig({
