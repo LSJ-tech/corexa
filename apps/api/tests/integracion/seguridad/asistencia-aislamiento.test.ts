@@ -81,6 +81,28 @@ describe('aislamiento de la asistencia', () => {
     ).rejects.toThrow();
   });
 
+  it('no se puede guardar un ingreso con el plan de otro gimnasio', async () => {
+    const a = await escenario();
+    const b = await escenario();
+    const conPlan = (planId: string) =>
+      como(a.gimnasio.id, a.admin.id, (tx) =>
+        tx.asistencia.create({
+          data: {
+            gimnasioId: a.gimnasio.id,
+            socioId: a.socio.id,
+            planId,
+            registradoEn: new Date(),
+            fecha: fechaADate(hoyEnChile()),
+            origen: 'recepcion',
+            registradoPorId: a.admin.id,
+            estadoCobranza: 'al_dia',
+          },
+        }),
+      );
+    await expect(conPlan(b.plan.id)).rejects.toThrow();
+    await expect(conPlan(a.plan.id)).resolves.toMatchObject({ planId: a.plan.id });
+  });
+
   it('la aplicación no puede modificar ni borrar un ingreso', async () => {
     const a = await escenario();
     const en = (tarea: Parameters<typeof como>[2]) => como(a.gimnasio.id, a.admin.id, tarea);
@@ -89,6 +111,11 @@ describe('aislamiento de la asistencia', () => {
         tx.asistencia.update({ where: { id: a.asistencia.id }, data: { alerta: 'sin_plan' } }),
       ),
     ).rejects.toThrow();
+    await expect(
+      en((tx) =>
+        tx.asistencia.update({ where: { id: a.asistencia.id }, data: { planId: a.plan.id } }),
+      ),
+    ).rejects.toThrow(/permission denied|permiso/i);
     await expect(
       en((tx) => tx.asistencia.delete({ where: { id: a.asistencia.id } })),
     ).rejects.toThrow();

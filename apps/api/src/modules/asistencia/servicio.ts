@@ -110,8 +110,9 @@ export async function registrarIngreso(
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
 
   const [estado] = await tx.$queryRaw<
-    { membresiaId: string | null; estadoCobranza: EstadoCobranza | null }[]
-  >`SELECT membresia_id::text AS "membresiaId", estado_cobranza AS "estadoCobranza"
+    { membresiaId: string | null; planId: string | null; estadoCobranza: EstadoCobranza | null }[]
+  >`SELECT membresia_id::text AS "membresiaId", plan_id::text AS "planId",
+           estado_cobranza AS "estadoCobranza"
     FROM v_estado_socios WHERE socio_id = ${p.socioId}::uuid`;
   const estadoCobranza = estado?.estadoCobranza ?? null;
 
@@ -134,6 +135,7 @@ export async function registrarIngreso(
       gimnasioId: p.gimnasioId,
       socioId: p.socioId,
       membresiaId: estado?.membresiaId ?? null,
+      planId: estado?.planId ?? null,
       registradoEn: p.ahora,
       fecha: fechaADate(hoyEnChile(p.ahora)),
       origen: p.origen,
