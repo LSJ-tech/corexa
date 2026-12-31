@@ -155,7 +155,8 @@ Conviene juntarlo con lo que pidan los próximos diseños (menores de edad, foto
 - **Parecidos** se busca solo cuando no hay una ficha propuesta por RUT. Dos fichas sin apellido y con el mismo nombre cuentan como parecidas: solo avisa.
 - **"Es otra persona"** en Datos por aprobar ya responde la pregunta: "Nuevo socio" no la repite, salvo que recepción cambie el nombre, el teléfono o el correo y aparezca otro parecido.
 - **Una ficha descartada** con "Es otra persona" no se vuelve a ofrecer mientras el envío está abierto.
-- **La dirección** de "Nuevo socio" lleva el id del envío y, si ya se respondió, `otra=si`. Los datos se piden a la API y no se guardan en el navegador.
+- **La dirección** de "Nuevo socio" lleva el id del envío y, si ya se respondió, `otra=<veces>`: la respuesta vale solo para la versión del envío que se vio, y si la persona reenvía se pregunta de nuevo. Los datos se piden a la API y no se guardan en el navegador.
 - **Orden al crear desde un envío:** primero se toma el envío y después se revisan el plan y los parecidos. Si algo falla, nada queda guardado y el envío sigue ahí.
 - **Dos altas simultáneas** de la misma persona con RUT distintos no se avisan entre sí: queda la regla del RUT único.
+- **BAJA de WhatsApp:** un envío anterior a la BAJA de ese celular no activa WhatsApp al crear ni al aprobar, aunque la BAJA esté en otra ficha del gimnasio. La fecha queda en la ficha, y al activarlo ahí se pide confirmar. Un permiso que la ficha ya tenía sigue vigente si cambia su número, como en el diseño de "Actualiza tus datos".
 - **No se puede volver atrás la API** si ya hay un RUT de 9 cifras guardado.

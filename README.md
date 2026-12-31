@@ -1262,6 +1262,9 @@ Apagada, el enlace no aparece en Socios, la API responde 403 y el QR deja de ser
   un RUT provisorio pasa al definitivo sin perder plan, pagos ni asistencias. Si es otra, se crea igual.
 - **Permisos al crear:** si no se cambia el celular o el correo, se guardan con la fecha en que la
   persona marcó la casilla; si se cambia, con la de ese momento. La auditoría anota `envioId` y `declaroEdad`.
+- **BAJA de WhatsApp:** vale para el número, aunque la haya respondido otro socio que lo comparte. Un envío
+  anterior a esa BAJA no activa WhatsApp, ni al crear ni al aprobar; si la persona vuelve a aceptar, se
+  activa en su ficha, que pide confirmarlo.
 - **Límites:** 5 envíos por hora para un mismo RUT, 40 RUT distintos cada 15 minutos por conexión y 500
   envíos sin revisar por gimnasio.
 - **Lo enviado se borra** al aprobar o descartar, a los 30 días si nadie lo revisa y al eliminar los
