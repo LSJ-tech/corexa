@@ -45,6 +45,27 @@ const COLUMNAS_POR_COBRAR: Columna[] = [
   { titulo: 'Cuotas que debe', tipo: 'numero' },
   { titulo: 'Total que debe', tipo: 'pesos' },
 ];
+const COLUMNAS_VENCIMIENTOS: Columna[] = [
+  // Ancho fijo: sobre ella va "Cambios".
+  { titulo: 'Fecha', tipo: 'fecha', ancho: 16 },
+  { titulo: 'Nombre' },
+  { titulo: 'Apellido' },
+  { titulo: 'Qué se hizo' },
+  { titulo: 'Vencía', tipo: 'fecha' },
+  { titulo: 'Vence ahora', tipo: 'fecha' },
+  { titulo: 'Días', tipo: 'numero' },
+  { titulo: 'Desde', tipo: 'fecha' },
+  { titulo: 'Hasta', tipo: 'fecha' },
+  { titulo: 'Ingresos en esas fechas', tipo: 'numero' },
+  { titulo: 'Motivo' },
+  { titulo: 'Lo pidió' },
+  { titulo: 'Lo aprobó o hizo' },
+];
+const QUE_SE_HIZO: Record<DatosInforme['vencimientos'][number]['tipo'], string> = {
+  meses_no_cobrados: 'No se cobraron meses',
+  reactivacion: 'Reactivación',
+  correccion: 'Corrección',
+};
 const ESTADOS_POR_COBRAR = { vencido: 'Vencido', moroso: 'Moroso' };
 
 const enNegrita = (value: string) => ({ value, type: String, fontWeight: 'bold' as const });
@@ -111,6 +132,40 @@ function hojaPorCobrar({ hoy, porCobrar }: DatosInforme): HojaExcel {
       s.diasAtraso,
       s.meses,
       s.total,
+    ]),
+  });
+}
+
+/** Lo que se dejó de cobrar o se corrigió sin un pago: siempre va, aunque no haya cambios. */
+function hojaVencimientos({ mes, vencimientos }: DatosInforme): HojaExcel {
+  return hojaDeDatos({
+    nombre: 'Vencimientos cambiados',
+    cabecera: [
+      [
+        {
+          ...enNegrita(`Vencimientos cambiados en ${mesConAno(mes)}`),
+          fontSize: 14,
+          textColor: TINTA,
+        },
+      ],
+      [enNegrita('Cambios'), { value: vencimientos.length, type: Number, align: 'left' }],
+      [],
+    ],
+    columnas: COLUMNAS_VENCIMIENTOS,
+    filas: vencimientos.map((v) => [
+      v.fecha,
+      v.nombre,
+      v.apellido,
+      QUE_SE_HIZO[v.tipo],
+      v.anterior,
+      v.nuevo,
+      v.dias,
+      v.desde,
+      v.hasta,
+      v.ingresos,
+      v.motivo,
+      v.solicitadoPor,
+      v.registradoPor,
     ]),
   });
 }
@@ -218,7 +273,7 @@ function hojaAsistencia(asistencia: NonNullable<DatosInforme['asistencia']>): Ho
 
 export function libroDelInforme(datos: DatosInforme): Promise<Buffer> {
   const resumen = hojaResumen(datos);
-  const hojas = [resumen.hoja, hojaPagos(datos), hojaPorCobrar(datos)];
+  const hojas = [resumen.hoja, hojaPagos(datos), hojaPorCobrar(datos), hojaVencimientos(datos)];
   if (datos.asistencia !== null) hojas.push(hojaAsistencia(datos.asistencia));
   return escribirLibro(hojas, [graficosEnHoja(0, resumen.graficos)]);
 }

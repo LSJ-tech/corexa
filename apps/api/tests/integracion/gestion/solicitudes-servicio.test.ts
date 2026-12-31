@@ -1,4 +1,10 @@
-﻿import { ACCIONES_AUDITORIA, fechaADate, hoyEnChile, sumarDias } from '@corexa/shared';
+﻿import {
+  ACCIONES_AUDITORIA,
+  fechaADate,
+  hoyEnChile,
+  sumarDias,
+  TIPOS_SOLICITUD,
+} from '@corexa/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { ErrorApp } from '../../../src/lib/errores.js';
@@ -202,7 +208,9 @@ describe('listar y contar', () => {
     const e = await escenario();
     const s = await pedirIngreso(e);
     const despues = minutos(11);
-    const total = await como(e, e.g.admin.id, (tx) => contarPendientes(tx, despues));
+    const total = await como(e, e.g.admin.id, (tx) =>
+      contarPendientes(tx, despues, TIPOS_SOLICITUD),
+    );
     expect(total).toBe(0);
     const pendientes = await como(e, e.g.admin.id, (tx) =>
       listarSolicitudes(tx, {
@@ -230,7 +238,9 @@ describe('listar y contar', () => {
     await pedirAnulacion(e);
     await pedirIngreso(e);
     await pedirAnulacion(otro);
-    expect(await como(e, e.g.admin.id, (tx) => contarPendientes(tx, AHORA))).toBe(2);
+    expect(await como(e, e.g.admin.id, (tx) => contarPendientes(tx, AHORA, TIPOS_SOLICITUD))).toBe(
+      2,
+    );
   });
 
   it('si el socio ya no existe, la lista no falla y no muestra su nombre', async () => {

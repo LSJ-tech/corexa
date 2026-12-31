@@ -16,6 +16,7 @@ import {
   type Plan,
   type SocioDetalle,
   TEXTO_SEXO,
+  puedePedir as rolPuedePedir,
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -36,6 +37,7 @@ import { useAvisos } from '@/components/ui/avisos';
 import { AsignarPlan } from '@/components/socios/asignar-plan';
 import { AsistenciaDelSocio } from '@/components/socios/asistencia-socio';
 import { CambiarPlan } from '@/components/socios/cambiar-plan';
+import { CambiarVencimiento } from '@/components/socios/cambiar-vencimiento';
 import { CodigoDeAcceso } from '@/components/socios/codigo-socio';
 import { TarjetaCobroAutomatico } from '@/components/socios/cobro-automatico';
 import { InvitarCobroAutomatico } from '@/components/socios/invitar-cobro-automatico';
@@ -44,6 +46,7 @@ import { Congelamiento } from '@/components/socios/congelamiento';
 import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
 import { EnlaceDePago, useEnlaceDePago } from '@/components/socios/enlace-pago';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
+import { Vencimientos } from '@/components/socios/vencimientos';
 import { Boton } from '@/components/ui/boton';
 import { Dialogo } from '@/components/ui/dialogo';
 import { EtiquetaEstado } from '@/components/ui/estado-cobranza';
@@ -176,6 +179,38 @@ function DatosMembresia({
   );
 }
 
+/** Lo que se puede hacer con la membresía vigente. */
+function AccionesDeMembresia({
+  socio,
+  membresia,
+  plan,
+  alCambiar,
+  alPedir,
+}: Readonly<{
+  socio: SocioDetalle;
+  membresia: NonNullable<SocioDetalle['membresia']>;
+  plan: Plan | undefined;
+  alCambiar: (alDia: SocioDetalle) => void;
+  alPedir: () => void;
+}>) {
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+        <CambiarPlan socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
+        <CambiarVencimiento socio={socio} plan={plan} alCambiar={alCambiar} alPedir={alPedir} />
+      </div>
+      <PrecioEspecial socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
+      <Congelamiento
+        socio={socio}
+        membresia={membresia}
+        plan={plan}
+        alCambiar={alCambiar}
+        alPedir={alPedir}
+      />
+    </>
+  );
+}
+
 /** La membresía y lo que se puede hacer con ella. */
 function TarjetaMembresia({
   socio,
@@ -192,6 +227,8 @@ function TarjetaMembresia({
 }>) {
   const renovacion = renovacionDe(socio);
   const { membresia } = socio;
+  // Un pedido no cambia la ficha: se cuenta para volver a leer lo pendiente.
+  const [pedidos, setPedidos] = useState(0);
   return (
     <Tarjeta>
       <TituloPanel titulo="Membresía">
@@ -213,12 +250,20 @@ function TarjetaMembresia({
         La renovación pendiente es lo que paga al renovar, como referencia.
       </p>
       {membresia !== null && (
-        <>
-          <CambiarPlan socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
-          <PrecioEspecial socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
-          <Congelamiento socioId={socio.id} membresia={membresia} alCambiar={alCambiar} />
-        </>
+        <AccionesDeMembresia
+          socio={socio}
+          membresia={membresia}
+          plan={plan}
+          alCambiar={alCambiar}
+          alPedir={() => {
+            setPedidos((n) => n + 1);
+          }}
+        />
       )}
+      <Vencimientos
+        socioId={socio.id}
+        revision={`${membresia?.vencimiento ?? ''}-${membresia?.estado ?? ''}-${String(pedidos)}`}
+      />
       {gimnasio !== undefined && (
         <BotonWhatsapp socio={socio} gimnasio={gimnasio} urlPago={urlPago} />
       )}
@@ -311,7 +356,7 @@ function FichaSocio() {
   const enlacePago = useEnlaceDePago(id, puedeRegistrar);
   const puedeAnular = usuario !== null && tienePermiso(usuario.rol, 'pagos.anular');
   // El entrenador no anula: pide la anulación y la aprueba el administrador.
-  const puedePedirAnulacion = usuario !== null && tienePermiso(usuario.rol, 'solicitudes.crear');
+  const puedePedirAnulacion = usuario !== null && rolPuedePedir(usuario.rol, 'anular_pago');
 
   // El botón "Anular" desaparece al anular o al recargar el historial: el foco pasa a su
   // título. Este efecto corre después de que el diálogo (un hijo) ya se cerró.

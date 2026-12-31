@@ -187,6 +187,8 @@ curl -s -b cookies.txt -c cookies.txt -H 'origin: http://localhost:3000' -X POST
 | POST / PUT       | `/v1/planes`, `/:id`               | admin         | Crea o edita un plan                                                                    |
 | GET              | `/v1/socios`                       | admin y staff | Lista con búsqueda (`q`), estado de cobranza y paginación                               |
 | GET / POST / PUT | `/v1/socios`, `/:id`               | admin y staff | Ficha, alta con membresía inicial (y primer pago) y edición                             |
+| PUT              | `/v1/socios/:id/vencimiento`       | admin         | No cobrar meses o días, o cambiar el vencimiento                                        |
+| GET              | `/v1/socios/:id/vencimientos`      | todos         | Cambios de vencimiento sin un pago y lo que espera aprobación                           |
 | PUT              | `/v1/socios/:id/rut`               | admin y staff | Completa el RUT de un socio que está con RUT pendiente                                  |
 | GET              | `/v1/morosos`                      | admin y staff | Socios morosos, 50 por página, con su último aviso                                      |
 | GET / PATCH      | `/v1/configuracion`                | admin y staff | Días de aviso y de gracia                                                               |
@@ -795,13 +797,13 @@ Diseño: [docs/superpowers/specs/2026-12-29-dashboard-reportes-design.md](docs/s
 
 Todas piden el permiso `reportes.ver` (administrador y staff; el entrenador no), traen solo los datos del gimnasio y quedan en la bitácora con cantidades, nunca con datos de socios.
 
-| Dónde                        | Qué trae                                                             | Ruta                                               |
-| ---------------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
-| Reportes → Descargar informe | Resumen con gráficos, pagos, quién debe y asistencia del mes elegido | `GET /v1/exportaciones/informe?mes=AAAA-MM`        |
-| Socios → Descargar Excel     | Todos los socios y todos los pagos                                   | `GET /v1/exportaciones/socios`                     |
-| Asistencia → Reportes        | Los ingresos de un rango de fechas                                   | `GET /v1/exportaciones/asistencia?desde=…&hasta=…` |
+| Dónde                        | Qué trae                                                                                     | Ruta                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Reportes → Descargar informe | Resumen con gráficos, pagos, quién debe, vencimientos cambiados y asistencia del mes elegido | `GET /v1/exportaciones/informe?mes=AAAA-MM`        |
+| Socios → Descargar Excel     | Todos los socios y todos los pagos                                                           | `GET /v1/exportaciones/socios`                     |
+| Asistencia → Reportes        | Los ingresos de un rango de fechas                                                           | `GET /v1/exportaciones/asistencia?desde=…&hasta=…` |
 
-El informe del mes tiene cuatro hojas: **Resumen**, **Pagos**, **Por cobrar** y **Asistencia** (esta última solo si el gimnasio registra ingresos). Diseño: [docs/superpowers/specs/2026-12-29-informe-del-mes-design.md](docs/superpowers/specs/2026-12-29-informe-del-mes-design.md).
+El informe del mes tiene cinco hojas: **Resumen**, **Pagos**, **Por cobrar**, **Vencimientos cambiados** (lo que se dejó de cobrar o se corrigió sin un pago, con su motivo y quién lo aprobó) y **Asistencia** (solo si el gimnasio registra ingresos). Diseño: [docs/superpowers/specs/2026-12-29-informe-del-mes-design.md](docs/superpowers/specs/2026-12-29-informe-del-mes-design.md).
 
 - **El mes en curso** llega hasta hoy y se compara con los mismos días del mes anterior. Un mes cerrado se compara con el anterior completo.
 - **Socios activos, morosos y deuda son siempre los de hoy**, aunque se elija un mes pasado: COREXA no guarda cómo estaban antes. El Excel lo dice en su primera hoja.
@@ -1011,6 +1013,35 @@ guardar se ve cómo quedará. "Con pagos" es tener al menos un pago sin anular.
 - Un cobro que quedó abierto en otra pantalla con el plan anterior no se registra: la API responde 409
   y el panel muestra los datos nuevos.
 - Un socio importado con plan no tiene pagos en Corexa: se puede corregir aunque venga vencido.
+
+## No cobrar meses y cambiar el vencimiento
+
+Pedido por el dueño de Cosmos el 2026-12-30: una socia avisó que en diciembre no vendría y quedó morosa.
+Diseño: [docs/superpowers/specs/2026-12-30-congelar-morosos-y-vencimiento-design.md](docs/superpowers/specs/2026-12-30-congelar-morosos-y-vencimiento-design.md).
+
+Lo decide **solo un administrador** (permiso `membresias.ajustar_vencimiento`). El staff y el entrenador
+ven los mismos botones, pero dicen **Pedir…**: llega a Solicitudes y no cambia nada hasta que un
+administrador lo apruebe.
+
+| En la ficha                                   | Qué hace                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Congelar membresía → no cobrar meses          | Elige los meses que no vino, desde el más antiguo. El vencimiento avanza esos meses y conserva su día de pago |
+| Congelar membresía → dejarla congelada desde… | Congela con una fecha pasada: sale de Morosos. Al reactivar, el vencimiento corre los días congelados         |
+| Cambiar vencimiento                           | Pone otra fecha, hacia adelante o hacia atrás, hasta 12 meses desde hoy y nunca antes del inicio del plan     |
+
+- **No se crea ni se toca ningún pago:** lo cobrado del mes no cambia. El precio especial se conserva.
+- En un plan **por días** no hay meses: se eligen dos fechas, desde el vencimiento, y avanza esos días.
+- El motivo es obligatorio. Si el socio tiene ingresos en esas fechas, la ventana lo avisa y queda anotado.
+- **Con cobro automático**, la inscripción se cancela y el socio recibe un correo para inscribirse otra vez,
+  porque Mercado Pago no mueve la fecha del próximo cargo.
+- Si el vencimiento cambió en otra pantalla (por ejemplo, con un pago), la API responde 409 y no guarda.
+- Para **anular un pago** anterior a un cambio, primero hay que devolver el vencimiento a la fecha que dejó
+  ese pago.
+- **Congelar a quien está al día no cambia:** administrador y staff directo; el entrenador lo pide.
+- Cada cambio, y cada reactivación que corre la fecha, queda en `ajustes_vencimiento` (solo se inserta y se
+  lee), en la ficha, en la auditoría (`membresia.ajustar_vencimiento`) y en la hoja "Vencimientos cambiados"
+  del informe del mes. Quien queda congelado aparece ahí recién al reactivarlo, que es cuando corre la fecha.
+  Al eliminar los datos del socio se borra el motivo y queda el registro.
 
 ## Proyección del mes
 
@@ -1310,11 +1341,11 @@ Solo el superadmin.
 
 Pedido del usuario el 2026-12-04. Hay tres roles dentro de un gimnasio; los permisos viven en `packages/shared/src/permisos.ts` y la API los exige (el panel solo oculta lo que no se puede usar).
 
-| Rol           | Qué puede                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Administrador | Todo en el gimnasio, incluidos los usuarios y la suscripción a COREXA. Es el único que acepta los términos.                                                                                                                                                                                                                                                                                                             |
-| Staff         | Lo mismo que el administrador en lo del gimnasio (socios, planes, pagos y su anulación, importar, configuración, reportes, asistencia). No gestiona usuarios ni la suscripción.                                                                                                                                                                                                                                         |
-| Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, cambia el plan de un socio, importa, configura ni elimina datos de socios: **pide** anular un pago, autorizar un ingreso, crear o cambiar un plan, poner o quitar un precio especial, congelar y reactivar (ver más abajo). |
+| Rol           | Qué puede                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Administrador | Todo en el gimnasio, incluidos los usuarios y la suscripción a COREXA. Es el único que acepta los términos.                                                                                                                                                                                                                                                                                                                                           |
+| Staff         | Lo mismo que el administrador en lo del gimnasio (socios, planes, pagos y su anulación, importar, configuración, reportes, asistencia). No gestiona usuarios ni la suscripción. **Pide** no cobrar meses, congelar a quien debe y cambiar un vencimiento: lo aprueba solo un administrador.                                                                                                                                                           |
+| Entrenador    | Socios, membresías, registrar pagos, ver planes, Morosos y asistencia. **No ve lo contable:** ingresos del mes, gráfico y proyección, reportes ni Excel. Tampoco anula pagos, edita planes, cambia el plan de un socio, importa, configura ni elimina datos de socios: **pide** anular un pago, autorizar un ingreso, crear o cambiar un plan, poner o quitar un precio especial, congelar y reactivar (ver más abajo), y lo mismo que pide el staff. |
 
 - **Cada usuario nuevo recibe un correo** con un botón (vence en 72 horas, sirve una vez) para crear su propia contraseña. La contraseña temporal sigue existiendo solo como respaldo: el panel la muestra si el correo no salió, y desde _Usuarios_ se puede **reenviar el acceso** a quien aún no la crea. El correo sale con el mismo cuidado que el del administrador: con `CORREO_SOLO_A` (lista de prueba) o en modo simulado no llega a nadie.
 - El superadmin también crea usuarios con rol y reenvía accesos desde la página del gimnasio (_Nuevo usuario_, _Reenviar acceso_), sin entrar como soporte; el correo y la auditoría son los mismos.
@@ -1327,7 +1358,7 @@ Pedido del usuario el 2026-12-04. Hay tres roles dentro de un gimnasio; los perm
 Diseño: [docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md](docs/superpowers/specs/2026-12-05-aprobaciones-y-avisos.md). Pedido del usuario para Cosmos el 2026-12-04/05. **Etapas 1, 2 y 3 hechas:** la cola, la bandeja y dos tipos de solicitud, los avisos al celular, y los pedidos de planes, precio especial, congelar y reactivar. Falta eliminar datos de un socio (etapa 4); cada etapa se diseña y se publica por separado.
 
 - El **entrenador no gana ningún permiso directo**: en las mismas pantallas, el botón dice **Pedir anulación** (en el historial de pagos) o **Pedir autorización** (al registrar el ingreso de quien no está habilitado), con un motivo. Los pedidos de planes y membresías están más abajo. Sin la cola sigue recibiendo 403.
-- **Aprueban el administrador y el staff**, desde **Solicitudes** (menú, grupo Gestión). El menú muestra cuántas hay por aprobar y se actualiza cada 30 segundos y al volver a la app. El entrenador ve solo las suyas, en **Mis solicitudes**, con el motivo si se rechazan.
+- **Aprueban el administrador y el staff** (cambiar un vencimiento o congelar a quien debe, solo el administrador), desde **Solicitudes** (menú, grupo Gestión). El menú muestra cuántas hay por aprobar y se actualiza cada 30 segundos y al volver a la app. El entrenador ve solo las suyas, en **Mis solicitudes**, con el motivo si se rechazan.
 - **Al aprobar, el servidor ejecuta la acción real** con las reglas de hoy, como el aprobador y con el solicitante en la auditoría (`solicitud.crear`, `solicitud.aprobar`, `solicitud.rechazar`, `solicitud.no_aplicable`). Si la acción ya no corresponde (el pago ya se anuló, ya hay un pago posterior), la solicitud queda **"Ya no se pudo aplicar"** sin efecto parcial.
 - **Una sola pendiente por tipo y entidad**, y dos aprobadores a la vez no la ejecutan dos veces (la fila se bloquea al resolver). Rechazar exige un motivo, que ve quien pidió.
 - **Vencen solas:** anular un pago y los pedidos de planes y membresías a las 24 horas; autorizar un ingreso a los 10 minutos. El estado "vencida" se calcula al leer; no se audita.
@@ -1345,6 +1376,7 @@ Plan: [docs/superpowers/plans/2026-12-06-aprobaciones-etapa-3.md](docs/superpowe
 - **Crear un plan** usa un identificador derivado del nombre, así que dos pedidos del mismo nombre no esperan a la vez, y si un administrador crea ese nombre mientras tanto, aprobar queda como no aplicable (nunca dos planes).
 - **Reactivar cuenta los días congelados hasta el día de la aprobación** (no hasta el día del pedido).
 - **El aprobador ve lo que cambiaría con los datos de hoy** (plan de hoy y propuesto, precio especial de hoy y nuevo, vencimiento antes y después). Una solicitud ya resuelta muestra solo lo pedido.
+- **Vencimientos (2026-12-30):** `congelar_con_deuda` y `cambiar_vencimiento` los piden el staff y el entrenador, y los resuelve solo un administrador. Al staff se le muestran sin botones, no le suman en el contador y sus avisos llegan solo a los administradores. Cada rol pide solo lo que no puede hacer directo (`puedePedir`). La solicitud guarda el vencimiento que mostró la pantalla: si cambió antes de aprobar, queda **"Ya no se pudo aplicar"**. Ver [No cobrar meses y cambiar el vencimiento](#no-cobrar-meses-y-cambiar-el-vencimiento).
 - **Auditoría:** la acción queda con el aprobador como autor y `solicitadoPorId` con el entrenador (`plan.crear`, `plan.editar`, `membresia.precio_especial`, `membresia.congelar`, `membresia.reactivar`); el motivo es texto libre y no va a la auditoría.
 
 #### Avisos al celular (etapa 2)

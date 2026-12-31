@@ -69,7 +69,13 @@ describe('GET /v1/exportaciones/informe', () => {
       `attachment; filename="informe-${mesPasado}.xlsx"`,
     );
     expect(respuesta.headers['cache-control']).toBe('no-store');
-    expect(nombres).toEqual(['Resumen', 'Pagos', 'Por cobrar', 'Asistencia']);
+    expect(nombres).toEqual([
+      'Resumen',
+      'Pagos',
+      'Por cobrar',
+      'Vencimientos cambiados',
+      'Asistencia',
+    ]);
     expect(hoja('Resumen')[0]?.[0]).toBe(propio.gimnasio.nombre);
     expect(tarjeta(hoja('Resumen'), 'Cobrado en el mes')[0]).toBe(1_000);
     const todo = JSON.stringify(hojas);
@@ -201,7 +207,7 @@ describe('GET /v1/exportaciones/informe', () => {
 
     const { nombres } = await hojasDe(g, mesActual);
 
-    expect(nombres).toEqual(['Resumen', 'Pagos', 'Por cobrar']);
+    expect(nombres).toEqual(['Resumen', 'Pagos', 'Por cobrar', 'Vencimientos cambiados']);
     const auditoria = await migrador.prisma.auditoria.findMany({
       where: { gimnasioId: g.gimnasio.id, accion: ACCIONES_AUDITORIA.EXPORTACION_INFORME },
     });

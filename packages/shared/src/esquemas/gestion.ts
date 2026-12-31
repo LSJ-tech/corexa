@@ -480,7 +480,53 @@ export type DatosPrecioEspecial = z.infer<typeof esquemaPrecioEspecial>;
 export const esquemaCongelar = z.strictObject({
   desde: esquemaFecha,
   motivo: texto(1, 120, 'El motivo'),
+  /** El que mostró la pantalla: si ya no coincide, la API no cambia nada. */
+  vencimientoEsperado: esquemaFecha.optional(),
 });
+
+/** Lo que se pide al mover un vencimiento sin un pago: ver `previsionDeAjuste`. */
+export const esquemaAjustePedido = z.discriminatedUnion('tipo', [
+  z.strictObject({ tipo: z.literal('meses'), meses: z.number().int().positive() }),
+  z.strictObject({ tipo: z.literal('dias'), desde: esquemaFecha, hasta: esquemaFecha }),
+  z.strictObject({ tipo: z.literal('fecha'), vencimiento: esquemaFecha }),
+]);
+
+export const esquemaAjustarVencimiento = z.strictObject({
+  ajuste: esquemaAjustePedido,
+  vencimientoEsperado: esquemaFecha,
+  motivo: esquemaCongelar.shape.motivo,
+});
+export type DatosAjustarVencimiento = z.infer<typeof esquemaAjustarVencimiento>;
+
+/** Cómo se anota un vencimiento movido sin un pago. */
+export const TIPOS_AJUSTE_VENCIMIENTO = [
+  'meses_no_cobrados',
+  'reactivacion',
+  'correccion',
+] as const;
+export type TipoAjusteVencimiento = (typeof TIPOS_AJUSTE_VENCIMIENTO)[number];
+
+/** Una línea del historial de la ficha. Las personas van por su nombre. */
+export const esquemaAjusteDeVencimiento = z.object({
+  id,
+  tipo: z.enum(TIPOS_AJUSTE_VENCIMIENTO),
+  creadoEn: z.string(),
+  vencimientoAnterior: esquemaFecha,
+  vencimientoNuevo: esquemaFecha,
+  /** Lo que se dejó de cobrar: los dos o ninguno. */
+  desde: esquemaFecha.nullable(),
+  hasta: esquemaFecha.nullable(),
+  ingresos: z.number().int(),
+  motivo: z.string(),
+  solicitadoPor: z.string().nullable(),
+  registradoPor: z.string(),
+});
+export type AjusteDeVencimiento = z.infer<typeof esquemaAjusteDeVencimiento>;
+
+/** Para avisar antes de guardar si el socio vino en las fechas que no se le cobrarán. */
+export const esquemaTramoDeIngresos = z.strictObject({ desde: esquemaFecha, hasta: esquemaFecha });
+export const esquemaIngresosDelTramo = z.object({ ingresos: z.number().int() });
+export type IngresosDelTramo = z.infer<typeof esquemaIngresosDelTramo>;
 
 /** Plan para un socio que no tiene ninguno vigente. */
 export const esquemaAsignarPlan = z.strictObject({ planId: id, inicio: esquemaFecha });

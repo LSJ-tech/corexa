@@ -1,4 +1,5 @@
 export * from './api/errores.js';
+export * from './ajustes-vencimiento.js';
 export * from './asistencia.js';
 export * from './auditoria.js';
 export * from './cobranza.js';

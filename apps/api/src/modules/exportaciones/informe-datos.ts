@@ -9,6 +9,7 @@ import {
   type FechaISO,
   type MedioPago,
   type ReporteAsistencia,
+  type TipoAjusteVencimiento,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { reporteDeAsistencia, type Rango } from '../asistencia/reportes.js';
@@ -71,6 +72,24 @@ export interface DatosInforme {
     /** Cuotas que debe. */
     meses: number;
     total: number;
+  }[];
+  /** Los vencimientos movidos sin un pago, del más antiguo al más nuevo. */
+  vencimientos: {
+    /** El día en que se hizo, en Chile. */
+    fecha: Date;
+    nombre: string;
+    apellido: string;
+    tipo: TipoAjusteVencimiento;
+    anterior: Date;
+    nuevo: Date;
+    /** Cuánto se movió: negativo si fue hacia atrás. */
+    dias: number;
+    desde: Date | null;
+    hasta: Date | null;
+    ingresos: number;
+    motivo: string;
+    solicitadoPor: string | null;
+    registradoPor: string;
   }[];
   asistencia: Pick<ReporteAsistencia, 'porDia' | 'porHora' | 'sinVenir' | 'porPlan'> | null;
 }
@@ -202,6 +221,27 @@ async function sociosPorCobrar(tx: ClienteTx): Promise<DatosInforme['porCobrar']
   });
 }
 
+function vencimientosCambiados(
+  tx: ClienteTx,
+  { desde, hasta }: Rango,
+): Promise<DatosInforme['vencimientos']> {
+  return tx.$queryRaw<DatosInforme['vencimientos']>`
+    SELECT (a.creado_en AT TIME ZONE 'America/Santiago')::date AS "fecha",
+           s.nombre, s.apellido, a.tipo,
+           a.vencimiento_anterior AS "anterior", a.vencimiento_nuevo AS "nuevo",
+           (a.vencimiento_nuevo - a.vencimiento_anterior)::int AS "dias",
+           a.desde, a.hasta, a.ingresos::int AS "ingresos", a.motivo,
+           pidio.nombre AS "solicitadoPor", hizo.nombre AS "registradoPor"
+    FROM ajustes_vencimiento a
+    JOIN membresias m ON m.id = a.membresia_id
+    JOIN socios s ON s.id = m.socio_id
+    JOIN usuarios hizo ON hizo.id = a.registrado_por
+    LEFT JOIN usuarios pidio ON pidio.id = a.solicitado_por
+    WHERE (a.creado_en AT TIME ZONE 'America/Santiago')::date
+          BETWEEN ${desde}::date AND ${hasta}::date
+    ORDER BY a.creado_en, a.id`;
+}
+
 /** Null si el gimnasio no registraba ingresos hasta el fin del período. */
 async function asistenciaDelInforme(
   tx: ClienteTx,
@@ -257,6 +297,7 @@ export async function datosDelInforme(
     socios: await sociosDelInforme(tx, rango),
     pagos: pagos.map(filaDePago),
     porCobrar: await sociosPorCobrar(tx),
+    vencimientos: await vencimientosCambiados(tx, rango),
     asistencia: await asistenciaDelInforme(tx, rango, p.ahora),
   };
 }

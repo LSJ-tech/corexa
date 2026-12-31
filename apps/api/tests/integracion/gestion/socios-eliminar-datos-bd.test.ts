@@ -137,6 +137,39 @@ describe('eliminar_datos_socio', () => {
     expect(fila?.membresias).toHaveLength(1);
   });
 
+  it('anonimiza al socio cuyo único historial es un cambio de vencimiento, y redacta el motivo', async () => {
+    const g = await crearGimnasioCompleto(migrador.prisma);
+    const motivo = 'Avisó que Camila Ficticia no vendría';
+    const ajuste = await migrador.prisma.ajusteVencimiento.create({
+      data: {
+        gimnasioId: g.gimnasio.id,
+        membresiaId: g.membresia.id,
+        tipo: 'correccion',
+        vencimientoAnterior: g.membresia.vencimiento,
+        vencimientoNuevo: new Date(g.membresia.vencimiento.getTime() + 86_400_000),
+        ingresos: 0,
+        motivo,
+        registradoPorId: g.admin.id,
+      },
+    });
+    const motivoGuardado = async () =>
+      (await migrador.prisma.ajusteVencimiento.findUniqueOrThrow({ where: { id: ajuste.id } }))
+        .motivo;
+
+    expect(await eliminar(g, g.socio.id)).toBe('anonimizado');
+    expect(await motivoGuardado()).toBe('(eliminado)');
+
+    const [fila] = await papelera(g.socio.id);
+    expect(fila?.redactados).toContainEqual({
+      t: 'ajustes_vencimiento',
+      id: ajuste.id,
+      c: 'motivo',
+      v: motivo,
+    });
+    await migrador.prisma.$queryRaw`SELECT restaurar_socio(${fila?.id}::uuid)`;
+    expect(await motivoGuardado()).toBe(motivo);
+  });
+
   it('deja un RUT de reemplazo único, con formato válido para la base y dígito incorrecto', async () => {
     const g = await crearGimnasioCompleto(migrador.prisma);
     const otro = await crearSocio(migrador.prisma, g.gimnasio.id);

@@ -1,4 +1,10 @@
-import { esquemaCongelar, esquemaParamId, esquemaSocioDetalle, hoyEnChile } from '@corexa/shared';
+import {
+  esquemaCongelar,
+  esquemaParamId,
+  esquemaSocioDetalle,
+  hoyEnChile,
+  tienePermiso,
+} from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
@@ -11,7 +17,7 @@ import { congelarMembresia, reactivarMembresia } from './acciones-membresia.js';
 import { detalleExistente } from './detalle.js';
 
 /** La tarea en su transacción y, ya confirmada, la sincronización de las suscripciones de cobro. */
-async function conContexto<T>(
+export async function conContexto<T>(
   app: FastifyInstance,
   prisma: ClienteBD,
   identidad: Identidad,
@@ -29,7 +35,10 @@ async function conContexto<T>(
   return resultado;
 }
 
-/** Congelar y reactivar (solo admin). Todo queda auditado con fechas y motivo. */
+/**
+ * Congelar y reactivar (admin y staff; a quien debe, solo el admin). Todo queda auditado con
+ * fechas y motivo.
+ */
 export function rutasCongelamiento(prisma: ClienteBD) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
@@ -39,13 +48,21 @@ export function rutasCongelamiento(prisma: ClienteBD) {
     app.post(
       '/:id/congelar',
       { preHandler: permiso, schema: { params: esquemaParamId, body: esquemaCongelar, response } },
-      async (request) =>
-        conContexto(app, prisma, identidadDe(request), async (tx, quien) => {
+      async (request) => {
+        const identidad = identidadDe(request);
+        return conContexto(app, prisma, identidad, async (tx, quien) => {
           const { id } = request.params;
-          const { desde, motivo } = request.body;
-          await congelarMembresia(tx, { ...quien, socioId: id, desde, motivo, hoy: hoyEnChile() });
+          await congelarMembresia(tx, {
+            ...quien,
+            ...request.body,
+            vencimientoEsperado: request.body.vencimientoEsperado,
+            socioId: id,
+            hoy: hoyEnChile(),
+            permiteDeuda: tienePermiso(identidad.rol, 'membresias.ajustar_vencimiento'),
+          });
           return { socio: await detalleExistente(tx, id) };
-        }),
+        });
+      },
     );
 
     app.post(

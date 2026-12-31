@@ -260,6 +260,24 @@ describe('congelar y reactivar', () => {
     expect(await preguntar()).toBe(true);
   });
 
+  it('cambiar el vencimiento cancela la suscripción para volver a inscribirse', async () => {
+    const g = await gimnasio();
+    const s = await socioConSuscripcion(g, { vencimientoEnDias: 10 });
+
+    const cambio = await pedir('PUT', `/v1/socios/${s.socio.id}/vencimiento`, g.token, {
+      ajuste: { tipo: 'fecha', vencimiento: sumarDias(s.dia, 5) },
+      vencimientoEsperado: s.dia,
+      motivo: 'Cierre del gimnasio',
+    });
+    expect(cambio.statusCode, cambio.body).toBe(200);
+    expect(await fila(s.id)).toMatchObject({
+      estado: 'cancelada',
+      motivoCancelacion: 'reinscribir',
+      desalineada: false,
+    });
+    expect(enElFake(s)?.estado).toBe('cancelada');
+  });
+
   it('congelar sincroniza solo lo que tocó y deja lo ajeno a la tarea', async () => {
     const g = await gimnasio();
     const s = await socioConSuscripcion(g);

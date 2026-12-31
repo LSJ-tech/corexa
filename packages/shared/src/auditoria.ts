@@ -55,6 +55,7 @@ export const ACCIONES_AUDITORIA = {
   PRECIO_ESPECIAL: 'membresia.precio_especial',
   MEMBRESIA_CONGELAR: 'membresia.congelar',
   MEMBRESIA_REACTIVAR: 'membresia.reactivar',
+  MEMBRESIA_AJUSTAR_VENCIMIENTO: 'membresia.ajustar_vencimiento',
   PAGO_REGISTRAR: 'pago.registrar',
   PAGO_ANULAR: 'pago.anular',
   IMPORTACION_EJECUTAR: 'importacion.ejecutar',

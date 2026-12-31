@@ -7,8 +7,9 @@ import {
   hoyEnChile,
   sumarDias,
   sumarMesesConDia,
+  type SocioDetalle,
 } from '@corexa/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashearPassword } from '../../../src/lib/password.js';
 import {
   accessTokenDe,
@@ -340,19 +341,28 @@ describe('alta con la casilla "Enviar invitación al cobro automático"', () => 
   });
 
   it('con vencimiento hoy (sin pago de partida) no se ofrece', async () => {
-    const g = await gimnasio();
-    const { respuesta, email } = await alta(g, {
-      invitar: true,
-      pagaAhora: false,
-      inicio: sumarDias(hoy(), -30),
-    });
+    // Reloj en un día 15: un día 31 no siempre hay un inicio que venza justo hoy.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${hoy().slice(0, 7)}-15T15:00:00Z`) });
+    try {
+      const g = await gimnasio();
+      const { respuesta, email } = await alta(g, {
+        invitar: true,
+        pagaAhora: false,
+        inicio: sumarMesesConDia(hoy(), -1, 15),
+      });
 
-    // El periodo que parte hace 30 días se da por pagado y vence hoy: el cobro empezaría hoy.
-    expect(respuesta.statusCode).toBe(201);
-    expect(respuesta.json<{ invitacionCobroAutomatico: string }>().invitacionCobroAutomatico).toBe(
-      'no_disponible',
-    );
-    expect(invitacionesA(email ?? '')).toHaveLength(0);
+      // El mes que partió hace un mes se da por pagado y vence hoy: el cobro empezaría hoy.
+      expect(respuesta.statusCode).toBe(201);
+      const cuerpo = respuesta.json<{
+        socio: SocioDetalle;
+        invitacionCobroAutomatico: string;
+      }>();
+      expect(cuerpo.socio.membresia?.vencimiento).toBe(hoy());
+      expect(cuerpo.invitacionCobroAutomatico).toBe('no_disponible');
+      expect(invitacionesA(email ?? '')).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('con el interruptor apagado o el plan sin la función, no se ofrece', async () => {

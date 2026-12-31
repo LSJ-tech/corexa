@@ -9,52 +9,38 @@ import {
   type FechaISO,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
-import { conflicto, errorDeValidacion, noEncontrado } from '../../lib/errores.js';
+import { conflicto, errorDeValidacion } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { alinearMembresia } from '../cobro-automatico/alinear.js';
+import { anotarAjuste } from './ajustes-vencimiento.js';
+import {
+  conSolicitante,
+  exigirLaMisma,
+  exigirMismoVencimiento,
+  membresiaBloqueada,
+  type Quien,
+} from './membresia-bloqueada.js';
 
-export const MENSAJE_MEMBRESIA_CAMBIO = 'El plan del socio cambió desde que se pidió.';
+const MENSAJE_DEBE = 'Este socio debe: congelarlo necesita la aprobación de un administrador.';
 
 /**
- * Precio especial, congelar y reactivar sobre la membresía vigente de un socio. Los usan la ruta
- * directa y la aprobación de una solicitud: es la misma regla en los dos caminos. Con
- * `membresiaEsperadaId` (una solicitud aprobada) se exige que la membresía siga siendo la que
- * se vio al pedir; con `solicitadoPorId` la auditoría guarda también a quien lo pidió.
+ * Congelar a quien debe le saca la deuda de la vista: solo con permiso, y con el vencimiento que
+ * mostró la pantalla. A quien está al día se le compara solo si la pantalla lo envió.
  */
-interface Quien {
-  socioId: string;
-  gimnasioId: string;
-  usuarioId: string;
-  membresiaEsperadaId?: string;
-  solicitadoPorId?: string;
-}
-
-function conSolicitante(p: Quien): { solicitadoPorId?: string } {
-  return p.solicitadoPorId === undefined ? {} : { solicitadoPorId: p.solicitadoPorId };
-}
-
-function exigirLaMisma(membresiaId: string, esperada: string | undefined): void {
-  if (esperada !== undefined && esperada !== membresiaId) {
-    throw conflicto(MENSAJE_MEMBRESIA_CAMBIO);
+function exigirPoderCongelar(
+  vencimiento: FechaISO,
+  p: { hoy: FechaISO; permiteDeuda: boolean; vencimientoEsperado: FechaISO | undefined },
+): void {
+  // Vencido o moroso: el plan vale hasta el final del día de vencimiento.
+  const debe = diferenciaEnDias(vencimiento, p.hoy) < 0;
+  if (debe && !p.permiteDeuda) throw conflicto(MENSAJE_DEBE);
+  if (p.vencimientoEsperado !== undefined) {
+    exigirMismoVencimiento(vencimiento, p.vencimientoEsperado);
+  } else if (debe) {
+    throw errorDeValidacion([
+      { campo: 'vencimientoEsperado', mensaje: 'Falta el vencimiento que muestra la pantalla.' },
+    ]);
   }
-}
-
-/** La membresía vigente del socio, bloqueada: un pago a la vez no puede cruzarse. */
-export async function membresiaBloqueada(tx: ClienteTx, socioId: string) {
-  const socio = await tx.socio.findUnique({
-    where: { id: socioId, eliminadoEn: null },
-    select: { id: true },
-  });
-  if (socio === null) throw noEncontrado('No encontramos ese socio.');
-  await tx.$queryRaw`
-    SELECT 1 FROM membresias
-    WHERE socio_id = ${socioId}::uuid AND estado <> 'terminada'
-    FOR UPDATE`;
-  const membresia = await tx.membresia.findFirst({
-    where: { socioId, estado: { not: 'terminada' } },
-  });
-  if (membresia === null) throw conflicto('Este socio no tiene un plan vigente.');
-  return membresia;
 }
 
 /**
@@ -106,15 +92,20 @@ export async function cambiarPrecioEspecial(
 
 export async function congelarMembresia(
   tx: ClienteTx,
-  p: Quien & { desde: FechaISO; motivo: string; hoy: FechaISO },
+  p: Quien & {
+    desde: FechaISO;
+    motivo: string;
+    hoy: FechaISO;
+    /** Si quien lo hace puede congelar a un vencido o moroso. */
+    permiteDeuda: boolean;
+    vencimientoEsperado: FechaISO | undefined;
+  },
 ): Promise<void> {
   const membresia = await membresiaBloqueada(tx, p.socioId);
   exigirLaMisma(membresia.id, p.membresiaEsperadaId);
   const vencimiento = dateAFecha(membresia.vencimiento);
   if (membresia.estado === 'congelada') throw conflicto('Esta membresía ya está congelada.');
-  if (diferenciaEnDias(vencimiento, p.hoy) < 0) {
-    throw conflicto('Solo se puede congelar a un socio al día o por vencer.');
-  }
+  exigirPoderCongelar(vencimiento, p);
   if (
     diferenciaEnDias(p.desde, p.hoy) > 0 ||
     diferenciaEnDias(p.desde, dateAFecha(membresia.inicio)) < 0
@@ -149,12 +140,10 @@ export async function reactivarMembresia(
   const membresia = await membresiaBloqueada(tx, p.socioId);
   exigirLaMisma(membresia.id, p.membresiaEsperadaId);
   if (membresia.estado !== 'congelada') throw conflicto('Esta membresía no está congelada.');
+  const congeladaDesde =
+    membresia.congeladaDesde === null ? null : dateAFecha(membresia.congeladaDesde);
   const { dias, vencimientoAntes, vencimientoDespues } = calcularReactivacion(
-    {
-      vencimiento: dateAFecha(membresia.vencimiento),
-      congeladaDesde:
-        membresia.congeladaDesde === null ? null : dateAFecha(membresia.congeladaDesde),
-    },
+    { vencimiento: dateAFecha(membresia.vencimiento), congeladaDesde },
     p.hoy,
   );
   await tx.membresia.update({
@@ -171,6 +160,21 @@ export async function reactivarMembresia(
     },
   });
   await alinearMembresia(tx, membresia.id, 'reactivar', new Date());
+  // La otra forma de mover la fecha sin un pago: queda en el historial con los días congelados.
+  if (congeladaDesde !== null && dias > 0) {
+    await anotarAjuste(tx, {
+      gimnasioId: p.gimnasioId,
+      socioId: p.socioId,
+      membresiaId: membresia.id,
+      tipo: 'reactivacion',
+      vencimientoAnterior: vencimientoAntes,
+      vencimientoNuevo: vencimientoDespues,
+      tramo: { desde: congeladaDesde, hasta: p.hoy },
+      motivo: membresia.motivoCongelamiento ?? '',
+      solicitadoPorId: p.solicitadoPorId,
+      registradoPorId: p.usuarioId,
+    });
+  }
   await registrarAuditoria(tx, {
     gimnasioId: p.gimnasioId,
     usuarioId: p.usuarioId,

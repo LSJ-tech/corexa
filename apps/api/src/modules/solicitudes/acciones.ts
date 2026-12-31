@@ -2,10 +2,15 @@ import { createHash } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
   esquemaCongelar,
+  esquemaFecha,
+  esquemaOpcionCongelarConDeuda,
   esquemaPlanEntrada,
   esquemaPrecioEspecial,
   hoyEnChile,
+  mesesSinPagar,
   type CrearSolicitud,
+  type FechaISO,
+  type OpcionCongelarConDeuda,
   type TipoSolicitud,
 } from '@corexa/shared';
 import { z } from 'zod';
@@ -18,14 +23,15 @@ import { anularPago } from '../pagos/servicio.js';
 import {
   cambiarPrecioEspecial,
   congelarMembresia,
-  MENSAJE_MEMBRESIA_CAMBIO,
   reactivarMembresia,
 } from '../socios/acciones-membresia.js';
+import { ajustarVencimiento, comoAjustable } from '../socios/ajustes-vencimiento.js';
+import { MENSAJE_MEMBRESIA_CAMBIO, type Quien } from '../socios/membresia-bloqueada.js';
 
 /**
  * Lo que cada tipo de solicitud pide y cómo se ejecuta. Pedir y aprobar usan **las mismas
- * funciones que las rutas directas**: al pedir se ensaya la acción y se deshace (para que el
- * entrenador reciba el mismo error que recibiría el administrador); al aprobar, se ejecuta.
+ * funciones que las rutas directas**: al pedir se ensaya la acción y se deshace (para que quien
+ * pide reciba el mismo error que recibiría el administrador); al aprobar, se ejecuta.
  */
 
 type Json = string | number | boolean | null | Json[] | { [clave: string]: Json };
@@ -79,10 +85,33 @@ async function membresiaVigente(tx: ClienteTx, socioId: string) {
   if (!(await socioDisponible(tx, socioId))) throw noEncontrado('No encontramos ese socio.');
   const membresia = await tx.membresia.findFirst({
     where: { socioId, estado: { not: 'terminada' } },
-    select: { id: true, planId: true, precioEspecial: true },
+    select: {
+      id: true,
+      planId: true,
+      precioEspecial: true,
+      inicio: true,
+      vencimiento: true,
+      diaPago: true,
+      estado: true,
+      plan: { select: { duracionDias: true, duracionMeses: true } },
+    },
   });
   if (membresia === null) throw conflicto('Este socio no tiene un plan vigente.');
   return membresia;
+}
+
+/**
+ * Hasta qué día quedaría sin cobrar al pedir meses: resuelta la solicitud, ya no se puede
+ * calcular. Null si esos meses no se deben (el ensayo lo rechaza).
+ */
+function finDeLosMeses(
+  membresia: Awaited<ReturnType<typeof membresiaVigente>>,
+  opcion: OpcionCongelarConDeuda,
+  hoy: FechaISO,
+): FechaISO | null {
+  if (opcion.tipo !== 'meses') return null;
+  const debidos = mesesSinPagar(comoAjustable(membresia, membresia.plan), hoy);
+  return debidos[opcion.meses - 1]?.hasta ?? null;
 }
 
 /** Comprueba que lo pedido existe en el gimnasio y tiene sentido pedirlo; devuelve su huella. */
@@ -90,6 +119,7 @@ export async function objetivoDe(
   tx: ClienteTx,
   datos: CrearSolicitud,
   gimnasioId: string,
+  ahora: Date,
 ): Promise<Objetivo> {
   switch (datos.tipo) {
     case 'anular_pago': {
@@ -158,6 +188,31 @@ export async function objetivoDe(
         datos: { membresiaId: membresia.id },
       };
     }
+    case 'congelar_con_deuda': {
+      const membresia = await membresiaVigente(tx, datos.socioId);
+      return {
+        entidadId: datos.socioId,
+        socioId: datos.socioId,
+        datos: {
+          opcion: datos.opcion,
+          vencimientoEsperado: datos.vencimientoEsperado,
+          hasta: finDeLosMeses(membresia, datos.opcion, hoyEnChile(ahora)),
+          membresiaId: membresia.id,
+        },
+      };
+    }
+    case 'cambiar_vencimiento': {
+      const membresia = await membresiaVigente(tx, datos.socioId);
+      return {
+        entidadId: datos.socioId,
+        socioId: datos.socioId,
+        datos: {
+          vencimiento: datos.vencimiento,
+          vencimientoEsperado: datos.vencimientoEsperado,
+          membresiaId: membresia.id,
+        },
+      };
+    }
   }
 }
 
@@ -177,6 +232,17 @@ const DATOS_GUARDADOS = {
   }),
   congelar: z.object({ desde: esquemaCongelar.shape.desde, membresiaId }),
   reactivar: z.object({ membresiaId }),
+  congelar_con_deuda: z.object({
+    opcion: esquemaOpcionCongelarConDeuda,
+    vencimientoEsperado: esquemaFecha,
+    hasta: esquemaFecha.nullable(),
+    membresiaId,
+  }),
+  cambiar_vencimiento: z.object({
+    vencimiento: esquemaFecha,
+    vencimientoEsperado: esquemaFecha,
+    membresiaId,
+  }),
 } as const;
 
 type DatosDe<T extends keyof typeof DATOS_GUARDADOS> = z.infer<(typeof DATOS_GUARDADOS)[T]>;
@@ -197,6 +263,54 @@ function datosGuardados<T extends keyof typeof DATOS_GUARDADOS>(
   const leidos = leerDatosGuardados(tipo, datos);
   if (leidos === null) throw conflicto(MENSAJE_DATOS_INVALIDOS);
   return leidos;
+}
+
+/** Lo pedido en las solicitudes que mueven un vencimiento o congelan a quien debe. */
+export interface CambioDeVencimiento {
+  cambio: OpcionCongelarConDeuda | { tipo: 'fecha'; vencimiento: FechaISO };
+  vencimientoEsperado: FechaISO;
+  membresiaId: string;
+  /** Solo al pedir meses. */
+  hasta: FechaISO | null;
+}
+
+export function leerCambioDeVencimiento(tipo: string, datos: unknown): CambioDeVencimiento | null {
+  if (tipo === 'congelar_con_deuda') {
+    const leidos = leerDatosGuardados('congelar_con_deuda', datos);
+    if (leidos === null) return null;
+    const { opcion, ...resto } = leidos;
+    return { cambio: opcion, ...resto };
+  }
+  const leidos = leerDatosGuardados('cambiar_vencimiento', datos);
+  if (leidos === null) return null;
+  const { vencimiento, ...resto } = leidos;
+  return { cambio: { tipo: 'fecha', vencimiento }, hasta: null, ...resto };
+}
+
+/** Congela a quien debe o mueve su vencimiento, con las reglas de la ruta del administrador. */
+async function ejecutarCambioDeVencimiento(
+  tx: ClienteTx,
+  accion: AccionPedida,
+  quien: Omit<Quien, 'socioId' | 'membresiaEsperadaId'>,
+  hoy: FechaISO,
+): Promise<void> {
+  const pedido = leerCambioDeVencimiento(accion.tipo, accion.datos);
+  if (pedido === null) throw conflicto(MENSAJE_DATOS_INVALIDOS);
+  const { cambio, vencimientoEsperado } = pedido;
+  const comun = {
+    ...quien,
+    socioId: accion.entidadId,
+    membresiaEsperadaId: pedido.membresiaId,
+    vencimientoEsperado,
+    motivo: accion.motivo,
+    hoy,
+  };
+  if (cambio.tipo === 'congelar') {
+    // Esta solicitud la resuelve solo un administrador.
+    await congelarMembresia(tx, { ...comun, desde: cambio.desde, permiteDeuda: true });
+    return;
+  }
+  await ajustarVencimiento(tx, { ...comun, ajuste: cambio });
 }
 
 /**
@@ -289,6 +403,9 @@ export async function ejecutarAccion(
         desde,
         motivo: accion.motivo,
         hoy,
+        // A quien debe se pide con `congelar_con_deuda`, que solo resuelve un administrador.
+        permiteDeuda: false,
+        vencimientoEsperado: undefined,
       });
       return;
     }
@@ -302,11 +419,15 @@ export async function ejecutarAccion(
       });
       return;
     }
+    case 'congelar_con_deuda':
+    case 'cambiar_vencimiento':
+      await ejecutarCambioDeVencimiento(tx, accion, quien, hoy);
+      return;
   }
 }
 
 /**
- * Prueba la acción como si se aprobara y la deshace: el entrenador recibe al pedir el mismo error
+ * Prueba la acción como si se aprobara y la deshace: quien pide recibe al pedir el mismo error
  * que recibiría el administrador, sin que quede nada escrito. El orden importa: un error de base
  * deja la transacción abortada hasta el `ROLLBACK TO`.
  */

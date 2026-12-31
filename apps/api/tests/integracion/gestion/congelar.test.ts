@@ -140,9 +140,9 @@ describe('congelar y reactivar una membresía', () => {
     expect(await migrador.prisma.pago.count({ where: { membresiaId: e.membresia.id } })).toBe(0);
   });
 
-  it('no se congela a un vencido, ni desde el futuro o antes de que partiera', async () => {
+  it('a un vencido no se le congela sin su vencimiento, ni desde el futuro o antes de que partiera', async () => {
     const vencido = await escenario(-2);
-    expect((await congelar(vencido)).statusCode).toBe(409);
+    expect((await congelar(vencido, {}, vencido.token)).statusCode).toBe(400);
     const e = await escenario(20);
     expect((await congelar(e, { desde: dia(1) })).statusCode).toBe(400);
     expect((await congelar(e, { desde: dia(-11) })).statusCode).toBe(400);

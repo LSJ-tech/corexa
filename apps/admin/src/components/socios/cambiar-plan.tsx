@@ -311,7 +311,7 @@ export function CambiarPlan({ socioId, membresia, alCambiar }: Readonly<Props>) 
     setAbierto(false);
   };
   return (
-    <div className="mt-3">
+    <>
       <Boton
         variante="secundario"
         onClick={() => {
@@ -330,6 +330,6 @@ export function CambiarPlan({ socioId, membresia, alCambiar }: Readonly<Props>) 
           />
         )}
       </Dialogo>
-    </div>
+    </>
   );
 }

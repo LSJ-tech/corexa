@@ -38,6 +38,18 @@ function datos(cambios: Partial<DatosInforme> = {}): DatosInforme {
       deudor({ apellido: 'Uno', total: 40_000, estado: 'moroso', diasAtraso: 70, meses: 2 }),
       deudor({ apellido: 'Dos', total: 15_000, telefono: null }),
     ],
+    vencimientos: [
+      cambio({}),
+      cambio({
+        tipo: 'correccion',
+        nuevo: dia('2026-11-20'),
+        dias: -10,
+        desde: null,
+        hasta: null,
+        ingresos: 0,
+        solicitadoPor: null,
+      }),
+    ],
     asistencia: {
       porDia: [
         { fecha: '2026-12-01', ingresos: 30 },
@@ -103,6 +115,27 @@ function deudor(
   };
 }
 
+function cambio(
+  cambios: Partial<DatosInforme['vencimientos'][number]>,
+): DatosInforme['vencimientos'][number] {
+  return {
+    fecha: dia('2026-12-30'),
+    nombre: 'Socia',
+    apellido: 'De Prueba',
+    tipo: 'meses_no_cobrados',
+    anterior: dia('2026-11-30'),
+    nuevo: dia('2026-12-30'),
+    dias: 30,
+    desde: dia('2026-11-30'),
+    hasta: dia('2026-12-30'),
+    ingresos: 2,
+    motivo: 'Avisó que no vendría',
+    solicitadoPor: 'Recepción de prueba',
+    registradoPor: 'Dueño de prueba',
+    ...cambios,
+  };
+}
+
 const SIN_PAGOS: Partial<DatosInforme> = {
   cobrado: { monto: 0, pagos: 0, anulados: 0, anterior: 0, variacion: null },
   porMedio: [],
@@ -163,12 +196,18 @@ function celdasDelRango(filas: readonly (readonly unknown[])[], rango: string): 
 }
 
 describe('informe del mes', () => {
-  it('trae las cuatro hojas, y sin asistencia solo tres y dos tarjetas menos', async () => {
+  it('trae las cinco hojas, y sin asistencia solo cuatro y dos tarjetas menos', async () => {
     const completo = await leer(datos());
-    expect(completo.nombres).toEqual(['Resumen', 'Pagos', 'Por cobrar', 'Asistencia']);
+    expect(completo.nombres).toEqual([
+      'Resumen',
+      'Pagos',
+      'Por cobrar',
+      'Vencimientos cambiados',
+      'Asistencia',
+    ]);
 
     const sin = await leer(datos({ asistencia: null }));
-    expect(sin.nombres).toEqual(['Resumen', 'Pagos', 'Por cobrar']);
+    expect(sin.nombres).toEqual(['Resumen', 'Pagos', 'Por cobrar', 'Vencimientos cambiados']);
     const textos = celdas(sin.hoja('Resumen'));
     expect(textos).not.toContain('Ingresos al gimnasio');
     expect(textos).not.toContain('Dejaron de venir');
@@ -389,6 +428,61 @@ describe('informe del mes', () => {
     expect(filas[5]?.slice(2, 5)).toEqual([null, 'Mensual', 'Vencido']);
   });
 
+  it('en Vencimientos cambiados, una fila por cambio y su cantidad arriba', async () => {
+    const filas = (await leer(datos())).hoja('Vencimientos cambiados');
+
+    expect(filas[0]?.[0]).toBe('Vencimientos cambiados en diciembre de 2026');
+    expect(filas[1]?.slice(0, 2)).toEqual(['Cambios', 2]);
+    expect(filas[3]).toEqual([
+      'Fecha',
+      'Nombre',
+      'Apellido',
+      'Qué se hizo',
+      'Vencía',
+      'Vence ahora',
+      'Días',
+      'Desde',
+      'Hasta',
+      'Ingresos en esas fechas',
+      'Motivo',
+      'Lo pidió',
+      'Lo aprobó o hizo',
+    ]);
+    expect(filas[4]).toEqual([
+      dia('2026-12-30'),
+      'Socia',
+      'De Prueba',
+      'No se cobraron meses',
+      dia('2026-11-30'),
+      dia('2026-12-30'),
+      30,
+      dia('2026-11-30'),
+      dia('2026-12-30'),
+      2,
+      'Avisó que no vendría',
+      'Recepción de prueba',
+      'Dueño de prueba',
+    ]);
+    expect(filas[5]?.slice(3, 12)).toEqual([
+      'Corrección',
+      dia('2026-11-30'),
+      dia('2026-11-20'),
+      -10,
+      null,
+      null,
+      0,
+      'Avisó que no vendría',
+      null,
+    ]);
+  });
+
+  it('un mes sin vencimientos cambiados deja la hoja con sus títulos', async () => {
+    const filas = (await leer(datos({ vencimientos: [] }))).hoja('Vencimientos cambiados');
+    expect(filas[1]?.slice(0, 2)).toEqual(['Cambios', 0]);
+    expect(filas[3]?.[0]).toBe('Fecha');
+    expect(filas).toHaveLength(4);
+  });
+
   it('en Asistencia, las cuatro tablas lado a lado', async () => {
     const { hoja, partes } = await leer(datos());
     const filas = hoja('Asistencia');
@@ -437,7 +531,7 @@ describe('informe del mes', () => {
     expect(filas[3]?.slice(12)).toEqual(['Beto', 'Inventado', 'Nunca ha entrado']);
     expect(filas).toHaveLength(2 + 14);
 
-    const xml = partes.get('xl/worksheets/sheet4.xml') ?? '';
+    const xml = partes.get('xl/worksheets/sheet5.xml') ?? '';
     const anchos = [...xml.matchAll(/<col [^>]*width="([\d.]+)"/g)].map((m) => Number(m[1]));
     expect(anchos.slice(3, 8)).toEqual([22, 12, 12, 20, 20]);
     expect(partes.get('xl/styles.xml')).toContain('formatCode="0.0"');

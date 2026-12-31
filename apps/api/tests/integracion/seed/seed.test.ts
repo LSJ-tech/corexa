@@ -179,6 +179,19 @@ describe('seed de desarrollo', () => {
           usuarioId: gimnasio.staff.id,
         },
       });
+      await migrador.prisma.ajusteVencimiento.create({
+        data: {
+          gimnasioId: gimnasio.id,
+          membresiaId: membresia.id,
+          tipo: 'correccion',
+          vencimientoAnterior: membresia.inicio,
+          vencimientoNuevo: membresia.vencimiento,
+          ingresos: 0,
+          motivo: 'Ajuste de prueba',
+          solicitadoPorId: gimnasio.staff.id,
+          registradoPorId: gimnasio.admin.id,
+        },
+      });
       await crearCuentaWhatsapp(migrador.prisma, gimnasio.id, {
         encendida: true,
         conectadaPorId: gimnasio.admin.id,

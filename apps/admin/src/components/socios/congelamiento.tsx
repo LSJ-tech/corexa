@@ -6,12 +6,16 @@ import {
   esquemaSocioDetalle,
   formatearFecha,
   hoyEnChile,
+  PERMISO_DE_SOLICITUD,
   tienePermiso,
   type FechaISO,
+  type Plan,
   type SocioDetalle,
+  puedePedir as rolPuedePedir,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
+import { CongelarConDeuda } from '@/components/socios/congelar-con-deuda';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
@@ -21,6 +25,7 @@ import { pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { AVISO_PEDIDO, erroresDePedido, pedirAprobacion } from '@/lib/pedir-aprobacion';
 import { useSesion } from '@/lib/sesion';
+import { useHoy } from '@/lib/usar-hoy';
 
 const respuesta = z.object({ socio: esquemaSocioDetalle });
 type Membresia = NonNullable<SocioDetalle['membresia']>;
@@ -66,7 +71,8 @@ function FormularioCongelar({
       }
       const { socio } = await pedir(`/v1/socios/${socioId}/congelar`, {
         metodo: 'POST',
-        cuerpo: resultado.datos,
+        // Si el vencimiento cambió en otra pantalla, la API no congela.
+        cuerpo: { ...resultado.datos, vencimientoEsperado: membresia.vencimiento },
         esquema: respuesta,
       });
       alCambiar(socio);
@@ -183,16 +189,39 @@ function FormularioPedirReactivar({
   );
 }
 
-/** Congelar o reactivar la membresía desde la ficha. El administrador lo hace; el entrenador lo pide. */
-export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>) {
+/**
+ * Congelar o reactivar la membresía desde la ficha. Al día, el administrador y el staff lo hacen
+ * y el entrenador lo pide; a quien debe, solo lo hace el administrador y los demás lo piden.
+ */
+export function Congelamiento({
+  socio,
+  membresia,
+  plan,
+  alCambiar,
+  alPedir,
+}: Readonly<{
+  socio: SocioDetalle;
+  membresia: Membresia;
+  plan: Plan | undefined;
+  alCambiar: (socio: SocioDetalle) => void;
+  alPedir: () => void;
+}>) {
+  const socioId = socio.id;
+  const hoy = useHoy();
   const { usuario } = useSesion();
   const { avisar } = useAvisos();
   const [abierto, setAbierto] = useState(false);
   const [reactivando, setReactivando] = useState(false);
-  const puede = usuario !== null && tienePermiso(usuario.rol, 'planes.gestionar');
-  const puedePedir = usuario !== null && !puede && tienePermiso(usuario.rol, 'solicitudes.crear');
   const congelada = membresia.estado === 'congelada';
-  const vigente = membresia.vencimiento >= hoyEnChile();
+  const debe = !congelada && membresia.vencimiento < hoy;
+  const tipo = debe ? 'congelar_con_deuda' : 'congelar';
+  const puede = usuario !== null && tienePermiso(usuario.rol, PERMISO_DE_SOLICITUD[tipo]);
+  const puedePedir = usuario !== null && rolPuedePedir(usuario.rol, tipo);
+  // La ventana de quien debe necesita saber cuánto dura su plan.
+  const disponible = !debe || plan !== undefined;
+  const cerrar = () => {
+    setAbierto(false);
+  };
 
   async function reactivar() {
     try {
@@ -222,7 +251,7 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
           {membresia.congelamiento.motivo}
         </p>
       )}
-      {(puede || puedePedir) && (congelada || vigente) && (
+      {(puede || puedePedir) && disponible && (
         <div>
           <Boton
             variante="secundario"
@@ -235,14 +264,31 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
           </Boton>
         </div>
       )}
+      {debe && plan !== undefined && (
+        <Dialogo
+          abierto={abierto}
+          titulo={`Congelar la membresía de ${socio.nombre} ${socio.apellido}`}
+          alCerrar={cerrar}
+        >
+          {abierto && (
+            <CongelarConDeuda
+              socio={socio}
+              membresia={membresia}
+              plan={plan}
+              pide={puedePedir}
+              alCambiar={alCambiar}
+              alPedir={alPedir}
+              alCerrar={cerrar}
+            />
+          )}
+        </Dialogo>
+      )}
       <Dialogo
-        abierto={abierto}
+        abierto={abierto && !debe}
         titulo={puedePedir ? 'Pedir congelar la membresía' : 'Congelar membresía'}
-        alCerrar={() => {
-          setAbierto(false);
-        }}
+        alCerrar={cerrar}
       >
-        {abierto && (
+        {abierto && !debe && (
           <FormularioCongelar
             socioId={socioId}
             membresia={membresia}
@@ -251,9 +297,7 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
               alCambiar(socio);
               avisar('Membresía congelada.');
             }}
-            alCerrar={() => {
-              setAbierto(false);
-            }}
+            alCerrar={cerrar}
           />
         )}
       </Dialogo>

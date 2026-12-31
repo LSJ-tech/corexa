@@ -43,6 +43,8 @@ export const PERMISOS = {
   'membresias.gestionar': ['admin', 'staff', 'entrenador'],
   /** Cambiar el plan o la fecha de inicio de una membresía: puede borrar deuda. */
   'membresias.cambiar': ['admin', 'staff'],
+  /** Mover un vencimiento sin un pago: congelar a quien debe, no cobrar meses o corregirlo. */
+  'membresias.ajustar_vencimiento': ['admin'],
   'pagos.registrar': ['admin', 'staff', 'entrenador'],
   'pagos.anular': ['admin', 'staff'],
   'importaciones.ejecutar': ['admin', 'staff'],
@@ -64,9 +66,9 @@ export const PERMISOS = {
   'datos_socio.codigo': ['admin', 'staff'],
   /** Aceptar los términos de uso y el acuerdo de tratamiento de datos en nombre del gimnasio. */
   'terminos.aceptar': ['admin'],
-  /** Pedir al administrador que apruebe una acción delicada (el entrenador no la hace directo). */
-  'solicitudes.crear': ['entrenador'],
-  /** Aprobar o rechazar lo que pide el entrenador; además se exige el permiso de la acción. */
+  /** Pedir que aprueben una acción delicada: cada rol pide solo lo que no hace directo. */
+  'solicitudes.crear': ['staff', 'entrenador'],
+  /** Aprobar o rechazar lo pedido; además se exige el permiso de la acción. */
   'solicitudes.resolver': ['admin', 'staff'],
 } as const satisfies Record<string, readonly Rol[]>;
 

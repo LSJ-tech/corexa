@@ -2,8 +2,8 @@
   ACCIONES_AUDITORIA,
   dateAFecha,
   type AccionAuditoria,
-  PERMISO_DE_SOLICITUD,
-  tienePermiso,
+  puedeResolver,
+  TIPOS_DE_VENCIMIENTO,
   VENCIMIENTO_SOLICITUD_MINUTOS,
   type CrearSolicitud,
   type EstadoSolicitud,
@@ -20,10 +20,11 @@ import { ejecutarAccion, ensayarAccion, objetivoDe, type AccionPedida } from './
 import { detallesDelMomento } from './detalle.js';
 
 /**
- * Solicitudes de aprobación (diseño 2026-12-05). El entrenador pide; quien tiene el permiso de la
- * acción aprueba o rechaza. El vencimiento no es un evento: una pendiente cuya hora ya pasó se
- * muestra como vencida y no cuenta. Las filas vencidas se marcan al pedir otra igual, porque el
- * índice que impide dos pendientes del mismo tipo y entidad solo mira el estado guardado.
+ * Solicitudes de aprobación (diseño 2026-12-05). Se pide lo que no se puede hacer directo; quien
+ * tiene el permiso de la acción aprueba o rechaza. El vencimiento no es un evento: una pendiente
+ * cuya hora ya pasó se muestra como vencida y no cuenta. Las filas vencidas se marcan al pedir
+ * otra igual, porque el índice que impide dos pendientes del mismo tipo y entidad solo mira el
+ * estado guardado.
  */
 
 const MAXIMO_RESUELTAS = 50;
@@ -115,7 +116,7 @@ export async function crearSolicitud(
   p: { gimnasioId: string; usuarioId: string; datos: CrearSolicitud; ahora: Date },
 ): Promise<Solicitud> {
   const { gimnasioId, usuarioId, datos, ahora } = p;
-  const objetivo = await objetivoDe(tx, datos, gimnasioId);
+  const objetivo = await objetivoDe(tx, datos, gimnasioId, ahora);
   if (esDeLaEtapa3(datos.tipo)) {
     // Se prueba la acción como si se aprobara y se deshace: el error es el mismo que vería el administrador.
     await ensayarAccion(
@@ -212,10 +213,33 @@ export async function listarSolicitudes(
   );
 }
 
-export function contarPendientes(tx: ClienteTx, ahora: Date): Promise<number> {
+/** Las que esperan y son de un tipo que quien mira puede resolver. */
+export function contarPendientes(
+  tx: ClienteTx,
+  ahora: Date,
+  tipos: readonly TipoSolicitud[],
+): Promise<number> {
   return tx.solicitudAprobacion.count({
-    where: { estado: 'pendiente', expiraEn: { gt: ahora } },
+    where: { estado: 'pendiente', expiraEn: { gt: ahora }, tipo: { in: [...tipos] } },
   });
+}
+
+/** Lo que espera aprobación para mover el vencimiento de un socio: la ficha lo avisa. */
+export async function pendientesDeVencimiento(tx: ClienteTx, socioId: string, ahora: Date) {
+  const filas = await buscarFilas(tx, {
+    socioId,
+    tipo: { in: [...TIPOS_DE_VENCIMIENTO] },
+    estado: 'pendiente',
+    expiraEn: { gt: ahora },
+  });
+  const solicitudes = await armarSolicitudes(tx, filas.reverse(), ahora);
+  return solicitudes.map(({ id, tipo, detalle, solicitante, venceEn }) => ({
+    id,
+    tipo,
+    detalle,
+    solicitante,
+    venceEn,
+  }));
 }
 
 /**
@@ -266,7 +290,7 @@ function exigirResoluble(
   if (fila.solicitanteId === p.usuarioId) {
     throw prohibido('No puedes resolver tu propia solicitud.');
   }
-  if (!tienePermiso(p.rol, PERMISO_DE_SOLICITUD[fila.tipo as TipoSolicitud])) throw prohibido();
+  if (!puedeResolver(p.rol, fila.tipo as TipoSolicitud)) throw prohibido();
 }
 
 /** Ejecuta la acción pedida; si ya no corresponde, se deshace y la solicitud queda "no aplicable". */

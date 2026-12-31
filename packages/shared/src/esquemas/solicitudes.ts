@@ -1,12 +1,19 @@
 import { z } from 'zod';
-import type { Permiso } from '../permisos.js';
+import { tienePermiso, type Permiso, type Rol } from '../permisos.js';
 import { esquemaAutorizacionIngreso } from './asistencia.js';
-import { esquemaCongelar, esquemaPlanEntrada, esquemaPrecioEspecial } from './gestion.js';
+import { esquemaFecha } from './campos.js';
+import {
+  esquemaAjusteDeVencimiento,
+  esquemaAjustePedido,
+  esquemaCongelar,
+  esquemaPlanEntrada,
+  esquemaPrecioEspecial,
+} from './gestion.js';
 import { esquemaAnularPago } from './pagos.js';
 
 /**
- * Solicitudes de aprobación (diseño 2026-12-05): el entrenador pide una acción delicada y un
- * administrador o staff la aprueba. Al aprobar, el servidor ejecuta la acción real con las
+ * Solicitudes de aprobación (diseño 2026-12-05): quien no puede hacer una acción delicada la pide
+ * y alguien que sí puede la aprueba. Al aprobar, el servidor ejecuta la acción real con las
  * mismas reglas que la ruta directa.
  */
 
@@ -18,6 +25,8 @@ export const TIPOS_SOLICITUD = [
   'precio_especial',
   'congelar',
   'reactivar',
+  'congelar_con_deuda',
+  'cambiar_vencimiento',
 ] as const;
 export type TipoSolicitud = (typeof TIPOS_SOLICITUD)[number];
 
@@ -28,6 +37,14 @@ export const TIPOS_SOLICITUD_ETAPA_3 = [
   'precio_especial',
   'congelar',
   'reactivar',
+  'congelar_con_deuda',
+  'cambiar_vencimiento',
+] as const satisfies readonly TipoSolicitud[];
+
+/** Los que mueven o esconden lo que se debe (diseño 2026-12-30): los resuelve el administrador. */
+export const TIPOS_DE_VENCIMIENTO = [
+  'congelar_con_deuda',
+  'cambiar_vencimiento',
 ] as const satisfies readonly TipoSolicitud[];
 
 export const ESTADOS_SOLICITUD = [
@@ -48,6 +65,8 @@ export const VENCIMIENTO_SOLICITUD_MINUTOS: Record<TipoSolicitud, number> = {
   precio_especial: 24 * 60,
   congelar: 24 * 60,
   reactivar: 24 * 60,
+  congelar_con_deuda: 24 * 60,
+  cambiar_vencimiento: 24 * 60,
 };
 
 /** Quien resuelve necesita, además de `solicitudes.resolver`, el permiso de la acción pedida. */
@@ -59,9 +78,32 @@ export const PERMISO_DE_SOLICITUD: Record<TipoSolicitud, Permiso> = {
   precio_especial: 'planes.gestionar',
   congelar: 'planes.gestionar',
   reactivar: 'planes.gestionar',
+  congelar_con_deuda: 'membresias.ajustar_vencimiento',
+  cambiar_vencimiento: 'membresias.ajustar_vencimiento',
 };
 
+/** Se pide solo lo que el rol no puede hacer directo. */
+export function puedePedir(rol: Rol, tipo: TipoSolicitud): boolean {
+  return tienePermiso(rol, 'solicitudes.crear') && !tienePermiso(rol, PERMISO_DE_SOLICITUD[tipo]);
+}
+
+export function puedeResolver(rol: Rol, tipo: TipoSolicitud): boolean {
+  return tienePermiso(rol, 'solicitudes.resolver') && tienePermiso(rol, PERMISO_DE_SOLICITUD[tipo]);
+}
+
+export function tiposQueResuelve(rol: Rol): TipoSolicitud[] {
+  return TIPOS_SOLICITUD.filter((tipo) => puedeResolver(rol, tipo));
+}
+
 const id = z.uuid({ error: 'Identificador inválido.' });
+
+/** Qué hacer con quien debe: no cobrarle meses o días que no vino, o dejarlo congelado. */
+export const esquemaOpcionCongelarConDeuda = z.discriminatedUnion('tipo', [
+  esquemaAjustePedido.options[0],
+  esquemaAjustePedido.options[1],
+  z.strictObject({ tipo: z.literal('congelar'), desde: esquemaFecha }),
+]);
+export type OpcionCongelarConDeuda = z.infer<typeof esquemaOpcionCongelarConDeuda>;
 
 /** El motivo de lo que no tiene uno propio en la ruta directa: el mismo de autorizar un ingreso. */
 const motivoSolicitud = esquemaAutorizacionIngreso.shape.motivo;
@@ -102,6 +144,20 @@ export const esquemaCrearSolicitud = z.discriminatedUnion('tipo', [
     motivo: esquemaCongelar.shape.motivo,
   }),
   z.strictObject({ tipo: z.literal('reactivar'), socioId: id, motivo: motivoSolicitud }),
+  z.strictObject({
+    tipo: z.literal('congelar_con_deuda'),
+    socioId: id,
+    opcion: esquemaOpcionCongelarConDeuda,
+    vencimientoEsperado: esquemaFecha,
+    motivo: esquemaCongelar.shape.motivo,
+  }),
+  z.strictObject({
+    tipo: z.literal('cambiar_vencimiento'),
+    socioId: id,
+    vencimiento: esquemaFecha,
+    vencimientoEsperado: esquemaFecha,
+    motivo: esquemaCongelar.shape.motivo,
+  }),
 ]);
 
 export const esquemaResolverSolicitud = z.discriminatedUnion('decision', [
@@ -111,7 +167,7 @@ export const esquemaResolverSolicitud = z.discriminatedUnion('decision', [
     motivo: z
       .string()
       .trim()
-      .min(3, { error: 'Cuéntale al entrenador por qué.' })
+      .min(3, { error: 'Explica por qué, para quien lo pidió.' })
       .max(300, { error: 'El motivo es demasiado largo.' }),
   }),
 ]);
@@ -150,6 +206,20 @@ export const esquemaDetalleSolicitud = z.discriminatedUnion('clase', [
     vencimientoAntes: z.string().nullable(),
     vencimientoDespues: z.string().nullable(),
   }),
+  /**
+   * Mover el vencimiento o congelar a quien debe. `desde` y `hasta` son lo que no se cobraría (o
+   * desde cuándo se congela); resuelta, los datos de hoy van en null.
+   */
+  z.object({
+    clase: z.literal('vencimiento'),
+    opcion: z.enum(['congelar', 'meses', 'dias', 'fecha']),
+    desde: z.string().nullable(),
+    hasta: z.string().nullable(),
+    vencimientoAntes: z.string().nullable(),
+    vencimientoDespues: z.string().nullable(),
+    dejaDeCobrar: z.number().nullable(),
+    ingresos: z.number().nullable(),
+  }),
 ]);
 export type DetalleSolicitud = z.infer<typeof esquemaDetalleSolicitud>;
 
@@ -174,6 +244,21 @@ export const esquemaSolicitud = z.object({
   /** Solo en los tipos de la etapa 3. Opcional: un panel nuevo frente a una API anterior no se rompe. */
   detalle: esquemaDetalleSolicitud.nullable().optional(),
 });
+
+/** Los vencimientos movidos de un socio y las solicitudes que esperan para mover el suyo. */
+export const esquemaHistorialVencimientos = z.object({
+  ajustes: z.array(esquemaAjusteDeVencimiento),
+  pendientes: z.array(
+    esquemaSolicitud.pick({
+      id: true,
+      tipo: true,
+      detalle: true,
+      solicitante: true,
+      venceEn: true,
+    }),
+  ),
+});
+export type HistorialVencimientos = z.infer<typeof esquemaHistorialVencimientos>;
 
 export const esquemaListaSolicitudes = z.object({ solicitudes: z.array(esquemaSolicitud) });
 export const esquemaTotalSolicitudes = z.object({ total: z.number() });

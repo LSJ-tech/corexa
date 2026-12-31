@@ -55,6 +55,7 @@ import { rutasCongelamiento } from './modules/socios/congelar.js';
 import { rutasPrecioEspecial } from './modules/socios/precio-especial.js';
 import { rutasCambiarPlan } from './modules/socios/cambiar-plan.js';
 import { rutasSocios } from './modules/socios/rutas.js';
+import { rutasVencimiento } from './modules/socios/vencimiento.js';
 import { rutasAvisos } from './modules/avisos/rutas.js';
 import { rutasSolicitudes } from './modules/solicitudes/rutas.js';
 import { rutasUsuarios } from './modules/usuarios/rutas.js';
@@ -211,6 +212,7 @@ export async function construirApp({
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });
   await app.register(rutasCambiarPlan(prisma), { prefix: '/v1/socios' });
   await app.register(rutasCongelamiento(prisma), { prefix: '/v1/socios' });
+  await app.register(rutasVencimiento(prisma), { prefix: '/v1/socios' });
   await app.register(
     rutasCobroAutomaticoSocio(prisma, {
       canales,
