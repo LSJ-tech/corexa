@@ -149,3 +149,13 @@ Conviene juntarlo con lo que pidan los próximos diseños (menores de edad, foto
 2. "Crear como socio nuevo" abre "Nuevo socio" con los datos puestos (camino A).
 3. El documento se borra cuando la persona completa su RUT.
 4. El aviso de parecido también aparece en "Nuevo socio" a mano.
+
+## 13. Precisiones de la entrega 1 (2026-12-30)
+
+- **Parecidos** se busca solo cuando no hay una ficha propuesta por RUT. Dos fichas sin apellido y con el mismo nombre cuentan como parecidas: solo avisa.
+- **"Es otra persona"** en Datos por aprobar ya responde la pregunta: "Nuevo socio" no la repite, salvo que recepción cambie el nombre, el teléfono o el correo y aparezca otro parecido.
+- **Una ficha descartada** con "Es otra persona" no se vuelve a ofrecer mientras el envío está abierto.
+- **La dirección** de "Nuevo socio" lleva el id del envío y, si ya se respondió, `otra=si`. Los datos se piden a la API y no se guardan en el navegador.
+- **Orden al crear desde un envío:** primero se toma el envío y después se revisan el plan y los parecidos. Si algo falla, nada queda guardado y el envío sigue ahí.
+- **Dos altas simultáneas** de la misma persona con RUT distintos no se avisan entre sí: queda la regla del RUT único.
+- **No se puede volver atrás la API** si ya hay un RUT de 9 cifras guardado.
