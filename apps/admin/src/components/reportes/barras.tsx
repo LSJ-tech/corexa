@@ -6,30 +6,47 @@ import { alineacion, CLASE_COLUMNA, DibujoColumna } from '@/components/dashboard
 import { Boton } from '@/components/ui/boton';
 
 export interface FilaHorizontal {
-  /** Se muestra tal cual; no se repite en la lista. */
+  /** Se muestra tal cual. Puede repetirse: dos planes pueden llamarse igual. */
   nombre: string;
   detalle?: string;
+  /** Pesos o, con `formato`, una cantidad. */
   monto: number;
 }
 
 const COLUMNAS =
   'grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_6rem] items-center gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_7rem]';
 
-/** Montos por categoría, de mayor a menor. Con `limite`, el resto aparece con "Ver todos". */
+/** Cada fila con una clave propia, aunque otra se llame igual. */
+function conClave(filas: FilaHorizontal[]) {
+  const veces = new Map<string, number>();
+  return filas.map((fila) => {
+    const vez = veces.get(fila.nombre) ?? 0;
+    veces.set(fila.nombre, vez + 1);
+    return { ...fila, clave: `${String(vez)} ${fila.nombre}` };
+  });
+}
+
+/** Montos o cantidades por categoría, de mayor a menor. Con `limite`, el resto con "Ver todos". */
 export function BarrasHorizontales({
   etiqueta,
   filas,
   limite,
-}: Readonly<{ etiqueta: string; filas: FilaHorizontal[]; limite?: number }>) {
+  formato = formatearPesos,
+}: Readonly<{
+  etiqueta: string;
+  filas: FilaHorizontal[];
+  limite?: number;
+  formato?: (valor: number) => string;
+}>) {
   const [todas, setTodas] = useState(false);
   const mayor = Math.max(1, ...filas.map((f) => f.monto));
   const hayMas = limite !== undefined && filas.length > limite && !todas;
-  const visibles = hayMas ? filas.slice(0, limite) : filas;
+  const visibles = conClave(hayMas ? filas.slice(0, limite) : filas);
   return (
     <>
       <ul aria-label={etiqueta} className="flex flex-col gap-2">
         {visibles.map((fila) => (
-          <li key={fila.nombre} className={`min-h-9 ${COLUMNAS}`}>
+          <li key={fila.clave} className={`min-h-9 ${COLUMNAS}`}>
             <span className="min-w-0 text-sm leading-tight break-words text-text-titulo">
               {fila.nombre}
               {fila.detalle !== undefined && (
@@ -43,7 +60,7 @@ export function BarrasHorizontales({
               />
             </span>
             <span className="cifras text-right text-sm font-semibold text-text-titulo">
-              {formatearPesos(fila.monto)}
+              {formato(fila.monto)}
             </span>
           </li>
         ))}

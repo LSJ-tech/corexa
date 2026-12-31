@@ -146,6 +146,10 @@ function reporteFicticio(mes: string, cambios: Partial<ReporteMes> = {}): Report
       ],
       porDiaSemana: [1, 2, 3, 4, 5, 6, 7].map((dia) => ({ dia, promedio: dia === 1 ? 52 : 10 })),
       sinVenir: 7,
+      porPlan: [
+        { plan: 'Mensual', ingresos: 1147 },
+        { plan: 'Trimestral', ingresos: 153 },
+      ],
     },
     ...cambios,
   });
@@ -253,6 +257,45 @@ test('con muchos planes se muestran 8 y "Ver todos" trae el resto', async ({ pag
   await expect(planes).toHaveCount(12);
 });
 
+const panelPorPlan = (page: Page) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: 'Ingresos por plan' }) });
+
+test('los ingresos por plan se muestran como cantidades, 8 a la vista y el resto con "Ver todos"', async ({
+  page,
+}) => {
+  await entrarComoAdmin(page);
+  const { asistencia } = reporteFicticio(ultimosMeses()[0]);
+  if (asistencia === null) throw new Error('Falta la asistencia ficticia.');
+  // Dos planes pueden llamarse igual: deben salir las dos barras.
+  const porPlan = [
+    { plan: 'Mensual', ingresos: 1147 },
+    { plan: 'Mensual', ingresos: 900 },
+    ...Array.from({ length: 10 }, (_, i) => ({
+      plan: `Plan de prueba ${i + 1}`,
+      ingresos: 100 - i,
+    })),
+  ];
+  await simularTotales(page, { asistencia: { ...asistencia, porPlan } });
+  await irAlMenu(page, 'Reportes');
+  const barras = page.getByRole('list', { name: 'Ingresos por plan' }).getByRole('listitem');
+  await expect(barras).toHaveCount(8);
+  await expect(barras.nth(0)).toHaveText('Mensual1.147');
+  await expect(barras.nth(1)).toHaveText('Mensual900');
+  await panelPorPlan(page).getByRole('button', { name: 'Ver todos' }).click();
+  await expect(barras).toHaveCount(12);
+});
+
+test('un mes sin ingresos lo dice también en los ingresos por plan', async ({ page }) => {
+  await entrarComoAdmin(page);
+  const { asistencia } = reporteFicticio(ultimosMeses()[0]);
+  if (asistencia === null) throw new Error('Falta la asistencia ficticia.');
+  await simularTotales(page, {
+    asistencia: { ...asistencia, ingresos: 0, promedioPorDia: 0, porPlan: [] },
+  });
+  await irAlMenu(page, 'Reportes');
+  await expect(panelPorPlan(page).getByText('Sin ingresos en el mes')).toBeVisible();
+});
+
 test('un mes sin pagos lo dice con texto', async ({ page }) => {
   const [actual] = ultimosMeses();
   await entrarComoAdmin(page);
@@ -279,6 +322,7 @@ test('sin registro de asistencia no aparecen sus piezas', async ({ page }) => {
     'Ingresos al gimnasio',
     'A qué hora vienen',
     'Qué días vienen',
+    'Ingresos por plan',
     'Dejaron de venir',
   ]) {
     await expect(page.getByText(texto, { exact: true })).toHaveCount(0);
@@ -305,12 +349,17 @@ test('la página no se sale de una pantalla de 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await entrarComoAdmin(page);
   const largo = 'Plan'.repeat(20);
+  const { asistencia } = reporteFicticio(ultimosMeses()[0]);
+  if (asistencia === null) throw new Error('Falta la asistencia ficticia.');
+  const planDeIngresos = 'PlanIngreso'.padEnd(40, 'X');
   await simularTotales(page, {
+    asistencia: { ...asistencia, porPlan: [{ plan: planDeIngresos, ingresos: 12_345 }] },
     porPlan: [{ plan: largo, pagos: 1, monto: 12_345_000 }],
     porCobrar: { socios: 120, total: 12_345_000 },
   });
   await irAlMenu(page, 'Reportes');
   await expect(page.getByText(largo)).toBeVisible();
+  await expect(page.getByText(planDeIngresos)).toBeVisible();
   await expect(boton(page)).toBeVisible();
   await sinDesborde(page);
 });
