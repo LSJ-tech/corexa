@@ -32,7 +32,7 @@ Un ingreso guarda la membresía, no el plan. Como "Cambiar plan" edita la misma 
 Asistencia por plan                        1 al 31 de enero
 
 Plan            Ingresos   Personas   Visitas por persona   No vinieron
-Mensual Full       412        38             10,8                4
+Mensual            412        38             10,8                4
 3 veces x semana   186        21              8,9                2
 Pareja              64         8              8,0                6
 Sin plan             5         3              1,7                –
@@ -53,7 +53,7 @@ Sin plan             5         3              1,7                –
 ## 4. Reglas
 
 - Un ingreso cuenta en el plan que el socio tenía **al entrar**. Si cambió de plan a mitad de mes, sus ingresos se reparten entre los dos y la persona cuenta en ambos.
-- "Sin plan" es quien entró sin membresía vigente.
+- "Sin plan" es quien entró sin ningún plan asignado. Quien debe sigue contando en el suyo.
 - Los ingresos anulados no cuentan, como en todo el resto.
 - "Excedieron su plan" pasa a usar también el plan del momento. Hoy tiene el mismo problema.
 - Quien cambia el nombre de un plan ve el nombre nuevo en todos los meses: es el mismo plan.
@@ -95,3 +95,4 @@ Sin plan             5         3              1,7                –
 3. "Ingresos por plan" va en la sección de asistencia del tablero, a todo el ancho, y muestra solo los planes con ingresos. Las otras tres cifras quedan en Asistencia y en el Excel.
 4. En un rango sin ingresos la tabla lo dice y muestra igual cuántos socios no vinieron de cada plan.
 5. Si alguien cambió a mitad de semana entre planes con distinto máximo de visitas, "Excedieron su plan" puede mostrar dos filas de esa semana, una por máximo.
+6. Los ingresos que registre la versión anterior mientras se publica quedan sin plan propio y siguen al de su membresía. Conviene publicar con el gimnasio cerrado.
