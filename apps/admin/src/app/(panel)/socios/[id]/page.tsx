@@ -16,6 +16,7 @@ import {
   type Plan,
   type SocioDetalle,
   TEXTO_SEXO,
+  puedePedir as rolPuedePedir,
 } from '@corexa/shared';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -311,7 +312,7 @@ function FichaSocio() {
   const enlacePago = useEnlaceDePago(id, puedeRegistrar);
   const puedeAnular = usuario !== null && tienePermiso(usuario.rol, 'pagos.anular');
   // El entrenador no anula: pide la anulación y la aprueba el administrador.
-  const puedePedirAnulacion = usuario !== null && tienePermiso(usuario.rol, 'solicitudes.crear');
+  const puedePedirAnulacion = usuario !== null && rolPuedePedir(usuario.rol, 'anular_pago');
 
   // El botón "Anular" desaparece al anular o al recargar el historial: el foco pasa a su
   // título. Este efecto corre después de que el diálogo (un hijo) ya se cerró.

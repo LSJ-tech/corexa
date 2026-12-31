@@ -1,8 +1,7 @@
 import {
   AVISO_SOLICITUD,
-  PERMISO_DE_SOLICITUD,
+  puedeResolver,
   ROLES_DE_GIMNASIO,
-  tienePermiso,
   VENCIMIENTO_SOLICITUD_MINUTOS,
   type Rol,
   type TipoSolicitud,
@@ -21,10 +20,7 @@ import { armarCorreoDeAviso } from './texto-correo.js';
 
 /** Roles del gimnasio que pueden resolver una solicitud de este tipo. */
 export function rolesQueResuelven(tipo: TipoSolicitud): Rol[] {
-  return ROLES_DE_GIMNASIO.filter(
-    (rol) =>
-      tienePermiso(rol, 'solicitudes.resolver') && tienePermiso(rol, PERMISO_DE_SOLICITUD[tipo]),
-  );
+  return ROLES_DE_GIMNASIO.filter((rol) => puedeResolver(rol, tipo));
 }
 
 /** Un ingreso espera en la puerta: urgente y de vida corta. Anular un pago puede esperar. */

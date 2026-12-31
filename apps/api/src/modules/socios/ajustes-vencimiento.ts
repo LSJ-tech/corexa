@@ -4,7 +4,9 @@ import {
   fechaADate,
   previsionDeAjuste,
   type AjustePedido,
+  type DuracionPlan,
   type FechaISO,
+  type MembresiaAjustable,
   type TipoAjusteVencimiento,
 } from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
@@ -73,6 +75,20 @@ export async function anotarAjuste(
   return ingresos;
 }
 
+/** Una membresía guardada, como la pide el cálculo de `packages/shared`. */
+export function comoAjustable(
+  m: { inicio: Date; vencimiento: Date; diaPago: number | null; estado: string },
+  plan: DuracionPlan,
+): MembresiaAjustable {
+  return {
+    plan,
+    inicio: dateAFecha(m.inicio),
+    vencimiento: dateAFecha(m.vencimiento),
+    diaPago: m.diaPago,
+    congelada: m.estado === 'congelada',
+  };
+}
+
 /** La membresía bloqueada y cómo queda con el ajuste, o el error que corresponde. */
 async function preverAjuste(
   tx: ClienteTx,
@@ -87,21 +103,11 @@ async function preverAjuste(
     where: { id: membresia.planId },
     select: { duracionDias: true, duracionMeses: true },
   });
-  const congelada = membresia.estado === 'congelada';
-  const prevision = previsionDeAjuste({
-    hoy: p.hoy,
-    ajuste: p.ajuste,
-    membresia: {
-      plan,
-      inicio: dateAFecha(membresia.inicio),
-      vencimiento: anterior,
-      diaPago: membresia.diaPago,
-      congelada,
-    },
-  });
+  const ajustable = comoAjustable(membresia, plan);
+  const prevision = previsionDeAjuste({ hoy: p.hoy, ajuste: p.ajuste, membresia: ajustable });
   if (!prevision.ok) {
     // Congelada: el pedido es válido, pero hoy no se puede.
-    if (congelada) throw conflicto(prevision.mensaje);
+    if (ajustable.congelada) throw conflicto(prevision.mensaje);
     throw errorDeValidacion([{ campo: `ajuste.${prevision.campo}`, mensaje: prevision.mensaje }]);
   }
   return { membresia, anterior, prevision };

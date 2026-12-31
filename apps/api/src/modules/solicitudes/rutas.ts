@@ -6,7 +6,9 @@
   esquemaResolverSolicitud,
   esquemaSolicitud,
   esquemaTotalSolicitudes,
+  puedePedir,
   tienePermiso,
+  tiposQueResuelve,
 } from '@corexa/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -29,7 +31,7 @@ import {
 
 const respuestaSolicitud = z.object({ solicitud: esquemaSolicitud });
 
-/** Quien pide (entrenador) o quien resuelve (administrador y staff) puede ver la bandeja. */
+/** Quien pide o quien resuelve puede ver la bandeja. */
 function paraLaBandeja(
   request: FastifyRequest,
   _reply: FastifyReply,
@@ -44,8 +46,8 @@ function paraLaBandeja(
 }
 
 /**
- * Solicitudes de aprobación (diseño 2026-12-05): el entrenador pide anular un pago o autorizar un
- * ingreso; el administrador o staff aprueba o rechaza. Aprobar ejecuta la acción real.
+ * Solicitudes de aprobación (diseño 2026-12-05): se pide lo que el rol no puede hacer directo y
+ * alguien que sí puede aprueba o rechaza. Aprobar ejecuta la acción real.
  */
 export function rutasSolicitudes(
   prisma: ClienteBD,
@@ -62,8 +64,8 @@ export function rutasSolicitudes(
       },
       async (request, reply) => {
         const identidad = identidadDe(request);
-        const { usuarioId, gimnasioId } = identidad;
-        if (gimnasioId === null) throw prohibido();
+        const { usuarioId, gimnasioId, rol } = identidad;
+        if (gimnasioId === null || !puedePedir(rol, request.body.tipo)) throw prohibido();
         const contexto = contextoDe(identidad);
         const solicitud = await enContexto(prisma, contexto, (tx) =>
           crearSolicitud(tx, { gimnasioId, usuarioId, datos: request.body, ahora: new Date() }),
@@ -120,8 +122,9 @@ export function rutasSolicitudes(
         schema: { response: { 200: esquemaTotalSolicitudes } },
       },
       async (request) => {
-        const total = await enContexto(prisma, contextoDe(identidadDe(request)), (tx) =>
-          contarPendientes(tx, new Date()),
+        const identidad = identidadDe(request);
+        const total = await enContexto(prisma, contextoDe(identidad), (tx) =>
+          contarPendientes(tx, new Date(), tiposQueResuelve(identidad.rol)),
         );
         return { total };
       },

@@ -522,10 +522,6 @@ export const esquemaAjusteDeVencimiento = z.object({
   registradoPor: z.string(),
 });
 export type AjusteDeVencimiento = z.infer<typeof esquemaAjusteDeVencimiento>;
-export const esquemaHistorialVencimientos = z.object({
-  ajustes: z.array(esquemaAjusteDeVencimiento),
-});
-export type HistorialVencimientos = z.infer<typeof esquemaHistorialVencimientos>;
 
 /** Para avisar antes de guardar si el socio vino en las fechas que no se le cobrarán. */
 export const esquemaTramoDeIngresos = z.strictObject({ desde: esquemaFecha, hasta: esquemaFecha });

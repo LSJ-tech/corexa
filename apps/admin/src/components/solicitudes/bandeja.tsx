@@ -4,6 +4,9 @@ import {
   esquemaListaSolicitudes,
   esquemaResolverSolicitud,
   esquemaSolicitud,
+  puedeResolver as rolPuedeResolver,
+  TIPOS_DE_VENCIMIENTO,
+  type Rol,
   type Solicitud,
 } from '@corexa/shared';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
@@ -16,6 +19,7 @@ import { ErrorCarga, EstadoVacio, Esqueleto } from '@/components/ui/estados';
 import { CLASE_LISTA } from '@/components/ui/lista';
 import { ErrorApi, pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
+import { useSesion } from '@/lib/sesion';
 import { resumenDeSolicitud, TEXTO_ESTADO_SOLICITUD, tiempoRestante } from './resumen';
 
 type Pestana = 'pendientes' | 'resueltas';
@@ -83,16 +87,19 @@ function FormularioRechazo({
   );
 }
 
+/** Los tipos que solo resuelve el administrador: a los demás se les dice, en vez de botones. */
+const SOLO_ADMINISTRADOR: ReadonlySet<Solicitud['tipo']> = new Set(TIPOS_DE_VENCIMIENTO);
+
 function FilaSolicitud({
   s,
-  puedeResolver,
+  quien,
   ahora,
   ocupada,
   alAprobar,
   alRechazar,
 }: Readonly<{
   s: Solicitud;
-  puedeResolver: boolean;
+  quien: { id: string; rol: Rol } | null;
   ahora: number;
   ocupada: boolean;
   alAprobar: (s: Solicitud) => void;
@@ -100,6 +107,8 @@ function FilaSolicitud({
 }>) {
   const { titulo, detalle } = resumenDeSolicitud(s);
   const pendiente = s.estado === 'pendiente';
+  const resuelveElTipo = quien !== null && rolPuedeResolver(quien.rol, s.tipo);
+  const conBotones = pendiente && resuelveElTipo && s.solicitante.id !== quien.id;
   return (
     <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1">
@@ -121,8 +130,13 @@ function FilaSolicitud({
           <span className="text-sm text-text-strong">Motivo del rechazo: {s.motivoRechazo}</span>
         )}
         {s.resultado !== null && <span className="text-sm text-text-strong">{s.resultado}</span>}
+        {pendiente && !resuelveElTipo && SOLO_ADMINISTRADOR.has(s.tipo) && (
+          <span className="text-sm font-medium text-text-strong">
+            La resuelve un administrador.
+          </span>
+        )}
       </div>
-      {pendiente && puedeResolver && (
+      {conBotones && (
         <div className="flex shrink-0 gap-2">
           <Boton
             variante="secundario"
@@ -153,11 +167,12 @@ function tituloSinSolicitudes(pestana: string, puedeResolver: boolean): string {
 }
 
 /**
- * Bandeja de solicitudes. Quien resuelve (administrador y staff) ve las de todo el gimnasio y las
- * aprueba o rechaza; el entrenador ve solo las que pidió y cómo terminaron.
+ * Bandeja de solicitudes. Quien resuelve (administrador y staff) ve las de todo el gimnasio y
+ * aprueba o rechaza las de su permiso; el entrenador ve solo las que pidió y cómo terminaron.
  */
 export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>) {
   const { avisar } = useAvisos();
+  const { usuario } = useSesion();
   const [pestana, setPestana] = useState<Pestana>('pendientes');
   // Cada respuesta lleva la pestaña que la pidió: una tardía de la otra pestaña se ignora.
   const [respuesta, setRespuesta] = useState<{
@@ -288,7 +303,7 @@ export function Bandeja({ puedeResolver }: Readonly<{ puedeResolver: boolean }>)
             <FilaSolicitud
               key={s.id}
               s={s}
-              puedeResolver={puedeResolver}
+              quien={usuario}
               ahora={ahora}
               ocupada={ocupada === s.id}
               alAprobar={pedirAprobar}

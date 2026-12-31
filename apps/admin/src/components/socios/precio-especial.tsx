@@ -7,6 +7,7 @@ import {
   parsearPesos,
   tienePermiso,
   type SocioDetalle,
+  puedePedir as rolPuedePedir,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
@@ -194,7 +195,7 @@ export function PrecioEspecial({ socioId, membresia, alCambiar }: Readonly<Props
   const [editando, setEditando] = useState(false);
   const [quitando, setQuitando] = useState(false);
   const puede = usuario !== null && tienePermiso(usuario.rol, 'planes.gestionar');
-  const puedePedir = usuario !== null && !puede && tienePermiso(usuario.rol, 'solicitudes.crear');
+  const puedePedir = usuario !== null && rolPuedePedir(usuario.rol, 'precio_especial');
   const actual = membresia.precioEspecial;
 
   async function quitar() {

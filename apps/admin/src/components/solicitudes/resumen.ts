@@ -127,6 +127,54 @@ function resumenDeReactivar(s: Solicitud, d: DetalleDe<'reactivar'> | null): Res
   };
 }
 
+const ingresosEn = (n: number) => (n === 1 ? '1 ingreso' : `${String(n)} ingresos`);
+
+/** Entre qué fechas vino: lo que no se cobraría, desde que se congela o lo que corre la fecha. */
+function textoDeIngresos(d: DetalleDe<'vencimiento'>): string | null {
+  if (d.ingresos === null || d.ingresos === 0) return null;
+  const desde = d.desde ?? d.vencimientoAntes;
+  const hasta = d.hasta ?? d.vencimientoDespues;
+  if (desde === null) return null;
+  const cuando =
+    hasta === null ? `desde el ${fecha(desde)}` : `entre el ${fecha(desde)} y el ${fecha(hasta)}`;
+  return `Registra ${ingresosEn(d.ingresos)} ${cuando}.`;
+}
+
+function tituloDeVencimiento(d: DetalleDe<'vencimiento'>, nombre: string): string {
+  if (d.opcion === 'fecha' && d.vencimientoDespues !== null) {
+    return `Cambiar el vencimiento de ${nombre} al ${fecha(d.vencimientoDespues)}`;
+  }
+  if (d.opcion === 'congelar' && d.desde !== null) {
+    return `Congelar la membresía de ${nombre} desde el ${fecha(d.desde)}`;
+  }
+  if (d.desde !== null && d.hasta !== null) {
+    return `No cobrar a ${nombre} del ${fecha(d.desde)} al ${fecha(d.hasta)}`;
+  }
+  return `Cambiar el vencimiento de ${nombre}`;
+}
+
+/** Cómo queda y lo que se deja de cobrar; resuelta, la solicitud solo dice lo pedido. */
+function detalleDeVencimiento(d: DetalleDe<'vencimiento'>): string | null {
+  const lineas: string[] = [];
+  if (d.vencimientoAntes !== null) {
+    const despues =
+      d.vencimientoDespues === null ? '' : `; quedará el ${fecha(d.vencimientoDespues)}`;
+    lineas.push(`Vence el ${fecha(d.vencimientoAntes)}${despues}.`);
+  }
+  if (d.dejaDeCobrar !== null && d.dejaDeCobrar > 0) {
+    lineas.push(`Dejaría de cobrar ${formatearPesos(d.dejaDeCobrar)}.`);
+  }
+  const ingresos = textoDeIngresos(d);
+  if (ingresos !== null) lineas.push(ingresos);
+  return lineas.length === 0 ? null : lineas.join(' ');
+}
+
+function resumenDeVencimiento(s: Solicitud, d: DetalleDe<'vencimiento'> | null): Resumen {
+  if (d === null)
+    return { titulo: `Cambiar el vencimiento de ${nombreDelSocio(s)}`, detalle: null };
+  return { titulo: tituloDeVencimiento(d, nombreDelSocio(s)), detalle: detalleDeVencimiento(d) };
+}
+
 /** Qué se haría si se aprueba, con los datos de hoy. */
 export function resumenDeSolicitud(s: Solicitud): Resumen {
   const detalle = s.detalle ?? null;
@@ -142,6 +190,9 @@ export function resumenDeSolicitud(s: Solicitud): Resumen {
       return resumenDeCongelar(s, detalle?.clase === 'congelar' ? detalle : null);
     case 'reactivar':
       return resumenDeReactivar(s, detalle?.clase === 'reactivar' ? detalle : null);
+    case 'congelar_con_deuda':
+    case 'cambiar_vencimiento':
+      return resumenDeVencimiento(s, detalle?.clase === 'vencimiento' ? detalle : null);
     case 'anular_pago':
       if (s.pago === null)
         return { titulo: `Anular un pago de ${nombreDelSocio(s)}`, detalle: null };

@@ -1,8 +1,22 @@
-import { dateAFecha, hoyEnChile, type DetalleSolicitud, type VistaPlan } from '@corexa/shared';
+import {
+  dateAFecha,
+  hoyEnChile,
+  previsionDeAjuste,
+  TIPOS_DE_VENCIMIENTO,
+  type DetalleSolicitud,
+  type FechaISO,
+  type VistaPlan,
+} from '@corexa/shared';
 import type { ClienteTx } from '../../lib/db/index.js';
 import { planAGuardar } from '../planes/servicio.js';
 import { calcularReactivacion } from '../socios/acciones-membresia.js';
-import { leerDatosGuardados } from './acciones.js';
+import { comoAjustable, ingresosDelTramo } from '../socios/ajustes-vencimiento.js';
+import { resumenDeSocio } from '../socios/consultas.js';
+import {
+  leerCambioDeVencimiento,
+  leerDatosGuardados,
+  type CambioDeVencimiento,
+} from './acciones.js';
 
 /**
  * Lo que el aprobador ve de una solicitud de la etapa 3: lo pedido y, mientras espera, los datos
@@ -20,7 +34,13 @@ export interface FilaDetalle {
   datos: unknown;
 }
 
-const TIPOS_DE_MEMBRESIA = new Set(['precio_especial', 'congelar', 'reactivar']);
+const DE_VENCIMIENTO = new Set<string>(TIPOS_DE_VENCIMIENTO);
+const TIPOS_DE_MEMBRESIA = new Set([
+  'precio_especial',
+  'congelar',
+  'reactivar',
+  ...TIPOS_DE_VENCIMIENTO,
+]);
 
 interface PlanGuardado {
   nombre: string;
@@ -66,11 +86,14 @@ function leerMembresias(tx: ClienteTx, socioIds: string[]) {
     select: {
       id: true,
       socioId: true,
+      inicio: true,
       vencimiento: true,
+      diaPago: true,
+      estado: true,
       congeladaDesde: true,
       precioEspecial: true,
       planId: true,
-      plan: { select: { nombre: true, precio: true } },
+      plan: { select: { nombre: true, precio: true, duracionDias: true, duracionMeses: true } },
     },
   });
 }
@@ -167,6 +190,84 @@ function detalleDeReactivar(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
   };
 }
 
+type DetalleDeVencimiento = Extract<DetalleSolicitud, { clase: 'vencimiento' }>;
+
+/** Lo que se pidió, sin datos de hoy: es lo único que queda al resolverse. */
+function soloLoPedido(pedido: CambioDeVencimiento): DetalleDeVencimiento {
+  const { cambio } = pedido;
+  const detalle: DetalleDeVencimiento = {
+    clase: 'vencimiento',
+    opcion: cambio.tipo,
+    desde: null,
+    hasta: null,
+    vencimientoAntes: null,
+    vencimientoDespues: null,
+    dejaDeCobrar: null,
+    ingresos: null,
+  };
+  switch (cambio.tipo) {
+    case 'meses':
+      return { ...detalle, desde: pedido.vencimientoEsperado, hasta: pedido.hasta };
+    case 'dias':
+      return { ...detalle, desde: cambio.desde, hasta: cambio.hasta };
+    case 'congelar':
+      return { ...detalle, desde: cambio.desde };
+    case 'fecha':
+      return { ...detalle, vencimientoDespues: cambio.vencimiento };
+  }
+}
+
+/** La membresía sobre la que aún se puede aplicar lo pedido, o null. */
+function membresiaParaCambiar(hoy: Hoy, f: FilaDetalle, pedido: CambioDeVencimiento) {
+  const m = vigenteDe(hoy, f, pedido.membresiaId);
+  if (m === null || m.estado === 'congelada') return null;
+  return dateAFecha(m.vencimiento) === pedido.vencimientoEsperado ? m : null;
+}
+
+/**
+ * Mientras espera: cómo quedaría, lo que se dejaría de cobrar (periodos que dejaría de deber, a
+ * su precio de hoy; al congelar, todo lo que debe) y si vino en esas fechas.
+ */
+async function detalleDeVencimiento(
+  tx: ClienteTx,
+  hoy: Hoy,
+  f: FilaDetalle,
+): Promise<DetalleSolicitud | null> {
+  const pedido = leerCambioDeVencimiento(f.tipo, f.datos);
+  if (pedido === null) return null;
+  const detalle = soloLoPedido(pedido);
+  const m = membresiaParaCambiar(hoy, f, pedido);
+  const socio = m === null ? null : await resumenDeSocio(tx, m.socioId);
+  if (m === null || socio === null) return detalle;
+
+  const fecha: FechaISO = hoyEnChile(hoy.ahora);
+  const debidos = socio.mesesAdeudados;
+  const porPeriodo = (socio.precioRenovacion ?? 0) / Math.max(1, debidos);
+  const ingresos = (tramo: { desde: FechaISO; hasta: FechaISO }) =>
+    ingresosDelTramo(tx, { socioId: m.socioId, ...tramo });
+  const antes = { ...detalle, vencimientoAntes: pedido.vencimientoEsperado };
+  const { cambio } = pedido;
+  if (cambio.tipo === 'congelar') {
+    return {
+      ...antes,
+      dejaDeCobrar: debidos * porPeriodo,
+      ingresos: await ingresos({ desde: cambio.desde, hasta: fecha }),
+    };
+  }
+  const prevision = previsionDeAjuste({
+    hoy: fecha,
+    ajuste: cambio,
+    membresia: comoAjustable(m, m.plan),
+  });
+  if (!prevision.ok) return antes;
+  return {
+    ...antes,
+    vencimientoDespues: prevision.vencimiento,
+    dejaDeCobrar: Math.max(0, debidos - prevision.periodos) * porPeriodo,
+    ingresos: prevision.tramo === null ? null : await ingresos(prevision.tramo),
+  };
+}
+
 function detalleDe(hoy: Hoy, f: FilaDetalle): DetalleSolicitud | null {
   switch (f.tipo) {
     case 'crear_plan':
@@ -201,5 +302,10 @@ export async function detallesDelMomento(
     planPorId: new Map(planes.map((p) => [p.id, p])),
     membresiaPorSocio: new Map(membresias.map((m) => [m.socioId, m])),
   };
-  return new Map(filas.map((f) => [f.id, detalleDe(hoy, f)]));
+  const detalles = new Map(filas.map((f) => [f.id, detalleDe(hoy, f)]));
+  // Una por una: cuentan ingresos y deuda, y solo esperan unas pocas a la vez.
+  for (const f of filas.filter((fila) => DE_VENCIMIENTO.has(fila.tipo))) {
+    detalles.set(f.id, await detalleDeVencimiento(tx, hoy, f));
+  }
+  return detalles;
 }

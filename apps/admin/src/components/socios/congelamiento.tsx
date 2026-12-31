@@ -9,6 +9,7 @@ import {
   tienePermiso,
   type FechaISO,
   type SocioDetalle,
+  puedePedir as rolPuedePedir,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
@@ -190,7 +191,7 @@ export function Congelamiento({ socioId, membresia, alCambiar }: Readonly<Props>
   const [abierto, setAbierto] = useState(false);
   const [reactivando, setReactivando] = useState(false);
   const puede = usuario !== null && tienePermiso(usuario.rol, 'planes.gestionar');
-  const puedePedir = usuario !== null && !puede && tienePermiso(usuario.rol, 'solicitudes.crear');
+  const puedePedir = usuario !== null && rolPuedePedir(usuario.rol, 'congelar');
   const congelada = membresia.estado === 'congelada';
   const vigente = membresia.vencimiento >= hoyEnChile();
 

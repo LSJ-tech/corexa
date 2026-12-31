@@ -12,6 +12,7 @@ import {
   tienePermiso,
   type Asistencia,
   type FechaISO,
+  puedePedir as rolPuedePedir,
 } from '@corexa/shared';
 import { useState, type SubmitEvent } from 'react';
 import { EtiquetaAlerta } from '@/components/asistencia/alerta';
@@ -396,7 +397,7 @@ export function AsistenciaDelSocio({
           <FormularioNoHabilitado
             mensaje={noHabilitado}
             puedeAutorizar={usuario !== null && tienePermiso(usuario.rol, 'asistencia.autorizar')}
-            puedePedir={usuario !== null && tienePermiso(usuario.rol, 'solicitudes.crear')}
+            puedePedir={usuario !== null && rolPuedePedir(usuario.rol, 'autorizar_ingreso')}
             autorizando={registrando}
             alAutorizar={(motivo) =>
               void (usuario !== null && tienePermiso(usuario.rol, 'asistencia.autorizar')

@@ -10,6 +10,7 @@ import {
   type Plan,
   type DatosPlan,
   textoDuracion,
+  puedePedir as rolPuedePedir,
 } from '@corexa/shared';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
@@ -320,8 +321,7 @@ function ListaDePlanes({
 export default function PaginaPlanes() {
   const { usuario } = useSesion();
   const puedeGestionar = usuario !== null && tienePermiso(usuario.rol, 'planes.gestionar');
-  const puedePedir =
-    usuario !== null && !puedeGestionar && tienePermiso(usuario.rol, 'solicitudes.crear');
+  const puedePedir = usuario !== null && rolPuedePedir(usuario.rol, 'editar_plan');
   const puedeCambiar = puedeGestionar || puedePedir;
   const [editando, setEditando] = useState<Plan | 'nuevo' | null>(null);
   const [eliminando, setEliminando] = useState<Plan | null>(null);

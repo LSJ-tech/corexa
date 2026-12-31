@@ -136,7 +136,7 @@ test('el entrenador pide autorizar un ingreso con deuda y el administrador lo re
     await suya.getByRole('button', { name: 'Rechazar', exact: true }).click();
     const rechazo = page.getByRole('dialog', { name: '¿Rechazar esta solicitud?' });
     await rechazo.getByRole('button', { name: 'Rechazar solicitud' }).click();
-    await expect(rechazo.getByText('Cuéntale al entrenador por qué.')).toBeVisible();
+    await expect(rechazo.getByText('Explica por qué, para quien lo pidió.')).toBeVisible();
     await rechazo.getByLabel('Motivo del rechazo').fill('Primero debe regularizar el pago');
     await rechazo.getByRole('button', { name: 'Rechazar solicitud' }).click();
     await expect(page.getByText('Solicitud rechazada.')).toBeVisible();

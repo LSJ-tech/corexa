@@ -17,6 +17,7 @@ import { noEncontrado } from '../../lib/errores.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
+import { pendientesDeVencimiento } from '../solicitudes/servicio.js';
 import { ajustarVencimiento, ingresosDelTramo } from './ajustes-vencimiento.js';
 import { conContexto } from './congelar.js';
 import { detalleExistente } from './detalle.js';
@@ -97,9 +98,12 @@ export function rutasVencimiento(prisma: ClienteBD) {
         schema: { params: esquemaParamId, response: { 200: esquemaHistorialVencimientos } },
       },
       async (request) =>
-        enContexto(prisma, contextoDe(identidadDe(request)), async (tx) => ({
-          ajustes: await historialDeVencimientos(tx, request.params.id),
-        })),
+        enContexto(prisma, contextoDe(identidadDe(request)), async (tx) => {
+          const { id } = request.params;
+          // El historial primero: responde 404 si el socio no está.
+          const ajustes = await historialDeVencimientos(tx, id);
+          return { ajustes, pendientes: await pendientesDeVencimiento(tx, id, new Date()) };
+        }),
     );
 
     app.get(
