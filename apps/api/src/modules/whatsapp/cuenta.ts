@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
-  MENSAJES_WHATSAPP,
+  MENSAJES_NECESARIOS,
   TEXTO_PROBLEMA_WHATSAPP,
   type EstadoPruebaWhatsapp,
   type EstadoWhatsapp,
@@ -87,7 +87,7 @@ function estadoDePrueba(cuenta: Cuenta | null): EstadoPruebaWhatsapp {
 }
 
 async function contarMensajes(tx: ClienteTx, gimnasioId: string) {
-  const nombres = MENSAJES_WHATSAPP.map((mensaje) => mensaje.nombre);
+  const nombres = [...MENSAJES_NECESARIOS];
   const filas = await tx.mensajeWhatsapp.findMany({
     where: { gimnasioId, nombre: { in: nombres } },
     select: { estado: true, categoria: true },

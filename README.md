@@ -619,9 +619,13 @@ Para escribirle a un socio a mano, con o sin [WhatsApp automático](#whatsapp-au
 
 ## WhatsApp automático
 
-Los avisos de cobranza salen solos por WhatsApp, desde un número propio de cada gimnasio, y por
-correo si no se puede. Es parte del plan **Pro**. Diseño:
-[2026-12-25-whatsapp-automatico-design.md](docs/superpowers/specs/2026-12-25-whatsapp-automatico-design.md).
+Dos recordatorios por WhatsApp que refuerzan los correos, desde un número propio de cada gimnasio: uno el
+día en que vence el plan y otro unos días después del primer correo de renovación pendiente. No repiten
+el correo ni lo reemplazan: los [avisos del plan](#recordatorios-y-mensajería) y el comprobante salen
+siempre por correo. Es parte del plan **Pro**. Diseño:
+[2026-12-25-whatsapp-automatico-design.md](docs/superpowers/specs/2026-12-25-whatsapp-automatico-design.md)
+y, para los dos recordatorios,
+[2026-12-28-correo-principal-whatsapp-refuerzo-design.md](docs/superpowers/specs/2026-12-28-correo-principal-whatsapp-refuerzo-design.md).
 
 **Está construido y apagado** (`WHATSAPP_MODO=apagado`): el panel no lo muestra y nada sale por
 WhatsApp. Se probó solo con respuestas simuladas, nunca contra Meta. Lo que falta confirmar con Meta
@@ -635,11 +639,11 @@ está en la §13 del diseño.
    de soporte no puede hacerlo.
 3. **Tarjeta:** el gimnasio la agrega en Meta, que le cobra directo por cada mensaje entregado. COREXA
    no la ve.
-4. **Mensajes:** COREXA crea los 7 y Meta los revisa, en hasta 24 horas. **Revisar mensajes** actualiza
-   su estado y crea los que falten.
+4. **Mensajes:** COREXA crea 4 (cada recordatorio, con y sin el botón **Pagar**) y Meta los revisa, en
+   hasta 24 horas. **Revisar mensajes** actualiza su estado y crea los que falten.
 5. **Prueba:** **Enviarme una prueba** a un celular propio.
-6. **Encender:** solo se puede con los 7 mensajes aprobados y la prueba entregada. No se manda nada
-   atrasado.
+6. **Encender:** solo se puede con los 2 mensajes sin botón aprobados y la prueba entregada. Los del
+   botón se usan si están aprobados. No se manda nada atrasado.
 
 El socio recibe WhatsApp solo si lo aceptó y tiene celular. Con el cobro en línea encendido, el mensaje
 trae el botón **Pagar**. Si responde **BAJA**, se le quita ese permiso y queda en la auditoría, aunque el gimnasio esté suspendido o haya cambiado de
@@ -652,14 +656,17 @@ día hasta que se resuelvan.
 
 ### Qué pasa cuando algo falla
 
-| Problema                                                  | Qué hace COREXA                                                                         |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| El socio no tiene WhatsApp o Meta no pudo entregarlo      | Sale por correo, si lo aceptó y el aviso todavía corresponde                            |
-| Demasiados mensajes juntos                                | Queda pendiente para la próxima corrida, sin gastar un intento                          |
-| Tarjeta rechazada, clave vencida o cuenta restringida     | Ese gimnasio sigue por correo y su administrador recibe un correo con lo que debe hacer |
-| Un mensaje pausado, rechazado o que Meta pasó a promoción | Ese tipo de aviso sale por correo; los demás siguen                                     |
-| Meta no respondió                                         | Sale por correo; el socio podría recibirlo dos veces                                    |
-| Más de 200 socios de un gimnasio en 24 horas              | Los demás salen por correo o al día siguiente                                           |
+Los correos no cambian en ninguno de estos casos: van por su lado.
+
+| Problema                                                  | Qué pasa con el recordatorio por WhatsApp                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| El socio no aceptó WhatsApp o no tiene celular            | No se crea                                                                                       |
+| Meta no pudo entregarlo                                   | Queda fallido y no se repite                                                                     |
+| Demasiados mensajes juntos                                | Queda pendiente para la próxima corrida, sin gastar un intento                                   |
+| Tarjeta rechazada, clave vencida o cuenta restringida     | Espera, y el administrador recibe un correo con lo que debe hacer. Si pasa su turno, se descarta |
+| Un mensaje pausado, rechazado o que Meta pasó a promoción | Ese recordatorio no sale; el otro sigue                                                          |
+| Meta no respondió                                         | Queda en duda y no se repite, porque pudo haber llegado                                          |
+| Más de 200 socios de un gimnasio en 24 horas              | Los demás esperan; si pasa su turno, se descartan                                                |
 
 Si COREXA no puede anotar un aviso de Meta, responde 500 para que Meta lo repita y el error llega por
 el correo de alertas de la API (`AvisoDeWhatsappSinAnotar`), no por el resumen diario.
@@ -742,30 +749,31 @@ Nada se envía hasta que ese gimnasio conecte su número y lo encienda.
 Con el gimnasio de prueba, un número propio que no use WhatsApp y socios ficticios con tu celular:
 
 - [ ] Conectar el número y agregar la tarjeta en Meta.
-- [ ] Ver aprobados los 7 mensajes y recibir la prueba.
-- [ ] Recibir los avisos y tocar **Pagar**.
+- [ ] Ver aprobados los mensajes y recibir la prueba.
+- [ ] Recibir los dos recordatorios y tocar **Pagar**.
 - [ ] Ver "entregado" en la ficha.
 - [ ] Responder **BAJA** y comprobar que no llegan más.
 - [ ] Desconectar y volver a conectar el mismo número.
 - [ ] Conectar desde un iPhone (Safari).
 
 Antes de abrirlo a un gimnasio real falta también la revisión legal: cómo darse de baja y qué hace
-COREXA con los mensajes que llegan (§9 del diseño).
+COREXA con los mensajes que llegan (§9 del diseño). También hay que cambiar antes la frase del §7 de los
+términos que dice que el aviso pasa a correo si no se puede por WhatsApp: ya no es así.
 
 ### Cómo apagarlo
 
-- **Un gimnasio:** Configuración → WhatsApp → apagar el interruptor. Los avisos siguen por correo.
+- **Un gimnasio:** Configuración → WhatsApp → apagar el interruptor. Los correos siguen igual.
 - **Desconectar:** borra la clave. El PIN del número se conserva cifrado, para poder reconectarlo. Si el
   gimnasio corta desde Meta, pasa lo mismo y el administrador recibe un correo.
 - **Pasar a Básico:** deja de enviar por WhatsApp sin borrar la conexión.
 - **Volver a una versión anterior del panel:** quita antes la función de los planes comerciales; ese panel
   no la conoce y fallaría al mostrarlos.
 - **Todo (emergencia):** `WHATSAPP_MODO=apagado` en los dos bloques de [render.yaml](render.yaml), con
-  PR. Los avisos salen por correo a quien lo aceptó. Mientras tanto COREXA no recibe entregas ni **BAJA**.
+  PR. Los correos siguen igual. Mientras tanto COREXA no recibe entregas ni **BAJA**.
 
 ## Morosos y configuración
 
-**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo; si no salió, el motivo: "sin correo registrado", "no aceptó recibir avisos", etc.), **Registrar pago** y el botón de WhatsApp manual.
+**Morosos** (admin y staff) muestra los socios **activos** que pasaron los días de gracia, los más atrasados primero, 50 por página: teléfono, correo (si tiene), plan, vencimiento, días de atraso, cuántos meses debe y cuánto es en total (planes por meses; a precio del plan, sin precio especial), el último aviso automático (fecha, tipo, canal y estado, de cualquier tipo; si no salió, el motivo: "sin correo registrado", "no aceptó recibir correos", etc.), **Registrar pago** y el botón de WhatsApp manual.
 
 **Configuración** (admin y staff) edita los **días de aviso** (1 a 15) y los **días de gracia** (0 a 30), con auditoría. El cambio vale de inmediato para los estados de cobranza (dashboard, socios y morosos) y para los avisos que genere la tarea desde entonces. Se guarda con una función de la base (`SECURITY DEFINER`) que solo toca esos dos datos del gimnasio de la sesión: la aplicación no tiene permiso para actualizar esas columnas directamente.
 
@@ -813,22 +821,47 @@ Un enlace deja de servir si se pide otro, o si cambian la contraseña, el correo
 
 ## Recordatorios y mensajería
 
-| Aviso           | Cuándo                                                       | Límite                                    |
-| --------------- | ------------------------------------------------------------ | ----------------------------------------- |
-| `preventivo`    | Primer día "por vencer"                                      | Uno por ciclo                             |
-| `vencido`       | Día siguiente al vencimiento (se recupera durante la gracia) | Uno por ciclo                             |
-| `moroso`        | Primer día moroso (ver la espera) y luego cada 7 días        | 3 por ciclo que hayan podido llegar       |
-| `pago_recibido` | Al registrar un pago (no depende de la tarea diaria)         | Uno por pago; si falla, el pago no cambia |
+Cada aviso tiene un canal fijo. Si falla o el socio no lo autorizó, no se manda por el otro.
 
-**Espera entre avisos de deuda.** Entre el aviso `vencido` y el primero de `moroso` quedan siempre al menos dos días completos, porque la Ley 21.320 exige separar las gestiones de cobranza. Con 3 días de gracia o más no cambia nada, salvo que el de `vencido` haya salido atrasado; con 0, 1 o 2 días, el de `moroso` sale 3 días después del de `vencido` (`DIAS_ENTRE_AVISOS_DE_DEUDA`). Además, no salen más de 2 avisos de deuda en 7 días, y cuenta también lo que el socio recibió por un vencimiento anterior (por ejemplo, si paga solo una parte y sigue debiendo). El de `vencido` del vencimiento actual cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
+| Aviso                | Canal    | Cuándo                                                       | Límite                                    |
+| -------------------- | -------- | ------------------------------------------------------------ | ----------------------------------------- |
+| `preventivo`         | Correo   | Primer día "por vencer"                                      | Uno por ciclo                             |
+| `vencido`            | Correo   | Día siguiente al vencimiento (se recupera durante la gracia) | Uno por ciclo                             |
+| `moroso`             | Correo   | Primer día moroso (ver la espera) y luego cada 7 días        | 3 por ciclo que hayan podido llegar       |
+| `pago_recibido`      | Correo   | Al registrar un pago (no depende de la tarea diaria)         | Uno por pago; si falla, el pago no cambia |
+| `refuerzo_vence_hoy` | WhatsApp | El día en que vence                                          | Uno por ciclo                             |
+| `refuerzo_pendiente` | WhatsApp | Entre el primer y el segundo correo de `moroso`              | Uno por ciclo                             |
 
-Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, correo si lo autorizó. Sin un canal autorizado y disponible queda `omitido` con el motivo.
+- **Por correo**, solo a quien lo autorizó; si no, el aviso queda `omitido` con el motivo.
+- **Por WhatsApp**, solo si el gimnasio tiene [WhatsApp automático](#whatsapp-automático) encendido, el mensaje está aprobado y el socio lo aceptó. Si no, el recordatorio ni se crea. A quien tiene el cobro automático activo no se le manda el `preventivo` ni el `refuerzo_vence_hoy`.
+- **Nunca salen dos avisos el mismo día**, salvo el comprobante de un pago. Primero va el correo.
 
-- **Un canal que se acepta después.** Un aviso omitido por "sin canal autorizado" cuenta para la espera de 7 días entre avisos de morosidad. Para no hacer esperar una semana por un permiso que se dio hoy, al editar un socio y **aceptar un canal que antes no aceptaba** (WhatsApp o correo), su último aviso omitido por ese motivo, del ciclo vigente, vuelve a quedar `pendiente` y sale en la próxima corrida del cron (en verano corre entre las 09:00 y las 12:00 hora de Chile; lo editado después queda para el día siguiente). Se repone **uno solo** por membresía, para no mandar dos avisos de morosidad el mismo día; no se reponen los avisos de pago recibido ni los omitidos por otro motivo; y antes de enviar se vuelve a revisar que el aviso siga correspondiendo. La auditoría de la edición anota `avisosRepuestos`.
+**Espera entre avisos de deuda.** Entre dos avisos de deuda (`vencido`, `moroso` y `refuerzo_pendiente`), por correo o por WhatsApp, pasan al menos 3 días de calendario y no salen más de 2 en 7 días: la Ley 21.320 permite hasta dos gestiones de cobranza por semana, separadas por dos días (`respetaSeparacion`). Cuenta también lo que el socio recibió por un vencimiento anterior (por ejemplo, si paga solo una parte y sigue debiendo), y tampoco así salen dos avisos el mismo día. El de `vencido` del vencimiento actual cuenta aunque no haya salido. No cuentan los WhatsApp que recepción envía a mano: el sistema no los registra.
+
+| Días de gracia | Correos de deuda, en días desde el vencimiento | WhatsApp de deuda |
+| -------------- | ---------------------------------------------- | ----------------- |
+| 0 a 3          | +1, +4, +11, +18                               | +8                |
+| 4              | +1, +5, +12, +19                               | +8                |
+| 5              | +1, +6, +13, +20                               | +9                |
+| 6 o más (g)    | +1, g+1, g+8, g+15                             | g+4               |
+
+La regla se revisa al crear el aviso y otra vez justo antes de enviarlo. Un correo que todavía no puede salir espera su día sin gastar un intento; un WhatsApp que perdió su turno se descarta.
+
+- **Un correo que se acepta después.** Un aviso omitido por "sin canal autorizado" cuenta para la espera de 7 días entre avisos de morosidad. Para no hacer esperar una semana por un permiso que se dio hoy, cuando el socio **acepta el correo que antes no aceptaba** (al editar su ficha o al aprobar sus datos), su último aviso omitido por ese motivo, del ciclo vigente, vuelve a quedar `pendiente` y sale en la próxima corrida en que corresponda (en verano el cron corre entre las 09:00 y las 12:00 hora de Chile; lo editado después queda para el día siguiente). Se repone **uno solo** por membresía, para no mandar dos avisos de morosidad el mismo día; no se reponen los avisos de pago recibido ni los omitidos por otro motivo; y antes de enviar se vuelve a revisar que el aviso siga correspondiendo. La auditoría de la edición anota `avisosRepuestos`. Aceptar WhatsApp no repone nada.
 - **Importar sin consentimiento.** Con la celda "Acepta correo" vacía el socio queda sin autorizar el correo y no recibe avisos por ese canal, aunque tenga correo. Si el gimnasio ya les pidió permiso, la columna se completa con "Sí" al importar o se marca después en la ficha.
-
-- **Resultado incierto** (el proveedor no respondió, error 5xx o envío abandonado): el aviso pudo haber llegado, así que cuenta dentro de los 3 de moroso. Si WhatsApp queda incierto y se envía el respaldo por correo, el socio puede recibirlo dos veces.
+- **Resultado incierto** (el proveedor no respondió, error 5xx o envío abandonado): el aviso pudo haber llegado, así que cuenta dentro de los 3 de moroso y para la espera, desde el día en que se intentó.
 - **Reintentos:** hasta 3 intentos, pero con el cron de 11:00 a 15:00 UTC en la práctica hay uno solo. Por WhatsApp solo se reintenta cuando Meta dice que hay demasiados mensajes juntos, y eso no gasta un intento.
+
+### Dejar de recibir correos
+
+Los correos que dependen del permiso del socio (avisos del plan, comprobante, bienvenida, QR o carnet e invitaciones al cobro automático) terminan con **No quiero recibir estos avisos**.
+
+- **El enlace** abre `/avisos-correo/<código>`: el nombre del gimnasio y el botón **No recibir más avisos**, sin ningún dato del socio. **Abrirlo no da de baja a nadie**, porque los antivirus y algunos programas de correo abren los enlaces solos.
+- **El botón propio de Gmail** y otros programas (`List-Unsubscribe` de un clic) da la baja sin abrir la página. Solo va si `API_URL` usa https, así que en desarrollo no aparece.
+- **Qué detiene:** todos esos correos. No detiene el aviso de que cambia el monto del cobro automático, que se le debe a quien se inscribió, ni WhatsApp, que se detiene respondiendo BAJA.
+- **En la ficha** se lee "Pidió no recibir correos el…" y queda en la auditoría (`SOCIO_BAJA_CORREO`). Recepción lo anota quitando la marca de "Acepta avisos por correo"; para volver a ponerla, COREXA pide confirmar que el socio lo pidió.
+- **A quien ya había retirado su permiso** en recepción se le anotó la baja al publicar esta función.
+- **Seguridad:** el código es propio de cada socio, distinto al del QR, al del carnet y al de pago, y no va en los registros ni en la auditoría. Un código que no existe responde igual en la baja.
 
 ### Modos por canal
 
@@ -841,7 +874,7 @@ Cada aviso usa WhatsApp si el socio lo autorizó y, si no se puede o falla, corr
 
 - `fake` no envía nada ni pide credenciales. **Los avisos quedan registrados como enviados** y gastan los límites del ciclo, aunque nadie los reciba.
 - `real` exige todas las variables de su canal o la API no arranca. En tests nunca se acepta.
-- `apagado` (WhatsApp): se intenta por correo si el socio lo autorizó; si no, queda omitido ("WhatsApp no configurado").
+- `apagado` (WhatsApp): no se crean recordatorios por WhatsApp. Los correos salen igual.
 - WhatsApp necesita además que el gimnasio lo tenga en su plan, conectado y encendido ([WhatsApp automático](#whatsapp-automático)), también en modo `fake`.
 - `CORREO_SOLO_A`: si está definida, solo salen correos a esas direcciones (tampoco el de recuperación a otras). Los avisos a las demás quedan omitidos ("fuera de la lista de prueba"). **Si está vacía no protege nada.**
 
@@ -906,7 +939,8 @@ La clave nunca va al repositorio, a un chat ni a un log.
 
 Los correos salen con diseño (`apps/api/src/modules/mensajeria/diseno.ts`, aprobado en
 `docs/superpowers/specs/2026-11-29-correos-diseno.md`): carnet al socio, comprobante del pago,
-fecha destacada en los avisos. El administrador nuevo **no recibe la contraseña**: recibe un
+fecha destacada en los avisos. Los que dependen del permiso del socio llevan al pie el enlace para
+[dejar de recibirlos](#dejar-de-recibir-correos). El administrador nuevo **no recibe la contraseña**: recibe un
 botón de un solo uso que dura 72 horas; la contraseña temporal la ve el superadmin como respaldo.
 
 ## Planes por días o por meses
@@ -1476,6 +1510,9 @@ gimnasio, en **Usuarios**, con **Eliminar sus datos**.
   (3 días).
 - **No vuelvas la API a una versión anterior a `5422dbb`:** mostraría las cuentas eliminadas como si
   tuvieran correo.
+- **Con las migraciones `20270101000000` y `20270101000100` aplicadas, no vuelvas a la API
+  anterior:** falla al volver a marcar el correo de un socio que pidió la baja, y no conoce los
+  avisos de refuerzo si ya hay alguno.
 
 ## Sitio corexa.cl (página de presentación)
 

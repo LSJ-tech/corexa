@@ -19,7 +19,7 @@ export function avisoDePrivacidad(gimnasio: string): DocumentoLegal {
       {
         titulo: 'Qué datos guarda',
         parrafos: [
-          'Tu RUT, nombre y teléfono; si los entregaste, tu correo, fecha de nacimiento y sexo; tu plan y membresía; tus pagos; la fecha y hora de cada ingreso al gimnasio; si aceptaste recibir avisos por WhatsApp o correo, y cuándo lo aceptaste; los avisos que se te enviaron, con su fecha y si llegaron; y si el gimnasio te contactó porque dejaste de venir, y cuándo.',
+          'Tu RUT, nombre y teléfono; si los entregaste, tu correo, fecha de nacimiento y sexo; tu plan y membresía; tus pagos; la fecha y hora de cada ingreso al gimnasio; si aceptaste recibir avisos por WhatsApp o correo, y cuándo lo aceptaste; si pediste dejar de recibirlos, y cuándo; los avisos que se te enviaron, con su fecha y si llegaron; y si el gimnasio te contactó porque dejaste de venir, y cuándo.',
         ],
       },
       {
@@ -40,7 +40,7 @@ export function avisoDePrivacidad(gimnasio: string): DocumentoLegal {
           'Con COREXA y con los proveedores que permiten que el sistema funcione (alojamiento, envío de correo y, si el gimnasio lo activa, WhatsApp). No se venden ni se ceden a terceros con fines comerciales. Solo se entregan a una autoridad si la ley lo exige.',
           'Si tu gimnasio cobra en línea y decides pagar así, el pago lo procesa Mercado Pago, el medio de pago de tu gimnasio. COREXA le envía el monto, el nombre del gimnasio, un código del cobro y la dirección de tu página de pago, no tu nombre, RUT, teléfono ni correo. Tus datos de tarjeta o cuenta los entregas directamente a Mercado Pago, que los trata según sus propias condiciones (mercadopago.cl/privacidad); COREXA no los ve.',
           'Si tu gimnasio ofrece el cobro automático y decides inscribirte, escribes tu correo en la página de pago y COREXA se lo entrega a Mercado Pago, que lo necesita para crear tu suscripción y te lo pedirá de nuevo como comprobante. COREXA lo guarda solo para avisarte si cambia el monto que se te cobra o, si se te cancela el cobro automático, para invitarte a inscribirte de nuevo (esto último solo si aceptaste recibir correos). Puedes cancelar el cobro automático cuando quieras desde tu enlace de pago. Ese correo se borra 90 días después de que se cancele, o antes si pides eliminar tus datos.',
-          'Si tu gimnasio envía avisos automáticos por WhatsApp y los aceptaste, Meta, la empresa de WhatsApp, recibe tu número y el texto del aviso: tu nombre, el nombre del gimnasio y la fecha de vencimiento de tu plan o el monto que pagaste. Si el aviso trae un botón para pagar, incluye también el código de tu enlace de pago. La política de privacidad de WhatsApp está en whatsapp.com/legal/privacy-policy.',
+          'Si tu gimnasio envía avisos automáticos por WhatsApp y los aceptaste, Meta, la empresa de WhatsApp, recibe tu número y el texto del aviso: tu nombre, el nombre del gimnasio y que tu plan vence o está pendiente de renovar. Si el aviso trae un botón para pagar, incluye también el código de tu enlace de pago. La política de privacidad de WhatsApp está en whatsapp.com/legal/privacy-policy.',
           'Esos proveedores pueden estar fuera de Chile; por ejemplo, el alojamiento está en Estados Unidos.',
         ],
       },
@@ -62,7 +62,7 @@ export function avisoDePrivacidad(gimnasio: string): DocumentoLegal {
       {
         titulo: 'Avisos por WhatsApp y correo',
         parrafos: [
-          'Solo los recibes si diste tu permiso. Puedes retirarlo cuando quieras pidiéndolo en recepción. Los avisos automáticos por WhatsApp también puedes detenerlos respondiendo BAJA; si otro socio del gimnasio usa el mismo número, dejarán de llegarle a los dos. Lo que respondas se revisa solo para saber si pediste la baja, y no se guarda.',
+          'Solo los recibes si diste tu permiso. Por correo te llegan los avisos de tu plan y el comprobante de tus pagos; por WhatsApp, a lo más dos recordatorios automáticos por cada vencimiento. Puedes dejar de recibirlos cuando quieras: en los correos, con el enlace "No quiero recibir estos avisos"; en los avisos automáticos por WhatsApp, respondiendo BAJA; o pidiéndolo en recepción. Si otro socio del gimnasio usa el mismo número de WhatsApp, dejarán de llegarle a los dos. Lo que respondas se revisa solo para saber si pediste la baja, y no se guarda.',
         ],
       },
       {

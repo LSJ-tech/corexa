@@ -77,6 +77,12 @@ describe('correo de bienvenida al socio', () => {
     ]) {
       expect(correos[0]?.html).toContain(dato);
     }
+    const { socio } = respuesta.json<{ socio: { id: string } }>();
+    const { codigoAvisos } = await migrador.prisma.socio.findUniqueOrThrow({
+      where: { id: socio.id },
+    });
+    expect(correos[0]?.baja?.pagina).toBe(`${prueba.config.APP_URL}/avisos-correo/${codigoAvisos}`);
+    expect(respuesta.body).not.toContain(codigoAvisos);
   });
 
   it('con un plan ya vencido no dice que está vigente', async () => {

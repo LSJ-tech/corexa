@@ -106,6 +106,29 @@ export async function enviarDatos(correoAdmin: string, envio: Envio): Promise<vo
   });
 }
 
+/**
+ * El socio envió sus datos aceptando el correo y después pidió no recibirlos: la ficha queda con
+ * el mismo correo y la baja.
+ */
+export async function darBajaCorreoTrasEnviar(
+  correoAdmin: string,
+  nombre: string,
+  email: string,
+): Promise<void> {
+  await comoMigrador(async (cliente) => {
+    await cliente.query(
+      `UPDATE socios SET email = $3, correo_baja_en = now()
+        WHERE gimnasio_id = ${GIMNASIO} AND nombre = $2`,
+      [correoAdmin, nombre, email],
+    );
+    await cliente.query(
+      `UPDATE envios_datos SET email = $3, acepta_correo = true
+        WHERE gimnasio_id = ${GIMNASIO} AND nombre = $2`,
+      [correoAdmin, nombre, email],
+    );
+  });
+}
+
 /** Le anota el teléfono a una ficha que no lo tenía. */
 export async function ponerTelefono(
   correoAdmin: string,

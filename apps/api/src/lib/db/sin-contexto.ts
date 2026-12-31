@@ -5,8 +5,8 @@ import type { ClienteTx } from './transaccion.js';
  * Únicos accesos a la base sin contexto de gimnasio. Los necesitan el login, el refresh
  * y la recuperación de contraseña, que ocurren antes de saber quién es el usuario, y la
  * tarea de recordatorios, la tablet de entrada y su activación, el cartel de ingreso, el QR de
- * datos del socio, el enlace de pago, el carnet del socio y los avisos de Mercado Pago y de Meta,
- * que no tienen usuario.
+ * datos del socio, el enlace de pago, el carnet del socio, el enlace para dejar de recibir correos
+ * y los avisos de Mercado Pago y de Meta, que no tienen usuario.
  * Usan funciones SECURITY DEFINER que devuelven solo lo necesario. Cualquier otra consulta va por
  * `enContexto`.
  */
@@ -133,6 +133,20 @@ export async function buscarCarnetPorCodigo(
   const filas = await prisma.$queryRaw<{ gimnasioId: string; socioId: string; gimnasio: string }[]>`
     SELECT gimnasio_id::text AS "gimnasioId", socio_id::text AS "socioId", gimnasio AS "gimnasio"
     FROM carnet_por_codigo(${codigo})`;
+  return filas[0] ?? null;
+}
+
+/**
+ * El socio del enlace para dejar de recibir correos, con su gimnasio, o null. Sirve con el
+ * gimnasio inactivo, pero no con los datos del socio eliminados.
+ */
+export async function buscarSocioPorCodigoAvisos(
+  prisma: PrismaClient,
+  codigo: string,
+): Promise<{ gimnasioId: string; socioId: string; gimnasio: string } | null> {
+  const filas = await prisma.$queryRaw<{ gimnasioId: string; socioId: string; gimnasio: string }[]>`
+    SELECT gimnasio_id::text AS "gimnasioId", socio_id::text AS "socioId", gimnasio AS "gimnasio"
+    FROM socio_por_codigo_avisos(${codigo})`;
   return filas[0] ?? null;
 }
 

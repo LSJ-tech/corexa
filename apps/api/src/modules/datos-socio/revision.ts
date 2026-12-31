@@ -161,7 +161,7 @@ function fechaDeWhatsapp(envio: Envio, ficha: Ficha, seAnota: boolean) {
 function permisosDe(
   envio: Envio,
   ficha: Ficha,
-  final: Pick<Ficha, 'telefono' | 'email' | 'whatsappBajaEn'>,
+  final: Pick<Ficha, 'telefono' | 'email' | 'whatsappBajaEn' | 'correoBajaEn'>,
 ) {
   const dados = permisosNuevos(envio, final);
   const { en: whatsappEn, renovado } = fechaDeWhatsapp(envio, ficha, dados.whatsapp);
@@ -179,11 +179,13 @@ function permisosDe(
     nuevos,
     whatsappRenovado: renovado,
     datos: {
-      // Aceptarlo de nuevo deja atrás la BAJA.
+      // Aceptarlo de nuevo deja atrás la baja de ese canal.
       ...(whatsappEn === null
         ? {}
         : { aceptaWhatsapp: true, aceptaWhatsappEn: whatsappEn, whatsappBajaEn: null }),
-      ...(correoEn === null ? {} : { aceptaCorreo: true, aceptaCorreoEn: correoEn }),
+      ...(correoEn === null
+        ? {}
+        : { aceptaCorreo: true, aceptaCorreoEn: correoEn, correoBajaEn: null }),
     },
   };
 }
@@ -259,8 +261,8 @@ export async function aprobarEnvio(
   await exigirRutLibre(tx, envio.rut, socioId);
   const { campos, permisos, whatsappRenovado } = await completarFicha(tx, envio, ficha, cambiar);
   if (membresia !== undefined) await darPlan(tx, quien, socioId, membresia);
-  // Un canal nuevo permite enviar el aviso que se omitió por no tener ninguno.
-  const repuestos = permisos.length > 0 ? await reponerAvisoOmitido(tx, socioId, ahora) : 0;
+  // Aceptar el correo permite enviar el aviso que se omitió por no tenerlo.
+  const repuestos = permisos.includes('correo') ? await reponerAvisoOmitido(tx, socioId, ahora) : 0;
   await tx.envioDatos.delete({ where: { id: envioId } });
   await registrarAuditoria(tx, {
     ...quien,

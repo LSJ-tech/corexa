@@ -271,6 +271,11 @@ describe('alta con la casilla "Enviar invitación al cobro automático"', () => 
         'Si no lo pediste, ignora este correo.',
     );
     expect(correo?.html).toContain(`href="${url}"`);
+    const { codigoAvisos } = await migrador.prisma.socio.findUniqueOrThrow({
+      where: { id: cuerpo.socio.id },
+    });
+    expect(correo?.baja?.pagina).toBe(`${prueba.config.APP_URL}/avisos-correo/${codigoAvisos}`);
+    expect(JSON.stringify(cuerpo)).not.toContain(codigoAvisos);
     // Sin RUT ni teléfono, ni en el texto ni en el HTML.
     for (const texto of [correo?.texto, correo?.html]) {
       expect(texto).not.toContain(cuerpo.socio.rut);

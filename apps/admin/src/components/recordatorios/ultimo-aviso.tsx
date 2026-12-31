@@ -7,6 +7,8 @@ const TIPO_AVISO: Record<UltimoRecordatorio['tipo'], string> = {
   vencido: 'Plan vencido',
   moroso: 'Morosidad',
   pago_recibido: 'Pago recibido',
+  refuerzo_vence_hoy: 'Vence hoy',
+  refuerzo_pendiente: 'Renovación pendiente',
 };
 
 const ESTADO_AVISO: Record<UltimoRecordatorio['estado'], string> = {
@@ -28,7 +30,7 @@ const ENTREGA_AVISO = {
 function motivoLegible(motivo: string | null, tieneCorreo: boolean): string | null {
   switch (motivo) {
     case 'sin canal autorizado':
-      return tieneCorreo ? 'no aceptó recibir avisos' : 'sin correo registrado';
+      return tieneCorreo ? 'no aceptó recibir correos' : 'sin correo registrado';
     case 'WhatsApp no configurado':
       return 'WhatsApp aún no está activo';
     case 'fuera de la lista de prueba':

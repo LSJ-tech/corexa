@@ -5,8 +5,8 @@ import { contextoDeSistema } from '../recordatorios/generar.js';
 import { enviarAviso, type DependenciasAviso } from './aviso.js';
 import { claveDe, exigirConectada } from './cuenta.js';
 
-/** El mensaje de prueba: el aviso de plan por vencer, con datos de ejemplo. */
-const MENSAJE_DE_PRUEBA = 'corexa_por_vencer_v1';
+/** El mensaje de prueba: el de "vence hoy", con datos de ejemplo. */
+const MENSAJE_DE_PRUEBA = 'corexa_vence_hoy_v1';
 
 /** Todo lo que se necesita para enviar, y la fecha de envío ya anotada. */
 async function preparar(deps: DependenciasAviso, gimnasioId: string, ahora: Date) {

@@ -47,6 +47,10 @@ export function socioPidioBaja(mensaje: string): ErrorApp {
   return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA, mensaje);
 }
 
+export function socioPidioBajaCorreo(mensaje: string): ErrorApp {
+  return new ErrorApp(409, CODIGOS_ERROR.SOCIO_PIDIO_BAJA_CORREO, mensaje);
+}
+
 /** Uno solo para código inexistente, usado, vencido, reemplazado o de un gimnasio cerrado. */
 export function codigoTabletInvalido(): ErrorApp {
   return new ErrorApp(

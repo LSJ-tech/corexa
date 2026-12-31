@@ -102,6 +102,15 @@ describe('permisosNuevos', () => {
     expect(permisosNuevos({ ...ENVIO, enviadoEn }, ficha)).toEqual({ whatsapp, correo: true });
   });
 
+  it.each([
+    ['antes de la baja', '2026-05-01T12:00:00Z', false],
+    ['en el mismo instante', '2026-05-02T12:00:00Z', false],
+    ['después de la baja', '2026-05-03T12:00:00Z', true],
+  ])('correo marcado %s', (_caso, enviadoEn, correo) => {
+    const ficha = { ...FICHA, correoBajaEn: '2026-05-02T12:00:00.000Z' };
+    expect(permisosNuevos({ ...ENVIO, enviadoEn }, ficha)).toEqual({ whatsapp: true, correo });
+  });
+
   it('sin correo enviado no hay permiso de correo', () => {
     expect(permisosNuevos({ ...ENVIO, email: null }, { ...FICHA, email: null }).correo).toBe(false);
   });

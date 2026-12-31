@@ -3,15 +3,23 @@ import {
   dateAFecha,
   DIAS_ENTRE_AVISOS_MOROSO,
   diferenciaEnDias,
+  esRefuerzo,
   fechaADate,
   hoyEnChile,
+  refuerzoQueCorresponde,
   type AvisoDelCiclo,
   type AvisoEnviado,
   type AvisoPendiente,
   type FechaISO,
   type TipoAviso,
+  type TipoRefuerzo,
 } from '@corexa/shared';
 import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../../lib/db/index.js';
+import {
+  celularDeWhatsapp,
+  refuerzosDisponibles,
+  type EnvioWhatsapp,
+} from '../whatsapp/canal-gimnasio.js';
 
 /**
  * Reserva de los avisos de cobranza (CLAUDE.md §12). Cada aviso es una fila con una clave
@@ -29,6 +37,9 @@ import { enContexto, type ClienteBD, type ClienteTx, type ContextoBD } from '../
  *
  * La separación entre avisos de deuda mira además lo que le llegó al socio por otro
  * vencimiento (`avisosRecientes`): no parte de cero cuando el vencimiento cambia.
+ *
+ * Los avisos del plan van por correo. Además, con WhatsApp encendido, se reserva a lo más un
+ * refuerzo ese día, solo si no toca ningún correo ni queda uno en curso.
  */
 
 /** La tarea no tiene usuario: este identificador solo cumple el formato del contexto. */
@@ -40,7 +51,7 @@ export function contextoDeSistema(gimnasioId: string): ContextoBD {
 
 export function claveCobranza(
   membresiaId: string,
-  aviso: AvisoPendiente,
+  aviso: { tipo: AvisoPendiente['tipo'] | TipoRefuerzo; numero: number },
   cicloVencimiento: FechaISO,
 ): string {
   return `${membresiaId}:${aviso.tipo}:${cicloVencimiento}:${aviso.numero}`;
@@ -67,7 +78,7 @@ export interface FilaDelCiclo {
   actualizadoEn: Date;
 }
 
-interface FilaReservada extends Omit<FilaDelCiclo, 'actualizadoEn'> {
+interface FilaReservada extends FilaDelCiclo {
   numero: number;
   reintentable: boolean;
   creadoEn: Date;
@@ -76,22 +87,18 @@ interface FilaReservada extends Omit<FilaDelCiclo, 'actualizadoEn'> {
 type EstadoFila = 'pendiente' | 'enviando' | 'enviado' | 'fallido' | 'omitido';
 
 /** ¿Pudo llegarle al socio? Cada fila cuenta una sola vez. */
-function llego(fila: Pick<FilaDelCiclo, 'estado' | 'incierto'>): boolean {
+function llego(fila: FilaDelCiclo): boolean {
   return fila.estado === 'enviado' || fila.estado === 'enviando' || fila.incierto;
 }
 
-/** Día del aviso dentro de su propio ciclo: en que salió (o debía salir). */
-function diaEnSuCiclo(fila: Pick<FilaDelCiclo, 'enviadoEn' | 'fechaObjetivo'>): FechaISO {
-  return fila.enviadoEn ? hoyEnChile(fila.enviadoEn) : dateAFecha(fila.fechaObjetivo);
-}
-
 /**
- * Día en que salió (o debía salir) el aviso, visto desde otro ciclo. Uno en camino o en duda
- * puede haber salido días después de lo previsto: vale el día del último intento.
+ * Día en que salió (o debía salir) el aviso. Uno en camino o en duda puede haber salido días
+ * después de lo previsto: vale el día del último intento.
  */
 function diaDe(fila: FilaDelCiclo): FechaISO {
+  if (fila.enviadoEn) return hoyEnChile(fila.enviadoEn);
   const intentado = fila.estado === 'enviando' || fila.incierto;
-  return !fila.enviadoEn && intentado ? hoyEnChile(fila.actualizadoEn) : diaEnSuCiclo(fila);
+  return intentado ? hoyEnChile(fila.actualizadoEn) : dateAFecha(fila.fechaObjetivo);
 }
 
 export function aAvisoDelCiclo(fila: FilaDelCiclo): AvisoDelCiclo {
@@ -109,13 +116,18 @@ export interface AvisoReciente extends AvisoDelCiclo {
 }
 
 /**
- * Lo que le llegó o pudo llegarle hace poco a los socios del gimnasio, por cualquiera de sus
- * membresías y vencimientos. RLS limita al gimnasio.
+ * Lo que le llegó o pudo llegarle hace poco a los socios del gimnasio (o a uno), por
+ * cualquiera de sus membresías y vencimientos. RLS limita al gimnasio.
  */
-export async function avisosRecientes(tx: ClienteTx, ahora: Date): Promise<AvisoReciente[]> {
+export async function avisosRecientes(
+  tx: ClienteTx,
+  ahora: Date,
+  socioId?: string,
+): Promise<AvisoReciente[]> {
   const desde = { gte: new Date(ahora.getTime() - DIAS_RECIENTES * 24 * 60 * 60_000) };
   const filas = await tx.recordatorio.findMany({
     where: {
+      ...(socioId === undefined ? {} : { membresia: { socioId } }),
       OR: [
         { enviadoEn: desde },
         { enviadoEn: null, estado: 'enviando', actualizadoEn: desde },
@@ -159,14 +171,15 @@ function numeroDeMoroso(
 ): number | null {
   const esperar = morosos.some(
     (fila) =>
-      sigueEnCurso(fila, ahora) ||
-      diferenciaEnDias(hoy, diaEnSuCiclo(fila)) < DIAS_ENTRE_AVISOS_MOROSO,
+      sigueEnCurso(fila, ahora) || diferenciaEnDias(hoy, diaDe(fila)) < DIAS_ENTRE_AVISOS_MOROSO,
   );
   return esperar ? null : Math.max(0, ...morosos.map((fila) => fila.numero)) + 1;
 }
 
-/** El aviso que hay que reservar hoy para una membresía, según las filas de su ciclo. */
-function avisoNuevo(p: {
+/** De estos solo cuentan los que pudieron llegar; el preventivo y el vencido no se repiten. */
+const SOLO_SI_LLEGO: ReadonlySet<TipoAviso> = new Set(['moroso', 'refuerzo_pendiente']);
+
+interface Ciclo {
   filas: readonly FilaReservada[];
   /** Lo que le llegó al socio por otro vencimiento. */
   deOtrosCiclos: readonly AvisoEnviado[];
@@ -174,19 +187,49 @@ function avisoNuevo(p: {
   diasAviso: number;
   diasGracia: number;
   ahora: Date;
-}): AvisoPendiente | null {
+}
+
+/** El correo que hay que reservar hoy para una membresía, según las filas de su ciclo. */
+function avisoNuevo(p: Ciclo): AvisoPendiente | null {
   const { filas, ahora, ...datos } = p;
   const hoy = hoyEnChile(ahora);
   const enviados = filas
-    // Moroso: para el máximo solo cuentan los que pudieron llegar. Los demás, todos.
-    .filter((fila) => fila.tipo !== 'moroso' || llego(fila))
-    .map((fila) => ({ tipo: fila.tipo, fecha: diaEnSuCiclo(fila) }));
+    .filter((fila) => !SOLO_SI_LLEGO.has(fila.tipo) || llego(fila))
+    .map(aAvisoDelCiclo);
   const aviso = avisoQueCorresponde({ ...datos, hoy, enviados });
   if (aviso?.tipo !== 'moroso') return aviso;
 
   const morosos = filas.filter((fila) => fila.tipo === 'moroso');
   const numero = numeroDeMoroso(morosos, hoy, ahora);
   return numero === null ? null : { tipo: 'moroso', numero };
+}
+
+/** El WhatsApp que hay que reservar hoy, cuando no toca ningún correo. */
+function refuerzoNuevo(p: Ciclo): TipoRefuerzo | null {
+  const { filas, ahora, ...datos } = p;
+  const correoEnCurso = filas.some((fila) => !esRefuerzo(fila.tipo) && sigueEnCurso(fila, ahora));
+  if (correoEnCurso) return null;
+  const avisos = filas.map(aAvisoDelCiclo);
+  return refuerzoQueCorresponde({ ...datos, hoy: hoyEnChile(ahora), avisos });
+}
+
+interface Destino {
+  /** Tiene el cobro automático activo. */
+  cobroAutomatico: boolean;
+  /** Los refuerzos que se le pueden mandar. */
+  refuerzos: ReadonlySet<TipoRefuerzo>;
+}
+
+/** A lo más un aviso por membresía y corrida: primero el correo. */
+function reservaDeHoy(ciclo: Ciclo, { cobroAutomatico, refuerzos }: Destino) {
+  const correo = avisoNuevo(ciclo);
+  // Con el cobro automático activo, Mercado Pago cobra solo: no se le avisa que vence. El
+  // vencido y el moroso salen igual: significan que el cargo falló.
+  if (correo !== null) return correo.tipo === 'preventivo' && cobroAutomatico ? null : correo;
+  const tipo = refuerzoNuevo(ciclo);
+  if (tipo === null || !refuerzos.has(tipo)) return null;
+  if (tipo === 'refuerzo_vence_hoy' && cobroAutomatico) return null;
+  return { tipo, numero: 1 };
 }
 
 const PREFIJO_PAGO = 'pago:';
@@ -218,6 +261,7 @@ export async function generarAvisos(
   prisma: ClienteBD,
   gimnasioId: string,
   ahora: Date,
+  whatsapp: EnvioWhatsapp | null = null,
 ): Promise<number> {
   const hoy = hoyEnChile(ahora);
   return enContexto(prisma, contextoDeSistema(gimnasioId), async (tx) => {
@@ -225,6 +269,7 @@ export async function generarAvisos(
       where: { id: gimnasioId },
       select: { diasAviso: true, diasGracia: true },
     });
+    const disponibles = await refuerzosDisponibles(tx, whatsapp, gimnasioId);
     const recientes = porSocio(await avisosRecientes(tx, ahora));
     const membresias = await tx.membresia.findMany({
       where: { estado: 'activa', socio: { activo: true } },
@@ -232,7 +277,7 @@ export async function generarAvisos(
         id: true,
         socioId: true,
         vencimiento: true,
-        // Con el cobro automático activo, Mercado Pago cobra solo: no se le avisa que vence.
+        socio: { select: { aceptaWhatsapp: true, telefono: true } },
         suscripcionesCobro: { where: { estado: 'activa' }, select: { id: true }, take: 1 },
         recordatorios: {
           select: {
@@ -245,6 +290,7 @@ export async function generarAvisos(
             cicloVencimiento: true,
             enviadoEn: true,
             creadoEn: true,
+            actualizadoEn: true,
           },
         },
       },
@@ -259,17 +305,14 @@ export async function generarAvisos(
       const deOtrosCiclos = (recientes.get(membresia.socioId) ?? []).filter((reciente) =>
         esDeOtroCiclo(reciente, ciclo),
       );
-      const aviso = avisoNuevo({
-        filas,
-        deOtrosCiclos,
-        vencimiento,
-        diasAviso,
-        diasGracia,
-        ahora,
-      });
+      const aviso = reservaDeHoy(
+        { filas, deOtrosCiclos, vencimiento, diasAviso, diasGracia, ahora },
+        {
+          cobroAutomatico: membresia.suscripcionesCobro.length > 0,
+          refuerzos: celularDeWhatsapp(membresia.socio) === null ? new Set() : disponibles,
+        },
+      );
       if (aviso === null) return [];
-      // El vencido y el moroso salen igual: significan que el cargo falló.
-      if (aviso.tipo === 'preventivo' && membresia.suscripcionesCobro.length > 0) return [];
       return [
         {
           gimnasioId,

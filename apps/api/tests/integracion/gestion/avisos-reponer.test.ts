@@ -20,7 +20,7 @@ import { crearMembresia, crearPlan, crearSocio } from '../../apoyo/fabricas.js';
 
 /**
  * Un aviso que se omitió por falta de canal autorizado vuelve a quedar pendiente cuando el
- * socio acepta un canal (CLAUDE.md §12: nunca se usa un canal sin consentimiento, pero tampoco
+ * socio acepta el correo, que es el canal de los avisos del plan (CLAUDE.md §12: nunca se usa un canal sin consentimiento, pero tampoco
  * hay que esperar una semana por un permiso que se dio hoy). La lista de morosos dice por qué
  * un aviso no salió.
  */
@@ -72,7 +72,7 @@ async function escenario() {
   function aviso(
     membresiaId: string,
     datos: {
-      tipo?: 'preventivo' | 'vencido' | 'moroso' | 'pago_recibido';
+      tipo?: 'preventivo' | 'vencido' | 'moroso' | 'pago_recibido' | 'refuerzo_vence_hoy';
       numero?: number;
       motivoOmision?: string;
       creadoEn?: Date;
@@ -138,6 +138,26 @@ describe('reponer avisos omitidos al aceptar un canal', () => {
       motivoOmision: null,
       intentos: 0,
     });
+  });
+
+  it('aceptar WhatsApp no repone nada: los avisos del plan van por correo', async () => {
+    const e = await escenario();
+    const { socio, membresia } = await e.socioMoroso();
+    const omitido = await e.aviso(membresia.id);
+
+    await e.editar(socio, { aceptaWhatsapp: true });
+
+    expect((await e.estadoDe(omitido.id)).estado).toBe('omitido');
+  });
+
+  it('no repone un refuerzo de WhatsApp', async () => {
+    const e = await escenario();
+    const { socio, membresia } = await e.socioMoroso();
+    const refuerzo = await e.aviso(membresia.id, { tipo: 'refuerzo_vence_hoy' });
+
+    await e.editar(socio, CORREO);
+
+    expect((await e.estadoDe(refuerzo.id)).estado).toBe('omitido');
   });
 
   it('solo repone el más reciente, para no mandar dos avisos de morosidad el mismo día', async () => {

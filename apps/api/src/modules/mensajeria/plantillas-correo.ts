@@ -1,4 +1,5 @@
 import { textoPlantilla, type NombrePlantilla } from '@corexa/shared';
+import type { BajaCorreo } from './canal.js';
 import { boton, comprobante, fechaGrande, paginaCorreo, parrafo } from './diseno.js';
 
 /**
@@ -37,6 +38,7 @@ export function htmlDePlantilla(
   variables: readonly string[],
   gimnasio?: string,
   urlPago?: string,
+  baja?: BajaCorreo,
 ): string {
   const texto = parrafo(textoPlantilla(nombre, variables));
   const [persona = '', segunda = '', tercera = ''] = variables;
@@ -51,6 +53,7 @@ export function htmlDePlantilla(
         bajada: `Gracias, ${persona}. Tu plan sigue activo.`,
       },
       [comprobante(segunda, filas), texto],
+      baja,
     );
   }
 
@@ -61,9 +64,10 @@ export function htmlDePlantilla(
       : [`<div style="margin:0 0 20px">${boton('Pagar en línea', urlPago)}</div>`];
   const bajada =
     urlPago !== undefined && 'bajadaConEnlace' in aviso ? aviso.bajadaConEnlace : aviso.bajada;
-  return paginaCorreo({ gimnasio: segunda, titular: aviso.titular, bajada }, [
+  const cuerpo = [
     fechaGrande({ fecha: tercera, rotulo: aviso.rotulo, tono: aviso.tono }),
     ...pagar,
     texto,
-  ]);
+  ];
+  return paginaCorreo({ gimnasio: segunda, titular: aviso.titular, bajada }, cuerpo, baja);
 }

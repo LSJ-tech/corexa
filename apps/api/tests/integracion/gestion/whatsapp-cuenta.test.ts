@@ -27,7 +27,7 @@ import {
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake } from '../../apoyo/canales.js';
-import { CLAVE_CIFRADO_PRUEBA } from '../../apoyo/config.js';
+import { CLAVE_CIFRADO_PRUEBA, ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { crearGimnasio, crearSocio, crearUsuario } from '../../apoyo/fabricas.js';
 import { darFunciones, envioWhatsappDePrueba } from '../../apoyo/whatsapp.js';
 
@@ -46,7 +46,7 @@ const SECRETO_META = 'secreto-de-prueba-de-meta';
 const CELULAR = '+56 9 8765 4321';
 const CELULAR_E164 = '+56987654321';
 const CODIGO = 'codigo-de-meta-secreto';
-const PRUEBA = 'corexa_por_vencer_v1';
+const PRUEBA = 'corexa_vence_hoy_v1';
 
 beforeAll(async () => {
   prueba = await crearAppDePrueba(undefined, {
@@ -247,7 +247,7 @@ describe('el recorrido completo', () => {
       numero: null,
       encendida: false,
       problema: null,
-      mensajes: { aprobados: 0, total: 7, rechazados: 0, promocion: 0 },
+      mensajes: { aprobados: 0, total: 2, rechazados: 0, promocion: 0 },
       prueba: 'falta',
       mes: { entregados: 0, noLlegaron: 0 },
     });
@@ -257,7 +257,7 @@ describe('el recorrido completo', () => {
       conectada: true,
       numero: g.numero.numeroVisible,
       encendida: false,
-      mensajes: { aprobados: 0, total: 7, rechazados: 0, promocion: 0 },
+      mensajes: { aprobados: 0, total: 2, rechazados: 0, promocion: 0 },
     });
     expect(prueba.whatsapp.suscritas.has(g.wabaId)).toBe(true);
     const fila = await filaDe(g);
@@ -274,11 +274,11 @@ describe('el recorrido completo', () => {
     const pin = prueba.whatsapp.registrados.get(g.numero.id);
     expect(pin).toMatch(/^\d{6}$/);
     expect(fila?.pinCifrado).not.toContain(pin);
-    expect(await mensajesDe(g)).toHaveLength(7);
+    expect(await mensajesDe(g)).toHaveLength(4);
 
     expect((await aprobar(g)).mensajes).toEqual({
-      aprobados: 7,
-      total: 7,
+      aprobados: 2,
+      total: 2,
       rechazados: 0,
       promocion: 0,
     });
@@ -392,7 +392,7 @@ describe('el permiso de conexión', () => {
 
     expect(respuestas.map((r) => r.statusCode).sort()).toEqual([200, 400]);
     expect(await auditoriaDe(g)).toHaveLength(1);
-    expect(await mensajesDe(g)).toHaveLength(7);
+    expect(await mensajesDe(g)).toHaveLength(4);
   });
 
   it('no sirve para otro usuario ni para otro gimnasio', async () => {
@@ -656,7 +656,7 @@ describe('los mensajes', () => {
     expect(await mensajesDe(g)).toEqual([]);
 
     expect((await pedir('POST', '/mensajes/revisar', g.admin.token)).statusCode).toBe(200);
-    expect(await mensajesDe(g)).toHaveLength(7);
+    expect(await mensajesDe(g)).toHaveLength(4);
   });
 
   it('uno que Meta no acepta no impide crear los demás', async () => {
@@ -667,8 +667,8 @@ describe('los mensajes', () => {
 
     await conectar(g);
 
-    expect(crear).toHaveBeenCalledTimes(7);
-    expect(await mensajesDe(g)).toHaveLength(6);
+    expect(crear).toHaveBeenCalledTimes(4);
+    expect(await mensajesDe(g)).toHaveLength(3);
   });
 
   it('revisar relee estado, categoría y motivo, y avisa si Meta no responde', async () => {
@@ -703,19 +703,19 @@ describe('los mensajes', () => {
     await conectar(segundo);
 
     expect(crear).not.toHaveBeenCalled();
-    expect(await mensajesDe(segundo)).toHaveLength(7);
+    expect(await mensajesDe(segundo)).toHaveLength(4);
     expect((await filaDe(primero))?.phoneNumberId).toBe(primero.numero.id);
     expect((await filaDe(segundo))?.phoneNumberId).toBe(segundo.numero.id);
   });
 
-  it('dos gimnasios de la misma cuenta que conectan a la vez quedan con los 7', async () => {
+  it('dos gimnasios de la misma cuenta que conectan a la vez quedan con los 4', async () => {
     const primero = await nuevoGimnasio();
     const segundo = await nuevoGimnasio({ wabaId: primero.wabaId });
 
     await Promise.all([conectar(primero), conectar(segundo)]);
 
-    expect(await mensajesDe(primero)).toHaveLength(7);
-    expect(await mensajesDe(segundo)).toHaveLength(7);
+    expect(await mensajesDe(primero)).toHaveLength(4);
+    expect(await mensajesDe(segundo)).toHaveLength(4);
   });
 
   it('revisar tiene límite por gimnasio y exige estar conectado', async () => {
@@ -824,7 +824,7 @@ describe('la prueba', () => {
 
 // ---------------------------------------------------------------------------
 describe('encender', () => {
-  it('exige la prueba entregada, los 7 mensajes, sin problema y la función', async () => {
+  it('exige la prueba entregada, los mensajes necesarios, sin problema y la función', async () => {
     const g = await nuevoGimnasio();
     const rechaza = async (texto: string) => {
       const respuesta = await encender(g);
@@ -862,20 +862,20 @@ describe('encender', () => {
     expect((await encender(g)).statusCode).toBe(200);
   });
 
-  it('uno que Meta pasó a promoción no impide encender: ese aviso sale por correo', async () => {
+  it('uno que Meta pasó a promoción no impide encender', async () => {
     const g = await nuevoGimnasio();
     await conectar(g);
     await aprobar(g);
     await probar(g);
     await entregar(g);
     await migrador.prisma.mensajeWhatsapp.updateMany({
-      where: { gimnasioId: g.id, nombre: 'corexa_vencido_v1' },
+      where: { gimnasioId: g.id, nombre: 'corexa_pendiente_v1' },
       data: { categoria: 'MARKETING' },
     });
 
     const encendida = await encender(g);
     expect(encendida.statusCode).toBe(200);
-    expect(encendida.json<EstadoWhatsapp>().mensajes).toMatchObject({ aprobados: 7, promocion: 1 });
+    expect(encendida.json<EstadoWhatsapp>().mensajes).toMatchObject({ aprobados: 2, promocion: 1 });
   });
 
   it('no manda nada atrasado', async () => {
@@ -916,6 +916,7 @@ describe('encender', () => {
       const ahora = new Date(`${hoy}T${hora}:00Z`);
       return ejecutarRecordatorios({
         prisma: app.prisma,
+        enlaces: ENLACES_PRUEBA,
         canales: canalesFake(),
         whatsapp: envio,
         ahora,
@@ -933,9 +934,11 @@ describe('encender', () => {
 
     expect(antes).toBe(3);
     expect(enviados()).toEqual([]);
-    // Lo que corresponde desde ahora sí sale por WhatsApp.
-    await agregar(-1, false);
+    // Lo que corresponde desde ahora sí sale por WhatsApp: primero queda el aviso previo
+    // (omitido, sin correo) y en la pasada siguiente el refuerzo del día que vence.
+    await agregar(0, false);
     await ejecutar('16:00');
+    await ejecutar('17:00');
     expect(enviados()).toHaveLength(1);
   });
 });
@@ -974,7 +977,7 @@ describe('reconectar', () => {
       encendida: false,
       prueba: 'falta',
       problema: null,
-      mensajes: { aprobados: 0, total: 7, rechazados: 0, promocion: 0 },
+      mensajes: { aprobados: 0, total: 2, rechazados: 0, promocion: 0 },
     });
     expect(prueba.whatsapp.suscritas.has(g.wabaId)).toBe(false);
     expect(prueba.whatsapp.suscritas.has(wabaId)).toBe(true);

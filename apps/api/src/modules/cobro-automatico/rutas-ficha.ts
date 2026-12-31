@@ -41,7 +41,7 @@ export function rutasCobroAutomaticoSocio(
   servicios: {
     canales: Pick<Canales, 'correo' | 'correoPermitido'>;
     proveedor: ProveedorPagos | null;
-    config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
+    config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
   },
 ) {
   const { canales, proveedor, config } = servicios;

@@ -7,6 +7,7 @@ import {
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { noEncontrado } from '../../lib/errores.js';
+import { bajaDeCorreo } from '../avisos-correo/enlace.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { gimnasioPuedeCobrarAutomatico } from '../cobro-en-linea/cuenta.js';
 import { enlaceDeSocio, turnoDelSocio, urlDePago } from '../cobro-en-linea/enlaces.js';
@@ -32,7 +33,7 @@ import { opcionAutomatica } from './inscripcion.js';
 export interface DependenciasInvitacion {
   prisma: ClienteBD;
   canales: Pick<Canales, 'correo' | 'correoPermitido'>;
-  config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
+  config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
   /** Si hay servicio de pagos (con `PAGOS_MODO=apagado` la página de pago no cobra nada). */
   hayServicioDePagos: boolean;
   ahora?: Date;
@@ -89,7 +90,7 @@ async function revisarYReservar(
   // RLS esconde a los socios de otros gimnasios: para ellos es un 404.
   const socio = await tx.socio.findUnique({
     where: { id: p.socioId, eliminadoEn: null },
-    select: { nombre: true, email: true, aceptaCorreo: true },
+    select: { nombre: true, email: true, aceptaCorreo: true, codigoAvisos: true },
   });
   if (socio === null) throw noEncontrado('No encontramos ese socio.');
 
@@ -126,6 +127,10 @@ async function revisarYReservar(
         monto: opcion.monto,
         periodoMeses: opcion.periodoMeses,
         desde: opcion.desde,
+        baja: bajaDeCorreo(deps.config, {
+          gimnasio: gimnasio.nombre,
+          codigoAvisos: socio.codigoAvisos,
+        }),
         // El proveedor no repite el correo si la misma invitación se reintenta el mismo día.
         claveIdempotencia: `cobro-automatico-invitar:${p.socioId}:${hoy}`,
       }),

@@ -44,6 +44,7 @@ export const ACCIONES_AUDITORIA = {
   SOCIO_PAPELERA_PURGAR: 'socio.papelera_purgada',
   SOCIO_RESTAURAR: 'socio.restaurado',
   SOCIO_BAJA_WHATSAPP: 'socio.baja_whatsapp',
+  SOCIO_BAJA_CORREO: 'socio.baja_correo',
   WHATSAPP_CORTE_META: 'whatsapp.desconectar_desde_meta',
   WHATSAPP_CONECTAR: 'whatsapp.conectar',
   WHATSAPP_DESCONECTAR: 'whatsapp.desconectar',

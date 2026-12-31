@@ -152,13 +152,40 @@ function InvitarAlCobroAutomatico({
   );
 }
 
-/** El socio respondió BAJA y lo que se iba a guardar volvía a activar su WhatsApp. */
+interface Baja {
+  permiso: 'aceptaWhatsapp' | 'aceptaCorreo';
+  confirmacion: 'confirmarPermisoWhatsapp' | 'confirmarPermisoCorreo';
+  guardarSin: string;
+}
+
+/** Los rechazos de la API cuando lo guardado volvería a activar un permiso que el socio dio de baja. */
+const BAJAS: ReadonlyMap<string, Baja> = new Map([
+  [
+    CODIGOS_ERROR.SOCIO_PIDIO_BAJA,
+    {
+      permiso: 'aceptaWhatsapp',
+      confirmacion: 'confirmarPermisoWhatsapp',
+      guardarSin: 'Guardar sin WhatsApp',
+    },
+  ],
+  [
+    CODIGOS_ERROR.SOCIO_PIDIO_BAJA_CORREO,
+    {
+      permiso: 'aceptaCorreo',
+      confirmacion: 'confirmarPermisoCorreo',
+      guardarSin: 'Guardar sin correo',
+    },
+  ],
+]);
+
+/** El socio pidió la baja y lo que se iba a guardar la deshacía. */
 interface PidioBaja {
+  baja: Baja;
   mensaje: string;
   datos: object;
 }
 
-/** Nada se guardó: recepción elige si guarda sin WhatsApp o si el socio pidió volver. */
+/** Nada se guardó: recepción elige si guarda sin ese permiso o si el socio pidió volver. */
 function ConfirmarTrasBaja({
   pendiente,
   alCerrar,
@@ -166,7 +193,7 @@ function ConfirmarTrasBaja({
 }: Readonly<{
   pendiente: PidioBaja | null;
   alCerrar: () => void;
-  alElegir: (conWhatsapp: boolean) => void;
+  alElegir: (conPermiso: boolean) => void;
 }>) {
   return (
     <Dialogo abierto={pendiente !== null} titulo="El socio pidió la baja" alCerrar={alCerrar}>
@@ -185,7 +212,7 @@ function ConfirmarTrasBaja({
             alElegir(false);
           }}
         >
-          Guardar sin WhatsApp
+          {pendiente?.baja.guardarSin}
         </Boton>
       </div>
     </Dialogo>
@@ -247,6 +274,9 @@ export function FormularioSocio({
     }));
   };
 
+  // Quitar un permiso dado, dejando el correo en la ficha, anota la baja.
+  const anotaBajaDeCorreo =
+    socio?.aceptaCorreo === true && !datos.aceptaCorreo && datos.email.trim() !== '';
   const planElegido = planesActivos.find((p) => p.id === datos.planId);
   const puedeEscribirle = datos.aceptaCorreo && datos.email.trim() !== '';
   // Si la casilla se esconde (otro plan, otro inicio), lo que quedó marcado no se manda.
@@ -309,8 +339,10 @@ export function FormularioSocio({
       if (socio !== undefined) setGuardando(false);
     } catch (error_) {
       setGuardando(false);
-      if (error_ instanceof ErrorApi && error_.codigo === CODIGOS_ERROR.SOCIO_PIDIO_BAJA) {
-        setPidioBaja({ mensaje: error_.message, datos: enviados });
+      const baja = error_ instanceof ErrorApi ? BAJAS.get(error_.codigo) : undefined;
+      if (error_ instanceof ErrorApi && baja !== undefined) {
+        // `enviados` ya trae la respuesta a una baja anterior: se conserva.
+        setPidioBaja({ baja, mensaje: error_.message, datos: enviados });
         return;
       }
       const { campos, general: mensaje } = erroresDeApi(error_);
@@ -319,11 +351,12 @@ export function FormularioSocio({
     }
   }
 
-  function resolverBaja(conWhatsapp: boolean) {
+  function resolverBaja(conPermiso: boolean) {
     if (pidioBaja === null) return;
+    const { permiso, confirmacion } = pidioBaja.baja;
     setPidioBaja(null);
-    if (!conWhatsapp) cambiar('aceptaWhatsapp', false);
-    const eleccion = conWhatsapp ? { confirmarPermisoWhatsapp: true } : { aceptaWhatsapp: false };
+    if (!conPermiso) cambiar(permiso, false);
+    const eleccion = conPermiso ? { [confirmacion]: true } : { [permiso]: false };
     void guardar({ ...pidioBaja.datos, ...eleccion });
   }
 
@@ -434,7 +467,11 @@ export function FormularioSocio({
         />
         <Casilla
           etiqueta="Acepta avisos por correo"
-          descripcion="Requiere un correo."
+          descripcion={
+            anotaBajaDeCorreo
+              ? 'Al guardar queda anotado que pidió no recibir correos.'
+              : 'Requiere un correo.'
+          }
           checked={datos.aceptaCorreo}
           error={errores.aceptaCorreo}
           onChange={(e) => {

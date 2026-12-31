@@ -14,6 +14,7 @@ import {
   ejecutarRecordatorios,
   type OpcionesJob,
 } from '../../../src/modules/recordatorios/ejecutar.js';
+import { ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { conToken, crearAppDePrueba, ipNueva, type AppDePrueba } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
@@ -99,6 +100,7 @@ type Gimnasio = Awaited<ReturnType<typeof gimnasio>>;
 const ejecutar = (ahora: Date = instante(), extra: Partial<OpcionesJob> = {}) =>
   ejecutarRecordatorios({
     prisma: app.prisma,
+    enlaces: ENLACES_PRUEBA,
     canales,
     ahora,
     reloj: () => ahora,

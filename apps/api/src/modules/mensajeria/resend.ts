@@ -4,11 +4,13 @@ import {
   esExito,
   propiedad,
   publicarJson,
+  type BajaCorreo,
   type CanalCorreo,
   type CorreoSimple,
   type MensajeSaliente,
   type ResultadoEnvio,
 } from './canal.js';
+import { DEJAR_DE_RECIBIR, porQueLlega } from './diseno.js';
 import { htmlDePlantilla } from './plantillas-correo.js';
 
 const URL_RESEND = 'https://api.resend.com/emails';
@@ -17,6 +19,39 @@ const PIE_TEXTO = '\n\n—\nCorexa Gym, un producto de DevQuad · https://devqua
 /** Otra petición con la misma clave de idempotencia sigue en curso. */
 const EN_CURSO = 'concurrent_idempotent_requests';
 const SIN_CUPO = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded']);
+
+const textoDeBaja = ({ gimnasio, pagina }: BajaCorreo) =>
+  `\n\n${porQueLlega(gimnasio)}\n${DEJAR_DE_RECIBIR}: ${pagina}`;
+
+/** La baja de un clic (RFC 8058): el botón propio de Gmail y otros programas. */
+function cabecerasDeBaja(baja: BajaCorreo | undefined) {
+  if (baja?.unClic === undefined) return {};
+  return {
+    headers: {
+      'List-Unsubscribe': `<${baja.unClic}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  };
+}
+
+function cuerpoDelCorreo(correo: CorreoSimple, remitente: string) {
+  const baja = correo.baja === undefined ? '' : textoDeBaja(correo.baja);
+  const adjuntos = correo.adjuntos?.map((adjunto) => ({
+    filename: adjunto.nombre,
+    content: adjunto.contenidoBase64,
+    content_type: adjunto.tipo,
+    ...(adjunto.idContenido === undefined ? {} : { content_id: adjunto.idContenido }),
+  }));
+  return {
+    from: remitente,
+    to: [correo.destino],
+    subject: correo.asunto,
+    text: `${correo.texto}${baja}${PIE_TEXTO}`,
+    ...cabecerasDeBaja(correo.baja),
+    ...(correo.html === undefined ? {} : { html: correo.html }),
+    ...(adjuntos === undefined ? {} : { attachments: adjuntos }),
+  };
+}
 
 /**
  * Correo por la API HTTP de Resend (Render bloquea SMTP). La cabecera Idempotency-Key
@@ -50,7 +85,9 @@ export class ResendCorreo implements CanalCorreo {
         mensaje.variables,
         mensaje.gimnasio,
         mensaje.urlPago,
+        mensaje.baja,
       ),
+      ...(mensaje.baja === undefined ? {} : { baja: mensaje.baja }),
       claveIdempotencia: mensaje.claveIdempotencia,
     });
   }
@@ -61,23 +98,7 @@ export class ResendCorreo implements CanalCorreo {
       url: URL_RESEND,
       token: this.opciones.apiKey,
       cabeceras: { 'idempotency-key': correo.claveIdempotencia },
-      cuerpo: {
-        from: this.opciones.remitente,
-        to: [correo.destino],
-        subject: correo.asunto,
-        text: `${correo.texto}${PIE_TEXTO}`,
-        ...(correo.html === undefined ? {} : { html: correo.html }),
-        ...(correo.adjuntos === undefined
-          ? {}
-          : {
-              attachments: correo.adjuntos.map((adjunto) => ({
-                filename: adjunto.nombre,
-                content: adjunto.contenidoBase64,
-                content_type: adjunto.tipo,
-                ...(adjunto.idContenido === undefined ? {} : { content_id: adjunto.idContenido }),
-              })),
-            }),
-      },
+      cuerpo: cuerpoDelCorreo(correo, this.opciones.remitente),
       esperaMs: this.opciones.esperaMs,
     });
 

@@ -2,6 +2,7 @@ import { AVISO_SOLICITUD, textoPlantilla } from '@corexa/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { armarCorreoDeAviso } from '../../src/modules/avisos/texto-correo.js';
 import { rolesQueResuelven } from '../../src/modules/avisos/notificar.js';
+import { bajaDeCorreo } from '../../src/modules/avisos-correo/enlace.js';
 import type { MensajeSaliente } from '../../src/modules/mensajeria/canal.js';
 import { boton, fechaGrande, paginaCorreo, parrafo } from '../../src/modules/mensajeria/diseno.js';
 import { htmlDePlantilla } from '../../src/modules/mensajeria/plantillas-correo.js';
@@ -150,5 +151,38 @@ describe('botón de pago en los avisos', () => {
     expect(html).toBe(htmlDePlantilla('pago_recibido', variables, 'Gimnasio Cosmos'));
     expect(html).not.toContain('Pagar en línea');
     expect(html).not.toContain(URL_PAGO);
+  });
+});
+
+describe('enlace para dejar de recibir correos', () => {
+  const config = { APP_URL: 'https://app.ejemplo.cl', API_URL: 'https://api.ejemplo.cl' };
+  const datos = { gimnasio: 'Gimnasio Ejemplo', codigoAvisos: 'codigo-de-prueba' };
+
+  it('arma la página del panel y el clic de la API', () => {
+    expect(bajaDeCorreo(config, datos)).toEqual({
+      gimnasio: 'Gimnasio Ejemplo',
+      pagina: 'https://app.ejemplo.cl/avisos-correo/codigo-de-prueba',
+      unClic: 'https://api.ejemplo.cl/v1/avisos-correo/codigo-de-prueba/baja',
+    });
+  });
+
+  it('con la API en http no hay clic: los programas de correo exigen https', () => {
+    const baja = bajaDeCorreo({ ...config, API_URL: 'http://localhost:3001' }, datos);
+    expect(baja).not.toHaveProperty('unClic');
+    expect(baja.pagina).toBe('https://app.ejemplo.cl/avisos-correo/codigo-de-prueba');
+  });
+
+  it('las cuatro plantillas lo llevan al pie', () => {
+    const baja = bajaDeCorreo(config, datos);
+    const nombres = [...AVISOS_DE_HOY.map(([nombre]) => nombre), 'pago_recibido' as const];
+    for (const nombre of nombres) {
+      const html = htmlDePlantilla(nombre, VARIABLES, 'Gimnasio Cosmos', undefined, baja);
+      expect(html).toContain('Te llega este correo porque tienes un plan en Gimnasio Ejemplo.');
+      expect(html).toContain(`href="${baja.pagina}"`);
+      expect(html).toContain('>No quiero recibir estos avisos</a>');
+      expect(htmlDePlantilla(nombre, VARIABLES, 'Gimnasio Cosmos')).not.toContain(
+        'No quiero recibir',
+      );
+    }
   });
 });

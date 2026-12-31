@@ -727,6 +727,46 @@ describe('permisos de contacto al aprobar', () => {
     });
   });
 
+  const conBajaDeCorreo = async (g: Gimnasio, baja: Date) => {
+    const socio = await ficha(g, { email: 'ana@ejemplo.cl' });
+    return migrador.prisma.socio.update({
+      where: { id: socio.id },
+      data: { correoBajaEn: baja },
+    });
+  };
+
+  it.each([
+    ['anterior a la baja de correo', HORA],
+    ['del mismo instante que la baja de correo', 0],
+  ])('un envío %s no vuelve a activar el correo', async (_caso, despues) => {
+    const g = await gimnasio();
+    const baja = new Date(ENVIADO.getTime() + despues);
+    const socio = await conBajaDeCorreo(g, baja);
+    const enviado = await envio(g, { rut: socio.rut, aceptaCorreo: true });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+
+    expect(await socioEnBase(socio.id)).toMatchObject({
+      aceptaCorreo: false,
+      aceptaCorreoEn: null,
+      correoBajaEn: baja,
+    });
+    const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+    expect(evento?.datos).toMatchObject({ permisos: [] });
+  });
+
+  it('un envío posterior a la baja de correo sí lo activa y la borra', async () => {
+    const g = await gimnasio();
+    const socio = await conBajaDeCorreo(g, new Date(ENVIADO.getTime() - HORA));
+    const enviado = await envio(g, { rut: socio.rut, aceptaCorreo: true });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+
+    expect(await socioEnBase(socio.id)).toMatchObject({
+      aceptaCorreo: true,
+      aceptaCorreoEn: ENVIADO,
+      correoBajaEn: null,
+    });
+  });
+
   it('un canal nuevo repone el aviso que se omitió', async () => {
     const g = await gimnasio();
     const socio = await fichaSinRut(g);
@@ -761,6 +801,43 @@ describe('permisos de contacto al aprobar', () => {
     ).toMatchObject({ estado: 'pendiente' });
     const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
     expect(evento?.datos).toMatchObject({ avisosRepuestos: 1 });
+  });
+
+  it('aceptar solo WhatsApp no repone el aviso que se omitió', async () => {
+    const g = await gimnasio();
+    const socio = await fichaSinRut(g);
+    const membresia = await migrador.prisma.membresia.create({
+      data: {
+        gimnasioId: g.id,
+        socioId: socio.id,
+        planId: g.plan.id,
+        creadoPorId: g.adminId,
+        inicio: fecha('2026-05-01'),
+        vencimiento: fecha('2026-05-31'),
+      },
+    });
+    const omitido = await migrador.prisma.recordatorio.create({
+      data: {
+        gimnasioId: g.id,
+        membresiaId: membresia.id,
+        tipo: 'vencido',
+        cicloVencimiento: fecha('2026-05-31'),
+        fechaObjetivo: fecha('2026-06-01'),
+        numero: 1,
+        claveIdempotencia: `prueba-${membresia.id}`,
+        estado: 'omitido',
+        motivoOmision: 'sin canal autorizado',
+      },
+    });
+    const enviado = await envio(g, { aceptaWhatsapp: true, aceptaCorreo: false });
+    await aprobado(g, enviado.id, { socioId: socio.id });
+
+    expect(
+      await migrador.prisma.recordatorio.findUniqueOrThrow({ where: { id: omitido.id } }),
+    ).toMatchObject({ estado: 'omitido' });
+    const [evento] = await auditoriaDe(g, ACCIONES_AUDITORIA.DATOS_SOCIO_APROBAR);
+    expect(evento?.datos).toMatchObject({ permisos: ['whatsapp'] });
+    expect(evento?.datos).not.toHaveProperty('avisosRepuestos');
   });
 });
 

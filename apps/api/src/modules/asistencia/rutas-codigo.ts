@@ -21,6 +21,7 @@ import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
+import { bajaDeCorreo } from '../avisos-correo/enlace.js';
 import { marcarCodigoEnviado, urlDeCarnet } from '../carnet/enlace.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { correoConQr, INSTRUCCIONES_QR } from './qr.js';
@@ -38,6 +39,7 @@ const SELECCION = {
   codigoAcceso: true,
   codigoAccesoEnviadoEn: true,
   codigoCarnet: true,
+  codigoAvisos: true,
   gimnasio: { select: { nombre: true, carnetSocio: true } },
 } as const;
 
@@ -67,7 +69,7 @@ const aCodigoSocio = (config: Pick<Config, 'APP_URL'>, socio: SocioConCodigo) =>
 interface Dependencias {
   prisma: ClienteBD;
   canales: Canales;
-  config: Pick<Config, 'APP_URL' | 'CORREO_MODO' | 'NODE_ENV'>;
+  config: Pick<Config, 'APP_URL' | 'API_URL' | 'CORREO_MODO' | 'NODE_ENV'>;
   segundoPlano: SegundoPlano;
 }
 
@@ -100,6 +102,10 @@ export function rutasCodigo({ prisma, canales, config, segundoPlano }: Dependenc
       parrafos: [`Hola ${socio.nombre},`, INSTRUCCIONES_QR],
       claveIdempotencia,
       enlaceCarnet,
+      baja: bajaDeCorreo(config, {
+        gimnasio: socio.gimnasio.nombre,
+        codigoAvisos: socio.codigoAvisos,
+      }),
       carnet: {
         gimnasio: socio.gimnasio.nombre,
         nombre: `${socio.nombre} ${socio.apellido}`,

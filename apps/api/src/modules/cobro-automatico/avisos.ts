@@ -10,6 +10,7 @@ import {
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
 import { enSerie } from '../../lib/serie.js';
+import { bajaDeCorreo } from '../avisos-correo/enlace.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { gimnasioPuedeCobrarAutomatico } from '../cobro-en-linea/cuenta.js';
 import { urlPagoParaAviso } from '../cobro-en-linea/enlace-de-aviso.js';
@@ -42,7 +43,7 @@ import { correoReinscripcion, correoSubidaDeMonto } from './correos.js';
 export interface DependenciasAvisos {
   prisma: ClienteBD;
   canales: Pick<Canales, 'correo' | 'correoPermitido'>;
-  config: Pick<Config, 'APP_URL' | 'MP_CLAVE_CIFRADO'>;
+  config: Pick<Config, 'APP_URL' | 'API_URL' | 'MP_CLAVE_CIFRADO'>;
   ahora: Date;
   /**
    * La hora real tras llamar al proveedor de correo; por defecto, `ahora` más lo que lleva el lote (o el envío, si es uno solo). Sirve
@@ -257,6 +258,7 @@ async function reservarReinscripcion(
               nombre: true,
               email: true,
               aceptaCorreo: true,
+              codigoAvisos: true,
               activo: true,
               eliminadoEn: true,
             },
@@ -322,6 +324,10 @@ async function reservarReinscripcion(
         gimnasio: gimnasio.nombre,
         enlace,
         porCongelar: s.motivoCancelacion === 'congelar',
+        baja: bajaDeCorreo(deps.config, {
+          gimnasio: gimnasio.nombre,
+          codigoAvisos: membresia.socio.codigoAvisos,
+        }),
         claveIdempotencia: `cobro-automatico-reinscribir:${id}`,
       }),
     },

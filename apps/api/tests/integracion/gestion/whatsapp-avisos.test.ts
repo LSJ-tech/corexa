@@ -8,6 +8,7 @@ import {
 } from '@corexa/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
+import { ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { crearAppDePrueba, ipNueva, type AppDePrueba } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
@@ -101,7 +102,7 @@ async function socio(caso: Caso = {}, gimnasio: GimnasioCompleto = g) {
       ...(caso.telefono ? { telefono: caso.telefono } : {}),
     },
   });
-  const vencimiento = sumarDias(HOY, caso.dias ?? -1);
+  const vencimiento = sumarDias(HOY, caso.dias ?? 0);
   const membresia = await migrador.prisma.membresia.create({
     data: {
       gimnasioId: gimnasio.gimnasio.id,
@@ -118,6 +119,7 @@ async function socio(caso: Caso = {}, gimnasio: GimnasioCompleto = g) {
 function ejecutar(ahora: Date = instante()) {
   return ejecutarRecordatorios({
     prisma: bd.prisma,
+    enlaces: ENLACES_PRUEBA,
     canales,
     whatsapp,
     ahora,
@@ -126,8 +128,14 @@ function ejecutar(ahora: Date = instante()) {
   });
 }
 
+/** El refuerzo de WhatsApp de la membresía. */
 const filaDe = (membresia: { id: string }) =>
-  migrador.prisma.recordatorio.findFirstOrThrow({ where: { membresiaId: membresia.id } });
+  migrador.prisma.recordatorio.findFirstOrThrow({
+    where: {
+      membresiaId: membresia.id,
+      tipo: { in: ['refuerzo_vence_hoy', 'refuerzo_pendiente'] },
+    },
+  });
 const cuentaDe = (gimnasio: GimnasioCompleto = g) =>
   migrador.prisma.cuentaWhatsapp.findUniqueOrThrow({
     where: { gimnasioId: gimnasio.gimnasio.id },
@@ -216,9 +224,16 @@ async function avisar(aviso: object) {
   return respuesta;
 }
 
-/** Un socio con su aviso ya enviado por WhatsApp. */
+/** Pasa el día del aviso previo (correo u omitido), que no es de WhatsApp. */
+async function pasarAvisoPrevio() {
+  await ejecutar(instante(-3));
+  canales.correo.enviados.length = 0;
+}
+
+/** Un socio con su refuerzo del día que vence ya enviado por WhatsApp. */
 async function enviado(caso: Caso = {}) {
   const creado = await socio(caso);
+  await pasarAvisoPrevio();
   await ejecutar();
   const fila = await filaDe(creado.membresia);
   expect(fila).toMatchObject({ estado: 'enviado', canal: 'whatsapp' });
@@ -378,7 +393,7 @@ describe('entregas', () => {
     expect((await filaDe(membresia)).entregadoEn).toBeNull();
   });
 
-  it('una fila que ya pasó a correo no se toca', async () => {
+  it('una fila que salió por correo no se toca', async () => {
     const { membresia, fila } = await enviado();
     await migrador.prisma.recordatorio.update({
       where: { id: fila.id },
@@ -421,6 +436,7 @@ describe('entregas', () => {
     '"%s" mientras la fila está enviándose no se pierde ni se pisa',
     async (status) => {
       const { membresia } = await socio({ correo: true });
+      await pasarAvisoPrevio();
       const original = whatsapp.proveedor.enviar.bind(whatsapp.proveedor);
       vi.spyOn(whatsapp.proveedor, 'enviar').mockImplementation(async (token, id, datos) => {
         const resultado = await original(token, id, datos);
@@ -466,41 +482,11 @@ describe('falla tardía', () => {
     return creado;
   }
 
-  it('sale por correo en la pasada siguiente, una sola vez', async () => {
-    const { membresia, email } = await fallado({ correo: true });
-    expect(correosDelJob()).toEqual([]);
-
-    await ejecutar();
-    await ejecutar();
-
-    expect(correosDelJob()).toEqual([email]);
-    expect(whatsapp.proveedor.enviados).toHaveLength(1);
-    expect(await filaDe(membresia)).toMatchObject({
-      estado: 'enviado',
-      canal: 'correo',
-      falloEntrega: 'socio',
-    });
-  });
-
-  it('no sale si el socio ya pagó', async () => {
-    const { membresia } = await fallado({ correo: true });
-    await migrador.prisma.membresia.update({
-      where: { id: membresia.id },
-      data: { vencimiento: fechaADate(sumarDias(HOY, 29)) },
-    });
-
-    await ejecutar();
-
-    expect(correosDelJob()).toEqual([]);
-    expect(await filaDe(membresia)).toMatchObject({
-      estado: 'omitido',
-      motivoOmision: 'ya no corresponde',
-      falloEntrega: 'socio',
-    });
-  });
-
-  it('sin correo aceptado queda fallido y sin reintento', async () => {
-    const { membresia } = await fallado();
+  it.each([
+    ['aunque acepte correo', true],
+    ['si solo aceptó WhatsApp', false],
+  ])('queda fallido, sin reintento y sin correo, %s', async (_caso, correo) => {
+    const { membresia } = await fallado({ correo });
 
     await ejecutar();
     await ejecutar();
@@ -510,14 +496,16 @@ describe('falla tardía', () => {
     expect(await filaDe(membresia)).toMatchObject({
       estado: 'fallido',
       canal: 'whatsapp',
+      error: 'No se pudo entregar por WhatsApp',
       reintentable: false,
       falloEntrega: 'socio',
     });
   });
 
   it('con la tarjeta rechazada marca la cuenta y avisa al administrador una vez', async () => {
-    const primero = await socio({ correo: true });
-    const segundo = await socio({ correo: true });
+    const primero = await socio();
+    const segundo = await socio();
+    await pasarAvisoPrevio();
     await ejecutar();
     const referencias = [
       (await filaDe(primero.membresia)).id,
@@ -533,8 +521,6 @@ describe('falla tardía', () => {
     expect((await cuentaDe()).problema).toBe('pago');
     expect(alertasA(g.admin.email)).toHaveLength(1);
     expect((await filaDe(primero.membresia)).falloEntrega).toBe('cuenta');
-    await ejecutar();
-    expect(correosDelJob()).toEqual([primero.email, segundo.email]);
   });
 
   it('un aviso repetido no vuelve a marcar un problema ya resuelto', async () => {
@@ -559,9 +545,9 @@ describe('falla tardía', () => {
       select: { nombre: true },
     });
     const nombres = usables.map((m) => m.nombre);
-    expect(nombres).not.toContain('corexa_vencido_v1');
-    expect(nombres).not.toContain('corexa_vencido_pago_v1');
-    expect(nombres).toContain('corexa_moroso_v1');
+    expect(nombres).not.toContain('corexa_vence_hoy_v1');
+    expect(nombres).not.toContain('corexa_vence_hoy_pago_v1');
+    expect(nombres).toContain('corexa_pendiente_v1');
     expect((await cuentaDe()).problema).toBeNull();
   });
 
@@ -790,7 +776,7 @@ describe('la fecha de la BAJA', () => {
 
 // ---------------------------------------------------------------------------
 describe('cambios en los mensajes', () => {
-  const NOMBRE = 'corexa_vencido_v1';
+  const NOMBRE = 'corexa_vence_hoy_v1';
   const mensajeDe = (gimnasio: GimnasioCompleto = g) =>
     migrador.prisma.mensajeWhatsapp.findUniqueOrThrow({
       where: { gimnasioId_nombre: { gimnasioId: gimnasio.gimnasio.id, nombre: NOMBRE } },
@@ -832,7 +818,7 @@ describe('cambios en los mensajes', () => {
     expect((await mensajeDe(ajeno)).estado).toBe('aprobado');
   });
 
-  it('si Meta lo pasa a promoción, ese aviso sale por correo', async () => {
+  it('si Meta lo pasa a promoción, ese refuerzo no se reserva y el correo sigue', async () => {
     await avisar(
       plantilla('template_category_update', {
         previous_category: 'UTILITY',
@@ -840,6 +826,7 @@ describe('cambios en los mensajes', () => {
       }),
     );
     const { email } = await socio({ correo: true });
+    await ejecutar(instante(-3));
     await ejecutar();
 
     expect((await mensajeDe()).categoria).toBe('MARKETING');

@@ -89,7 +89,13 @@ function crearAviso(
   g: Gimnasio,
   membresiaId: string,
   datos: {
-    tipo: 'preventivo' | 'vencido' | 'moroso' | 'pago_recibido';
+    tipo:
+      | 'preventivo'
+      | 'vencido'
+      | 'moroso'
+      | 'pago_recibido'
+      | 'refuerzo_vence_hoy'
+      | 'refuerzo_pendiente';
     estado: 'pendiente' | 'enviado' | 'fallido' | 'omitido';
     numero?: number;
     canal?: 'whatsapp' | 'correo';
@@ -245,6 +251,49 @@ describe('lista de morosos: último recordatorio', () => {
       tipo: 'moroso',
       motivoOmision: 'sin canal autorizado',
       entrega: null,
+    });
+  });
+
+  it('un refuerzo omitido no tapa el aviso anterior, ni en Morosos ni en la ficha', async () => {
+    const g = await gimnasioConSesiones();
+    const { socio, membresia } = await socioQueVenceEn(g, -10);
+    await crearAviso(g, membresia.id, {
+      tipo: 'vencido',
+      estado: 'enviado',
+      canal: 'correo',
+      fechaObjetivo: dia(-9),
+      enviadoEn: hace(9),
+      creadoEn: hace(9),
+    });
+    await crearAviso(g, membresia.id, {
+      tipo: 'refuerzo_pendiente',
+      estado: 'omitido',
+      motivoOmision: 'ya no corresponde',
+      fechaObjetivo: dia(-1),
+      creadoEn: hace(1),
+    });
+
+    const enLista = (await morosos(g.tokenStaff)).morosos[0]?.ultimoRecordatorio;
+    expect(enLista).toMatchObject({ tipo: 'vencido', estado: 'enviado' });
+    const ficha = await pedir(`/v1/socios/${socio.id}`, g.tokenStaff);
+    expect(ficha.json<{ socio: SocioDetalle }>().socio.ultimoRecordatorio).toEqual(enLista);
+  });
+
+  it('un refuerzo que salió sí es el último aviso', async () => {
+    const g = await gimnasioConSesiones();
+    const { membresia } = await socioQueVenceEn(g, -10);
+    await crearAviso(g, membresia.id, {
+      tipo: 'refuerzo_pendiente',
+      estado: 'enviado',
+      canal: 'whatsapp',
+      fechaObjetivo: dia(-1),
+      enviadoEn: hace(1),
+      creadoEn: hace(1),
+    });
+
+    expect((await morosos(g.tokenStaff)).morosos[0]?.ultimoRecordatorio).toMatchObject({
+      tipo: 'refuerzo_pendiente',
+      canal: 'whatsapp',
     });
   });
 

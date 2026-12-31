@@ -3,8 +3,24 @@ import { diferenciaEnDias, horaEnChile, type FechaISO } from './fechas.js';
 
 /** Reglas de los recordatorios de cobranza (CLAUDE.md §12). */
 
-export const TIPOS_AVISO = ['preventivo', 'vencido', 'moroso', 'pago_recibido'] as const;
+/** Recordatorios que van solo por WhatsApp, como refuerzo del correo. */
+export const TIPOS_REFUERZO = ['refuerzo_vence_hoy', 'refuerzo_pendiente'] as const;
+export type TipoRefuerzo = (typeof TIPOS_REFUERZO)[number];
+
+export function esRefuerzo(tipo: string): tipo is TipoRefuerzo {
+  return (TIPOS_REFUERZO as readonly string[]).includes(tipo);
+}
+
+export const TIPOS_AVISO = [
+  'preventivo',
+  'vencido',
+  'moroso',
+  'pago_recibido',
+  ...TIPOS_REFUERZO,
+] as const;
 export type TipoAviso = (typeof TIPOS_AVISO)[number];
+/** Los que van siempre por correo. */
+export type TipoAvisoCorreo = Exclude<TipoAviso, TipoRefuerzo>;
 
 export const CANALES_AVISO = ['whatsapp', 'correo'] as const;
 export const ESTADOS_RECORDATORIO = [
@@ -23,7 +39,7 @@ export const DIAS_ENTRE_AVISOS_MOROSO = 7;
  */
 export const DIAS_ENTRE_AVISOS_DE_DEUDA = 3;
 const MAX_AVISOS_DE_DEUDA_EN_7_DIAS = 2;
-const DE_DEUDA: ReadonlySet<string> = new Set(['vencido', 'moroso']);
+const DE_DEUDA: ReadonlySet<string> = new Set(['vencido', 'moroso', 'refuerzo_pendiente']);
 
 /** Ventana de envío en hora de Chile: desde las 09:00 hasta las 20:59. */
 const HORA_DESDE = 9;
@@ -41,14 +57,14 @@ export interface AvisoDelCiclo extends AvisoEnviado {
 }
 
 export interface AvisoPendiente {
-  tipo: Exclude<TipoAviso, 'pago_recibido'>;
+  tipo: Exclude<TipoAvisoCorreo, 'pago_recibido'>;
   /** Número del aviso dentro del ciclo: 1, salvo en moroso (1 a 3). */
   numero: number;
 }
 
 /**
- * ¿Se puede mandar hoy otro aviso de deuda? Límite de cobranza: al menos 3 días desde el
- * anterior y no más de 2 en 7 días.
+ * ¿Se puede mandar hoy otro aviso de deuda? Límite de cobranza para correo y WhatsApp:
+ * al menos 3 días desde el anterior y no más de 2 en 7 días.
  */
 export function respetaSeparacion(hoy: FechaISO, enviados: readonly AvisoEnviado[]): boolean {
   const dias = enviados
@@ -67,8 +83,8 @@ export function respetaSeparacion(hoy: FechaISO, enviados: readonly AvisoEnviado
  * ser solo los enviados con éxito. `deOtrosCiclos` son los que le llegaron al socio por otro
  * vencimiento: solo cuentan para `respetaSeparacion`, no para el máximo, los 7 días entre
  * morosos ni el número. Si el job no corrió algún día, el aviso se recupera mientras el
- * socio siga en el mismo estado. Nunca toca más de un aviso por día, y los de deuda cumplen
- * `respetaSeparacion`.
+ * socio siga en el mismo estado. Nunca toca más de un aviso por día, y los de deuda
+ * (incluido el refuerzo pendiente) cumplen `respetaSeparacion`.
  */
 export function avisoQueCorresponde(p: {
   vencimiento: FechaISO;
@@ -100,6 +116,46 @@ export function avisoQueCorresponde(p: {
     !separado() ||
     morosos.some((aviso) => diferenciaEnDias(p.hoy, aviso.fecha) < DIAS_ENTRE_AVISOS_MOROSO);
   return muyPronto ? null : { tipo: 'moroso', numero: morosos.length + 1 };
+}
+
+/**
+ * El WhatsApp de deuda solo va entre el primer y el segundo correo de moroso del ciclo.
+ * `llegados` son todos los avisos recientes que le llegaron al socio.
+ */
+function tocaRefuerzoPendiente(
+  hoy: FechaISO,
+  avisos: readonly AvisoDelCiclo[],
+  llegados: readonly AvisoEnviado[],
+): boolean {
+  const [primero, segundo] = avisos.filter((aviso) => aviso.tipo === 'moroso');
+  if (!primero || segundo) return false;
+  if (diferenciaEnDias(hoy, primero.fecha) < DIAS_ENTRE_AVISOS_DE_DEUDA) return false;
+  return respetaSeparacion(hoy, llegados);
+}
+
+/**
+ * El refuerzo por WhatsApp que toca hoy, o null. Se pide solo cuando `avisoQueCorresponde`
+ * no devolvió nada. `avisos` son todos los del ciclo, hayan llegado o no; `deOtrosCiclos`,
+ * los que le llegaron al socio por otro vencimiento: cuentan para "ya hubo un aviso hoy" y
+ * para la separación de deuda.
+ */
+export function refuerzoQueCorresponde(p: {
+  vencimiento: FechaISO;
+  hoy: FechaISO;
+  diasAviso: number;
+  diasGracia: number;
+  avisos: readonly AvisoDelCiclo[];
+  deOtrosCiclos?: readonly AvisoEnviado[];
+}): TipoRefuerzo | null {
+  const estado = calcularEstadoCobranza({ ...p, estadoMembresia: 'activa' });
+  const llegados = [...p.avisos.filter((aviso) => aviso.llego), ...(p.deOtrosCiclos ?? [])];
+  if (llegados.some((aviso) => aviso.fecha === p.hoy)) return null;
+  const unico = (tipo: TipoRefuerzo) =>
+    p.avisos.some((aviso) => aviso.tipo === tipo) ? null : tipo;
+
+  if (p.hoy === p.vencimiento) return unico('refuerzo_vence_hoy');
+  if (estado !== 'moroso' || !tocaRefuerzoPendiente(p.hoy, p.avisos, llegados)) return null;
+  return unico('refuerzo_pendiente');
 }
 
 /** ¿Se pueden enviar mensajes en este instante? Respeta el cambio de horario de Chile. */

@@ -6,6 +6,15 @@ import type { NombrePlantilla } from '@corexa/shared';
  */
 export type NombreCanal = 'whatsapp' | 'correo';
 
+/** Cómo deja el socio de recibir correos. Lleva su código: no se anota en registros ni en la base. */
+export interface BajaCorreo {
+  gimnasio: string;
+  /** La página con el botón "No recibir más avisos". */
+  pagina: string;
+  /** Para el botón de baja de Gmail y otros programas. Solo con la API en https. */
+  unClic?: string;
+}
+
 export interface MensajeSaliente {
   /** Dirección de correo. */
   destino: string;
@@ -15,6 +24,7 @@ export interface MensajeSaliente {
   gimnasio?: string;
   /** Enlace de pago del socio, para el botón del correo. No se anota en registros ni en la base. */
   urlPago?: string;
+  baja?: BajaCorreo;
   claveIdempotencia: string;
 }
 
@@ -58,6 +68,8 @@ export interface CorreoSimple {
   texto: string;
   html?: string;
   adjuntos?: Adjunto[];
+  /** Solo en los correos al socio que dependen de su permiso. El HTML ya trae el enlace. */
+  baja?: BajaCorreo;
   claveIdempotencia: string;
 }
 
