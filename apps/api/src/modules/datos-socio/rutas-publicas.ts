@@ -164,6 +164,7 @@ export function rutasMisDatos(
               gimnasio: codigo.gimnasio,
               envioId,
               adulto: request.body.esMenor ? request.body.adulto : null,
+              menorCorreo: request.body.esMenor ? request.body.email : null,
               ahora: new Date(),
             });
           });

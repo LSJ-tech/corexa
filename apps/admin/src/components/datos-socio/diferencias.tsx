@@ -150,19 +150,30 @@ export function Diferencias({
   cambiar: CampoDatos[];
   alElegir: (campo: CampoDatos, cambia: boolean) => void;
 }>) {
+  // Lo que autorizó el adulto vale desde su respuesta, y su correo reemplaza al de la ficha.
+  const { autorizacion } = envio;
+  const autorizado = autorizacion?.estado === 'aceptada';
+  const vigente =
+    autorizado && autorizacion.respondidaEn !== null
+      ? { ...envio, enviadoEn: autorizacion.respondidaEn }
+      : envio;
   const campos = compararDatos(envio, ficha).filter((c) => c.estado !== 'igual');
-  const permisos = permisosMarcados(envio, ficha, cambiar);
+  const permisos = permisosMarcados(vigente, ficha, autorizado ? [...cambiar, 'email'] : cambiar);
+  // El permiso que había era para el correo anterior: si el adulto no lo marcó, se quita.
+  const pierdeCorreo =
+    autorizado && ficha.aceptaCorreo && !envio.aceptaCorreo && envio.email !== ficha.email;
   const anotados = permisos.filter((p) => p.seAnota);
   const sinAnotar = permisos.filter((p) => !p.seAnota);
 
   return (
     <div className="flex flex-col gap-2">
-      {campos.length === 0 && permisos.length === 0 && (
+      {campos.length === 0 && permisos.length === 0 && !pierdeCorreo && (
         <p className="text-sm text-text-strong">La ficha ya tiene estos datos.</p>
       )}
-      {(campos.length > 0 || anotados.length > 0) && (
+      {(campos.length > 0 || anotados.length > 0 || pierdeCorreo) && (
         <ul className="divide-y divide-borde rounded-control border border-borde">
           {campos.map(({ campo, estado }) => {
+            const delAdulto = autorizado && campo === 'email' && estado === 'distinto';
             const actual = estado === 'completa' ? 'pendiente' : mostrar(campo, ficha[campo] ?? '');
             return (
               <Fila
@@ -170,7 +181,10 @@ export function Diferencias({
                 etiqueta={ETIQUETA[campo]}
                 cambio={`${actual} → ${mostrar(campo, envio[campo] ?? '')}`}
               >
-                {estado === 'distinto' && (
+                {delAdulto && (
+                  <span className="text-sm text-text-muted">Se cambia: es el del adulto</span>
+                )}
+                {estado === 'distinto' && !delAdulto && (
                   <DejarOCambiar
                     etiqueta={ETIQUETA[campo]}
                     cambia={cambiar.includes(campo)}
@@ -185,6 +199,7 @@ export function Diferencias({
           {anotados.map((permiso) => (
             <Fila key={permiso.etiqueta} etiqueta={permiso.etiqueta} cambio={permiso.cambio} />
           ))}
+          {pierdeCorreo && <Fila etiqueta="Avisos por correo" cambio="sí → no" />}
         </ul>
       )}
       {sinAnotar.map((permiso) => (

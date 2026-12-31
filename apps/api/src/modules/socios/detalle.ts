@@ -91,11 +91,18 @@ async function autorizacionDatosDe(
   const fila = await tx.autorizacion.findFirst({
     where: { socioId },
     orderBy: [{ respondidaEn: 'desc' }, { id: 'desc' }],
-    select: { adultoNombre: true, relacion: true, respondidaEn: true, via: true },
+    select: {
+      adultoNombre: true,
+      menorCorreo: true,
+      relacion: true,
+      respondidaEn: true,
+      via: true,
+    },
   });
   if (!fila?.respondidaEn) return null;
   return {
     adulto: fila.adultoNombre,
+    correoMenor: fila.menorCorreo,
     // La base solo admite estos valores (CHECK).
     relacion: fila.relacion as Relacion,
     fecha: fila.respondidaEn.toISOString(),

@@ -1,7 +1,19 @@
 import { formatearRut, hoyEnChile, sumarDias } from '@corexa/shared';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { captura, capturaEnDosAnchos, entrar, rutUnico, sinDesborde, telefonoUnico } from './datos';
+import { captura, capturaEnDosAnchos, rutUnico, sinDesborde, telefonoUnico } from './datos';
 import { entrenadorConSesion, usuarioConSesion } from './entrenador';
+import {
+  abrirDatos,
+  cabecera,
+  celularDelSocio,
+  copiarEnlace,
+  crearQr,
+  descartar,
+  encender,
+  gimnasioPropio,
+  tarjeta,
+  type Gimnasio,
+} from './gimnasio-datos';
 import {
   darBajaCorreoTrasEnviar,
   darBajaWhatsapp,
@@ -16,11 +28,7 @@ import {
   yaRevisado,
 } from './sembrar-datos';
 
-const CLAVE_ADMIN = 'una-clave-del-gimnasio-datos-123';
-const AYUDA_INTERRUPTOR = 'El socio completa sus datos con un QR y recepción los aprueba.';
 const INACTIVO = 'Este código ya no está activo. Acércate a recepción.';
-const EDAD = 'Es menor de 18 años: soy su mamá, papá o tutor y autorizo el envío de estos datos';
-const MENOR = 'Si tienes menos de 18 años, pide a tu mamá, papá o tutor que envíe tus datos.';
 const PERMISO_CORREO = 'Acepto recibir por correo los avisos de mi plan y mis pagos';
 const SIN_PERMISO_CORREO =
   'Marca esta casilla para enviar tus datos. Si no quieres recibir correos, actualízalos en recepción.';
@@ -37,82 +45,7 @@ const NACIMIENTO_ESCRITO = `01-01-${String(ANIO_DE_15)}`;
 const NACIMIENTO_ADULTO = '1987-03-21';
 const SIN_NACIMIENTO = 'Ingresa tu fecha de nacimiento.';
 
-interface Gimnasio {
-  nombre: string;
-  correo: string;
-  superadmin: Page;
-  admin: Page;
-}
-
-/** El superadmin crea un gimnasio propio de la prueba y su administrador entra. */
-async function gimnasioPropio(superadmin: Page, browser: Browser): Promise<Gimnasio> {
-  const marca = `${String(Date.now())}-${test.info().project.name}`;
-  const nombre = `Gimnasio datos ${marca}`;
-  const correo = `admin.datos.${marca}@example.com`;
-  await entrar(superadmin, 'superadmin@example.com');
-  await superadmin.getByRole('button', { name: 'Nuevo gimnasio' }).click();
-  const alta = superadmin.getByRole('dialog');
-  await alta.getByLabel('Nombre del gimnasio').fill(nombre);
-  await alta.getByLabel('Teléfono').fill('2 2345 6789');
-  await alta.getByLabel('Nombre', { exact: true }).fill('Ana Admin');
-  await alta.getByLabel('Correo').fill(correo);
-  await alta.getByRole('button', { name: 'Crear gimnasio' }).click();
-  const temporal = (await superadmin.locator('p.select-all').innerText()).trim();
-  await superadmin.getByRole('button', { name: 'Listo' }).click();
-
-  const contexto = await browser.newContext();
-  const admin = await contexto.newPage();
-  await entrar(admin, correo, temporal);
-  await admin.getByLabel('Contraseña temporal').fill(temporal);
-  await admin.getByLabel('Contraseña nueva', { exact: true }).fill(CLAVE_ADMIN);
-  await admin.getByLabel('Repite la contraseña nueva').fill(CLAVE_ADMIN);
-  await admin.getByRole('button', { name: 'Guardar contraseña' }).click();
-  await expect(admin).not.toHaveURL(/cambiar-password/);
-  return { nombre, correo, superadmin, admin };
-}
-
-/** Desde la página del gimnasio, en "Editar datos". El administrador recarga su sesión. */
-async function encender({ superadmin, admin, nombre }: Gimnasio): Promise<void> {
-  await superadmin.getByRole('link', { name: `Abrir ${nombre}` }).click();
-  await superadmin.getByRole('button', { name: 'Editar datos' }).click();
-  const formulario = superadmin.getByRole('dialog', { name: 'Editar gimnasio' });
-  const casilla = formulario.getByRole('checkbox', { name: /Actualiza tus datos/ });
-  await expect(casilla).toHaveAccessibleName(`Actualiza tus datos ${AYUDA_INTERRUPTOR}`);
-  await expect(casilla).not.toBeChecked();
-  await casilla.check();
-  await formulario.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(superadmin.getByText(`${nombre} se actualizó.`)).toBeVisible();
-  await admin.reload();
-}
-
 const tituloQr = (page: Page) => page.getByRole('heading', { name: 'QR para actualizar datos' });
-
-async function abrirDatos(page: Page): Promise<void> {
-  await page.goto('/socios/datos');
-  await expect(page.getByRole('heading', { name: 'Datos por aprobar', level: 1 })).toBeVisible();
-}
-
-async function copiarEnlace(page: Page): Promise<string> {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.getByRole('button', { name: 'Copiar enlace' }).click();
-  await expect(page.getByText('Enlace copiado.').last()).toBeVisible();
-  return page.evaluate(() => navigator.clipboard.readText());
-}
-
-async function crearQr(page: Page): Promise<string> {
-  await abrirDatos(page);
-  await page.getByRole('button', { name: 'Crear QR' }).click();
-  await expect(page.getByRole('button', { name: 'Cambiar QR' })).toBeVisible();
-  return copiarEnlace(page);
-}
-
-/** El celular de un socio: sin la sesión del panel. */
-async function celularDelSocio(browser: Browser, enlace: string): Promise<Page> {
-  const contexto = await browser.newContext({ viewport: { width: 375, height: 740 } });
-  const celular = await contexto.newPage();
-  await celular.goto(enlace);
-  return celular;
-}
 
 const campos = (page: Page) => ({
   nombre: page.getByLabel('Nombre', { exact: true }),
@@ -122,15 +55,15 @@ const campos = (page: Page) => ({
   celular: page.getByLabel('Celular', { exact: true }),
   correo: page.getByLabel('Correo', { exact: true }),
   porCorreo: page.getByRole('checkbox', { name: PERMISO_CORREO, exact: true }),
-  edad: page.getByRole('checkbox', { name: EDAD, exact: true }),
+  adulto: page.getByLabel('Nombre de tu mamá, papá o tutor'),
 });
 
-async function escribir(page: Page, rut: string, nacimiento = NACIMIENTO) {
+async function escribir(page: Page, rut: string) {
   const c = campos(page);
   await c.nombre.fill('Ana');
   await c.apellido.fill('Ejemplo');
   await c.rut.fill(rut);
-  await c.nacimiento.fill(nacimiento);
+  await c.nacimiento.fill(NACIMIENTO_ADULTO);
   await c.celular.fill('9 1111 2222');
 }
 
@@ -209,13 +142,16 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   const casillas = celular.getByRole('checkbox');
   await expect(casillas.nth(0)).toHaveAccessibleName(PERMISO_CORREO);
   await expect(casillas.nth(1)).toHaveAccessibleName(/WhatsApp/);
-  // La de la edad la ve solo un menor: aparece y desaparece con la fecha.
+  // Un menor no marca permisos: se le pide su adulto y su correo es opcional.
   await expect(casillas).toHaveCount(2);
   await c.nacimiento.fill(NACIMIENTO);
-  await expect(casillas.nth(2)).toHaveAccessibleName(EDAD);
-  await expect(c.edad).not.toBeChecked();
+  await expect(casillas).toHaveCount(0);
+  await expect(c.correo).toHaveCount(0);
+  await expect(celular.getByLabel('Tu correo (si tienes)')).toBeVisible();
+  await expect(c.adulto).toBeVisible();
   await c.nacimiento.fill(NACIMIENTO_ADULTO);
   await expect(casillas).toHaveCount(2);
+  await expect(c.adulto).toHaveCount(0);
   await c.nacimiento.fill('');
   await expect(
     celular.getByText('Si ya aceptaste avisos, llegarán a este número y correo.'),
@@ -258,7 +194,6 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await escribir(celular, rut);
   // Con todo lo demás bien, sin correo no se envía.
   await c.porCorreo.check();
-  await c.edad.check();
   await enviar(celular).click();
   await expect(c.correo).toBeFocused();
   await expect(c.correo).toHaveAccessibleDescription('Ingresa tu correo.');
@@ -271,14 +206,6 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await sinDesborde(celular);
   await captura(celular, 'socio-permiso-correo');
   await c.porCorreo.check();
-  // Ni, siendo menor, sin declarar la edad.
-  await c.edad.uncheck();
-  await enviar(celular).click();
-  await expect(c.edad).toBeFocused();
-  await expect(c.edad).toHaveAccessibleDescription(MENOR);
-  await sinDesborde(celular);
-  await captura(celular, 'socio-edad');
-  await c.edad.check();
   await c.celular.fill('2 2345 6789');
   await enviar(celular).click();
   await expect(c.celular).toBeFocused();
@@ -296,7 +223,7 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.nacimiento).toHaveAccessibleDescription(
     'La fecha de nacimiento no puede ser futura.',
   );
-  await c.nacimiento.fill(NACIMIENTO);
+  await c.nacimiento.fill(NACIMIENTO_ADULTO);
   expect(envios).toBe(0);
 
   // El aviso de privacidad se abre aparte: lo escrito sigue ahí.
@@ -316,7 +243,6 @@ test('un socio envía sus datos desde su celular, sin perder lo escrito si algo 
   await expect(c.nombre).toHaveValue('Ana');
   await expect(c.rut).toHaveValue(rut);
   await expect(c.porCorreo).toBeChecked();
-  await expect(c.edad).toBeChecked();
   await celular.context().setOffline(false);
 
   // Lo que la API rechace se marca en su campo.
@@ -369,9 +295,7 @@ test('al cambiar o desactivar el QR, el enlace anterior deja de servir', async (
   const antiguo = await crearQr(admin);
   const abierto = await celularDelSocio(browser, antiguo);
   const rut = rutUnico();
-  // Un mayor de edad: envía sin declarar nada sobre su edad.
-  await escribir(abierto, rut, NACIMIENTO_ADULTO);
-  await expect(campos(abierto).edad).toHaveCount(0);
+  await escribir(abierto, rut);
   await campos(abierto).correo.fill('ana@ejemplo.cl');
   await campos(abierto).porCorreo.check();
 
@@ -406,10 +330,6 @@ test('al cambiar o desactivar el QR, el enlace anterior deja de servir', async (
 // --- Datos por aprobar ------------------------------------------------------
 
 const enlaceSocios = (page: Page) => page.getByRole('link', { name: /^Datos por aprobar/ });
-const cabecera = (page: Page, nombre: string) =>
-  page.getByRole('button', { name: new RegExp(`^${nombre}.*enviado`) });
-const tarjeta = (page: Page, nombre: string) =>
-  page.getByRole('listitem').filter({ has: cabecera(page, nombre) });
 const dato = (page: Page, etiqueta: string) =>
   page.getByRole('listitem').filter({ hasText: new RegExp(`^${etiqueta}`) });
 const aprobar = (page: Page) => page.getByRole('button', { name: 'Aprobar', exact: true });
@@ -430,13 +350,6 @@ async function gimnasioConEnvios(superadmin: Page, browser: Browser): Promise<Gi
 async function buscar(page: Page, texto: string): Promise<void> {
   await page.getByLabel('Busca al socio').fill(texto);
   await page.getByLabel('Busca al socio').press('Enter');
-}
-
-async function descartar(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Descartar', exact: true }).click();
-  const dialogo = page.getByRole('dialog', { name: '¿Descartar estos datos?' });
-  await expect(dialogo).toContainText('la ficha no cambia');
-  await dialogo.getByRole('button', { name: 'Descartar', exact: true }).click();
 }
 
 test('recepción completa fichas, ve la deuda antes de guardar y descarta lo que no es de nadie', async ({

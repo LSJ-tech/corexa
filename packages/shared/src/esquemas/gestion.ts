@@ -425,6 +425,7 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
     .object({
       adulto: z.string(),
       relacion: z.enum(RELACIONES),
+      correoMenor: z.string().nullable().default(null),
       fecha: z.string(),
       via: z.enum(VIAS_AUTORIZACION),
     })

@@ -10,7 +10,7 @@ import type { ClienteTx } from '../../lib/db/index.js';
 import { errorDeValidacion } from '../../lib/errores.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { tomarEnvio } from '../datos-socio/tomar-envio.js';
-import { peticionSinResponder } from './pedir.js';
+import { exigirCorreoDelAdulto, peticionSinResponder } from './pedir.js';
 
 const MENSAJE_MISMO_RUT = 'El RUT del adulto no puede ser el de la persona menor de edad.';
 
@@ -106,7 +106,8 @@ export async function autorizarEnRecepcion(
   ahora: Date,
 ): Promise<void> {
   const envio = await tomarEnvio(tx, quien.gimnasioId, envioId, datos.veces);
-  const { id } = await peticionSinResponder(tx, envioId);
+  const { id, menorCorreo } = await peticionSinResponder(tx, envioId);
+  exigirCorreoDelAdulto(datos.correo, menorCorreo);
   await aceptar(tx, {
     ...quien,
     autorizacionId: id,

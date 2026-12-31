@@ -1236,6 +1236,8 @@ model Autorizacion {
   adultoNombre    String    @map("adulto_nombre") @db.VarChar(160)
   adultoCorreo    String    @map("adulto_correo") @db.VarChar(254)
   adultoRut       String?   @map("adulto_rut") @db.VarChar(12)
+  /// Solo un dato de contacto: no se le envía nada.
+  menorCorreo     String?   @map("menor_correo") @db.VarChar(254)
   relacion        String    @db.VarChar(5)
   estado          String    @default("pendiente") @db.VarChar(10)
   via             String?   @db.VarChar(9)

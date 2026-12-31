@@ -69,6 +69,11 @@ export const MENSAJE_ENLACE_NO_DISPONIBLE =
   'Este enlace ya no está disponible. Pide uno nuevo en recepción.';
 export const MENSAJE_FALTA_AUTORIZACION = 'Falta que su mamá, papá o tutor autorice estos datos.';
 
+export const MENSAJE_CORREO_DEL_ADULTO = 'Escribe el correo de tu mamá, papá o tutor, no el tuyo.';
+/** El mismo, cuando lo escribe recepción. */
+export const MENSAJE_CORREO_DEL_ADULTO_EN_RECEPCION =
+  'Escribe el correo de su mamá, papá o tutor, no el del menor.';
+
 /** La versión del texto que se guarda con cada autorización. Cambiar el texto la cambia. */
 export const VERSION_AUTORIZACION_DATOS = '2026-12-31';
 

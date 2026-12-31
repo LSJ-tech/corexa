@@ -132,6 +132,7 @@ export function rutasFirmar(
           rut: envio.rut,
           fechaNacimiento: fechaDeEnvio(envio),
           telefono: envio.telefono,
+          correo: peticion.menorCorreo,
         },
         adulto,
         respondidaEn: ahora,
@@ -221,7 +222,13 @@ export function rutasFirmar(
 interface Tomada {
   gimnasioId: string;
   gimnasio: string;
-  peticion: { id: string; adultoNombre: string; adultoCorreo: string; relacion: string };
+  peticion: {
+    id: string;
+    adultoNombre: string;
+    adultoCorreo: string;
+    menorCorreo: string | null;
+    relacion: string;
+  };
   envio: {
     id: string;
     rut: string;
@@ -241,7 +248,13 @@ function datosDe({ gimnasio, peticion, envio }: Tomada) {
   return {
     tipo: 'datos' as const,
     gimnasio,
-    menor: { nombre, apellido, telefono, fechaNacimiento: fechaDeEnvio(envio) },
+    menor: {
+      nombre,
+      apellido,
+      telefono,
+      correo: peticion.menorCorreo,
+      fechaNacimiento: fechaDeEnvio(envio),
+    },
     // La base solo admite estas relaciones (CHECK).
     adulto: { nombre: peticion.adultoNombre, relacion: peticion.relacion as Relacion },
     texto: textoAutorizacionDatos({ menor: `${nombre} ${apellido}`, gimnasio }),

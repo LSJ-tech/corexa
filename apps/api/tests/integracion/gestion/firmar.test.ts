@@ -70,11 +70,21 @@ describe('abrir el enlace', () => {
         apellido: 'Zamorano',
         fechaNacimiento: NACIMIENTO_MENOR,
         telefono: '+56911112222',
+        correo: null,
       },
       adulto: { nombre: 'Rosalinda Quiroga', relacion: 'mama' },
       texto: textoAutorizacionDatos({ menor: 'Juanito Zamorano', gimnasio: g.nombre }),
     });
     expect(respuesta.headers['cache-control']).toBe('no-store');
+  });
+
+  it('muestra el correo del menor, si lo escribió', async () => {
+    const g = await gimnasio();
+    const { envio, peticion } = await pedido(g, { email: 'menor@example.com' });
+
+    const respuesta = await firmar(`${peticion.codigo}/ver`, { rut: envio.rut });
+
+    expect(respuesta.json()).toMatchObject({ menor: { correo: 'menor@example.com' } });
   });
 
   it('exige un origen permitido', async () => {
@@ -215,7 +225,7 @@ describe('autorizar', () => {
 
   it('le manda una copia, sin enlace de baja y con lo escrito escapado', async () => {
     const g = await gimnasio();
-    const p = await pedido(g);
+    const p = await pedido(g, { email: 'menor@example.com' });
     const antes = prueba.canales.correo.correos.length;
 
     await autorizado(p, { nombre: '<b>rosa</b>', aceptaWhatsapp: false });
@@ -225,6 +235,7 @@ describe('autorizar', () => {
     expect(copia).toMatchObject({ destino: p.cuerpo.adulto.correo });
     expect(copia?.baja).toBeUndefined();
     for (const parte of [
+      'menor@example.com',
       'Juanito Zamorano',
       p.envio.rut,
       '11111111-1',

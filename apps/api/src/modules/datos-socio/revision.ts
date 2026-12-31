@@ -109,6 +109,7 @@ function autorizacionDe(
     adulto: fila.adultoNombre,
     relacion: fila.relacion as Relacion,
     correo: fila.adultoCorreo,
+    correoMenor: fila.menorCorreo,
     enviadoEn: fila.correoEnviadoEn?.toISOString() ?? null,
     respondidaEn: fila.respondidaEn?.toISOString() ?? null,
     via: fila.via as ViaAutorizacion | null,

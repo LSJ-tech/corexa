@@ -55,6 +55,7 @@ export interface CopiaDeAutorizacion {
     rut: string;
     fechaNacimiento: string;
     telefono: string;
+    correo: string | null;
   };
   adulto: { nombre: string; rut: string; relacion: Relacion };
   respondidaEn: Date;
@@ -72,6 +73,7 @@ export function correoDeCopia(p: CopiaDeAutorizacion): CorreoSimple {
     ['RUT', menor.rut],
     ['Fecha de nacimiento', menor.fechaNacimiento],
     ['Celular', menor.telefono],
+    ...(menor.correo === null ? [] : [['Correo', menor.correo] as [string, string]]),
   ];
   const quien: [string, string][] = [
     ['Nombre', adulto.nombre],

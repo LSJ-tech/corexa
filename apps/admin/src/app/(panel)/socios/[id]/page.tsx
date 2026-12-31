@@ -44,6 +44,7 @@ import { InvitarCobroAutomatico } from '@/components/socios/invitar-cobro-automa
 import { CompletarRut } from '@/components/socios/completar-rut';
 import { Congelamiento } from '@/components/socios/congelamiento';
 import { NacimientoYEdad } from '@/components/socios/edad';
+import { CorreoDelMenor, diaDe, nombreYRelacion } from '@/components/datos-socio/autorizacion';
 import { EliminarDatosSocio } from '@/components/socios/eliminar-datos';
 import { EnlaceDePago, useEnlaceDePago } from '@/components/socios/enlace-pago';
 import { PrecioEspecial } from '@/components/socios/precio-especial';
@@ -287,9 +288,18 @@ function permisoDeCorreo(socio: SocioDetalle): string {
 
 /** Contacto, datos personales y permisos de aviso. */
 function TarjetaDatos({ socio }: Readonly<{ socio: SocioDetalle }>) {
+  const { autorizacionDatos } = socio;
   return (
     <Tarjeta>
       <TituloPanel titulo="Datos y avisos" />
+      {autorizacionDatos !== null && (
+        <p className="cifras mt-3 text-sm text-text-strong">
+          Datos autorizados por{' '}
+          {nombreYRelacion(autorizacionDatos.adulto, autorizacionDatos.relacion)} el{' '}
+          {diaDe(autorizacionDatos.fecha)}
+        </p>
+      )}
+      <CorreoDelMenor correo={autorizacionDatos?.correoMenor ?? null} />
       <dl className="mt-3 grid gap-3">
         <Dato etiqueta="Correo">{socio.email ?? 'Sin correo'}</Dato>
         {socio.fechaIngreso !== null && (

@@ -8,8 +8,9 @@ import {
   type CampoDatos,
   type EnvioDatos,
   type SocioDetalle,
+  MENSAJE_FALTA_AUTORIZACION,
 } from '@corexa/shared';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
@@ -18,6 +19,7 @@ import { NacimientoYEdad } from '@/components/socios/edad';
 import { ErrorApi, pedir } from '@/lib/api';
 import { erroresDeApi, validar, type ErroresCampos } from '@/lib/formularios';
 import { useConsulta } from '@/lib/usar-consulta';
+import { Autorizacion } from './autorizacion';
 import { BuscarSocio } from './buscar-socio';
 import { Descartar } from './descartar';
 import { Diferencias } from './diferencias';
@@ -64,6 +66,8 @@ export interface PropsRevisarEnvio {
   alIntentar: () => void;
   alConflicto: (mensaje: string) => void;
   alResolver: () => void;
+  /** Cambió la petición al adulto. */
+  alActualizar: () => void;
 }
 
 /** El envío abierto: a quién corresponde, qué cambiaría y los botones. */
@@ -73,6 +77,7 @@ export function RevisarEnvio({
   alIntentar,
   alConflicto,
   alResolver,
+  alActualizar,
 }: Readonly<PropsRevisarEnvio>) {
   const { avisar } = useAvisos();
   const [socioId, setSocioId] = useState(envio.propuesta?.socioId ?? null);
@@ -86,6 +91,11 @@ export function RevisarEnvio({
   const [ocupado, setOcupado] = useState(false);
   const { ficha, cargando, error, recargar } = useFicha(socioId);
   const propuesta = envio.propuesta;
+  const { autorizacion } = envio;
+  // Sin la autorización de su adulto no se usan los datos; descartarlos sí se puede.
+  const falta = autorizacion !== null && autorizacion.estado !== 'aceptada';
+  const idMotivo = useId();
+  const motivo = falta ? idMotivo : undefined;
 
   function limpiar() {
     setErrores({});
@@ -178,6 +188,20 @@ export function RevisarEnvio({
           </>
         )}
       </p>
+      {autorizacion !== null && (
+        <Autorizacion
+          envio={envio}
+          autorizacion={autorizacion}
+          alActualizar={() => {
+            limpiar();
+            alActualizar();
+          }}
+          alConflicto={(mensaje) => {
+            alConflicto(mensaje);
+            recargar();
+          }}
+        />
+      )}
       {socioId === null && (
         <>
           {propuesta !== null && (
@@ -195,6 +219,7 @@ export function RevisarEnvio({
             <SinFicha
               envio={envio}
               descartadas={descartadas}
+              motivo={motivo}
               alElegir={(id) => {
                 // Es esta persona, con otro RUT: el que envió reemplaza al de la ficha.
                 elegir(id, ['rut']);
@@ -260,10 +285,16 @@ export function RevisarEnvio({
         </>
       )}
       <AlertaFormulario mensaje={conflicto ?? general} />
+      {falta && (
+        <p id={idMotivo} className="text-sm font-medium text-text-strong">
+          {MENSAJE_FALTA_AUTORIZACION}
+        </p>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row">
         <Boton
           cargando={ocupado}
-          disabled={ficha === null || cargando}
+          disabled={falta || ficha === null || cargando}
+          aria-describedby={motivo}
           onClick={() => {
             if (ficha !== null) void aprobar(ficha);
           }}

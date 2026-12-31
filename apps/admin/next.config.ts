@@ -35,7 +35,7 @@ const CABECERA_CAMARA = [
 ];
 
 /**
- * Mi carnet y la baja de correos: la dirección lleva un código del socio. No se guarda, no aparece
+ * Mi carnet, la baja de correos y la autorización de un adulto: la dirección lleva un código. No se guarda, no aparece
  * en buscadores y no viaja a otros sitios.
  */
 const CABECERAS_ENLACE_PERSONAL = [
@@ -64,6 +64,7 @@ const config: NextConfig = {
       { source: '/sw.js', headers: CABECERAS_SW },
       { source: '/carnet/:ruta*', headers: CABECERAS_ENLACE_PERSONAL },
       { source: '/avisos-correo/:ruta*', headers: CABECERAS_ENLACE_PERSONAL },
+      { source: '/firmar/:ruta*', headers: CABECERAS_ENLACE_PERSONAL },
     ]),
 };
 

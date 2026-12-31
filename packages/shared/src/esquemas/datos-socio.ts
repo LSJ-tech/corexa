@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { CAMPOS_DATOS } from '../datos-socio.js';
 import { hoyEnChile, parsearFechaISO } from '../fechas.js';
-import { ESTADOS_AUTORIZACION, esMenorDeEdad, RELACIONES, VIAS_AUTORIZACION } from '../menores.js';
+import {
+  ESTADOS_AUTORIZACION,
+  esMenorDeEdad,
+  MENSAJE_CORREO_DEL_ADULTO,
+  RELACIONES,
+  VIAS_AUTORIZACION,
+} from '../menores.js';
 import { tituloDePersona } from '../nombres.js';
 import { esCelular } from '../telefono.js';
 import { esquemaEmail, esquemaFecha, esquemaTelefono } from './campos.js';
@@ -89,9 +95,16 @@ const envioDeMayor = z.object({
 });
 
 /** Un menor no manda su correo ni permisos: los marca el adulto en su página. */
-const envioDeMenor = z.object({
+const camposDeMenor = z.object({
   esMenor: z.literal(true),
   ...datosDeLaPersona,
+  /** Si tiene: solo un dato de contacto, no se le envía nada. */
+  email: z
+    .preprocess(
+      (valor) => (typeof valor === 'string' && valor.trim() === '' ? null : valor),
+      esquemaEmail.nullish(),
+    )
+    .transform((correo) => correo ?? null),
   adulto: z.object({
     nombre: esquemaNombreDelAdulto,
     relacion: esquemaRelacion,
@@ -101,6 +114,17 @@ const envioDeMenor = z.object({
       .min(1, { error: 'Ingresa su correo.' })
       .pipe(esquemaEmail),
   }),
+});
+
+/** El adulto recibe el enlace: su correo no puede ser el mismo del menor. */
+const envioDeMenor = camposDeMenor.superRefine(({ email, adulto }, contexto) => {
+  if (email === adulto.correo) {
+    contexto.addIssue({
+      code: 'custom',
+      path: ['adulto', 'correo'],
+      message: MENSAJE_CORREO_DEL_ADULTO,
+    });
+  }
 });
 
 const esObjeto = (valor: unknown): valor is Record<string, unknown> =>
@@ -145,6 +169,8 @@ export const esquemaAutorizacionEnvio = z.object({
   adulto: z.string(),
   relacion: esquemaRelacion,
   correo: z.string(),
+  /** El que escribió el menor, si tiene. */
+  correoMenor: z.string().nullable().default(null),
   /** Nulo si el correo no salió. */
   enviadoEn: z.string().nullable(),
   respondidaEn: z.string().nullable(),

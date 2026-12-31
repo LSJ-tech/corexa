@@ -37,6 +37,12 @@ export function Envio({
             {textoEnviado(new Date(envio.enviadoEn), new Date())}
             {envio.veces > 1 && ` · Enviado ${String(envio.veces)} veces`}
           </span>
+          {envio.autorizacion?.estado === 'pendiente' && (
+            <span className="text-sm font-medium text-text-strong">
+              {' '}
+              Esperando a {envio.autorizacion.adulto}
+            </span>
+          )}
         </button>
       </h2>
       {abierto && (

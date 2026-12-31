@@ -17,6 +17,8 @@ CREATE TABLE "autorizaciones" (
   "adulto_nombre" VARCHAR(160) NOT NULL,
   "adulto_correo" VARCHAR(254) NOT NULL,
   "adulto_rut" VARCHAR(12),
+  -- El del menor, si lo escribió: solo un dato de contacto, no se le envía nada.
+  "menor_correo" VARCHAR(254),
   "relacion" VARCHAR(5) NOT NULL,
   "estado" VARCHAR(10) NOT NULL DEFAULT 'pendiente',
   "via" VARCHAR(9),
@@ -43,6 +45,8 @@ CREATE TABLE "autorizaciones" (
   CONSTRAINT "autorizaciones_adulto_check"
     CHECK (btrim("adulto_nombre") <> '' AND "adulto_correo" = lower(btrim("adulto_correo"))
       AND "adulto_correo" <> ''),
+  CONSTRAINT "autorizaciones_menor_correo_check"
+    CHECK ("menor_correo" = lower(btrim("menor_correo")) AND "menor_correo" <> ''),
   CONSTRAINT "autorizaciones_adulto_rut_check"
     CHECK ("adulto_rut" IS NULL OR "adulto_rut" ~ '^[1-9][0-9]{0,8}-[0-9K]$'),
   CONSTRAINT "autorizaciones_relacion_check" CHECK ("relacion" IN ('mama', 'papa', 'tutor')),
@@ -295,7 +299,8 @@ BEGIN
       -- La nota de quien resolvió un cobro en línea. El motivo es un texto fijo y se conserva.
       || public._socio_redactar('cobros_en_linea', 'nota', '''(eliminado)''', v_cob)
       -- El correo del pagador de sus suscripciones de cobro automático (vacío, no nulo).
-      || public._socio_redactar('suscripciones_cobro', 'correo_pagador', '''''', v_sus);
+      || public._socio_redactar('suscripciones_cobro', 'correo_pagador', '''''', v_sus)
+      || public._socio_redactar('autorizaciones', 'menor_correo', 'NULL', v_aut);
 
     -- Sus suscripciones se cancelan y quedan marcadas como desalineadas: la tarea de
     -- sincronización las cancela en Mercado Pago (aquí no se llama a nadie fuera de la base). Una

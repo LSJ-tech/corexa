@@ -140,7 +140,7 @@ describe('lo que envía el socio', () => {
       return resultado.success ? [] : resultado.error.issues.map((i) => i.path.join('.'));
     };
 
-    it('manda al adulto y no su correo ni sus permisos', () => {
+    it('manda al adulto y ningún permiso', () => {
       expect(esquemaEnviarDatos.parse(MENOR)).toEqual({
         esMenor: true,
         rut: '12345678-5',
@@ -148,12 +148,22 @@ describe('lo que envía el socio', () => {
         apellido: 'Ejemplo de Prueba',
         fechaNacimiento: '2011-05-14',
         telefono: '+56912345678',
+        email: 'ana@ejemplo.cl',
         adulto: { nombre: 'Ana Ejemplo', relacion: 'mama', correo: 'ana@example.com' },
       });
     });
 
-    it('se le ignora lo que mande como correo y permisos propios', () => {
-      expect(fallas({ email: 'mal', aceptaCorreo: undefined, aceptaWhatsapp: 'x' })).toEqual([]);
+    it('se le ignora lo que mande como permisos propios', () => {
+      expect(fallas({ aceptaCorreo: undefined, aceptaWhatsapp: 'x' })).toEqual([]);
+    });
+
+    it.each([undefined, null, '', '   '])('su correo es opcional: %j', (email) => {
+      expect(esquemaEnviarDatos.parse({ ...MENOR, email })).toMatchObject({ email: null });
+    });
+
+    it('su correo se revisa y no puede ser el del adulto', () => {
+      expect(fallas({ email: 'mal' })).toEqual(['email']);
+      expect(fallas({ email: 'ANA@example.com' })).toEqual(['adulto.correo']);
     });
 
     it('quien manda que no es menor no cambia lo que dice su fecha', () => {

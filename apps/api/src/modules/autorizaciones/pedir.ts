@@ -2,12 +2,13 @@ import { randomBytes } from 'node:crypto';
 import {
   ACCIONES_AUDITORIA,
   DIAS_ENLACE_AUTORIZACION,
+  MENSAJE_CORREO_DEL_ADULTO_EN_RECEPCION,
   type DatosEnviarAutorizacion,
   type Relacion,
 } from '@corexa/shared';
 import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
-import { conflicto } from '../../lib/errores.js';
+import { conflicto, errorDeValidacion } from '../../lib/errores.js';
 import { tipoDeError } from '../../lib/segundo-plano.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { tomarEnvio } from '../datos-socio/tomar-envio.js';
@@ -51,10 +52,11 @@ export async function reemplazarPeticion(
     gimnasio: string;
     envioId: string;
     adulto: { nombre: string; relacion: Relacion; correo: string } | null;
+    menorCorreo: string | null;
     ahora: Date;
   },
 ): Promise<PeticionPorEnviar | null> {
-  const { gimnasioId, gimnasio, envioId, adulto, ahora } = p;
+  const { gimnasioId, gimnasio, envioId, adulto, menorCorreo, ahora } = p;
   await tx.autorizacion.deleteMany({ where: { envioId } });
   if (adulto === null) return null;
   const creada = await tx.autorizacion.create({
@@ -63,6 +65,7 @@ export async function reemplazarPeticion(
       envioId,
       adultoNombre: adulto.nombre,
       adultoCorreo: adulto.correo,
+      menorCorreo,
       relacion: adulto.relacion,
       expiraEn: plazoDesde(ahora),
       creadoEn: ahora,
@@ -94,6 +97,13 @@ export async function peticionSinResponder(tx: ClienteTx, envioId: string) {
   return peticion;
 }
 
+/** Lo que escribe recepción como correo del adulto no puede ser el del menor. */
+export function exigirCorreoDelAdulto(correo: string, menorCorreo: string | null): void {
+  if (correo === menorCorreo) {
+    throw errorDeValidacion([{ campo: 'correo', mensaje: MENSAJE_CORREO_DEL_ADULTO_EN_RECEPCION }]);
+  }
+}
+
 /** "Enviar de nuevo": enlace, plazo y contador nuevos, al correo que confirma recepción. */
 export async function renovarPeticion(
   tx: ClienteTx,
@@ -104,7 +114,8 @@ export async function renovarPeticion(
 ): Promise<PeticionPorEnviar> {
   const { gimnasioId } = quien;
   await tomarEnvio(tx, gimnasioId, envioId, veces);
-  const { id } = await peticionSinResponder(tx, envioId);
+  const { id, menorCorreo } = await peticionSinResponder(tx, envioId);
+  exigirCorreoDelAdulto(correo, menorCorreo);
   const renovada = await tx.autorizacion.update({
     where: { id },
     data: {

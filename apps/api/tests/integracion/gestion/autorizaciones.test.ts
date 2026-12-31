@@ -3,6 +3,8 @@ import {
   hoyEnChile,
   MENSAJE_DATOS_ENVIADOS,
   MENSAJE_DATOS_ENVIADOS_MENOR,
+  MENSAJE_CORREO_DEL_ADULTO,
+  MENSAJE_CORREO_DEL_ADULTO_EN_RECEPCION,
   MENSAJE_FALTA_AUTORIZACION,
   sumarDias,
   type EnvioDatos,
@@ -129,6 +131,7 @@ describe('el formulario de un menor', () => {
     expect(fila).toMatchObject({
       adultoNombre: 'Rosalinda Quiroga',
       adultoCorreo: cuerpo.adulto.correo,
+      menorCorreo: 'propio@example.com',
       relacion: 'mama',
       estado: 'pendiente',
       rutEquivocados: 0,
@@ -156,6 +159,19 @@ describe('el formulario de un menor', () => {
       expect(todo).not.toContain(escrito.toLowerCase());
     }
     expect(correo?.baja).toBeUndefined();
+  });
+
+  it('el correo del menor no puede ser el del adulto', async () => {
+    const g = await gimnasio();
+    const cuerpo = datosDeMenor();
+
+    const respuesta = await enviar(g, { ...cuerpo, email: cuerpo.adulto.correo.toUpperCase() });
+
+    expect(respuesta.statusCode).toBe(400);
+    expect(respuesta.json()).toMatchObject({
+      error: { detalles: [{ campo: 'adulto.correo', mensaje: MENSAJE_CORREO_DEL_ADULTO }] },
+    });
+    expect(await peticiones(g)).toEqual([]);
   });
 
   it('un mayor sigue igual que antes: sin petición ni correo', async () => {
@@ -325,6 +341,7 @@ describe('recepción mientras falta la respuesta', () => {
       estado: 'pendiente',
       adulto: 'Rosalinda Quiroga',
       relacion: 'mama',
+      correoMenor: null,
       correo: p.cuerpo.adulto.correo,
       enviadoEn: p.peticion.correoEnviadoEn?.toISOString(),
       respondidaEn: null,
@@ -440,6 +457,7 @@ describe('con la autorización', () => {
     expect(respuesta.json<{ socio: SocioDetalle }>().socio.autorizacionDatos).toEqual({
       adulto: 'Rosalinda Quiroga',
       relacion: 'mama',
+      correoMenor: null,
       fecha: respondidaEn?.toISOString(),
       via: 'enlace',
     });
@@ -577,6 +595,46 @@ describe('autorizó en recepción', () => {
   });
 });
 
+describe('el correo del menor', () => {
+  it('recepción no puede ponerlo como correo del adulto', async () => {
+    const g = await gimnasio();
+    const { envio, peticion } = await pedido(g, { email: 'menor@example.com' });
+
+    for (const respuesta of [
+      await reenviar(g, envio.id, 'Menor@example.com'),
+      await presencial(g, envio.id, { correo: 'menor@example.com' }),
+    ]) {
+      expect(respuesta.statusCode, respuesta.body).toBe(400);
+      expect(respuesta.json()).toMatchObject({
+        error: {
+          detalles: [{ campo: 'correo', mensaje: MENSAJE_CORREO_DEL_ADULTO_EN_RECEPCION }],
+        },
+      });
+    }
+    await expect(peticionEnBase(peticion.id)).resolves.toMatchObject({
+      estado: 'pendiente',
+      codigo: peticion.codigo,
+    });
+  });
+
+  it('se ve en la lista y en la ficha, y no llega a la auditoría ni recibe nada', async () => {
+    const g = await gimnasio();
+    const antes = prueba.canales.correo.correos.length;
+    const p = await pedido(g, { email: 'menor@example.com' });
+    expect(await enLaLista(g, p.envio.id)).toMatchObject({ correoMenor: 'menor@example.com' });
+    await autorizado(p);
+
+    const respuesta = await crearDesde(g, p);
+
+    const { socio } = respuesta.json<{ socio: SocioDetalle }>();
+    expect(socio.autorizacionDatos).toMatchObject({ correoMenor: 'menor@example.com' });
+    const destinos = (await correosDesde(antes)).map((c) => c.destino);
+    expect(destinos).not.toContain('menor@example.com');
+    const auditoria = await migrador.prisma.auditoria.findMany({ where: { gimnasioId: g.id } });
+    expect(JSON.stringify(auditoria.map((a) => a.datos))).not.toContain('menor@example.com');
+  });
+});
+
 describe('enviar de nuevo', () => {
   it('cambia el enlace, el plazo, el contador y el correo', async () => {
     const g = await gimnasio();
@@ -645,7 +703,7 @@ describe('enviar de nuevo', () => {
 describe('eliminar los datos de un socio autorizado', () => {
   async function eliminado() {
     const g = await gimnasio();
-    const p = await pedido(g);
+    const p = await pedido(g, { email: 'menor@example.com' });
     await autorizado(p);
     const creado = await crearDesde(g, p);
     const { socio } = creado.json<{ socio: SocioDetalle }>();
@@ -663,6 +721,7 @@ describe('eliminar los datos de un socio autorizado', () => {
     expect(ficha.eliminadoEn).not.toBeNull();
     const fila = await peticionEnBase(p.peticion.id);
     expect(fila?.socioId).toBe(socioId);
+    expect(fila?.menorCorreo).toBeNull();
     const anios =
       ((fila?.conservarHasta?.getTime() ?? 0) - Date.now()) / (365.25 * 24 * 60 * 60_000);
     expect(anios).toBeCloseTo(5, 1);
@@ -681,6 +740,7 @@ describe('eliminar los datos de un socio autorizado', () => {
     await expect(peticionEnBase(p.peticion.id)).resolves.toMatchObject({
       socioId,
       conservarHasta: null,
+      menorCorreo: 'menor@example.com',
     });
   });
 

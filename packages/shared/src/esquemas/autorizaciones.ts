@@ -32,6 +32,7 @@ export const esquemaDatosFirma = z.discriminatedUnion('tipo', [
       apellido: z.string(),
       fechaNacimiento: z.string(),
       telefono: z.string(),
+      correo: z.string().nullable().default(null),
     }),
     adulto: z.object({ nombre: z.string(), relacion: esquemaRelacion }),
     /** El texto que se acepta, en párrafos. */
