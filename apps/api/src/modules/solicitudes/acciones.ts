@@ -18,9 +18,9 @@ import { anularPago } from '../pagos/servicio.js';
 import {
   cambiarPrecioEspecial,
   congelarMembresia,
-  MENSAJE_MEMBRESIA_CAMBIO,
   reactivarMembresia,
 } from '../socios/acciones-membresia.js';
+import { MENSAJE_MEMBRESIA_CAMBIO } from '../socios/membresia-bloqueada.js';
 
 /**
  * Lo que cada tipo de solicitud pide y cómo se ejecuta. Pedir y aprobar usan **las mismas
@@ -289,6 +289,8 @@ export async function ejecutarAccion(
         desde,
         motivo: accion.motivo,
         hoy,
+        // A quien debe lo congela solo un administrador, no por esta solicitud.
+        permiteDeuda: false,
       });
       return;
     }

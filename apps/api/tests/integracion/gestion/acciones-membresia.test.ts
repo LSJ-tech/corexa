@@ -4,9 +4,9 @@ import { enContexto } from '../../../src/lib/db/index.js';
 import {
   cambiarPrecioEspecial,
   congelarMembresia,
-  MENSAJE_MEMBRESIA_CAMBIO,
   reactivarMembresia,
 } from '../../../src/modules/socios/acciones-membresia.js';
+import { MENSAJE_MEMBRESIA_CAMBIO } from '../../../src/modules/socios/membresia-bloqueada.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { crearGimnasioCompleto, crearUsuario } from '../../apoyo/fabricas.js';
 
@@ -48,6 +48,7 @@ describe('con otra membresía esperada', () => {
             ...e.base,
             desde: hoyEnChile(),
             motivo: 'Viaje',
+            permiteDeuda: false,
             hoy: hoyEnChile(),
             membresiaEsperadaId: otra,
           }),
@@ -84,6 +85,7 @@ describe('solicitadoPorId', () => {
         ...pedido,
         desde: hoyEnChile(),
         motivo: 'Viaje',
+        permiteDeuda: false,
         hoy: hoyEnChile(),
       }),
     );

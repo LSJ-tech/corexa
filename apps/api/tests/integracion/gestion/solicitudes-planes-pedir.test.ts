@@ -221,7 +221,7 @@ describe('congelar, reactivar y precio especial', () => {
     const r = await pedirCongelar(e, e.vencido.id);
     expect(r.statusCode).toBe(409);
     expect(r.json<Error400>().error.mensaje).toBe(
-      'Solo se puede congelar a un socio al día o por vencer.',
+      'Este socio debe: congelarlo necesita la aprobación de un administrador.',
     );
   });
 

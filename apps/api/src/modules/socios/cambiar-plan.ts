@@ -20,7 +20,7 @@ import type { ProveedorZod } from '../../plugins/zod.js';
 import { registrarAuditoria } from '../auditoria/registrar.js';
 import { alinearMembresia } from '../cobro-automatico/alinear.js';
 import { tocadasEn } from '../cobro-automatico/cancelacion.js';
-import { membresiaBloqueada } from './acciones-membresia.js';
+import { membresiaBloqueada } from './membresia-bloqueada.js';
 import { detalleExistente } from './detalle.js';
 
 const MENSAJE_OTRA_FECHA =

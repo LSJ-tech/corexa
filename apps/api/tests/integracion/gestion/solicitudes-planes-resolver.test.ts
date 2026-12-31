@@ -281,7 +281,9 @@ describe('precio especial, congelar y reactivar', () => {
     expect(r.statusCode).toBe(200);
     const fila = await solicitudEn(id);
     expect(fila.estado).toBe('no_aplicable');
-    expect(fila.resultado).toBe('Solo se puede congelar a un socio al día o por vencer.');
+    expect(fila.resultado).toBe(
+      'Este socio debe: congelarlo necesita la aprobación de un administrador.',
+    );
     const m = await migrador.prisma.membresia.findUniqueOrThrow({ where: { id: e.membresia.id } });
     expect(m.estado).toBe('activa');
   });
