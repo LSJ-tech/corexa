@@ -285,7 +285,7 @@ Cada registro guarda usuario, gimnasio, acción, entidad, id de entidad, fecha y
 ### Ejecución
 
 - Script `apps/api/src/jobs/recordatorios.ts`, ejecutado por un Render Cron Job.
-- **Render programa los cron en UTC y Chile cambia de horario.** Programar el cron cada hora entre las 11:00 y las 15:00 UTC (`0 11-15 * * *`). El job calcula la hora local de Chile y solo envía dentro de la ventana permitida: **desde las 09:00 hasta las 20:59 hora de Chile**. La primera ejecución dentro de la ventana procesa los avisos del día; las siguientes no encuentran nada pendiente (idempotencia).
+- **Render programa los cron en UTC y Chile cambia de horario.** Programar el cron cada hora entre las 11:00 y las 15:00 UTC, más dos corridas en la tarde, a las 19:00 y 22:00 UTC (`0 11-15,19,22 * * *`; las de la tarde, aprobadas por el usuario el 2026-12-31, registran el mismo día los cargos automáticos, y en ellas también pueden salir avisos). El job calcula la hora local de Chile y solo envía dentro de la ventana permitida: **desde las 09:00 hasta las 20:59 hora de Chile**. La primera ejecución dentro de la ventana procesa los avisos del día; las siguientes no encuentran nada pendiente (idempotencia).
 - Fuera de la ventana: no envía, deja los avisos pendientes y registra la ejecución.
 - Bloqueo de concurrencia (por ejemplo, advisory lock de Postgres o registro en `ejecuciones_job`) para que dos ejecuciones simultáneas no dupliquen mensajes.
 - Resistente a reinicios, reintentos, ejecuciones duplicadas, fallas del proveedor y errores de red.
@@ -500,7 +500,7 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 - **Decisiones del Sprint 3:**
   - Un modo por canal (`CORREO_MODO`, `WHATSAPP_MODO`) en vez de `MENSAJERIA_MODO`. `APP_URL`, si falta, es el primer origen de `CORS_ORIGINS`.
   - Un aviso moroso con resultado incierto (sin respuesta, 5xx o envío abandonado) cuenta dentro de los 3 del ciclo: pudo haber llegado.
-  - Con el cron de 11:00 a 15:00 UTC y el plazo de 23 horas hay en la práctica un solo reintento. Se acepta.
+  - Hasta el 2026-12-31 la tarea corría solo en la mañana y había en la práctica un solo reintento; con las corridas de la tarde también alcanza a salir el tercer intento.
   - Si WhatsApp queda incierto y se envía el respaldo por correo, el socio puede recibir el aviso dos veces (lo pide §12.6).
   - Con `CORREO_MODO=fake` los avisos se registran como enviados y gastan los límites del ciclo. La API lo advierte en el log en producción, igual que `real` sin `CORREO_SOLO_A` (vacía = sin protección).
   - La configuración del gimnasio se guarda con una función `SECURITY DEFINER` limitada a `dias_aviso` y `dias_gracia` del gimnasio del contexto; el rol admin lo exige la API.
@@ -622,7 +622,6 @@ Si una decisión de este documento puede generar vulnerabilidades, problemas mul
 - **La casilla de la edad, solo para menores (2026-12-31, pedida y aprobada por el usuario, con su publicación cuando las pruebas estén en verde):** `docs/superpowers/specs/2026-12-31-autorizacion-datos-de-menores-design.md`. Paso 1: en "Actualiza tus datos", "Tengo 14 años o más, o soy su mamá, papá o representante" la ve y la necesita solo quien tiene menos de 18 según su fecha; `declaroEdad` se anota solo si se pidió. Sin migración ni textos legales; primero la API y enseguida el panel. **Paso 2, aprobado y sin programar:** un correo al adulto para que autorice los datos, sobre la página `/firmar` del proyecto de menores; reemplaza la tarea 6 de ese plan. Recepción no aprueba sin esa respuesta, salvo con "Autorizó en recepción". Los textos legales se muestran al usuario antes.
 - **Errores conocidos:** —
 - **Propuestas (sin implementar):**
-  - Decidir si el staff puede congelar con fecha pasada a quien está al día. Ya se podía y el diseño de congelar morosos lo dejó igual (§11.3): al reactivar se corren esos días sin aprobación, aunque ahora queda anotado en la ficha y en el informe. Alternativa: que el staff congele solo desde hoy y pida lo demás por Solicitudes.
   - Para producción (plan de pago): mover la preparación de roles y las migraciones a `preDeployCommand` y sacar la URL del dueño del entorno del servidor.
   - Si la API escala a más de una instancia, mover el rate limiting a un almacén compartido.
   - Duración máxima absoluta de una familia de sesiones (hoy el refresh dura 7 días sin uso, sin tope total).

@@ -122,8 +122,9 @@ services:
       - key: NEXT_PUBLIC_API_URL
         value: https://api.corexa.cl
 
-  # Recordatorios automáticos (CLAUDE.md §12). Corre cada hora de 11:00 a 15:00 UTC y solo envía
-  # entre las 09:00 y las 20:59 de Chile. Usa la misma configuración que la API: la URL de la
+  # Recordatorios automáticos (CLAUDE.md §12). Corre cada hora de 11:00 a 15:00 UTC, y a las 19:00 y
+  # 22:00 UTC (16:00 y 19:00 en Chile; en invierno, una hora antes) para registrar el mismo día los
+  # cargos de la tarde. Solo envía entre las 09:00 y las 20:59 de Chile. Usa la misma configuración que la API: la URL de la
   # aplicación la arma desde la del dueño con corexa_app (el rol lo prepara el arranque de la
   # API). README → Encender los avisos en Render.
   - type: cron
@@ -131,7 +132,7 @@ services:
     runtime: node
     plan: 0.5c-512mb
     region: virginia
-    schedule: '0 11-15 * * *'
+    schedule: '0 11-15,19,22 * * *'
     autoDeployTrigger: checksPass
     buildFilter:
       paths:
