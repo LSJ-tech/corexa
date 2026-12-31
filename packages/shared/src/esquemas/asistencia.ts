@@ -195,6 +195,20 @@ export const esquemaReporteAsistencia = z.object({
       }),
     )
     .default([]),
+  /** Ingresos según el plan que el socio tenía al entrar; "Sin plan" al final. */
+  porPlan: z
+    .array(
+      z.object({
+        planId: z.string().nullable(), // null: sin plan
+        plan: z.string(),
+        ingresos: z.number(),
+        personas: z.number(),
+        visitasPorPersona: z.number(),
+        /** Activos que hoy tienen el plan y no entraron en el rango; null en "Sin plan". */
+        noVinieron: z.number().nullable(),
+      }),
+    )
+    .default([]),
 });
 
 export type ReporteAsistencia = z.infer<typeof esquemaReporteAsistencia>;

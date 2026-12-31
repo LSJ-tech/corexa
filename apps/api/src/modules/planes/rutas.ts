@@ -89,7 +89,8 @@ export function rutasPlanes(prisma: ClienteBD) {
       },
     );
 
-    // Solo un plan sin ninguna membresía (ni terminada): la base lo decide, ver eliminar_plan_sin_membresias().
+    // Solo un plan sin membresías (ni terminadas) ni ingresos: la base lo decide, ver
+    // eliminar_plan_sin_membresias().
     app.delete(
       '/:id',
       { preHandler: requierePermiso('planes.gestionar'), schema: { params: esquemaParamId } },

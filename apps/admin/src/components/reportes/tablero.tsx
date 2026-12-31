@@ -8,6 +8,7 @@ import { Tarjeta, TituloPanel } from '@/components/ui/tarjeta';
 import { pedir } from '@/lib/api';
 import { useConsulta } from '@/lib/usar-consulta';
 import { BarrasHorizontales, BarrasVerticales, type DatoVertical } from './barras';
+import { cantidad } from './cifra';
 import { Cobrado, TotalesDelMes } from './cobrado';
 import { ComoEstaHoy } from './hoy';
 
@@ -43,16 +44,18 @@ function Panel({
   titulo,
   detalle,
   vacio,
+  className,
   children,
 }: Readonly<{
   titulo: string;
   detalle: string;
   /** Lo que se dice en vez del gráfico cuando no hay datos. */
   vacio: string | null;
+  className?: string;
   children: ReactNode;
 }>) {
   return (
-    <Tarjeta className="min-w-0">
+    <Tarjeta className={`min-w-0 ${className ?? ''}`}>
       <TituloPanel titulo={titulo} />
       <p className="mb-4 text-sm text-text-muted">{detalle}</p>
       {vacio === null ? children : <p className="text-sm text-text-strong">{vacio}</p>}
@@ -116,6 +119,19 @@ function Llegadas({ asistencia }: Readonly<{ asistencia: Asistencia }>) {
             const dia = DIAS[d.dia - 1];
             return datoPromedio(dia?.eje ?? '', dia?.nombre ?? '', d.promedio);
           })}
+        />
+      </Panel>
+      <Panel
+        titulo="Ingresos por plan"
+        detalle="Según el plan que tenía cada socio al entrar"
+        vacio={vacio}
+        className="lg:col-span-2"
+      >
+        <BarrasHorizontales
+          etiqueta="Ingresos por plan"
+          limite={PLANES_VISIBLES}
+          formato={cantidad}
+          filas={asistencia.porPlan.map((p) => ({ nombre: p.plan, monto: p.ingresos }))}
         />
       </Panel>
     </div>

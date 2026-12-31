@@ -2,6 +2,7 @@ import {
   esquemaReporteMes,
   hoyEnChile,
   primerDiaDelMes,
+  sumarDias,
   sumarMeses,
   type ReporteMes,
 } from '@corexa/shared';
@@ -59,6 +60,7 @@ describe('GET /v1/reportes/mes', () => {
     expect(reporte.socios.activos).toBe(1);
     expect(reporte.porCobrar.socios).toBe(1);
     expect(reporte.asistencia).toMatchObject({ ingresos: 1, promedioPorDia: 1 });
+    expect(reporte.asistencia?.porPlan).toEqual([{ plan: 'Sin plan', ingresos: 1 }]);
     expect(respuesta.body).not.toContain('Apellido');
     expect(respuesta.body).not.toContain('+569');
     expect(respuesta.body).not.toContain(ajeno.gimnasio.nombre);
@@ -114,6 +116,28 @@ describe('GET /v1/reportes/mes', () => {
       socios: renovacionesPendientes.socios,
       total: renovacionesPendientes.monto,
     });
+  });
+
+  it('reparte los ingresos por plan y la suma es el total del mes', async () => {
+    const g = await gimnasioDePrueba();
+    const conPlan = await socio(g, 'Con Plan');
+    const suelto = await socio(g, 'Suelto');
+    await ingreso(g, conPlan.socio.id, inicioDelPasado);
+    await ingreso(g, conPlan.socio.id, sumarDias(inicioDelPasado, 1));
+    await migrador.prisma.asistencia.updateMany({
+      where: { socioId: conPlan.socio.id },
+      data: { membresiaId: conPlan.membresia.id, planId: g.plan.id },
+    });
+    await ingreso(g, suelto.socio.id, inicioDelPasado);
+
+    const { reporte } = await reporteDe(g.admin.email, mesPasado);
+
+    expect(reporte.asistencia?.porPlan).toEqual([
+      { plan: g.plan.nombre, ingresos: 2 },
+      { plan: 'Sin plan', ingresos: 1 },
+    ]);
+    const suma = reporte.asistencia?.porPlan.reduce((total, p) => total + p.ingresos, 0);
+    expect(suma).toBe(reporte.asistencia?.ingresos);
   });
 
   it('sin ingresos la asistencia va en null, y no deja registro en la auditoría', async () => {

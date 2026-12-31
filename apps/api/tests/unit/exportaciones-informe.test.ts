@@ -49,9 +49,25 @@ function datos(cambios: Partial<DatosInforme> = {}): DatosInforme {
         { socioId: 'a', nombre: 'Ana', apellido: 'Ficticia', ultima: '2026-12-01' },
         { socioId: 'b', nombre: 'Beto', apellido: 'Inventado', ultima: null },
       ],
+      porPlan: [
+        filaDePlan('Plan Completo', 80, 12, 6.7, 3),
+        filaDePlan('Plan Sin Uso', 0, 0, 0, 2),
+        filaDePlan('Sin plan', 3, 3, 1, null),
+      ],
     },
     ...cambios,
   };
+}
+
+function filaDePlan(
+  plan: string,
+  ingresos: number,
+  personas: number,
+  visitasPorPersona: number,
+  noVinieron: number | null,
+) {
+  const planId = noVinieron === null ? null : plan;
+  return { planId, plan, ingresos, personas, visitasPorPersona, noVinieron };
 }
 
 function pago(cambios: Partial<DatosInforme['pagos'][number]>): DatosInforme['pagos'][number] {
@@ -199,7 +215,7 @@ describe('informe del mes', () => {
           cobrado: { monto: 1_000, pagos: 1, anulados: 0, anterior: 1_000, variacion: 0 },
           porCobrar: [deudor({})],
           socios: { activos: 1, alDia: 0, porVencer: 0, vencidos: 1, morosos: 0, nuevos: 0 },
-          asistencia: { porDia: [], porHora: porHora({}), sinVenir: [] },
+          asistencia: { porDia: [], porHora: porHora({}), sinVenir: [], porPlan: [] },
         }),
       )
     ).hoja('Resumen');
@@ -373,15 +389,23 @@ describe('informe del mes', () => {
     expect(filas[5]?.slice(2, 5)).toEqual([null, 'Mensual', 'Vencido']);
   });
 
-  it('en Asistencia, las tres tablas lado a lado', async () => {
-    const filas = (await leer(datos())).hoja('Asistencia');
+  it('en Asistencia, las cuatro tablas lado a lado', async () => {
+    const { hoja, partes } = await leer(datos());
+    const filas = hoja('Asistencia');
 
     expect(filas[0]?.[0]).toBe('Ingresos por día');
-    expect(filas[0]?.[3]).toBe('Promedio por hora');
-    expect(filas[0]?.[6]).toBe('Dejaron de venir (15 días o más, a hoy)');
+    expect(filas[0]?.[3]).toBe('Asistencia por plan');
+    expect(filas[0]?.[9]).toBe('Promedio por hora');
+    expect(filas[0]?.[12]).toBe('Dejaron de venir (15 días o más, a hoy)');
     expect(filas[1]).toEqual([
       'Fecha',
       'Ingresos',
+      null,
+      'Plan',
+      'Ingresos',
+      'Personas',
+      'Visitas por persona',
+      'No vinieron (a hoy)',
       null,
       'Hora',
       'Ingresos por día',
@@ -394,6 +418,12 @@ describe('informe del mes', () => {
       dia('2026-12-01'),
       30,
       null,
+      'Plan Completo',
+      80,
+      12,
+      6.7,
+      3,
+      null,
       '7 h',
       2.5,
       null,
@@ -401,8 +431,16 @@ describe('informe del mes', () => {
       'Ficticia',
       dia('2026-12-01'),
     ]);
-    expect(filas[3]?.slice(6)).toEqual(['Beto', 'Inventado', 'Nunca ha entrado']);
+    expect(filas[3]?.slice(3, 8)).toEqual(['Plan Sin Uso', 0, 0, 0, 2]);
+    // "Sin plan" no tiene socios que esperar: la celda va vacía.
+    expect(filas[4]?.slice(3, 8)).toEqual(['Sin plan', 3, 3, 1, null]);
+    expect(filas[3]?.slice(12)).toEqual(['Beto', 'Inventado', 'Nunca ha entrado']);
     expect(filas).toHaveLength(2 + 14);
+
+    const xml = partes.get('xl/worksheets/sheet4.xml') ?? '';
+    const anchos = [...xml.matchAll(/<col [^>]*width="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(anchos.slice(3, 8)).toEqual([22, 12, 12, 20, 20]);
+    expect(partes.get('xl/styles.xml')).toContain('formatCode="0.0"');
   });
 
   it('un texto que empieza con "=" queda como texto y no hay ninguna fórmula', async () => {

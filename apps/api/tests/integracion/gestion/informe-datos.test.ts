@@ -371,7 +371,14 @@ describe('datos del informe del mes', () => {
     // Con ingresos anteriores, un mes sin ninguno trae la hoja en cero.
     const mayo = (await informe(g, '2026-05')).asistencia;
     expect(mayo?.porDia.every((d) => d.ingresos === 0)).toBe(true);
-    expect(Object.keys(mayo ?? {})).toEqual(['porDia', 'porHora', 'sinVenir']);
+    expect(Object.keys(mayo ?? {})).toEqual(['porDia', 'porHora', 'sinVenir', 'porPlan']);
+    // Ese ingreso no tiene membresía: cuenta en "Sin plan", y quien vino no figura como ausente.
+    expect(abril?.porPlan).toMatchObject([
+      { plan: 'Mensual', ingresos: 0, noVinieron: 0 },
+      { plan: 'Sin plan', ingresos: 1, noVinieron: null },
+    ]);
+    // Sin ingresos en mayo, el plan que alguien tiene hoy igual aparece.
+    expect(mayo?.porPlan).toMatchObject([{ plan: 'Mensual', ingresos: 0, noVinieron: 1 }]);
   });
 
   it('no trae nada de otro gimnasio', async () => {

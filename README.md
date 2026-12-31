@@ -785,6 +785,7 @@ La página **Reportes** muestra un mes completo: lo cobrado comparado con el mes
 
 - El mes se cambia con las flechas, con la lista o tocando una barra del gráfico. Va en la dirección (`/reportes?mes=2026-11`), así que se puede recargar o volver atrás. Se ofrecen 24 meses.
 - Usa los mismos datos que el Excel (`datosDelInforme`), por eso siempre coinciden. La ruta es `GET /v1/reportes/mes?mes=AAAA-MM`, con el permiso `reportes.ver`: entrega solo totales, sin datos de personas, y no queda en la bitácora.
+- "Ingresos por plan" usa el plan que cada socio tenía al entrar (ver [Asistencia por plan](#asistencia-por-plan)); "Cobrado por plan", el que tiene hoy.
 - Si el gimnasio no registra ingresos, lo de asistencia no aparece.
 - "Dejaron de venir" cuenta 15 días o más, igual que el Excel. La lista de Rescate parte en 7 días, así que su cantidad puede ser otra.
 
@@ -804,7 +805,7 @@ El informe del mes tiene cuatro hojas: **Resumen**, **Pagos**, **Por cobrar** y 
 
 - **El mes en curso** llega hasta hoy y se compara con los mismos días del mes anterior. Un mes cerrado se compara con el anterior completo.
 - **Socios activos, morosos y deuda son siempre los de hoy**, aunque se elija un mes pasado: COREXA no guarda cómo estaban antes. El Excel lo dice en su primera hoja.
-- **Lo cobrado por plan** usa el plan que el socio tiene hoy, porque los pagos no guardan el plan.
+- **Lo cobrado por plan** usa el plan que el socio tiene hoy, porque los pagos no guardan el plan. **La asistencia por plan**, en cambio, usa el que tenía al entrar.
 - **Un pago anulado** aparece tachado, con su valor en "Monto anulado": la columna "Monto" siempre suma lo cobrado.
 - El informe no trae RUT, correo ni fecha de nacimiento, pero sí nombres, teléfonos y deudas: es un archivo con datos personales, y quien lo descarga responde por él.
 - Los gráficos son de Excel (se pueden editar y copiar a una presentación). Los escribe `apps/api/src/modules/exportaciones/graficos.ts` sobre `write-excel-file`; si se actualiza esa librería, hay que abrir un informe en Excel y revisar que no pida reparar el archivo.
@@ -977,11 +978,12 @@ Pedido del 2026-12-09 (diseño en `docs/superpowers/specs/2026-12-09-eliminar-pl
 administrador y staff pueden **eliminar** un plan desde Planes → Editar → "Eliminar plan" (con
 confirmación, no se puede deshacer). El entrenador no.
 
-- **Solo si el plan nunca tuvo una membresía**, ni siquiera terminada: cada membresía está ligada a
-  los pagos del socio y borrar su plan dejaría el historial roto. Si ya tuvo socios, la API responde
-  409 ("Este plan ya tuvo socios…") y lo que corresponde es **desactivarlo**.
-- Para borrar un plan en uso, primero se pasa a sus socios a otro plan con "Cambiar plan" (la membresía
-  conserva su historial y apunta al plan nuevo); después el plan viejo queda sin membresías.
+- **Solo si el plan nunca tuvo una membresía ni un ingreso registrado:** borrarlo dejaría roto el
+  historial de pagos o de asistencia. Si ya se usó, la API responde 409 ("Este plan ya tuvo socios…") y
+  lo que corresponde es **desactivarlo**.
+- Para dejar de usar un plan, primero se pasa a sus socios a otro con "Cambiar plan" (la membresía
+  conserva su historial y apunta al plan nuevo). Después el plan viejo se desactiva; si nadie llegó a
+  entrar con él, también se puede eliminar.
 - La aplicación sigue sin permiso de DELETE: el único borrado es la función
   `eliminar_plan_sin_membresias()` (migración `20261217000000`), y la propia llave foránea decide si el
   plan se usó. Queda en la auditoría como `plan.eliminar` (nombre y precio).
@@ -1135,6 +1137,24 @@ inactivo, y lo envían a recepción. Diseños en
   un motivo que queda auditado. El entrenador lo pide y uno de ellos lo aprueba. Al autorizar, el
   ingreso queda registrado: el socio no vuelve a pasar su código.
 - Antes de encenderlo en un gimnasio, cargar los socios y revisar la lista de Morosos.
+
+### Asistencia por plan
+
+Asistencia → Reportes muestra, plan por plan y en las fechas elegidas, los ingresos, las personas
+distintas que vinieron, las visitas por persona y cuántos no vinieron. Diseño en
+`docs/superpowers/specs/2026-12-30-asistencia-por-plan-design.md`.
+
+- **Cada ingreso guarda el plan que el socio tenía al entrar** (`asistencias.plan_id`): cambiarlo de
+  plan no altera los meses pasados. Los ingresos anteriores a la publicación quedaron con el plan que
+  cada socio tenía ese día. "Excedieron su plan" usa la misma regla.
+- Quien cambió de plan dentro de las fechas cuenta como persona en los dos planes; sus ingresos se
+  reparten y no se duplican.
+- **"No vinieron"** es un dato de hoy: los socios activos que hoy tienen ese plan y no entraron en esas
+  fechas. "Sin plan" son los ingresos de quien no tenía ningún plan asignado; quien debe sigue contando
+  en el suyo.
+- Un plan que ya tiene ingresos no se puede eliminar, solo desactivar.
+- Está también en el Excel de asistencia (columna "Plan", la última), en la hoja Asistencia del informe
+  del mes y en Reportes ("Ingresos por plan").
 
 ## Mi carnet
 

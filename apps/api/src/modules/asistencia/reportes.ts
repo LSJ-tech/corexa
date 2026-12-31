@@ -71,6 +71,48 @@ async function frecuencia(tx: ClienteTx, rango: Rango) {
 }
 
 /**
+ * Cada ingreso cuenta en el plan que el socio tenía al entrar; "No vinieron" son los activos
+ * que hoy tienen el plan y no entraron en el rango con ninguno. Los ingresos sin plan guardado
+ * toman el de su membresía.
+ */
+export async function porPlan(tx: ClienteTx, rango: Rango): Promise<ReporteAsistencia['porPlan']> {
+  const filas = await tx.$queryRaw<
+    Omit<ReporteAsistencia['porPlan'][number], 'visitasPorPersona'>[]
+  >`
+    WITH ingresos AS (
+      SELECT a.socio_id, coalesce(a.plan_id, m.plan_id) AS plan_id
+      FROM asistencias a LEFT JOIN membresias m ON m.id = a.membresia_id
+      WHERE a.anulada_en IS NULL AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
+    ),
+    uso AS (
+      SELECT plan_id, count(*)::int AS ingresos, count(DISTINCT socio_id)::int AS personas
+      FROM ingresos
+      GROUP BY plan_id
+    ),
+    hoy AS (
+      SELECT m.plan_id,
+             count(*) FILTER (
+               WHERE NOT EXISTS (SELECT 1 FROM ingresos i WHERE i.socio_id = s.id)
+             )::int AS no_vinieron
+      FROM socios s
+      JOIN membresias m ON m.socio_id = s.id AND m.estado <> 'terminada'
+      WHERE s.activo AND s.eliminado_en IS NULL
+      GROUP BY m.plan_id
+    )
+    SELECT p.id::text AS "planId", coalesce(p.nombre, 'Sin plan') AS "plan",
+           coalesce(u.ingresos, 0) AS "ingresos", coalesce(u.personas, 0) AS "personas",
+           CASE WHEN p.id IS NOT NULL THEN coalesce(h.no_vinieron, 0) END AS "noVinieron"
+    FROM uso u
+    FULL JOIN hoy h ON h.plan_id = u.plan_id
+    LEFT JOIN planes p ON p.id = coalesce(u.plan_id, h.plan_id)
+    ORDER BY p.id IS NULL, "ingresos" DESC, lower(p.nombre), p.id`;
+  return filas.map((f) => ({
+    ...f,
+    visitasPorPersona: f.personas === 0 ? 0 : unDecimal(f.ingresos / f.personas),
+  }));
+}
+
+/**
  * Activos con plan y sin venir hace 15 días o más, contados desde lo más reciente entre el
  * primer ingreso del gimnasio, el alta del socio y el inicio de su membresía.
  */
@@ -137,8 +179,8 @@ async function excedieron(tx: ClienteTx, rango: Rango) {
            date_trunc('week', a.fecha)::date AS "semana",
            count(DISTINCT a.fecha)::int AS "dias", p.visitas_semana::int AS "maximo"
     FROM asistencias a
-    JOIN membresias m ON m.id = a.membresia_id
-    JOIN planes p ON p.id = m.plan_id
+    LEFT JOIN membresias m ON m.id = a.membresia_id
+    JOIN planes p ON p.id = coalesce(a.plan_id, m.plan_id)
     JOIN socios s ON s.id = a.socio_id
     WHERE a.anulada_en IS NULL AND p.visitas_semana IS NOT NULL
       AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
@@ -162,6 +204,7 @@ export async function reporteDeAsistencia(
     sinVenir: await sinVenir(tx, hoyEnChile(ahora)),
     conAlerta: await conAlerta(tx, rango),
     excedieron: await excedieron(tx, rango),
+    porPlan: await porPlan(tx, rango),
   };
 }
 

@@ -11,6 +11,15 @@ const porDia = (ingresos: Record<string, number>) =>
 
 type Asistencia = NonNullable<DatosInforme['asistencia']>;
 
+const filaDePlan = (plan: string, ingresos: number) => ({
+  planId: plan === 'Sin plan' ? null : plan,
+  plan,
+  ingresos,
+  personas: 1,
+  visitasPorPersona: ingresos,
+  noVinieron: plan === 'Sin plan' ? null : 1,
+});
+
 /** Diciembre de 2026 empieza en martes: el 7, 14, 21 y 28 son lunes. */
 function asistencia(cambios: Partial<Asistencia> = {}): Asistencia {
   return {
@@ -27,6 +36,11 @@ function asistencia(cambios: Partial<Asistencia> = {}): Asistencia {
     sinVenir: [
       { socioId: 'socio-1', nombre: 'Ximena', apellido: 'Ausente', ultima: null },
       { socioId: 'socio-2', nombre: 'Waldo', apellido: 'Perdido', ultima: null },
+    ],
+    porPlan: [
+      filaDePlan('Plan Completo', 70),
+      filaDePlan('Plan Sin Uso', 0),
+      filaDePlan('Sin plan', 5),
     ],
     ...cambios,
   };
@@ -131,6 +145,13 @@ describe('totales del mes', () => {
     expect(
       asistenciaDe({ porDia: porDia({ '2026-12-01': 2, '2026-12-02': 3 }) })?.promedioPorDia,
     ).toBe(3);
+  });
+
+  it('por plan solo van los que tienen ingresos, con el nombre y la cantidad', () => {
+    expect(asistenciaDe()?.porPlan).toEqual([
+      { plan: 'Plan Completo', ingresos: 70 },
+      { plan: 'Sin plan', ingresos: 5 },
+    ]);
   });
 
   it('las horas van de la primera a la última con ingresos', () => {

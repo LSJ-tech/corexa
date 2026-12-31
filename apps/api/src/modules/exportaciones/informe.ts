@@ -134,6 +134,23 @@ function tablasDeAsistencia(
       filas: asistencia.porDia.map((d) => [fechaADate(d.fecha as FechaISO), d.ingresos]),
     },
     {
+      titulo: 'Asistencia por plan',
+      columnas: [
+        { titulo: 'Plan', ancho: 22 },
+        { titulo: 'Ingresos', ancho: 12, numero: true },
+        { titulo: 'Personas', ancho: 12, numero: true },
+        { titulo: 'Visitas por persona', ancho: 20, numero: true, formato: '0.0' },
+        { titulo: 'No vinieron (a hoy)', ancho: 20, numero: true },
+      ],
+      filas: asistencia.porPlan.map((p) => [
+        p.plan,
+        p.ingresos,
+        p.personas,
+        p.visitasPorPersona,
+        p.noVinieron,
+      ]),
+    },
+    {
       titulo: 'Promedio por hora',
       columnas: [
         { titulo: 'Hora', ancho: 10 },

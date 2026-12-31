@@ -262,9 +262,10 @@ model Plan {
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
   actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en") @db.Timestamptz(6)
 
-  gimnasio   Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  membresias Membresia[]
-  cobros     CobroEnLinea[]
+  gimnasio    Gimnasio       @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  membresias  Membresia[]
+  cobros      CobroEnLinea[]
+  asistencias Asistencia[]
 
   @@unique([gimnasioId, id])
   @@unique([gimnasioId, nombre])
@@ -433,6 +434,8 @@ model Asistencia {
   gimnasioId      String    @map("gimnasio_id") @db.Uuid
   socioId         String    @map("socio_id") @db.Uuid
   membresiaId     String?   @map("membresia_id") @db.Uuid
+  /// El plan que el socio tenía al entrar. Sin él, vale el de la membresía.
+  planId          String?   @map("plan_id") @db.Uuid
   registradoEn    DateTime  @map("registrado_en") @db.Timestamptz(6)
   fecha           DateTime  @db.Date
   origen          String    @db.VarChar(10)
@@ -449,6 +452,7 @@ model Asistencia {
   gimnasio      Gimnasio               @relation(fields: [gimnasioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socio         Socio                  @relation(fields: [gimnasioId, socioId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   membresia     Membresia?             @relation(fields: [gimnasioId, membresiaId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan          Plan?                  @relation(fields: [gimnasioId, planId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   dispositivo   DispositivoAsistencia? @relation(fields: [gimnasioId, dispositivoId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   cartel        CartelAsistencia?      @relation(fields: [gimnasioId, cartelId], references: [gimnasioId, id], onDelete: Restrict, onUpdate: Restrict)
   registradoPor Usuario?               @relation(fields: [registradoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)

@@ -62,7 +62,7 @@ export function SinFicha({
                   alElegir(socio.id);
                 }}
               >
-                Es esta persona
+                <span>Es esta persona</span>
                 <span className="sr-only">
                   : {socio.nombre} {socio.apellido}
                 </span>

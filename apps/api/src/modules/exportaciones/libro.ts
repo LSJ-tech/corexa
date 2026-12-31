@@ -67,6 +67,7 @@ const COLUMNAS_ASISTENCIA: Columna[] = [
   { titulo: 'Origen' },
   { titulo: 'Estado' },
   { titulo: 'Alerta' },
+  { titulo: 'Plan' },
 ];
 
 const siNo = (valor: boolean) => (valor ? 'Sí' : 'No');
@@ -173,7 +174,10 @@ const ALERTAS: Record<string, string> = {
   inactivo: 'Inactivo',
 };
 
-/** Ingresos de un rango de fechas, con la hora de Chile. */
+/**
+ * Ingresos de un rango de fechas, con la hora de Chile. El plan es el que tenía al entrar; si el
+ * ingreso no lo guardó, el de su membresía.
+ */
 export async function filasDeAsistencia(
   tx: ClienteTx,
   rango: { desde: string; hasta: string },
@@ -188,12 +192,16 @@ export async function filasDeAsistencia(
       origen: string;
       estado: string;
       alerta: string | null;
+      plan: string | null;
     }[]
   >`
     SELECT a.fecha, to_char(a.registrado_en AT TIME ZONE 'America/Santiago', 'HH24:MI') AS "hora",
            CASE WHEN s.rut_pendiente THEN NULL ELSE s.rut END AS "rut",
-           s.nombre, s.apellido, a.origen, a.estado_cobranza AS "estado", a.alerta
+           s.nombre, s.apellido, a.origen, a.estado_cobranza AS "estado", a.alerta,
+           p.nombre AS "plan"
     FROM asistencias a JOIN socios s ON s.id = a.socio_id
+    LEFT JOIN membresias m ON m.id = a.membresia_id
+    LEFT JOIN planes p ON p.id = coalesce(a.plan_id, m.plan_id)
     WHERE a.anulada_en IS NULL
       AND a.fecha BETWEEN ${rango.desde}::date AND ${rango.hasta}::date
     ORDER BY a.registrado_en, a.id`;
@@ -206,6 +214,7 @@ export async function filasDeAsistencia(
     ORIGENES[f.origen] ?? f.origen,
     ESTADOS[f.estado] ?? 'Sin plan',
     f.alerta === null ? null : (ALERTAS[f.alerta] ?? f.alerta),
+    f.plan,
   ]);
 }
 

@@ -11,6 +11,7 @@ import {
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { EtiquetaAlerta } from '@/components/asistencia/alerta';
+import { AsistenciaPorPlan } from '@/components/asistencia/por-plan';
 import { useAvisos } from '@/components/ui/avisos';
 import { Boton, clasesBoton } from '@/components/ui/boton';
 import { Entrada } from '@/components/ui/campo';
@@ -145,6 +146,7 @@ function Contenido({ r, conRescate }: Readonly<{ r: ReporteAsistencia; conRescat
           .slice(desde, hasta + 1)
           .map((h) => ({ etiqueta: `${String(h.hora)} h`, valor: h.promedio }))}
       />
+      <AsistenciaPorPlan filas={r.porPlan} />
       {conRescate ? (
         <EnlaceRescate />
       ) : (
@@ -163,7 +165,8 @@ function Contenido({ r, conRescate }: Readonly<{ r: ReporteAsistencia; conRescat
         titulo="Excedieron su plan"
         vacio="Nadie vino más veces de las que cubre su plan."
         filas={r.excedieron.map((e) => ({
-          clave: `${e.socioId}-${e.semana}`,
+          // Con un cambio de plan puede haber dos filas de la misma semana, con máximos distintos.
+          clave: `${e.socioId}-${e.semana}-${String(e.maximo)}`,
           socioId: e.socioId,
           nombre: `${e.nombre} ${e.apellido}`,
           detalle: `Semana del ${dia(e.semana).slice(0, 5)}: ${String(e.dias)} de ${String(e.maximo)}`,
