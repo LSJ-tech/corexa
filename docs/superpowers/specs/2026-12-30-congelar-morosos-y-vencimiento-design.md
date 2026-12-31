@@ -130,3 +130,14 @@ Es una regla de negocio: el usuario aprobó este cambio el 2026-12-30, junto con
 2. Que "Cambiar vencimiento" también necesite la aprobación del administrador.
 3. Que congelar a alguien al día siga sin aprobación para el staff.
 4. Hoy el staff puede corregir el inicio del plan de quien no tiene pagos (los importados), y eso también puede borrar deuda. Se propone dejarlo así mientras Cosmos termina de ordenar sus fichas.
+
+## 12. Precisiones al construirlo (2026-12-30)
+
+1. **Una ruta por permiso.** `PUT /v1/socios/:id/vencimiento` reúne "no cobrar meses" y "cambiar el vencimiento"; `POST /congelar` conserva su forma y acepta a quien debe solo si lo pide un administrador, con el vencimiento que vio.
+2. **Los meses se cuentan de a uno**, también en un plan trimestral.
+3. **En un plan por días, "desde" no puede ser anterior al vencimiento:** esos días ya están pagados. Para compensarlos está "Cambiar vencimiento".
+4. **Reactivar se anota siempre que corrió el vencimiento**, también en quien estaba al día al congelar.
+5. **"Se dejaría de cobrar" cuenta periodos** al precio de hoy. En un plan trimestral, o por días que sigue vencido, puede no mostrarse aunque la fecha se mueva.
+6. **Un socio con cambios anotados cuenta como "con historial"** al eliminar sus datos: queda anonimizado.
+7. **Una solicitud normal de congelar** ya no se aplica si el socio venció mientras esperaba: queda "Ya no se pudo aplicar" y se pide de nuevo.
+8. **Un panel abierto desde antes** no reconoce los tipos nuevos en Solicitudes hasta recargar la página.
