@@ -59,7 +59,7 @@ export const ASUNTO_DE_CORTE: AsuntoWhatsapp = {
   motivo: 'corte',
   asunto: 'Tu WhatsApp se desconectó',
   texto:
-    'Tu número de WhatsApp se desconectó desde Meta. Vuelve a conectarlo en Configuración; mientras tanto los avisos salen por correo.',
+    'Tu número de WhatsApp se desconectó desde Meta. Vuelve a conectarlo en Configuración. Mientras tanto, los recordatorios por WhatsApp no salen; los correos siguen igual.',
 };
 
 export async function administradoresDe(tx: ClienteTx, gimnasioId: string): Promise<Destinatarios> {

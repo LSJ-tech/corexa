@@ -18,8 +18,8 @@ export function ExplicacionWhatsapp() {
   return (
     <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-text-strong">
       <li>
-        Tus socios reciben por WhatsApp los avisos de plan por vencer, vencido y pendiente de
-        renovar, y la confirmación de su pago.
+        Tus avisos siguen saliendo por correo. WhatsApp los refuerza con dos recordatorios: el día
+        en que vence el plan y unos días después, si sigue sin renovar.
       </li>
       <li>
         Necesitas un número que sea <strong>solo para los avisos</strong>: no el que usas en

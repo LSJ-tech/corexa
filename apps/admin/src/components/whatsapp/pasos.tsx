@@ -48,13 +48,16 @@ function PasoMensajes({
     <Paso listo={listo} titulo={`Mensajes aprobados por Meta (${aprobados} de ${total})`}>
       {rechazados > 0 && (
         <p className="text-sm text-text-strong">
-          Meta rechazó {plural(rechazados, 'mensaje', 'mensajes')}: esos avisos salen por correo.
+          Meta rechazó {plural(rechazados, 'mensaje', 'mensajes')}:{' '}
+          {rechazados === 1 ? 'ese recordatorio no sale' : 'esos recordatorios no salen'} por
+          WhatsApp. Los correos siguen igual.
         </p>
       )}
       {promocion > 0 && (
         <p className="text-sm text-text-strong">
-          Meta cobra como promoción {plural(promocion, 'mensaje', 'mensajes')}: esos avisos salen
-          por correo, para no cobrarte de más.
+          Meta cobra como promoción {plural(promocion, 'mensaje', 'mensajes')}:{' '}
+          {promocion === 1 ? 'no se envía' : 'no se envían'}, para no cobrarte de más. Los correos
+          siguen igual.
         </p>
       )}
       {!listo && (
@@ -154,11 +157,11 @@ function loQueFalta(estado: EstadoWhatsapp): string | null {
 
 function descripcionEncendida(estado: EstadoWhatsapp, falta: string | null): string {
   if (!estado.encendida) {
-    return `Apagados: tus avisos salen por correo. ${falta ?? 'Al encender no se manda nada atrasado.'}`;
+    return `Apagados: tus avisos salen solo por correo. ${falta ?? 'Al encender no se manda nada atrasado.'}`;
   }
   return estado.problema === null
-    ? 'Encendidos: los avisos salen desde tu número.'
-    : 'Encendidos, pero mientras haya un problema salen por correo.';
+    ? 'Encendidos: tus socios reciben también los recordatorios desde tu número.'
+    : 'Encendidos, pero mientras haya un problema no salen. Los correos siguen igual.';
 }
 
 function PasoEncender({

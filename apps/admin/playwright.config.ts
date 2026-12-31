@@ -38,6 +38,7 @@ const TAMBIEN_EN_CELULAR = [
   'rescate',
   'datos-socio',
   'carnet',
+  'baja-correo',
   'whatsapp',
   'gimnasios',
   'activar-tablet',

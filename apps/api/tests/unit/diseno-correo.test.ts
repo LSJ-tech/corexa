@@ -89,6 +89,11 @@ describe('correos de los avisos', () => {
   });
 });
 
+const baja = {
+  gimnasio: 'Gimnasio Cosmos',
+  pagina: 'https://panel.example.com/avisos-correo/codigo',
+};
+
 describe('correos del cobro automático', () => {
   const base = {
     destino: 'pagador@example.com',
@@ -117,8 +122,8 @@ describe('correos del cobro automático', () => {
   });
 
   it('la reinscripción cambia el motivo según se detuvo por congelar o por la fecha del plan', () => {
-    const porFecha = correoReinscripcion({ ...base, porCongelar: false });
-    const porCongelar = correoReinscripcion({ ...base, porCongelar: true });
+    const porFecha = correoReinscripcion({ ...base, baja, porCongelar: false });
+    const porCongelar = correoReinscripcion({ ...base, baja, porCongelar: true });
 
     expect(porFecha.texto).toContain('se detuvo porque cambió la fecha de tu plan');
     expect(porCongelar.texto).toContain('tu plan en Gimnasio Cosmos se reactivó');
@@ -132,12 +137,14 @@ describe('correos del cobro automático', () => {
   it('la invitación dice monto, periodo y desde cuándo, con el enlace en texto y botón, sin datos personales', () => {
     const uno = correoInvitacion({
       ...base,
+      baja,
       monto: 25_000,
       periodoMeses: 1,
       desde: parsearFechaISO('2027-01-05') as FechaISO,
     });
     const tres = correoInvitacion({
       ...base,
+      baja,
       monto: 60_000,
       periodoMeses: 3,
       desde: parsearFechaISO('2027-01-05') as FechaISO,
@@ -159,12 +166,14 @@ describe('correos del cobro automático', () => {
   it('escapan el nombre y el gimnasio en el HTML', () => {
     const correo = correoReinscripcion({
       ...base,
+      baja,
       nombre: MALICIOSO,
       gimnasio: MALICIOSO,
       porCongelar: false,
     });
     const invitacion = correoInvitacion({
       ...base,
+      baja,
       nombre: MALICIOSO,
       gimnasio: MALICIOSO,
       monto: 25_000,
@@ -176,5 +185,54 @@ describe('correos del cobro automático', () => {
       expect(html).not.toContain('<script>');
       expect(html).toContain('&lt;script&gt;');
     }
+  });
+});
+
+describe('pie para dejar de recibir correos', () => {
+  const pagina = 'https://app.example.com/avisos-correo/codigo-de-prueba';
+  const baja = { gimnasio: 'Gimnasio Ejemplo', pagina };
+  const FRASE = 'Te llega este correo porque tienes un plan en';
+  const base = {
+    destino: 'camila@example.com',
+    nombre: 'Camila',
+    gimnasio: 'Gimnasio Ejemplo',
+    enlace: 'https://app.example.com/pagar/codigo',
+    claveIdempotencia: 'clave',
+  };
+
+  it('va antes del pie de DevQuad y escapa el nombre del gimnasio', () => {
+    const html = paginaCorreo({ gimnasio: 'G', titular: 'T', bajada: 'B' }, [], {
+      gimnasio: MALICIOSO,
+      pagina,
+    });
+    expect(html).not.toContain('<script>');
+    expect(html).toContain(`${FRASE} &lt;script&gt;`);
+    expect(html.indexOf(FRASE)).toBeLessThan(html.indexOf('un producto de'));
+  });
+
+  it('lo llevan la invitación al cobro automático y la de volver a inscribirse', () => {
+    const invitacion = correoInvitacion({
+      ...base,
+      baja,
+      monto: 25_000,
+      periodoMeses: 1,
+      desde: parsearFechaISO('2026-12-10') as FechaISO,
+    });
+    const reinscripcion = correoReinscripcion({ ...base, baja, porCongelar: false });
+    for (const correo of [invitacion, reinscripcion]) {
+      expect(correo.baja).toEqual(baja);
+      expect(correo.html).toContain(`href="${pagina}"`);
+    }
+  });
+
+  it('no lo lleva el aviso de que cambia el monto del cobro automático', () => {
+    const correo = correoSubidaDeMonto({
+      ...base,
+      monto: 25_000,
+      montoNuevo: 30_000,
+      rigeDesde: parsearFechaISO('2026-12-10') as FechaISO,
+    });
+    expect(correo).not.toHaveProperty('baja');
+    expect(correo.html).not.toContain(FRASE);
   });
 });

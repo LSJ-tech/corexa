@@ -12,10 +12,8 @@ import { envioFallido } from './proveedor.js';
 export type IntentoWhatsapp =
   | Extract<ResultadoEnvio, { ok: true }>
   | (EnvioFallido & {
-      /** Si no hay respaldo, el aviso espera a WhatsApp sin gastar el intento. */
+      /** El aviso espera a WhatsApp sin gastar el intento. */
       espera?: boolean;
-      /** Ni siquiera con correo aceptado se usa otro canal: se espera a WhatsApp. */
-      sinRespaldo?: boolean;
     });
 
 export interface DependenciasAviso {
@@ -64,7 +62,7 @@ export async function enviarAviso(
   const { tipo, codigo, error } = resultado;
   const fallo = { ok: false, error, reintentable: false } as const;
   if (tipo === 'dudoso') return { ...fallo, incierto: true };
-  if (tipo === 'ritmo') return { ...fallo, espera: true, sinRespaldo: true };
+  if (tipo === 'ritmo') return { ...fallo, espera: true };
   if (tipo !== 'cuenta' && tipo !== 'mensaje') return fallo;
   try {
     if (tipo === 'cuenta') {

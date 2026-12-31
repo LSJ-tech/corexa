@@ -1,3 +1,5 @@
+import type { BajaCorreo } from './canal.js';
+
 /**
  * Piezas HTML de los correos (diseño 2026-11-29). Solo tablas y estilos en línea, que es lo
  * que respetan Gmail y Outlook. Todo texto que entra se escapa aquí: ninguna pieza recibe
@@ -30,6 +32,11 @@ const MESES = [
   'noviembre',
   'diciembre',
 ];
+
+/** La frase del pie de los correos que se pueden dejar de recibir. */
+export const porQueLlega = (gimnasio: string) =>
+  `Te llega este correo porque tienes un plan en ${gimnasio}.`;
+export const DEJAR_DE_RECIBIR = 'No quiero recibir estos avisos';
 
 /** El isotipo que sirve el panel. */
 export const logoDe = (appUrl: string) => `${appUrl}/brand/icono-192.png`;
@@ -226,13 +233,22 @@ function marca(gimnasio: string | null, logoUrl: string | undefined): string {
   return tabla(`<tr>${logo}${nombre}</tr>`, '', 'auto');
 }
 
+const ENLACE_DE_PIE = `color:${COLOR.violeta};font-weight:600;text-decoration:none`;
+
+function pieDeBaja(baja: BajaCorreo): string {
+  const enlace = `<a href="${escapar(baja.pagina)}" style="color:${COLOR.violeta};font-weight:600">${DEJAR_DE_RECIBIR}</a>`;
+  return `<p style="margin:16px 0 0;max-width:520px;font-size:12px;line-height:1.6;color:${COLOR.tenue}">${escapar(porQueLlega(baja.gimnasio))} ${enlace}</p>`;
+}
+
 /**
  * El correo completo: franja oscura con la marca y el titular, cuerpo y pie. Con
- * `gimnasio` null la marca es Corexa Gym (correos a quienes administran).
+ * `gimnasio` null la marca es Corexa Gym (correos a quienes administran). `baja` suma al pie el
+ * enlace para dejar de recibirlos.
  */
 export function paginaCorreo(
   encabezado: { gimnasio: string | null; logoUrl?: string; titular: string; bajada: string },
   cuerpo: string[],
+  baja?: BajaCorreo,
 ): string {
   const franja =
     marca(encabezado.gimnasio, encabezado.logoUrl) +
@@ -244,9 +260,10 @@ export function paginaCorreo(
       filaCon(cuerpo.join(''), 'background:#ffffff;padding:28px;border-radius:0 0 16px 16px'),
     'max-width:520px',
   );
-  const pie = `<p style="margin:16px 0 0;font-size:12px;color:${COLOR.tenue}">Corexa Gym, un producto de <a href="https://devquad.cl" style="color:${COLOR.violeta};font-weight:600;text-decoration:none">DevQuad</a></p>`;
+  const pie = `<p style="margin:16px 0 0;font-size:12px;color:${COLOR.tenue}">Corexa Gym, un producto de <a href="https://devquad.cl" style="${ENLACE_DE_PIE}">DevQuad</a></p>`;
+  const salida = baja === undefined ? '' : pieDeBaja(baja);
   const fondo = tabla(
-    `<tr>${celda(hoja + pie, 'padding:24px 12px', 'align="center"')}</tr>`,
+    `<tr>${celda(hoja + salida + pie, 'padding:24px 12px', 'align="center"')}</tr>`,
     `background:${COLOR.fondo}`,
   );
   return `<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${COLOR.fondo};${FUENTE}">${fondo}</body></html>`;

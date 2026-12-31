@@ -53,11 +53,11 @@ describe('enlaceWhatsapp', () => {
 });
 
 describe('TEXTO_PROBLEMA_WHATSAPP', () => {
-  it('cada problema dice qué hacer y que el aviso sale por correo', () => {
+  it('cada problema dice qué hacer y que los correos siguen', () => {
     expect(Object.keys(TEXTO_PROBLEMA_WHATSAPP)).toEqual([...PROBLEMAS_WHATSAPP]);
     for (const problema of PROBLEMAS_WHATSAPP) {
       expect(problema.length).toBeLessThanOrEqual(40);
-      expect(TEXTO_PROBLEMA_WHATSAPP[problema]).toContain('salen por correo');
+      expect(TEXTO_PROBLEMA_WHATSAPP[problema]).toContain('los correos siguen igual');
     }
   });
 });

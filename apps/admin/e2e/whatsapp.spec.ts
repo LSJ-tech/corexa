@@ -279,6 +279,9 @@ test('sin la función en el plan dice que es del plan Pro', async ({ browser, pa
 test('explica lo que hay que saber y cancelar en Meta vuelve sin error', async ({ page }) => {
   await irAConfiguracion(page);
   const whatsapp = tarjeta(page);
+  await expect(
+    whatsapp.getByText('Tus avisos siguen saliendo por correo. WhatsApp los refuerza'),
+  ).toBeVisible();
   await expect(whatsapp.getByText(/solo para los avisos/)).toBeVisible();
   await expect(whatsapp.getByText(/Nadie leerá lo que respondan/)).toBeVisible();
   await expect(whatsapp.getByText(/administrador de la cuenta de Facebook/)).toBeVisible();
@@ -339,7 +342,7 @@ test('conecta, aprueba, prueba, enciende, resuelve un problema y desconecta', as
   expect(bloqueos).toEqual([]);
 
   await expect(whatsapp.getByText('+56 9 0000 0001')).toBeVisible();
-  await expect(whatsapp.getByText('Mensajes aprobados por Meta (0 de 7)')).toBeVisible();
+  await expect(whatsapp.getByText('Mensajes aprobados por Meta (0 de 2)')).toBeVisible();
   const interruptor = whatsapp.getByRole('switch', { name: /Avisos por WhatsApp/ });
   await expect(interruptor).toBeDisabled();
   await expect(whatsapp.getByRole('button', { name: 'Enviarme una prueba' })).toHaveCount(0);
@@ -349,7 +352,7 @@ test('conecta, aprueba, prueba, enciende, resuelve un problema y desconecta', as
 
   await aprobarMensajes(page);
   await page.reload();
-  await expect(whatsapp.getByText('Mensajes aprobados por Meta (7 de 7)')).toBeVisible();
+  await expect(whatsapp.getByText('Mensajes aprobados por Meta (2 de 2)')).toBeVisible();
   await expect(whatsapp.getByRole('button', { name: 'Revisar mensajes' })).toHaveCount(0);
 
   await whatsapp.getByLabel('Tu celular').fill(CELULAR);
@@ -360,9 +363,15 @@ test('conecta, aprueba, prueba, enciende, resuelve un problema y desconecta', as
   await avisoDePrueba(page, 'delivered');
   await expect(whatsapp.getByText('La prueba llegó.')).toBeVisible();
 
+  await expect(interruptor).toHaveAccessibleName(/Apagados: tus avisos salen solo por correo\./);
+  await capturar(page, 'whatsapp-apagado');
+
   await interruptor.click();
   await expect(page.getByText('Los avisos por WhatsApp quedaron encendidos.')).toBeVisible();
   await expect(interruptor).toBeChecked();
+  await expect(interruptor).toHaveAccessibleName(
+    /Encendidos: tus socios reciben también los recordatorios desde tu número\./,
+  );
   await capturar(page, 'whatsapp-encendido');
 
   // Meta no pudo cobrar: se dice qué hacer y se ofrece otra prueba.
@@ -380,7 +389,7 @@ test('conecta, aprueba, prueba, enciende, resuelve un problema y desconecta', as
 
   await whatsapp.getByRole('button', { name: 'Desconectar' }).click();
   const dialogo = page.getByRole('dialog', { name: '¿Desconectar WhatsApp?' });
-  await expect(dialogo).toBeVisible();
+  await expect(dialogo).toContainText('Los avisos por correo siguen igual.');
   await dialogo.getByRole('button', { name: 'Desconectar' }).click();
   await expect(page.getByText('Desconectamos tu número de WhatsApp.')).toBeVisible();
   await expect(whatsapp.getByRole('button', { name: 'Conectar WhatsApp' })).toBeVisible();

@@ -309,6 +309,8 @@ export const esquemaEditarSocio = z
     activo: z.boolean(),
     /** Recepción confirma que el socio que respondió BAJA pidió volver a recibir WhatsApp. */
     confirmarPermisoWhatsapp: z.boolean().default(false),
+    /** Lo mismo para quien pidió no recibir correos. */
+    confirmarPermisoCorreo: z.boolean().default(false),
   })
   .superRefine(validarConsentimientos);
 
@@ -413,6 +415,8 @@ export const esquemaSocioDetalle = esquemaSocioResumen.extend({
   whatsappBajaEn: z.string().nullable().default(null),
   aceptaCorreo: z.boolean(),
   aceptaCorreoEn: z.string().nullable(),
+  /** Cuándo pidió no recibir correos; `null` por defecto, como `whatsappBajaEn`. */
+  correoBajaEn: z.string().nullable().default(null),
   /** El cobro automático de su membresía: el vigente o, si no hay, el último que se canceló. */
   cobroAutomatico: esquemaCobroAutomaticoSocio.nullable().default(null),
   /**

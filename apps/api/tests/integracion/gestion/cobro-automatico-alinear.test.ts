@@ -1304,6 +1304,7 @@ describe('sincronizarPendientes y la tarea programada', () => {
     });
     const resultado = await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: prueba.config,
       canales: canalesFake(),
       ahora: new Date(),
       bloquear: () => app.intentarBloqueo('prueba:alinear'),
@@ -1437,6 +1438,7 @@ describe('sincronizarPendientes y la tarea programada', () => {
     });
     const resultado = await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: prueba.config,
       canales: canalesFake(),
       ahora: new Date(),
       bloquear: () => app.intentarBloqueo('prueba:alinear-errores'),

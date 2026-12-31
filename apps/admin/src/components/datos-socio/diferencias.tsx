@@ -80,6 +80,14 @@ function motivoSinWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): string {
   return `El permiso de WhatsApp no se anotará, porque ${porque}.`;
 }
 
+/** Por qué no se anotará el permiso de correo marcado. */
+function motivoSinCorreo(envio: EnvioDatos, ficha: SocioDetalle): string {
+  const porque = anteriorALaBaja(envio.enviadoEn, ficha.correoBajaEn)
+    ? 'el socio pidió no recibir correos después de enviar estos datos'
+    : 'la ficha conserva otro correo';
+  return `El permiso de correo no se anotará, porque ${porque}.`;
+}
+
 /** Si el envío cambia un permiso de WhatsApp que no vale para rescate por uno que sí. */
 function renuevaWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): boolean {
   return (
@@ -96,6 +104,7 @@ function renuevaWhatsapp(envio: EnvioDatos, ficha: SocioDetalle): boolean {
 function permisosMarcados(envio: EnvioDatos, ficha: SocioDetalle, cambiar: CampoDatos[]) {
   const dados = permisosNuevos(envio, {
     whatsappBajaEn: ficha.whatsappBajaEn,
+    correoBajaEn: ficha.correoBajaEn,
     telefono:
       ficha.telefono === null || cambiar.includes('telefono') ? envio.telefono : ficha.telefono,
     email: ficha.email === null || cambiar.includes('email') ? envio.email : ficha.email,
@@ -114,7 +123,7 @@ function permisosMarcados(envio: EnvioDatos, ficha: SocioDetalle, cambiar: Campo
       cambio: 'no → sí',
       marcado: envio.aceptaCorreo && !ficha.aceptaCorreo,
       seAnota: dados.correo,
-      motivo: 'El permiso de correo no se anotará, porque la ficha conserva otro correo.',
+      motivo: motivoSinCorreo(envio, ficha),
     },
   ].filter((permiso) => permiso.marcado);
 }

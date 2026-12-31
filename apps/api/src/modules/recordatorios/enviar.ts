@@ -1,30 +1,49 @@
 import {
   avisoQueCorresponde,
   dateAFecha,
-  enVentanaDeEnvio,
-  esCelular,
+  esRefuerzo,
   formatearFecha,
   formatearPesos,
   hoyEnChile,
   mensajePara,
   mensajeWhatsapp,
+  refuerzoQueCorresponde,
+  respetaSeparacion,
+  type AvisoDelCiclo,
   type NombrePlantilla,
+  type TipoAviso,
+  type TipoRefuerzo,
 } from '@corexa/shared';
+import type { Config } from '../../config/env.js';
 import { enContexto, type ClienteBD, type ClienteTx } from '../../lib/db/index.js';
+import { bajaDeCorreo } from '../avisos-correo/enlace.js';
 import { enlacePagoParaAviso, type CobroEnAvisos } from '../cobro-en-linea/enlace-de-aviso.js';
-import type { CanalCorreo, MensajeSaliente, ResultadoEnvio } from '../mensajeria/canal.js';
+import type {
+  BajaCorreo,
+  CanalCorreo,
+  MensajeSaliente,
+  ResultadoEnvio,
+} from '../mensajeria/canal.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarAviso, type IntentoWhatsapp } from '../whatsapp/aviso.js';
 import {
   canalDelGimnasio,
+  celularDeWhatsapp,
   type CanalGimnasio,
   type EnvioWhatsapp,
   type EstadoCanal,
 } from '../whatsapp/canal-gimnasio.js';
 import { anotarProblema } from '../whatsapp/problema.js';
-import { contextoDeSistema, limiteDeReintento, pagoDeLaClave } from './generar.js';
+import {
+  aAvisoDelCiclo,
+  avisosRecientes,
+  contextoDeSistema,
+  esDeOtroCiclo,
+  limiteDeReintento,
+  pagoDeLaClave,
+  type AvisoReciente,
+} from './generar.js';
 import { PLANTILLA_DE } from './plantillas.js';
-import { enSerie } from '../../lib/serie.js';
 
 /**
  * Envío de una fila de `recordatorios`: reservar (tomarla), enviar y registrar. Lo usan la
@@ -32,11 +51,11 @@ import { enSerie } from '../../lib/serie.js';
  * - Nunca se llama al proveedor sin haber tomado la fila con un UPDATE atómico.
  * - La llamada va fuera de la transacción; si el proceso muere ahí, la fila queda
  *   `enviando`, pasa a "resultado incierto" y no se reintenta.
- * - Antes de pasar al canal de respaldo se vuelve a revisar (pudo haber un pago).
- * - No decide la ventana horaria: eso le corresponde a quien llama. Solo la mira antes del
- *   respaldo, porque el primer canal puede haber tardado.
- * - WhatsApp sale del número del gimnasio. Si está encendido pero no puede enviar ahora, quien no
- *   tiene correo espera sin gastar el intento.
+ * - El tipo decide el canal: los avisos del plan y el comprobante salen por correo; los
+ *   refuerzos, por el WhatsApp del gimnasio. No hay respaldo de uno en el otro.
+ * - No decide la ventana horaria: eso le corresponde a quien llama.
+ * - Un aviso del plan que hoy no puede salir (ya salió otro, o no cumple el límite de
+ *   cobranza) vuelve a `pendiente` sin gastar el intento.
  *
  * Con el cron de 11:00 a 15:00 UTC y el plazo de 23 h, en la práctica hay un solo
  * reintento: el tercero casi nunca alcanza a correr. Se acepta, antes que duplicar.
@@ -58,8 +77,8 @@ export type MotivoOmision =
   | 'pago anulado';
 
 /**
- * `sin_cambios`: la fila no estaba para enviar (otro la tomó, ya terminó o aún no toca) o quedó
- * para mañana porque el respaldo caía fuera de la ventana.
+ * `sin_cambios`: la fila no estaba para enviar (otro la tomó, ya terminó o aún no toca) o es un
+ * correo que espera al día que le corresponde.
  * `sin_cupo`: el proveedor de correo no acepta más por ahora; queda pendiente sin gastar el
  * intento. `espera_whatsapp`: igual, pero solo esta fila: WhatsApp no puede enviarla ahora.
  */
@@ -82,6 +101,8 @@ export interface DependenciasEnvio {
   canales: Canales;
   /** `null`: la instalación no envía WhatsApp. */
   whatsapp: EnvioWhatsapp | null;
+  /** Para el enlace de cada correo con que el socio deja de recibirlos. */
+  enlaces: Pick<Config, 'APP_URL' | 'API_URL'>;
   /** Para anotar el tipo de una falla al registrar un problema de WhatsApp. */
   alFallarWhatsapp?: (error: unknown) => void;
   ahora: Date;
@@ -98,23 +119,23 @@ export interface DependenciasEnvio {
 type Envio = Omit<DependenciasEnvio, 'ahora' | 'reloj'> & { reloj: Reloj };
 
 type Destinatario =
-  | { canal: 'correo'; destino: string }
+  | { canal: 'correo'; destino: string; plantilla: NombrePlantilla }
   | { canal: 'whatsapp'; destino: string; mensaje: string; cuenta: CanalGimnasio };
 
 interface Tomada {
   id: string;
   gimnasioId: string;
   clave: string;
-  plantilla: NombrePlantilla;
   variables: string[];
   gimnasio: string;
   /** Solo para el correo. No se guarda ni se anota: quien lo tenga puede abrir el cobro. */
   urlPago: string | undefined;
   /** El mismo enlace, para el botón de WhatsApp. */
   codigoPago: string | undefined;
+  /** Lleva el código del socio: no se guarda ni se anota. */
+  baja: BajaCorreo;
   intentos: number;
-  /** En orden de preferencia: el segundo es el respaldo si el primero falla. */
-  destinos: [Destinatario, ...Destinatario[]];
+  destinatario: Destinatario;
 }
 
 function haceMinutos(ahora: Date, minutos: number): string {
@@ -159,6 +180,68 @@ function leerFila(tx: ClienteTx, id: string) {
 
 type Fila = Awaited<ReturnType<typeof leerFila>>;
 
+/** Los demás avisos del mismo ciclo, hayan llegado o no. */
+async function otrosDelCiclo(tx: ClienteTx, fila: Fila): Promise<AvisoDelCiclo[]> {
+  const filas = await tx.recordatorio.findMany({
+    where: {
+      membresiaId: fila.membresiaId,
+      cicloVencimiento: fila.cicloVencimiento,
+      id: { not: fila.id },
+    },
+  });
+  return filas.map(aAvisoDelCiclo);
+}
+
+/** Lo que le llegó hace poco al socio, sin contar este mismo aviso. */
+async function recientesDelSocio(tx: ClienteTx, fila: Fila, ahora: Date): Promise<AvisoReciente[]> {
+  const recientes = await avisosRecientes(tx, ahora, fila.membresia.socio.id);
+  return recientes.filter((aviso) => aviso.id !== fila.id);
+}
+
+/** ¿Hoy todavía toca este tipo de aviso? Un pago o el paso de los días lo cambian. */
+async function sigueTocando(tx: ClienteTx, fila: Fila, ahora: Date): Promise<boolean> {
+  const { gimnasio, membresia } = fila;
+  const vencimiento = dateAFecha(membresia.vencimiento);
+  if (vencimiento !== dateAFecha(fila.cicloVencimiento)) return false;
+  const datos = {
+    vencimiento,
+    hoy: hoyEnChile(ahora),
+    diasAviso: gimnasio.diasAviso,
+    diasGracia: gimnasio.diasGracia,
+  };
+  if (!esRefuerzo(fila.tipo)) {
+    return avisoQueCorresponde({ ...datos, enviados: [] })?.tipo === fila.tipo;
+  }
+  const avisos = await otrosDelCiclo(tx, fila);
+  const ciclo = { membresiaId: fila.membresiaId, vencimiento };
+  const deOtrosCiclos = (await recientesDelSocio(tx, fila, ahora)).filter((aviso) =>
+    esDeOtroCiclo(aviso, ciclo),
+  );
+  return refuerzoQueCorresponde({ ...datos, avisos, deOtrosCiclos }) === fila.tipo;
+}
+
+/** El comprobante: el pago tiene que seguir en pie y ser reciente. */
+async function variablesDePago(
+  tx: ClienteTx,
+  fila: Fila,
+  ahora: Date,
+): Promise<{ variables: string[] } | { motivo: MotivoOmision }> {
+  const noCorresponde = { motivo: 'ya no corresponde' } as const;
+  if (ahora.getTime() - fila.creadoEn.getTime() > PLAZO_AVISO_DE_PAGO_MS) return noCorresponde;
+  const pagoId = pagoDeLaClave(fila.claveIdempotencia);
+  const pago =
+    pagoId === null
+      ? null
+      : await tx.pago.findUnique({
+          where: { id: pagoId },
+          select: { monto: true, vencimientoNuevo: true, anulado: true, membresiaId: true },
+        });
+  if (pago?.membresiaId !== fila.membresiaId) return noCorresponde;
+  if (pago.anulado) return { motivo: 'pago anulado' };
+  const vencimiento = formatearFecha(dateAFecha(pago.vencimientoNuevo));
+  return { variables: [fila.membresia.socio.nombre, formatearPesos(pago.monto), vencimiento] };
+}
+
 /** Revalida justo antes de enviar y arma las variables de la plantilla. */
 async function prepararVariables(
   tx: ClienteTx,
@@ -169,43 +252,14 @@ async function prepararVariables(
   const { socio } = membresia;
   const noCorresponde = { motivo: 'ya no corresponde' } as const;
   if (!gimnasio.activo || !socio.activo || membresia.estado !== 'activa') return noCorresponde;
-
-  if (fila.tipo === 'pago_recibido') {
-    if (ahora.getTime() - fila.creadoEn.getTime() > PLAZO_AVISO_DE_PAGO_MS) return noCorresponde;
-    const pagoId = pagoDeLaClave(fila.claveIdempotencia);
-    const pago =
-      pagoId === null
-        ? null
-        : await tx.pago.findUnique({
-            where: { id: pagoId },
-            select: { monto: true, vencimientoNuevo: true, anulado: true, membresiaId: true },
-          });
-    if (pago?.membresiaId !== fila.membresiaId) return noCorresponde;
-    if (pago.anulado) return { motivo: 'pago anulado' };
-    const vencimiento = formatearFecha(dateAFecha(pago.vencimientoNuevo));
-    return { variables: [socio.nombre, formatearPesos(pago.monto), vencimiento] };
-  }
-
-  const vencimiento = dateAFecha(membresia.vencimiento);
-  // El ciclo sigue vigente y hoy todavía toca este tipo de aviso (un pago lo cambia).
-  const vigente = vencimiento === dateAFecha(fila.cicloVencimiento);
-  const toca = avisoQueCorresponde({
-    vencimiento,
-    hoy: hoyEnChile(ahora),
-    diasAviso: gimnasio.diasAviso,
-    diasGracia: gimnasio.diasGracia,
-    enviados: [],
-  });
-  if (!vigente || toca?.tipo !== fila.tipo) return noCorresponde;
-  return { variables: [socio.nombre, gimnasio.nombre, formatearFecha(vencimiento)] };
+  if (fila.tipo === 'pago_recibido') return variablesDePago(tx, fila, ahora);
+  if (!(await sigueTocando(tx, fila, ahora))) return noCorresponde;
+  const variables = [socio.nombre, gimnasio.nombre];
+  if (esRefuerzo(fila.tipo)) return { variables };
+  return { variables: [...variables, formatearFecha(dateAFecha(membresia.vencimiento))] };
 }
 
 type Socio = Fila['membresia']['socio'];
-
-/** El celular al que se le puede escribir por WhatsApp; null si no lo aceptó o no tiene. */
-function celularDeWhatsapp({ aceptaWhatsapp, telefono }: Socio): string | null {
-  return aceptaWhatsapp && telefono !== null && esCelular(telefono) ? telefono : null;
-}
 
 /** El correo al que se le puede escribir; null si no lo aceptó o CORREO_SOLO_A no lo permite. */
 function correoDe(socio: Socio, canales: Canales): string | null {
@@ -213,40 +267,44 @@ function correoDe(socio: Socio, canales: Canales): string | null {
   return correo !== null && canales.correoPermitido(correo) ? correo : null;
 }
 
-/**
- * Canales que se pueden usar, solo con consentimiento: WhatsApp (celular, número del gimnasio y
- * mensaje aprobado) y después correo. `espera`: solo queda WhatsApp y ahora no puede.
- */
-function elegirDestinos(
+function destinoDeCorreo(
   socio: Socio,
   canales: Canales,
-  p: {
-    whatsapp: EstadoCanal;
-    plantilla: NombrePlantilla;
-    conPago: boolean;
-    yaPasoACorreo: boolean;
-  },
-): Destinatario[] | MotivoOmision | 'espera' {
-  const { whatsapp, plantilla, conPago, yaPasoACorreo } = p;
-  const celular = celularDeWhatsapp(socio);
-  const correo = correoDe(socio, canales);
+  plantilla: NombrePlantilla,
+): Destinatario | MotivoOmision {
+  const destino = correoDe(socio, canales);
+  if (destino !== null) return { canal: 'correo', destino, plantilla };
+  const tieneCorreo = socio.aceptaCorreo && socio.email !== null;
+  return tieneCorreo ? 'fuera de la lista de prueba' : 'sin canal autorizado';
+}
 
-  const destinos: Destinatario[] = [];
-  // Si ya se pasó a correo, no se repite WhatsApp: pudo haber llegado.
-  const porWhatsapp = yaPasoACorreo ? null : celular;
-  if (porWhatsapp !== null && typeof whatsapp === 'object' && whatsapp !== null) {
-    const mensaje = mensajePara(plantilla, { conPago, aprobados: whatsapp.aprobados });
-    if (mensaje !== null) {
-      destinos.push({ canal: 'whatsapp', destino: porWhatsapp, mensaje, cuenta: whatsapp });
-    }
-  }
-  if (correo !== null) destinos.push({ canal: 'correo', destino: correo });
+/** `espera`: el gimnasio tiene WhatsApp, pero ahora no puede enviar este mensaje. */
+function destinoDeWhatsapp(
+  socio: Socio,
+  p: { whatsapp: EstadoCanal; tipo: TipoRefuerzo; conPago: boolean },
+): Destinatario | MotivoOmision | 'espera' {
+  const { whatsapp, tipo, conPago } = p;
+  const destino = celularDeWhatsapp(socio);
+  if (destino === null) return 'sin canal autorizado';
+  if (whatsapp === null) return 'WhatsApp no configurado';
+  if (typeof whatsapp === 'string') return 'espera';
+  const mensaje = mensajePara(tipo, { conPago, aprobados: whatsapp.aprobados });
+  return mensaje === null ? 'espera' : { canal: 'whatsapp', destino, mensaje, cuenta: whatsapp };
+}
 
-  if (destinos.length > 0) return destinos;
-  if (porWhatsapp !== null && whatsapp !== null) return 'espera';
-  if (socio.aceptaCorreo && socio.email !== null) return 'fuera de la lista de prueba';
-  if (celular !== null && whatsapp === null) return 'WhatsApp no configurado';
-  return 'sin canal autorizado';
+const DE_DEUDA: ReadonlySet<TipoAviso> = new Set(['vencido', 'moroso']);
+
+/**
+ * ¿Este correo tiene que esperar otro día? Nunca dos avisos el mismo día, salvo el comprobante,
+ * y los de deuda cumplen además el límite de cobranza. Cuenta todo lo que le llegó al socio,
+ * de cualquier vencimiento.
+ */
+async function debeEsperar(tx: ClienteTx, fila: Fila, ahora: Date): Promise<boolean> {
+  if (fila.tipo === 'pago_recibido') return false;
+  const llegados = await recientesDelSocio(tx, fila, ahora);
+  const hoy = hoyEnChile(ahora);
+  if (llegados.some((aviso) => aviso.fecha === hoy)) return true;
+  return DE_DEUDA.has(fila.tipo) && !respetaSeparacion(hoy, llegados);
 }
 
 /**
@@ -273,29 +331,28 @@ async function descartar(
   return conservarFallo ? 'sin_cambios' : 'omitido';
 }
 
-/**
- * El enlace de pago, solo para un aviso de cobranza que lo vaya a mostrar: por correo, o por
- * WhatsApp con la versión con botón aprobada.
- */
+/** ¿El mensaje va a mostrar el pago? El correo de cobranza, o el WhatsApp con botón aprobado. */
+function muestraPago(envio: Envio, fila: Fila, whatsapp: EstadoCanal): boolean {
+  const { socio } = fila.membresia;
+  if (!esRefuerzo(fila.tipo)) {
+    return fila.tipo !== 'pago_recibido' && correoDe(socio, envio.canales) !== null;
+  }
+  if (whatsapp === null || typeof whatsapp === 'string') return false;
+  if (celularDeWhatsapp(socio) === null) return false;
+  const mensaje = mensajePara(fila.tipo, { conPago: true, aprobados: whatsapp.aprobados });
+  return mensajeWhatsapp(mensaje ?? '')?.conPago === true;
+}
+
+/** El enlace de pago, solo para un aviso que lo vaya a mostrar. */
 async function enlaceDelAviso(
   tx: ClienteTx,
   envio: Envio,
   fila: Fila,
   whatsapp: EstadoCanal,
 ): Promise<{ codigo: string; url: string } | undefined> {
-  if (!envio.cobro || fila.tipo === 'pago_recibido') return undefined;
+  if (!envio.cobro || !muestraPago(envio, fila, whatsapp)) return undefined;
   const { gimnasioId, membresia } = fila;
-  const { socio } = membresia;
-  const conBoton =
-    fila.canal !== 'correo' &&
-    celularDeWhatsapp(socio) !== null &&
-    typeof whatsapp === 'object' &&
-    whatsapp !== null &&
-    mensajeWhatsapp(
-      mensajePara(PLANTILLA_DE[fila.tipo], { conPago: true, aprobados: whatsapp.aprobados }) ?? '',
-    )?.conPago === true;
-  if (!conBoton && correoDe(socio, envio.canales) === null) return undefined;
-  return enlacePagoParaAviso(tx, envio.cobro, { gimnasioId, socioId: socio.id });
+  return enlacePagoParaAviso(tx, envio.cobro, { gimnasioId, socioId: membresia.socio.id });
 }
 
 /** Devuelve a la fila un aviso tomado que espera a WhatsApp: el intento no se cuenta. */
@@ -306,7 +363,7 @@ async function dejarEnEspera(
 ): Promise<ResultadoRecordatorio> {
   await tx.recordatorio.update({
     where: { id: fila.id },
-    // Con el canal anotado se lee "en espera de WhatsApp"; no le impide salir después por correo.
+    // Con el canal anotado se lee "en espera de WhatsApp".
     data: {
       estado: 'pendiente',
       canal: 'whatsapp',
@@ -317,7 +374,33 @@ async function dejarEnEspera(
   return 'espera_whatsapp';
 }
 
-/** En una sola transacción: toma la fila, revalida, elige canal y lo deja anotado. */
+/**
+ * Deja el correo para otro día sin gastar el intento. Con un intento anterior no espera: se
+ * cierra con ese fallo, porque repetirlo más tarde podría duplicarlo.
+ */
+async function posponer(tx: ClienteTx, fila: Fila, ahora: Date): Promise<ResultadoRecordatorio> {
+  if (fila.intentos > 1) return descartar(tx, fila, 'ya no corresponde', ahora);
+  await tx.recordatorio.update({
+    where: { id: fila.id },
+    data: { estado: 'pendiente', intentos: fila.intentos - 1, actualizadoEn: ahora },
+  });
+  return 'sin_cambios';
+}
+
+/** El WhatsApp del gimnasio, solo para un refuerzo a quien se le puede escribir. */
+async function canalDeLaFila(
+  tx: ClienteTx,
+  envio: Envio,
+  fila: Fila,
+  ahora: Date,
+): Promise<EstadoCanal> {
+  const { socio } = fila.membresia;
+  if (!esRefuerzo(fila.tipo) || celularDeWhatsapp(socio) === null) return null;
+  const pedido = { whatsapp: envio.whatsapp, socioId: socio.id, recordatorioId: fila.id, ahora };
+  return canalDelGimnasio(tx, pedido, fila.gimnasioId);
+}
+
+/** En una sola transacción: toma la fila, revalida, decide el destino y lo deja anotado. */
 async function preparar(
   envio: Envio,
   gimnasioId: string,
@@ -336,37 +419,37 @@ async function preparar(
       const datos = await prepararVariables(tx, fila, ahora);
       if ('motivo' in datos) return descartar(tx, fila, datos.motivo, ahora);
       const { socio } = fila.membresia;
-      const pedido = { whatsapp, socioId: socio.id, recordatorioId: id, ahora };
-      const canal =
-        celularDeWhatsapp(socio) === null ? null : await canalDelGimnasio(tx, pedido, gimnasioId);
+      const canal = await canalDeLaFila(tx, envio, fila, ahora);
       cuenta.claveIlegible = canal === 'sin_clave';
       const enlace = await enlaceDelAviso(tx, envio, fila, canal);
-      const destinos = elegirDestinos(socio, canales, {
-        whatsapp: canal,
-        plantilla: PLANTILLA_DE[fila.tipo],
-        conPago: enlace !== undefined,
-        yaPasoACorreo: fila.canal === 'correo',
-      });
-      if (destinos === 'espera') return dejarEnEspera(tx, fila, ahora);
-      if (typeof destinos === 'string') return descartar(tx, fila, destinos, ahora);
-      const [principal, ...respaldos] = destinos;
-      if (principal === undefined) return descartar(tx, fila, 'sin canal autorizado', ahora);
+      const conPago = enlace !== undefined;
+      const destinatario = esRefuerzo(fila.tipo)
+        ? destinoDeWhatsapp(socio, { whatsapp: canal, tipo: fila.tipo, conPago })
+        : destinoDeCorreo(socio, canales, PLANTILLA_DE[fila.tipo]);
+      if (destinatario === 'espera') return dejarEnEspera(tx, fila, ahora);
+      if (typeof destinatario === 'string') return descartar(tx, fila, destinatario, ahora);
+      if (destinatario.canal === 'correo' && (await debeEsperar(tx, fila, ahora))) {
+        return posponer(tx, fila, ahora);
+      }
 
       await tx.recordatorio.update({
         where: { id },
-        data: { canal: principal.canal, actualizadoEn: ahora },
+        data: { canal: destinatario.canal, actualizadoEn: ahora },
       });
       return {
         id,
         gimnasioId,
         clave: fila.claveIdempotencia,
-        plantilla: PLANTILLA_DE[fila.tipo],
         variables: datos.variables,
         gimnasio: fila.gimnasio.nombre,
         urlPago: enlace?.url,
         codigoPago: enlace?.codigo,
+        baja: bajaDeCorreo(envio.enlaces, {
+          gimnasio: fila.gimnasio.nombre,
+          codigoAvisos: socio.codigoAvisos,
+        }),
         intentos: fila.intentos,
-        destinos: [principal, ...respaldos],
+        destinatario,
       };
     },
   );
@@ -414,51 +497,17 @@ async function anotar(
   });
 }
 
-/**
- * Antes del canal de respaldo: el aviso todavía tiene que corresponder (pudo registrarse un
- * pago) y el canal seguir autorizado. Si es así, lo deja anotado antes de llamar, por si el
- * proceso muere.
- */
-async function pasarARespaldo(
-  envio: Envio,
-  tomada: Tomada,
-  respaldo: Destinatario,
-): Promise<boolean> {
-  const ahora = envio.reloj();
-  return enContexto(envio.prisma, contextoDeSistema(tomada.gimnasioId), async (tx) => {
-    const fila = await leerFila(tx, tomada.id);
-    const datos = await prepararVariables(tx, fila, ahora);
-    if ('motivo' in datos) return false;
-    // El respaldo es el correo: WhatsApp ya no se vuelve a mirar.
-    const destinos = elegirDestinos(fila.membresia.socio, envio.canales, {
-      whatsapp: null,
-      plantilla: tomada.plantilla,
-      conPago: false,
-      yaPasoACorreo: true,
-    });
-    const autorizado =
-      typeof destinos !== 'string' &&
-      destinos.some((d) => d.canal === respaldo.canal && d.destino === respaldo.destino);
-    if (!autorizado) return false;
-    await anotar(tx, tomada, ahora, { canal: respaldo.canal });
-    return true;
-  });
-}
-
-function enviarPor(
-  envio: Envio,
-  tomada: Tomada,
-  destinatario: Destinatario,
-): Promise<IntentoWhatsapp> {
+function enviarPor(envio: Envio, tomada: Tomada): Promise<IntentoWhatsapp> {
   const { prisma, canales, whatsapp, reloj, alFallarWhatsapp: alFallar } = envio;
-  const { gimnasioId, variables } = tomada;
+  const { gimnasioId, variables, destinatario } = tomada;
   if (destinatario.canal === 'correo') {
     return llamar(canales.correo, {
       destino: destinatario.destino,
-      plantilla: tomada.plantilla,
+      plantilla: destinatario.plantilla,
       variables,
       gimnasio: tomada.gimnasio,
       ...(tomada.urlPago === undefined ? {} : { urlPago: tomada.urlPago }),
+      baja: tomada.baja,
       claveIdempotencia: tomada.clave,
     });
   }
@@ -483,33 +532,14 @@ function enviarPor(
   );
 }
 
-/** Envía por el canal preferido y, si falla, por el respaldo autorizado. */
+/** Envía y deja anotado qué pasó. */
 async function despachar(
   envio: Envio,
   tomada: Tomada,
-): Promise<'enviado' | 'fallido' | 'sin_cupo' | 'espera_whatsapp' | 'sin_cambios'> {
-  const [principal, ...respaldos] = tomada.destinos;
-  let usado = principal;
-  let resultado: IntentoWhatsapp & { paraManana?: boolean } = await enviarPor(
-    envio,
-    tomada,
-    principal,
-  );
-  // Basta con que un intento haya sido dudoso: el mensaje pudo haber llegado.
-  let incierto = !resultado.ok && resultado.incierto === true;
-  await enSerie(respaldos, async (respaldo) => {
-    if (resultado.ok || resultado.sinRespaldo === true) return false;
-    if (!(await pasarARespaldo(envio, tomada, respaldo))) return false;
-    // El primer canal pudo tardar: fuera de la ventana no se manda nada más.
-    if (!enVentanaDeEnvio(envio.reloj())) {
-      resultado = { ...resultado, paraManana: true };
-      return false;
-    }
-    usado = respaldo;
-    resultado = await enviarPor(envio, tomada, respaldo);
-    incierto ||= !resultado.ok && resultado.incierto === true;
-    return true;
-  });
+): Promise<'enviado' | 'fallido' | 'sin_cupo' | 'espera_whatsapp'> {
+  const resultado = await enviarPor(envio, tomada);
+  const incierto = !resultado.ok && resultado.incierto === true;
+  const { canal } = tomada.destinatario;
 
   const ahora = envio.reloj();
   const enContextoDelGimnasio = (data: Parameters<typeof anotar>[3]) =>
@@ -521,19 +551,14 @@ async function despachar(
   if (!resultado.ok) {
     const error = resultado.error.slice(0, 300);
     // Se devuelve a la fila como si no se hubiera intentado.
-    const devolver = { estado: 'pendiente', intentos: tomada.intentos - 1, error } as const;
-    // Queda como correo: mañana sale por ahí, sin repetir WhatsApp.
-    if (resultado.paraManana === true) {
-      await enContextoDelGimnasio({ ...devolver, ...duda, canal: 'correo' });
-      return 'sin_cambios';
-    }
+    const devolver = { estado: 'pendiente', intentos: tomada.intentos - 1, error, canal } as const;
     // Sin cupo y sin dudas de que algo haya salido: sale cuando haya cupo.
     if (resultado.sinCupo === true && !incierto) {
-      await enContextoDelGimnasio({ ...devolver, canal: usado.canal });
+      await enContextoDelGimnasio(devolver);
       return 'sin_cupo';
     }
     if (resultado.espera === true) {
-      await enContextoDelGimnasio({ ...devolver, canal: usado.canal });
+      await enContextoDelGimnasio(devolver);
       return 'espera_whatsapp';
     }
   }
@@ -549,7 +574,7 @@ async function despachar(
         error: resultado.error.slice(0, 300),
         reintentable: resultado.reintentable && tomada.intentos < MAX_INTENTOS,
       };
-  await enContextoDelGimnasio({ ...data, ...duda, canal: usado.canal });
+  await enContextoDelGimnasio({ ...data, ...duda, canal });
   return data.estado;
 }
 

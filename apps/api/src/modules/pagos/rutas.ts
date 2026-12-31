@@ -7,17 +7,17 @@ import {
   esquemaSocioDetalle,
 } from '@corexa/shared';
 import type { FastifyInstance } from 'fastify';
+import type { Config } from '../../config/env.js';
 import { z } from 'zod';
 import { enContexto, esViolacionDeUnicidad, type ClienteBD } from '../../lib/db/index.js';
 import { conflicto, prohibido } from '../../lib/errores.js';
-import { type SegundoPlano, tipoDeError } from '../../lib/segundo-plano.js';
+import type { SegundoPlano } from '../../lib/segundo-plano.js';
 import { contextoDe, identidadDe } from '../../plugins/autenticacion.js';
 import { requierePermiso } from '../../plugins/permisos.js';
 import type { ProveedorZod } from '../../plugins/zod.js';
 import { tocadasEn } from '../cobro-automatico/cancelacion.js';
 import type { Canales } from '../mensajeria/fabrica.js';
 import { enviarRecordatorio } from '../recordatorios/enviar.js';
-import type { EnvioWhatsapp } from '../whatsapp/canal-gimnasio.js';
 import { detalleExistente } from '../socios/detalle.js';
 import { anularPago, historialDeSocio, MENSAJE_CLAVE_USADA, registrarPago } from './servicio.js';
 
@@ -30,7 +30,7 @@ export function rutasPagos(
   prisma: ClienteBD,
   canales: Canales,
   segundoPlano: SegundoPlano,
-  whatsapp: EnvioWhatsapp | null,
+  enlaces: Pick<Config, 'APP_URL' | 'API_URL'>,
 ) {
   return (instancia: FastifyInstance, _opciones: unknown, listo: (error?: Error) => void): void => {
     const app = instancia.withTypeProvider<ProveedorZod>();
@@ -94,14 +94,10 @@ export function rutasPagos(
               {
                 prisma,
                 canales,
-                whatsapp,
+                // El comprobante sale por correo.
+                whatsapp: null,
+                enlaces,
                 ahora: new Date(),
-                alFallarWhatsapp: (error) => {
-                  request.log.error(
-                    { tipo: tipoDeError(error) },
-                    'falló el registro del problema de WhatsApp',
-                  );
-                },
               },
               { gimnasioId, id: avisoId },
             ),

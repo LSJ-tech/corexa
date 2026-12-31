@@ -7,6 +7,7 @@ import {
   formatearFecha,
   etiquetaDeuda,
   formatearPesos,
+  hoyEnChile,
   formatearRut,
   textoTelefono,
   tienePermiso,
@@ -229,6 +230,15 @@ function consentimiento(acepta: boolean, desde: string | null): string {
   return acepta ? `Autorizado el ${fechaHora(desde)}` : 'No autorizado';
 }
 
+/** A diferencia del permiso, dice si el propio socio pidió no recibirlos. */
+function permisoDeCorreo(socio: SocioDetalle): string {
+  if (socio.correoBajaEn === null) {
+    return consentimiento(socio.aceptaCorreo, socio.aceptaCorreoEn);
+  }
+  const fecha = formatearFecha(hoyEnChile(new Date(socio.correoBajaEn)));
+  return `Pidió no recibir correos el ${fecha}`;
+}
+
 /** Contacto, datos personales y permisos de aviso. */
 function TarjetaDatos({ socio }: Readonly<{ socio: SocioDetalle }>) {
   return (
@@ -248,9 +258,7 @@ function TarjetaDatos({ socio }: Readonly<{ socio: SocioDetalle }>) {
         <Dato etiqueta="Avisos por WhatsApp">
           {consentimiento(socio.aceptaWhatsapp, socio.aceptaWhatsappEn)}
         </Dato>
-        <Dato etiqueta="Avisos por correo">
-          {consentimiento(socio.aceptaCorreo, socio.aceptaCorreoEn)}
-        </Dato>
+        <Dato etiqueta="Avisos por correo">{permisoDeCorreo(socio)}</Dato>
         <Dato etiqueta="Último aviso automático">
           <UltimoAviso aviso={socio.ultimoRecordatorio} tieneCorreo={socio.email !== null} />
         </Dato>

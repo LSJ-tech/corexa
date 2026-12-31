@@ -8,6 +8,9 @@ import {
 } from '@corexa/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
+import { enviarRecordatorio } from '../../../src/modules/recordatorios/enviar.js';
+import { generarAvisos } from '../../../src/modules/recordatorios/generar.js';
+import type { EnvioWhatsapp } from '../../../src/modules/whatsapp/canal-gimnasio.js';
 import {
   accessTokenDe,
   conToken,
@@ -19,12 +22,15 @@ import {
 } from '../../apoyo/app.js';
 import { conectarComoApp, conectarComoMigrador } from '../../apoyo/bd.js';
 import { canalesFake, type CanalesFake } from '../../apoyo/canales.js';
+import { ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { crearSocio } from '../../apoyo/fabricas.js';
+import { conectarWhatsapp, envioWhatsappDePrueba } from '../../apoyo/whatsapp.js';
 
 /**
  * El límite de cobranza no se olvida cuando cambia el vencimiento (diseño 2026-12-28, §1): la
- * separación entre avisos de deuda mira todo lo que le llegó al socio. Los contadores del
- * moroso siguen siendo por ciclo. Planes por meses, con 5 días de gracia; WhatsApp apagado.
+ * separación entre avisos de deuda y "nunca dos el mismo día" miran todo lo que le llegó al
+ * socio. Los contadores del moroso siguen siendo por ciclo. Planes por meses, con 5 días de
+ * gracia; WhatsApp apagado salvo donde se dice.
  */
 const app = conectarComoApp();
 const migrador = conectarComoMigrador();
@@ -75,7 +81,7 @@ afterAll(async () => {
   await migrador.cerrar();
 });
 
-/** Un socio que acepta correo, con una membresía que vence `dias` después de HOY. */
+/** Un socio que acepta correo y WhatsApp, con una membresía que vence `dias` después de HOY. */
 async function socio(dias: number) {
   const creado = await crearSocio(migrador.prisma, g.gimnasio.id);
   const email = `socia.${creado.id}@example.com`;
@@ -85,6 +91,8 @@ async function socio(dias: number) {
       email,
       aceptaCorreo: true,
       aceptaCorreoEn: new Date(),
+      aceptaWhatsapp: true,
+      aceptaWhatsappEn: new Date(),
     },
   });
   return { ...datos, email, membresia: await membresiaDe(creado.id, dias) };
@@ -140,12 +148,18 @@ function anotar(membresia: { id: string; vencimiento: Date }, p: Aviso) {
   });
 }
 
-function ejecutar(ahora: Date = instante()) {
+const dependencias = (ahora: Date, whatsapp: EnvioWhatsapp | null) => ({
+  prisma: app.prisma,
+  enlaces: ENLACES_PRUEBA,
+  canales,
+  whatsapp,
+  ahora,
+  reloj: () => ahora,
+});
+
+function ejecutar(ahora: Date = instante(), whatsapp: EnvioWhatsapp | null = null) {
   return ejecutarRecordatorios({
-    prisma: app.prisma,
-    canales,
-    ahora,
-    reloj: () => ahora,
+    ...dependencias(ahora, whatsapp),
     bloquear: () => app.intentarBloqueo('prueba:entre-vencimientos'),
   });
 }
@@ -275,6 +289,25 @@ describe('el vencimiento cambia y el socio sigue debiendo', () => {
     expect(delJob(s)).toEqual([]);
   });
 
+  it('una fila que ya estaba pendiente espera al enviarse, sin gastar el intento', async () => {
+    const s = await socio(-20);
+    await generarAvisos(app.prisma, g.gimnasio.id, instante());
+    const { id } = await migrador.prisma.recordatorio.findFirstOrThrow({
+      where: { membresiaId: s.membresia.id },
+    });
+    await anotar(s.membresia, { tipo: 'moroso', dia: -1, ciclo: -50 });
+
+    await expect(
+      enviarRecordatorio(dependencias(instante(), null), { gimnasioId: g.gimnasio.id, id }),
+    ).resolves.toBe('sin_cambios');
+
+    expect(await migrador.prisma.recordatorio.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      estado: 'pendiente',
+      intentos: 0,
+    });
+    expect(delJob(s)).toEqual([]);
+  });
+
   it('uno en duda cuenta desde su último intento; uno rechazado no cuenta', async () => {
     const enDuda = await socio(-20);
     const rechazado = await socio(-20);
@@ -296,5 +329,21 @@ describe('el vencimiento cambia y el socio sigue debiendo', () => {
 
     expect(delJob(conAviso)).toEqual([]);
     expect(delJob(sinAviso)).toEqual(['recordatorio_moroso']);
+  });
+
+  it('el WhatsApp de renovación pendiente también espera 3 días', async () => {
+    await conectarWhatsapp(migrador.prisma, g.gimnasio.id);
+    const whatsapp = envioWhatsappDePrueba();
+    const s = await socio(-20);
+    // El primer correo de moroso no llegó: el único aviso de deuda que le llegó es el anterior.
+    await anotar(s.membresia, { tipo: 'moroso', dia: -3, rechazado: true });
+    await anotar(s.membresia, { tipo: 'vencido', dia: -1, ciclo: -50 });
+
+    await ejecutar(instante(0), whatsapp);
+    await ejecutar(instante(1), whatsapp);
+    expect(whatsapp.proveedor.enviados).toEqual([]);
+
+    await ejecutar(instante(2), whatsapp);
+    expect(whatsapp.proveedor.enviados).toHaveLength(1);
   });
 });

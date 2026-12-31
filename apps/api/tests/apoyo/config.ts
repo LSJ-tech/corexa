@@ -9,3 +9,9 @@ export const CONFIG_MINIMA = {
 export const CLAVE_CIFRADO_PRUEBA = Buffer.alloc(32, 7).toString('base64');
 
 export const ORIGEN_PANEL = CONFIG_MINIMA.CORS_ORIGINS;
+
+/** Con qué arma la tarea los enlaces de sus correos. */
+export const ENLACES_PRUEBA = {
+  APP_URL: 'https://panel.example.com',
+  API_URL: 'https://api.example.com',
+} as const;

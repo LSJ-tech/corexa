@@ -20,7 +20,7 @@ export const esquemaEstadoWhatsapp = z.object({
   numero: z.string().nullable(),
   encendida: z.boolean(),
   problema: z.enum(PROBLEMAS_WHATSAPP).nullable(),
-  /** `promocion`: de los aprobados, los que Meta cobra como promoción y salen por correo. */
+  /** `promocion`: de los aprobados, los que Meta cobra como promoción y no se envían. */
   mensajes: z.object({
     aprobados: cantidad,
     total: cantidad,

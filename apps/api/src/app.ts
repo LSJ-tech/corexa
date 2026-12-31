@@ -5,6 +5,7 @@ import type { ClienteBD } from './lib/db/index.js';
 import { opcionesLogger, type DestinoLogs } from './lib/logger.js';
 import { crearSegundoPlano, tipoDeError, type SegundoPlano } from './lib/segundo-plano.js';
 import { crearServicioRecuperacion } from './modules/auth/recuperacion.js';
+import { rutasAvisosCorreo } from './modules/avisos-correo/rutas-publicas.js';
 import { rutasRecuperacion } from './modules/auth/rutas-recuperacion.js';
 import { rutasAuth } from './modules/auth/rutas.js';
 import { crearServicioAuth } from './modules/auth/servicio.js';
@@ -201,16 +202,10 @@ export async function construirApp({
   await app.register(rutasUsuarios(prisma, canales, opciones.config), { prefix: '/v1/usuarios' });
   await app.register(rutasPlanes(prisma), { prefix: '/v1/planes' });
   await app.register(
-    rutasSocios(
-      prisma,
-      canales,
-      segundoPlano,
-      {
-        hayServicio: proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined,
-        config: opciones.config,
-      },
-      whatsapp,
-    ),
+    rutasSocios(prisma, canales, segundoPlano, {
+      hayServicio: proveedorPagos !== null && opciones.config.MP_CLAVE_CIFRADO !== undefined,
+      config: opciones.config,
+    }),
     { prefix: '/v1/socios' },
   );
   await app.register(rutasPrecioEspecial(prisma), { prefix: '/v1/socios' });
@@ -229,7 +224,9 @@ export async function construirApp({
   await app.register(rutasMorosos(prisma), { prefix: '/v1/morosos' });
   await app.register(rutasConfiguracion(prisma), { prefix: '/v1/configuracion' });
   await app.register(rutasLogo(prisma, opciones.config), { prefix: '/v1/configuracion/logo' });
-  await app.register(rutasPagos(prisma, canales, segundoPlano, whatsapp), { prefix: '/v1' });
+  await app.register(rutasPagos(prisma, canales, segundoPlano, opciones.config), {
+    prefix: '/v1',
+  });
   await app.register(rutasCuentaCobro(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/cobro-en-linea',
   });
@@ -256,6 +253,9 @@ export async function construirApp({
   });
   await app.register(rutasCarnetPublicas(prisma, proveedorPagos, opciones.config), {
     prefix: '/v1/carnet',
+  });
+  await app.register(rutasAvisosCorreo(prisma, opciones.config), {
+    prefix: '/v1/avisos-correo',
   });
   // Solo para los E2E: fuera de NODE_ENV=test con el cobro simulado, la ruta no existe.
   if (

@@ -1,10 +1,10 @@
 import type { ClienteTx } from '../../lib/db/index.js';
 
 /**
- * Un aviso que se omitió por falta de canal autorizado no sale solo cuando el socio acepta
- * uno después: ese aviso cuenta para la espera de 7 días entre avisos de morosidad. Al
- * aceptar un canal se deja pendiente el último aviso omitido del ciclo vigente, y el cron lo
- * envía en su próxima corrida (revalida antes de enviar: si ya no corresponde, lo descarta).
+ * Un aviso del plan que se omitió por falta de permiso no sale solo cuando el socio acepta el
+ * correo después: ese aviso cuenta para la espera de 7 días entre avisos de morosidad. Al
+ * aceptarlo se deja pendiente el último aviso omitido del ciclo vigente, y el cron lo envía
+ * cuando corresponde (revalida antes de enviar: si ya no corresponde, lo descarta).
  *
  * Solo se repone uno por membresía: reponer varios mandaría dos avisos de morosidad el mismo
  * día. Los avisos de pago recibido no se reponen (vencen a las 72 horas) ni los omitidos por

@@ -1084,6 +1084,7 @@ describe('la tarea revisa los cargos', () => {
     // Solo este gimnasio: lo ajeno que haya quedado desalineado en la base de pruebas no importa.
     const resultado = await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: prueba.config,
       canales: canalesFake(),
       ahora: new Date(),
       bloquear: () => app.intentarBloqueo('prueba:cargos'),

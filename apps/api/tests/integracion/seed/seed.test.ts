@@ -18,6 +18,7 @@ import { sembrar, type ResumenGimnasio } from '../../../prisma/seed/sembrar.js';
 import { enContexto } from '../../../src/lib/db/index.js';
 import { verificarPassword } from '../../../src/lib/password.js';
 import { ejecutarRecordatorios } from '../../../src/modules/recordatorios/ejecutar.js';
+import { ENLACES_PRUEBA } from '../../apoyo/config.js';
 import { conectarComoApp, conectarComoMigrador, contextoDe } from '../../apoyo/bd.js';
 import { crearCobroCorexa, crearCuentaWhatsapp } from '../../apoyo/fabricas.js';
 import { canalesFake } from '../../apoyo/canales.js';
@@ -301,6 +302,7 @@ describe('seed de desarrollo', () => {
     const ejecutar = () =>
       ejecutarRecordatorios({
         prisma: app.prisma,
+        enlaces: ENLACES_PRUEBA,
         canales,
         whatsapp,
         ahora: new Date(`${hoy}T15:00:00Z`),
@@ -309,12 +311,13 @@ describe('seed de desarrollo', () => {
 
     const primera = await ejecutar();
 
-    // Por gimnasio: 4 por vencer, 3 vencidos y 4 morosos (uno sin consentimiento).
+    // Por gimnasio: 4 por vencer, 3 vencidos y 4 morosos. Los avisos del plan van por correo:
+    // a quien no tiene correo autorizado le quedan omitidos.
     expect(primera.estado).toBe('completada');
     expect(primera.resumen).toMatchObject({
       generados: 22,
-      enviados: 20,
-      omitidos: 2,
+      enviados: 12,
+      omitidos: 10,
       fallidos: 0,
       errores: 0,
     });
@@ -328,17 +331,27 @@ describe('seed de desarrollo', () => {
         conteo[clave] = (conteo[clave] ?? 0) + 1;
       }
       expect(conteo).toEqual({
-        'preventivo enviado': 4,
-        'vencido enviado': 3,
-        'moroso enviado': 3,
-        'moroso omitido': 1,
+        'preventivo enviado': 2,
+        'preventivo omitido': 2,
+        'vencido enviado': 2,
+        'vencido omitido': 1,
+        'moroso enviado': 2,
+        'moroso omitido': 2,
       });
     }
 
+    expect(whatsapp.proveedor.enviados).toEqual([]);
+
+    // La segunda pasada suma el refuerzo de quien vence hoy y solo tiene WhatsApp.
     const segunda = await ejecutar();
-    expect(segunda.resumen).toMatchObject({ generados: 0, enviados: 0, omitidos: 0 });
-    expect(whatsapp.proveedor.enviados).toHaveLength(20);
-    expect(canales.correo.enviados).toHaveLength(0);
+    expect(segunda.resumen).toMatchObject({ generados: 2, enviados: 2, omitidos: 0 });
+    const tercera = await ejecutar();
+    expect(tercera.resumen).toMatchObject({ generados: 0, enviados: 0, omitidos: 0 });
+    expect(whatsapp.proveedor.enviados.map((m) => m.mensaje)).toEqual([
+      'corexa_vence_hoy_v1',
+      'corexa_vence_hoy_v1',
+    ]);
+    expect(canales.correo.enviados).toHaveLength(12);
 
     // El seed borra también los recordatorios: se puede volver a sembrar.
     await sembrar(migrador.prisma, { password: PASSWORD, hoy: HOY });

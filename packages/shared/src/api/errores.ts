@@ -14,6 +14,8 @@ export const CODIGOS_ERROR = {
   PAGO_REPETIDO: 'PAGO_REPETIDO',
   /** El socio respondió BAJA por WhatsApp: activarlo de nuevo se confirma. */
   SOCIO_PIDIO_BAJA: 'SOCIO_PIDIO_BAJA',
+  /** El socio pidió no recibir correos: activarlo de nuevo se confirma. */
+  SOCIO_PIDIO_BAJA_CORREO: 'SOCIO_PIDIO_BAJA_CORREO',
   /** El socio está inactivo: se puede registrar su ingreso confirmándolo. */
   SOCIO_INACTIVO: 'SOCIO_INACTIVO',
   /** Al inscribir ya hay un socio parecido: si es otra persona, se confirma. */

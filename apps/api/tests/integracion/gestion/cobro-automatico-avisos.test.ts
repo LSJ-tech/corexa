@@ -276,6 +276,9 @@ describe('aviso de subida de monto', () => {
         `Si no estás de acuerdo, puedes cancelarlo en: ${prueba.config.APP_URL}/pagar/${enlace.codigo}`,
     );
     expect(correo?.html).toContain(`${prueba.config.APP_URL}/pagar/${enlace.codigo}`);
+    // Es un aviso que se le debe: no se puede dejar de recibir.
+    expect(correo).not.toHaveProperty('baja');
+    expect(correo?.html).not.toContain('/avisos-correo/');
     // Sin RUT ni teléfono, ni en el texto ni en el HTML.
     for (const texto of [correo?.texto, correo?.html]) {
       expect(texto).not.toContain(s.socio.rut);
@@ -469,6 +472,10 @@ describe('invitación a volver a inscribirse', () => {
       expect(texto).not.toContain(s.socio.rut);
       expect(texto).not.toContain('56912345678');
     }
+    const { codigoAvisos } = await migrador.prisma.socio.findUniqueOrThrow({
+      where: { id: s.socio.id },
+    });
+    expect(correo?.baja?.pagina).toBe(`${prueba.config.APP_URL}/avisos-correo/${codigoAvisos}`);
     // El correo del pagador es solo para los cambios de monto.
     expect(correosA(s.correo)).toHaveLength(0);
     expect((await fila(s.id)).avisoReinscripcionEn).not.toBeNull();
@@ -592,6 +599,7 @@ describe('invitación a volver a inscribirse', () => {
     expect(await enviarAvisos(dependenciasAvisos(enOtroMomento(120)), g.gimnasio.id)).toBe(0);
     await ejecutarRecordatorios({
       prisma: app.prisma,
+      enlaces: prueba.config,
       canales: prueba.canales,
       ahora: enOtroMomento(180),
       bloquear: () => app.intentarBloqueo('prueba:avisos-plan'),
@@ -765,6 +773,7 @@ describe('avisos de subida con casos de borde', () => {
     const correr = (ahora: Date) =>
       ejecutarRecordatorios({
         prisma: app.prisma,
+        enlaces: prueba.config,
         canales: prueba.canales,
         ahora,
         bloquear: () => app.intentarBloqueo('prueba:avisos-ventana'),
