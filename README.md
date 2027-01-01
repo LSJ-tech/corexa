@@ -1622,7 +1622,7 @@ Diseño: [docs/superpowers/specs/2026-12-03-pagina-corexa-cl.md](docs/superpower
 - **Publicar un cambio:** edita los archivos y ejecuta `pnpm --filter @corexa/sitio publicar` (compila la escena y las páginas legales y hace `cf deploy publico`; sin compilar, la página se publicaría sin 3D). La configuración (nombre, dominios) está en `apps/sitio/cloudflare.config.ts`. Renderizar de nuevo `img/compartir.png` (la imagen al compartir por WhatsApp) solo hace falta si cambia el titular.
 - **Capturas:** son del panel real con el gimnasio ficticio "Gimnasio Demo Norte" del seed, en escritorio y celular. Nunca uses datos de un gimnasio real.
 - **Contacto:** botón de WhatsApp flotante, formulario de demo, enlace en las preguntas y botón en el cierre, al +56 9 3774 2898 con el mensaje ya escrito. El flotante se esconde mientras se ve el botón "Solicitar una demo", para no taparlo. **Aún no hay agenda:** cuando exista el enlace, agrega el botón donde dice `AGENDA` en `index.html`.
-- **Qué se afirma:** solo lo que el sistema hace hoy. No se promete WhatsApp automático, app para socios ni cobro automático. Gimnasio Cosmos aparece con su permiso y solo con hechos.
+- **Qué se afirma:** solo lo que el sistema hace hoy. No se promete WhatsApp automático ni app para socios. El cobro automático y las funciones que se encienden a pedido dicen que se activan al pedirlas. Los precios están en la sección "Precios" y en la pregunta "¿Cuánto cuesta?": se cambian en los dos lugares. Gimnasio Cosmos aparece con su permiso y solo con hechos.
 
 ## Seguridad de dependencias
 

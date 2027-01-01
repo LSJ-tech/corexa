@@ -561,10 +561,8 @@ a {
   color: #4b5563;
 }
 
-.panel .pronto {
-  margin-top: 14px;
-  font-size: 0.875rem;
-  color: var(--lavanda);
+.panel .panel__pro {
+  margin-top: 16px;
 }
 
 .funciones {
@@ -793,6 +791,12 @@ a {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.planes__nota {
+  margin-top: 20px;
+  font-size: 0.9375rem;
+  color: var(--tinta-suave);
 }
 
 /* ---------- Seguridad ---------- */
