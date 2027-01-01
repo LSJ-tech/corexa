@@ -561,10 +561,8 @@ a {
   color: #4b5563;
 }
 
-.panel .pronto {
-  margin-top: 14px;
-  font-size: 0.875rem;
-  color: var(--lavanda);
+.panel .panel__pro {
+  margin-top: 16px;
 }
 
 .funciones {
@@ -793,6 +791,98 @@ a {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.planes {
+  width: 100%;
+  margin-top: 36px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.planes th,
+.planes td {
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--linea);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.planes th:first-child {
+  padding-inline: 0 10px;
+  text-align: left;
+}
+
+.planes thead th {
+  font-weight: 700;
+  color: var(--tinta);
+  vertical-align: bottom;
+}
+
+.planes thead th:not(:first-child) {
+  width: 74px;
+}
+
+.planes tr > :last-child {
+  background: #f5f3ff;
+}
+
+.planes thead th:last-child {
+  border-radius: var(--radio) var(--radio) 0 0;
+  background: var(--morado-hondo);
+  color: #fff;
+}
+
+.planes__precio,
+.planes__mes {
+  display: block;
+}
+
+.planes__precio {
+  margin-top: 4px;
+  font-size: 0.9375rem;
+}
+
+.planes__mes {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.planes tbody th {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--tinta-suave);
+}
+
+.planes .planes__solo-pro th {
+  font-weight: 700;
+  color: var(--tinta);
+}
+
+.planes td {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--boton);
+}
+
+.planes .planes__no {
+  color: var(--tinta-suave);
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.planes__nota {
+  margin-top: 20px;
+  font-size: 0.9375rem;
+  color: var(--tinta-suave);
 }
 
 /* ---------- Seguridad ---------- */
@@ -1111,6 +1201,18 @@ a {
 }
 
 @media (min-width: 640px) {
+  .planes thead th:not(:first-child) {
+    width: 180px;
+  }
+
+  .planes__precio {
+    font-size: 1.125rem;
+  }
+
+  .planes tbody th {
+    font-size: 1rem;
+  }
+
   .cabecera__fila {
     padding-inline: 24px;
   }

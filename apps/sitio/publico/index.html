@@ -57,7 +57,10 @@
             "inLanguage": "es-CL",
             "areaServed": "CL",
             "description": "Sistema de gestión para gimnasios: socios, membresías, pagos, morosos, ingreso con QR y reportes.",
-            "publisher": { "@type": "Organization", "name": "DevQuad" }
+            "publisher": {
+              "@type": "Organization",
+              "name": "DevQuad"
+            }
           },
           {
             "@type": "FAQPage",
@@ -67,7 +70,7 @@
                 "name": "¿Cuánto cuesta?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Hay dos planes. El Básico cuesta $39.990 al mes y trae todo lo que ves en esta página. El Pro cuesta $59.990 al mes y suma el pago en línea: tus socios pagan desde un enlace, con Mercado Pago. Son valores netos por gimnasio, sin impuestos."
+                  "text": "Hay dos planes. El Básico cuesta $39.990 al mes y trae todo el sistema, menos el pago en línea. El Pro cuesta $59.990 al mes y lo suma: tus socios pagan desde un enlace, con Mercado Pago, o lo dejan automático cada mes. El precio es el mismo para todos los gimnasios, sin límite de socios. Son valores netos, sin impuestos, y Corexa no cobra comisión por los pagos de tus socios."
                 }
               },
               {
@@ -91,7 +94,7 @@
                 "name": "¿Cobra automáticamente a mis socios?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No por su cuenta. Con el plan Básico registras el pago cuando el socio paga. Con el Pro, el socio paga desde su enlace y el pago se registra solo; el dinero llega directo a tu cuenta de Mercado Pago. En los dos, Corexa envía recordatorios por correo a los socios que aceptaron recibirlos, y el WhatsApp lo revisas y lo envías tú."
+                  "text": "Con el plan Pro, sí, a los socios que lo acepten. El socio lo autoriza en Mercado Pago, el pago se registra solo cada mes y puede cancelarlo cuando quiera. También puede pagar mes a mes desde su enlace. El dinero llega directo a tu cuenta de Mercado Pago. Con el Básico registras el pago cuando el socio paga. En los dos, Corexa envía recordatorios por correo a los socios que aceptaron recibirlos, y el WhatsApp lo revisas y lo envías tú."
                 }
               },
               {
@@ -100,6 +103,14 @@
                 "acceptedAnswer": {
                   "@type": "Answer",
                   "text": "Depende del rol que le des. El administrador y el staff ven los ingresos y los reportes; el entrenador registra socios, pagos y asistencia, pero no ve esos totales."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Y si un socio es menor de edad?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Cuando un menor de 18 años envía sus datos desde el QR, escribe el correo de su mamá, papá o tutor, que recibe un enlace para autorizar. Mientras no responda, tu equipo no puede aprobar esos datos, salvo que el adulto autorice en recepción."
                 }
               },
               {
@@ -140,6 +151,7 @@
         <nav class="cabecera__menu" aria-label="Principal">
           <a class="cabecera__seccion" href="#sistema">El sistema</a>
           <a class="cabecera__seccion" href="#cobros">Cobros</a>
+          <a class="cabecera__seccion" href="#planes">Precios</a>
           <a class="cabecera__seccion" href="#seguridad">Seguridad</a>
           <a class="cabecera__seccion" href="#preguntas">Preguntas</a>
           <a class="enlace-ingresar" href="https://app.corexa.cl">Ingresar</a>
@@ -151,6 +163,7 @@
             <div class="menu__lista">
               <a href="#sistema">El sistema</a>
               <a href="#cobros">Cobros</a>
+              <a href="#planes">Precios</a>
               <a href="#seguridad">Seguridad</a>
               <a href="#preguntas">Preguntas</a>
               <a href="https://app.corexa.cl">Ingresar al sistema</a>
@@ -221,7 +234,10 @@
                 </p>
               </div>
             </figure>
-            <p class="pronto">Próximamente también por WhatsApp</p>
+            <p class="panel__pro">
+              Con el plan Pro, el socio también puede pagar en línea o dejar el pago automático cada
+              mes.
+            </p>
           </div>
         </div>
       </section>
@@ -243,6 +259,7 @@
               <li>Socios y planes</li>
               <li>Pagos y vencimientos</li>
               <li>Recordatorios por correo</li>
+              <li>Pago en línea</li>
               <li>Asistencia</li>
             </ul>
             <a class="boton boton--borde" href="#sistema">Ver el sistema por dentro</a>
@@ -394,14 +411,14 @@
 
             <div class="vista" id="v-reportes">
               <div class="vista__texto">
-                <h3>Sabes cuándo viene la gente</h3>
+                <h3>Sabes cómo va el mes y cuándo viene la gente</h3>
                 <p>
-                  Ingresos por día y por hora, quién dejó de venir y quién pasó las visitas de su
-                  plan.
+                  Lo cobrado frente al mes anterior, por plan y por medio de pago. Y la asistencia
+                  por día, por hora y por plan.
                 </p>
                 <ul class="lista">
-                  <li>En el inicio ves lo cobrado y lo esperado del mes.</li>
-                  <li>Descargas socios, pagos y asistencia en Excel.</li>
+                  <li>Ves quién dejó de venir y quién pasó las visitas de su plan.</li>
+                  <li>Descargas el informe del mes en Excel, con gráficos.</li>
                 </ul>
               </div>
               <picture class="vista__imagen">
@@ -472,6 +489,176 @@
         </div>
       </section>
 
+      <section class="seccion" id="funciones" aria-labelledby="titulo-funciones">
+        <div class="contenedor">
+          <h2 id="titulo-funciones">Menos trabajo en recepción</h2>
+          <p class="seccion__bajada">
+            Vienen en los dos planes. Algunas las activamos en tu gimnasio cuando las pidas.
+          </p>
+          <dl class="garantias">
+            <div>
+              <dt>Actualiza tus datos</dt>
+              <dd>
+                El socio completa su ficha desde un QR y tu equipo la aprueba. Si no estaba
+                inscrito, lo creas con esos mismos datos.
+              </dd>
+            </div>
+            <div>
+              <dt>Menores de 18 años</dt>
+              <dd>
+                Cuando un menor envía sus datos por el QR, su mamá, papá o tutor recibe un correo
+                para autorizar que los uses.
+              </dd>
+            </div>
+            <div>
+              <dt>Mi carnet</dt>
+              <dd>
+                Cada socio tiene su QR en el celular, con el logo de tu gimnasio. Lo deja como un
+                ícono en su pantalla de inicio.
+              </dd>
+            </div>
+            <div>
+              <dt>Tablet en la entrada</dt>
+              <dd>El socio muestra su QR a la tablet y su ingreso queda registrado.</dd>
+            </div>
+            <div>
+              <dt>Lista de rescate</dt>
+              <dd>
+                Te muestra a los socios con plan que dejaron de venir, para escribirles antes de que
+                no renueven.
+              </dd>
+            </div>
+            <div>
+              <dt>Cambios con aprobación</dt>
+              <dd>Tu entrenador pide, por ejemplo, anular un pago, y se aprueba desde el panel.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="seccion seccion--blanca" id="planes" aria-labelledby="titulo-planes">
+        <div class="contenedor">
+          <h2 id="titulo-planes">El mismo precio para todos, sin límite de socios</h2>
+          <p class="seccion__bajada">
+            Corexa no cobra comisión por los pagos de tus socios. Mercado Pago cobra la suya.
+          </p>
+          <table class="planes">
+            <thead>
+              <tr>
+                <th scope="col">Lo que incluye</th>
+                <th scope="col">
+                  Básico<span class="planes__precio">$39.990</span
+                  ><span class="planes__mes">al mes</span>
+                </th>
+                <th scope="col">
+                  Pro<span class="planes__precio">$59.990</span
+                  ><span class="planes__mes">al mes</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Socios sin límite</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Socios, planes y pagos</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Morosos y meses atrasados</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Avisos por correo a tus socios</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">WhatsApp con el mensaje listo para enviar</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Asistencia con QR: cartel, tablet y recepción</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Rechazo del ingreso a quien tiene deuda</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Cuentas para tu equipo, con permisos por rol</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Ingresos, reportes y Excel</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Actualiza tus datos: el socio completa su ficha con un QR&nbsp;*
+                </th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Mi carnet: el QR del socio en su celular, con tu logo&nbsp;*</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Lista de rescate: quién dejó de venir&nbsp;*</th>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr class="planes__solo-pro">
+                <th scope="row">Tus socios pagan en línea con Mercado Pago</th>
+                <td>
+                  <span class="planes__no" aria-hidden="true">–</span
+                  ><span class="oculto">No incluido</span>
+                </td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr class="planes__solo-pro">
+                <th scope="row">El pago se registra solo y actualiza el vencimiento</th>
+                <td>
+                  <span class="planes__no" aria-hidden="true">–</span
+                  ><span class="oculto">No incluido</span>
+                </td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr class="planes__solo-pro">
+                <th scope="row">Botón de pago en los correos y en el WhatsApp</th>
+                <td>
+                  <span class="planes__no" aria-hidden="true">–</span
+                  ><span class="oculto">No incluido</span>
+                </td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+              <tr class="planes__solo-pro">
+                <th scope="row">Cobro automático cada mes a los socios que lo acepten&nbsp;*</th>
+                <td>
+                  <span class="planes__no" aria-hidden="true">–</span
+                  ><span class="oculto">No incluido</span>
+                </td>
+                <td><span aria-hidden="true">✓</span><span class="oculto">Incluido</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="planes__nota">
+            * La activamos en tu gimnasio cuando la pidas. Valores netos, sin impuestos.
+          </p>
+        </div>
+      </section>
+
       <section class="seccion" id="seguridad" aria-labelledby="titulo-seguridad">
         <div class="contenedor">
           <h2 id="titulo-seguridad">Los datos de tus socios, cuidados</h2>
@@ -533,9 +720,11 @@
               <summary>¿Cuánto cuesta?</summary>
               <p>
                 Hay dos planes. El <strong>Básico</strong> cuesta <strong>$39.990 al mes</strong> y
-                trae todo lo que ves en esta página. El <strong>Pro</strong> cuesta
-                <strong>$59.990 al mes</strong> y suma el pago en línea: tus socios pagan desde un
-                enlace, con Mercado Pago. Son valores netos por gimnasio, sin impuestos.
+                trae todo el sistema, menos el pago en línea. El <strong>Pro</strong> cuesta
+                <strong>$59.990 al mes</strong> y lo suma: tus socios pagan desde un enlace, con
+                Mercado Pago, o lo dejan automático cada mes. El precio es el mismo para todos los
+                gimnasios, sin límite de socios. Son valores netos, sin impuestos, y Corexa no cobra
+                comisión por los pagos de tus socios.
               </p>
             </details>
             <details>
@@ -556,11 +745,12 @@
             <details>
               <summary>¿Cobra automáticamente a mis socios?</summary>
               <p>
-                No por su cuenta. Con el plan Básico registras el pago cuando el socio paga. Con el
-                Pro, el socio paga desde su enlace y el pago se registra solo; el dinero llega
-                directo a tu cuenta de Mercado Pago. En los dos, Corexa envía recordatorios por
-                correo a los socios que aceptaron recibirlos, y el WhatsApp lo revisas y lo envías
-                tú.
+                Con el plan Pro, sí, a los socios que lo acepten. El socio lo autoriza en Mercado
+                Pago, el pago se registra solo cada mes y puede cancelarlo cuando quiera. También
+                puede pagar mes a mes desde su enlace. El dinero llega directo a tu cuenta de
+                Mercado Pago. Con el Básico registras el pago cuando el socio paga. En los dos,
+                Corexa envía recordatorios por correo a los socios que aceptaron recibirlos, y el
+                WhatsApp lo revisas y lo envías tú.
               </p>
             </details>
             <details>
@@ -569,6 +759,14 @@
                 Depende del rol que le des. El administrador y el staff ven los ingresos y los
                 reportes; el entrenador registra socios, pagos y asistencia, pero no ve esos
                 totales.
+              </p>
+            </details>
+            <details>
+              <summary>¿Y si un socio es menor de edad?</summary>
+              <p>
+                Cuando un menor de 18 años envía sus datos desde el QR, escribe el correo de su
+                mamá, papá o tutor, que recibe un enlace para autorizar. Mientras no responda, tu
+                equipo no puede aprobar esos datos, salvo que el adulto autorice en recepción.
               </p>
             </details>
             <details>
